@@ -389,7 +389,7 @@ static void LogMediaType(const char* stage, IAudioMediaType* type, HRESULT hr) {
 class MicBridgeAPO : public IAudioProcessingObject,
                      public IAudioProcessingObjectRT,
                      public IAudioProcessingObjectConfiguration,
-                     public IAudioSystemEffects {
+                     public IAudioSystemEffects2 {
     class NonDelegatingUnknown final : public IUnknown {
     public:
         explicit NonDelegatingUnknown(MicBridgeAPO* owner) : m_owner(owner) {}
@@ -437,6 +437,9 @@ private:
             AddRef();
         } else if (iid == __uuidof(IAudioProcessingObjectConfiguration)) {
             *ppv = static_cast<IAudioProcessingObjectConfiguration*>(this);
+            AddRef();
+        } else if (iid == __uuidof(IAudioSystemEffects2)) {
+            *ppv = static_cast<IAudioSystemEffects2*>(this);
             AddRef();
         } else if (iid == __uuidof(IAudioSystemEffects)) {
             *ppv = static_cast<IAudioSystemEffects*>(this);
@@ -534,6 +537,15 @@ public:
         *pCount = m_ch;
         return S_OK;
     }
+    // IAudioSystemEffects2
+    STDMETHOD(GetEffectsList)(LPGUID* ppEffectsIds, UINT* pcEffects, HANDLE Event) override {
+        UNREFERENCED_PARAMETER(Event);
+        if (!ppEffectsIds || !pcEffects) return E_POINTER;
+        *ppEffectsIds = nullptr;
+        *pcEffects = 0;
+        return S_OK;
+    }
+
     // IAudioProcessingObjectRT
     STDMETHOD_(UINT32, CalcInputFrames)(UINT32 outFrames) override { return outFrames; }
     STDMETHOD_(UINT32, CalcOutputFrames)(UINT32 inFrames) override { return inFrames; }
