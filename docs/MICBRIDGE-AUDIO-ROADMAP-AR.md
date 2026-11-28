@@ -124,3 +124,18 @@
 3. اقرأ المصدر الحالي، لا تعتمد على مقتطفات قديمة.
 4. ابدأ بالمرحلة A فقط إلى أن يثبت دخول APO إلى المسار الصوتي.
 5. حدّث هذا الملف عند كل محطة، واكتب commit وCI والاختبارات والفجوات.
+
+## نتائج تدقيق تسجيل APO ومراجع Windows — 2026-11-29
+
+- راجعت `RegProps()`: CLSID هو نفسه المستخدم في COM وComposite EFX، وعدد واجهات التسجيل 1، و`iidAPOInterfaceList[0]` هو `IAudioProcessingObject`. قيم Flags في المصدر تتطابق عدديًا مع قيمة التسجيل 15 التي ظهرت في تقرير الجهاز.
+- راجعت `install.ps1`: يكتب `APOInterface0` إلى IID الخاص بـ`IAudioProcessingObject`، ويسجل COM InprocServer32، ويضع CLSID في `PKEY_CompositeFX_EndpointEffectClsid` كـREG_MULTI_SZ. هذا يتوافق مبدئيًا مع شكل التسجيل الموثق، وليس دليلًا على أن Audio Engine فعّله.
+- المصدر الحالي ينفذ `IsInputFormatSupported` و`IsOutputFormatSupported` و`LockForProcess`، ويسجل قبول/رفض الصيغة. لذلك الخطوة الحاسمة بعد نشر DLL بالإصلاحات هي قراءة HRESULTs الفعلية لهذه المراحل، لا تعديل القيم عشوائيًا.
+- Microsoft توضح أن `GetEffectsList` يجوز أن يعيد `ppEffectsIds=NULL` و`pcEffects=0` إذا لم تكن هناك تأثيرات معلنة؛ لذلك القائمة الفارغة وحدها ليست سببًا مثبتًا لتعطيل APO. كما توضح أن `PKEY_CompositeFX_EndpointEffectClsid` قائمة MultiSZ لتأثيرات EFX. 
+- Microsoft توضح أن Audio Engine يتتبع فشل إدراج APO عبر نتائج `CoCreateInstance` و`IsInputFormatSupported` و`IsOutputFormatSupported` و`LockForProcess`، وأن تكرار الفشل قد يعطّل System Effects. راقب نتيجة كل مرحلة قبل التفكير في أي تعديل تسجيل.
+- المراجع:
+  - https://learn.microsoft.com/en-us/windows/win32/api/audioenginebaseapo/nf-audioenginebaseapo-iaudiosystemeffects2-geteffectslist
+  - https://learn.microsoft.com/en-us/windows-hardware/drivers/audio/pkey-compositefx-endpointeffectclsid
+  - https://learn.microsoft.com/en-us/windows-hardware/drivers/audio/implementing-audio-processing-objects
+  - https://learn.microsoft.com/en-us/windows/win32/api/audioenginebaseapo/ns-audioenginebaseapo-apoinitsystemeffects2
+- الاستنتاج الحالي: لا يوجد حتى الآن خطأ تسجيل ثابت مثبت من قراءة المصدر والقيم السابقة. العائق المتبقي هو إثبات أن DLL الذي يحتوي إصلاحي aggregation وIAudioSystemEffects2 يصل إلى مراحل Initialize/format/LockForProcess على الجهاز. لا نغيّر Registry أو Audio graph لتجاوز هذه البوابة.
+
