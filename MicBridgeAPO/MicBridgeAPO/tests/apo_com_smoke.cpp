@@ -94,14 +94,21 @@ int wmain(int argc, wchar_t** argv) {
     IAudioProcessingObjectRT* rt = nullptr;
     IAudioProcessingObjectConfiguration* config = nullptr;
     IAudioSystemEffects* effects = nullptr;
+    IAudioSystemEffects2* effects2 = nullptr;
     CHECK_HR(apo->QueryInterface(__uuidof(IAudioProcessingObjectRT), reinterpret_cast<void**>(&rt)));
     CHECK_HR(apo->QueryInterface(__uuidof(IAudioProcessingObjectConfiguration), reinterpret_cast<void**>(&config)));
     CHECK_HR(apo->QueryInterface(__uuidof(IAudioSystemEffects), reinterpret_cast<void**>(&effects)));
+    CHECK_HR(apo->QueryInterface(__uuidof(IAudioSystemEffects2), reinterpret_cast<void**>(&effects2)));
+    LPGUID effectIds = reinterpret_cast<LPGUID>(static_cast<ULONG_PTR>(1));
+    UINT effectCount = 99;
+    CHECK_HR(effects2->GetEffectsList(&effectIds, &effectCount, nullptr));
+    CHECK_TRUE(effectIds == nullptr && effectCount == 0);
 
     CHECK_HR(apo->Initialize(0, nullptr));
     HRESULT secondInit = apo->Initialize(0, nullptr);
     CHECK_TRUE(secondInit == APOERR_ALREADY_INITIALIZED);
 
+    effects2->Release();
     effects->Release();
     config->Release();
     rt->Release();
@@ -132,6 +139,13 @@ int wmain(int argc, wchar_t** argv) {
                                            reinterpret_cast<void**>(&aggregatedIdentity)));
     CHECK_TRUE(aggregatedIdentity == static_cast<IUnknown*>(&outer));
     aggregatedIdentity->Release();
+    IAudioSystemEffects2* aggregatedEffects2 = nullptr;
+    CHECK_HR(aggregatedApo->QueryInterface(__uuidof(IAudioSystemEffects2), reinterpret_cast<void**>(&aggregatedEffects2)));
+    effectIds = reinterpret_cast<LPGUID>(static_cast<ULONG_PTR>(1));
+    effectCount = 99;
+    CHECK_HR(aggregatedEffects2->GetEffectsList(&effectIds, &effectCount, nullptr));
+    CHECK_TRUE(effectIds == nullptr && effectCount == 0);
+    aggregatedEffects2->Release();
     CHECK_HR(aggregatedApo->Initialize(0, nullptr));
     aggregatedApo->Release();
     CHECK_TRUE(outer.refs == 1);
