@@ -52,7 +52,7 @@ function Get-MBLegacyVerifiedPublishBackupHashes {
     if (($backupRootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { return $verified }
 
     $transactionDirectories = @(Get-ChildItem -LiteralPath $dataFull -Directory -Force -ErrorAction Stop |
-        Where-Object { $_.Name -match '^transactions-v2-\\d{8}-\\d{6}-\\d{3}$' })
+        Where-Object { $_.Name -match '^transactions-v2-\d{8}-\d{6}-\d{3}$' })
     foreach ($transactionDirectory in $transactionDirectories) {
         try {
             if (($transactionDirectory.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
@@ -81,7 +81,7 @@ function Get-MBLegacyVerifiedPublishBackupHashes {
             if ([string]::IsNullOrWhiteSpace($recordedBackup)) { continue }
             $recordedFull = [IO.Path]::GetFullPath($recordedBackup)
             if ([IO.Path]::GetDirectoryName($recordedFull).TrimEnd('\\') -ine $backupRoot.TrimEnd('\\')) { continue }
-            if ([IO.Path]::GetFileName($recordedFull) -notmatch '^MicBridge[A-Za-z0-9._-]*\\.dll$') { continue }
+            if ([IO.Path]::GetFileName($recordedFull) -notmatch '^MicBridge[A-Za-z0-9._-]*\.dll$') { continue }
             if (-not (Test-Path -LiteralPath $recordedFull -PathType Leaf)) { continue }
             $backupItem = Get-Item -LiteralPath $recordedFull -Force -ErrorAction Stop
             if (($backupItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
@@ -92,7 +92,7 @@ function Get-MBLegacyVerifiedPublishBackupHashes {
             if ([string]::IsNullOrWhiteSpace($recordedPublish)) { continue }
             $publishFull = [IO.Path]::GetFullPath($recordedPublish)
             if ([IO.Path]::GetDirectoryName($publishFull).TrimEnd('\\') -ine $installFull) { continue }
-            if ([IO.Path]::GetFileName($publishFull) -notmatch '^\\.MicBridgeAPO\\.publish\\.[0-9a-fA-F]{32}\\.bak$') { continue }
+            if ([IO.Path]::GetFileName($publishFull) -notmatch '^\.MicBridgeAPO\.publish\.[0-9a-fA-F]{32}\.bak$') { continue }
             if (-not (Test-Path -LiteralPath $publishFull -PathType Leaf)) { continue }
             $publishItem = Get-Item -LiteralPath $publishFull -Force -ErrorAction Stop
             if (($publishItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
@@ -117,7 +117,7 @@ function Test-MBLegacyInstallationState {
     )
 
     # Read-only audit. No Registry, file, ACL, service, or shortcut mutations.
-    if($RegistryRoot -notmatch '^(HKLM:|HKCU:)\\.*$') { throw 'RegistryRoot must be an explicit HKLM: or HKCU: root.' }
+    if($RegistryRoot -notmatch '^(HKLM:|HKCU:)\.*$') { throw 'RegistryRoot must be an explicit HKLM: or HKCU: root.' }
     $RegistryRoot=$RegistryRoot.TrimEnd('\')
     $installFull=[IO.Path]::GetFullPath($InstallDirectory).TrimEnd('\')
     $dataFull=[IO.Path]::GetFullPath($DataDirectory).TrimEnd('\')
@@ -293,7 +293,7 @@ function Test-MBLegacyInstallationState {
                     $classification='MicBridgeSupportFileCandidate'
                 } elseif($directory.Name -eq 'DataDirectory' -and $item.Name -in @('backup.json','composite-efx-backup.json','control.ini','MicBridge.ini','MicBridge.log','desktop-shortcut.sha256','previous-clsid.reg','previous-audioengine-apo.reg')) {
                     $classification='MicBridgeRecoveryEvidence'
-                } elseif($directory.Name -eq 'DataDirectory' -and $item.FullName -match '\\com-registration-backup\\|\\dll-backups\\|\\transactions-[^\\]+\\') {
+                } elseif($directory.Name -eq 'DataDirectory' -and $item.FullName -match '\\com-registration-backup\\|\dll-backups\\|\\transactions-[^\\]+\\') {
                     $classification='MicBridgeRecoveryEvidence'
                 } elseif($directory.Name -eq 'DataDirectory') {
                     $classification='PreserveDataFile'
