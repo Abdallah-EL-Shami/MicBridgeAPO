@@ -28,14 +28,59 @@ function Test-MBLegacyRegExport {
 function Get-MBLegacyVerifiedPublishBackupMap {
     param([Parameter(Mandatory)][string]$InstallDirectory,[Parameter(Mandatory)][string]$DataDirectory)
 
-    $verified = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::OrdinalIgnoreCase)
-    if (-not (Test-Path -LiteralPath $DataDirectory -PathType Container)) { return $verified }
-    $dataRoot = [IO.Path]::GetFullPath($DataDirectory).TrimEnd('\')
     $installRoot = [IO.Path]::GetFullPath($InstallDirectory).TrimEnd('\')
+    $dataRoot = [IO.Path]::GetFullPath($DataDirectory).TrimEnd('\')
+    $byHash = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::OrdinalIgnoreCase)
+    if (-not (Test-Path -LiteralPath $dataRoot -PathType Container)) {
+        return [pscustomobject]@{ ByHash=$byHash; InstallRoot=$installRoot }
+    }
+
     foreach ($folder in @(Get-ChildItem -LiteralPath $dataRoot -Directory -Filter 'transactions-v2-*' -Force -ErrorAction Stop)) {
         try {
             if (($folder.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0 -or
-                $folder.Name -notmatch '^transactions-v2-[0-9]{8}-[0-9]{6}-[0-9]{3}
+                $folder.Name -notmatch '^transactions-v2-[0-9]{8}-[0-9]{6}-[0-9]{3}$') { continue }
+            $folderFull = [IO.Path]::GetFullPath($folder.FullName)
+            if (-not [string]::Equals([IO.Path]::GetDirectoryName($folderFull),$dataRoot,[StringComparison]::OrdinalIgnoreCase)) { continue }
+            $statePath = Join-Path $folderFull 'state.json'
+            if (-not (Test-Path -LiteralPath $statePath -PathType Leaf)) { continue }
+            $stateItem = Get-Item -LiteralPath $statePath -Force -ErrorAction Stop
+            if (($stateItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
+            $state = Get-Content -LiteralPath $statePath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+
+            $transactionGuid = [guid]::Empty
+            if (-not [guid]::TryParse([string]$state.TransactionId,[ref]$transactionGuid) -or
+                $transactionGuid -eq [guid]::Empty -or
+                $state.DllReplacementStarted -isnot [bool] -or -not $state.DllReplacementStarted -or
+                $state.DllExisted -isnot [bool] -or -not $state.DllExisted -or
+                [string]$state.DllOriginalSha256 -notmatch '^[A-Fa-f0-9]{64}$' -or
+                [string]$state.DllNewSha256 -notmatch '^[A-Fa-f0-9]{64}$' -or
+                [string]$state.DllBackupSha256 -notmatch '^[A-Fa-f0-9]{64}$' -or
+                -not [string]::Equals([string]$state.DllOriginalSha256,[string]$state.DllBackupSha256,[StringComparison]::OrdinalIgnoreCase)) { continue }
+
+            $backupPath = [IO.Path]::GetFullPath([string]$state.DllBackupPath)
+            $backupRoot = [IO.Path]::GetFullPath((Join-Path $dataRoot 'dll-backups')).TrimEnd('\')
+            if (-not $backupPath.StartsWith($backupRoot + '\',[StringComparison]::OrdinalIgnoreCase) -or
+                -not [string]::Equals([IO.Path]::GetDirectoryName($backupPath),$backupRoot,[StringComparison]::OrdinalIgnoreCase) -or
+                -not [IO.Path]::GetFileName($backupPath).StartsWith('MicBridgeAPO-',[StringComparison]::OrdinalIgnoreCase)) { continue }
+            if (-not (Test-Path -LiteralPath $backupPath -PathType Leaf)) { continue }
+            $backupItem = Get-Item -LiteralPath $backupPath -Force -ErrorAction Stop
+            if (($backupItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
+            $backupHash = (Get-FileHash -LiteralPath $backupPath -Algorithm SHA256 -ErrorAction Stop).Hash
+            if (-not [string]::Equals($backupHash,[string]$state.DllBackupSha256,[StringComparison]::OrdinalIgnoreCase)) { continue }
+
+            $hash = [string]$state.DllOriginalSha256
+            if (-not $byHash.ContainsKey($hash)) {
+                $byHash.Add($hash,[Collections.Generic.List[string]]::new())
+            }
+            $byHash[$hash].Add($transactionGuid.ToString('D'))
+        } catch {
+            # Invalid or unreadable transaction evidence never authorizes classification.
+            continue
+        }
+    }
+    return [pscustomobject]@{ ByHash=$byHash; InstallRoot=$installRoot }
+}
+
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$InstallDirectory,
