@@ -118,4 +118,17 @@ if (-not $workflow.Contains('MicBridge.InstallPackageFileLease.psm1')) { throw '
 if (-not $workflow.Contains('Test-MBInstallerLegacyGate.ps1') -or -not $workflow.Contains("Copy-Item 'build/Release/MicBridgeAPO.dll'")) {
     throw 'FAIL: CI must run this gate test and stage the built APO DLL.'
 }
+
+# A publish backup's exact path/hash must be durably recorded before File.Replace,
+# and its transaction snapshot must survive successful install while that .bak remains.
+$publishPathPersist = $source.IndexOf('$transactionState.DllPublishBackupPath = $publishBackup',[StringComparison]::Ordinal)
+$publishPathWrite = $source.IndexOf('Write-JsonAtomic -Value $transactionState -Path $transactionStateFile -Depth 10',$publishPathPersist,[StringComparison]::Ordinal)
+$publishReplace = $source.IndexOf('[IO.File]::Replace($stagedDll,$installedDll,$publishBackup,$false)',$publishPathWrite,[StringComparison]::Ordinal)
+if ($publishPathPersist -lt 0 -or $publishPathWrite -le $publishPathPersist -or $publishReplace -le $publishPathWrite -or
+    -not $source.Contains('$transactionState.DllPublishBackupSha256 = [string]$transactionState.DllOriginalSha256') -or
+    -not $source.Contains('$preserveTransactionSnapshot = $true') -or
+    -not $source.Contains('if (-not $preserveTransactionSnapshot)')) {
+    throw 'FAIL: installer must persist exact publish-backup evidence before atomic replace and retain the transaction while the backup exists.'
+}
+
 Write-Host 'PASS: clean install preserves legacy recovery files; valid receipts alone authorize managed upgrades; receipt-free partial baselines require clean live state and are archived with hash verification; transaction snapshot and rollback journal share one pre-persisted GUID.'
