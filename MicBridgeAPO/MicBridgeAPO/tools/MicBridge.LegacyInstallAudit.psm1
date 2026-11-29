@@ -126,7 +126,7 @@ function Test-MBLegacyInstallationState {
     )
 
     # Read-only audit. No Registry, file, ACL, service, or shortcut mutations.
-    if($RegistryRoot -notmatch '^(HKLM:|HKCU:)\\.* { throw 'RegistryRoot must be an explicit HKLM: or HKCU: root.' }
+    if($RegistryRoot -notmatch '^(HKLM:|HKCU:)\\.*$') { throw 'RegistryRoot must be an explicit HKLM: or HKCU: root.' }
     $RegistryRoot=$RegistryRoot.TrimEnd('\')
     $installFull=[IO.Path]::GetFullPath($InstallDirectory).TrimEnd('\')
     $dataFull=[IO.Path]::GetFullPath($DataDirectory).TrimEnd('\')
