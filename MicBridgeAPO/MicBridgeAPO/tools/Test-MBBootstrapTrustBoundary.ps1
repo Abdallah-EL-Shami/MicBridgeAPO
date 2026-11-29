@@ -46,7 +46,9 @@ $signatureTest = [IO.File]::ReadAllText($signatureTestPath)
 $launcherTest = [IO.File]::ReadAllText($launcherTestPath)
 
 if ($batch -notmatch '(?im)^\s*choice\s+/C\s+YN' -or
-    $batch -notmatch '(?im)^\s*powershell(?:\.exe)?\s+-NoProfile\s+-ExecutionPolicy\s+Bypass\s+-File\s+"%~dp0install\.ps1"\s+-PublisherSignatureVerified\s*
+    $batch -notmatch '(?im)^\s*powershell(?:\.exe)?\s+-NoProfile\s+-ExecutionPolicy\s+Bypass\s+-File\s+"%~dp0install\.ps1"\s+-PublisherSignatureVerified\s*$') {
+    throw 'FAIL: install.bat must require explicit operator trust confirmation and invoke the package-rooted installer, which performs pinned signature and manifest verification.'
+}
 
 $signatureLoopIndex = $installer.IndexOf('foreach ($scriptFile in $packageScripts)',[StringComparison]::Ordinal)
 $signatureCallIndex = $installer.IndexOf('Get-AuthenticodeSignature -FilePath $scriptFile.FullName',[StringComparison]::Ordinal)
