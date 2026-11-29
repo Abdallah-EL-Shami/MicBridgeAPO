@@ -178,9 +178,10 @@ if ($installer -notmatch '(?s)-not\s+\$manualBootstrapTrustEstablished' -or
 }
 $verifyIndex = $installer.IndexOf('Test-MBInstallProvenanceManifest',[StringComparison]::Ordinal)
 $elevationIndex = $installer.IndexOf('Start-Process -FilePath',[StringComparison]::Ordinal)
+$elevatedWaitIndex = $installer.IndexOf('-Verb RunAs -ArgumentList $a -Wait -PassThru',[StringComparison]::Ordinal)
 $diagnosticIndex = $installer.IndexOf('function Resolve-MBLogPath',[StringComparison]::Ordinal)
 $lockIndex = $installer.IndexOf('Enter-MBRecoveryOperationLock',[StringComparison]::Ordinal)
-if ($verifyIndex -lt 0 -or $elevationIndex -lt 0 -or $diagnosticIndex -lt 0 -or $lockIndex -lt 0 -or
+if ($verifyIndex -lt 0 -or $elevationIndex -lt 0 -or $elevatedWaitIndex -le $elevationIndex -or $diagnosticIndex -lt 0 -or $lockIndex -lt 0 -or
     -not ($verifyIndex -lt $elevationIndex -and $verifyIndex -lt $diagnosticIndex -and $verifyIndex -lt $lockIndex)) {
     throw 'FAIL: signed package verification must precede elevation, log-path creation, and lock acquisition.'
 }
