@@ -9,7 +9,7 @@ echo The installer will re-check every PowerShell signature and the signed packa
 echo.
 choice /C YN /N /M "Have you completed and confirmed the publisher fingerprint check? [Y/N]: "
 if errorlevel 2 exit /b 2
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0install.ps1" -PublisherSignatureVerified
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "%~dp0install.ps1" -PublisherSignatureVerified
 set "MB_INSTALL_EXIT=%ERRORLEVEL%"
 if not "%MB_INSTALL_EXIT%"=="0" (
     echo.
