@@ -797,7 +797,8 @@ if ($publishBackup -and (Test-Path -LiteralPath $publishBackup -PathType Leaf)) 
         $cleanupLevel = if ($cleanupResult.Status -eq 'Deleted' -or $cleanupResult.Status -eq 'AlreadyAbsent') { 'INFO' } else { 'WARN' }
         Write-InstallLog $cleanupLevel "Transient publish-backup lifecycle: Path='$($cleanupResult.Path)'; Status='$($cleanupResult.Status)'; Detail='$($cleanupResult.Message)'"
     } catch {
-        Write-InstallLog 'WARN' "Published DLL passed SHA-256 verification; transient publish backup was retained because cleanup could not be completed safely. Path='$publishBackup'; Detail='$($_.Exception.Message)'"
+        $publishBackupState = if (Test-Path -LiteralPath $publishBackup -PathType Leaf) { 'retained' } else { 'already absent' }
+        Write-InstallLog 'WARN' "Published DLL passed SHA-256 verification; transient publish-backup cleanup was non-fatal. FileState='$publishBackupState'; Path='$publishBackup'; Detail='$($_.Exception.Message)'"
     }
 }
 Write-InstallLog 'INFO' "New DLL atomically published. SHA256=$publishedDllHash"
