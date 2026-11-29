@@ -38,8 +38,10 @@ try {
     $actualHash = (Get-FileHash -LiteralPath $mismatch -Algorithm SHA256).Hash
     $wrongHash = ('0' * 64)
     if ($wrongHash -eq $actualHash) { $wrongHash = ('1' * 64) }
-    $mismatchResult = Register-MBInstallerPendingFileCleanup -Path $mismatch -AllowedRoot $install -ExpectedSha256 $wrongHash -QueuePath $queue -TransactionId ([guid]::NewGuid().ToString('D'))
-    if ($mismatchResult.Status -ne 'Deferred' -or -not (Test-Path -LiteralPath $mismatch)) { throw 'Hash mismatch did not preserve the candidate.' }
+    $mismatchRejected = $false
+    try { Register-MBInstallerPendingFileCleanup -Path $mismatch -AllowedRoot $install -ExpectedSha256 $wrongHash -QueuePath $queue -TransactionId ([guid]::NewGuid().ToString('D')) | Out-Null }
+    catch { $mismatchRejected = $true }
+    if (-not $mismatchRejected -or -not (Test-Path -LiteralPath $mismatch)) { throw 'Hash mismatch was not rejected while preserving the candidate.' }
 
     # Path traversal and foreign names must fail closed.
     $outside = Join-Path $data 'outside.bak'
