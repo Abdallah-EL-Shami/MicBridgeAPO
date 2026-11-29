@@ -110,7 +110,7 @@ $cleanupOnly = @('MicBridge.LegacyCleanupPlan.psm1','MicBridge.LegacyCleanupJour
 foreach ($name in $cleanupOnly) {
     if ($source.Contains($name) -or $workflow.Contains($name)) { throw "FAIL: unapproved legacy cleanup prototype is connected: $name" }
 }
-$modules = @('MicBridge.RecoveryJournal.psm1','MicBridge.InstallRollbackValidation.psm1','MicBridge.FullInstallRollbackExecutor.psm1','MicBridge.LegacyInstallAudit.psm1','MicBridge.RegistryAclRollback.psm1','MicBridge.InstallTransactionReceipt.psm1')
+$modules = @('MicBridge.RecoveryJournal.psm1','MicBridge.InstallerFileLifecycle.psm1','MicBridge.InstallRollbackValidation.psm1','MicBridge.FullInstallRollbackExecutor.psm1','MicBridge.LegacyInstallAudit.psm1','MicBridge.RegistryAclRollback.psm1','MicBridge.InstallTransactionReceipt.psm1')
 foreach ($name in $modules) {
     if (-not $source.Contains($name) -or -not $workflow.Contains($name)) { throw "FAIL: installer dependency is missing from source or package staging: $name" }
 }
