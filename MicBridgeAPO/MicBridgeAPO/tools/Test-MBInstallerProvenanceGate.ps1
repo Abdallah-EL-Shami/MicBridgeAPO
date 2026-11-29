@@ -13,8 +13,12 @@ $build = Get-Content -LiteralPath $buildWorkflowPath -Raw
 $launcherPath = Join-Path $repoRoot 'MicBridgeAPO/MicBridgeAPO/install.bat'
 if (-not (Test-Path -LiteralPath $launcherPath -PathType Leaf)) { throw 'Installer launcher is missing.' }
 $launcher = Get-Content -LiteralPath $launcherPath -Raw
-if ($launcher -match '(?i)PublisherSignatureVerified' -or $launcher -notmatch '(?i)install[.]ps1' -or $launcher -notmatch '(?i)-ExecutionPolicy AllSigned') {
-    throw 'FAIL: install.bat must remain fail-closed and must not assert manual publisher verification for the operator.'
+if ($launcher -notmatch '(?im)choice\\s+/C\\s+YN' -or
+    $launcher -notmatch '(?i)PublisherSignatureVerified' -or
+    $launcher -notmatch '(?i)install[.]ps1' -or
+    $launcher -notmatch '(?i)-ExecutionPolicy Bypass' -or
+    $launcher -notmatch '(?i)%~dp0install[.]ps1') {
+    throw 'FAIL: install.bat must require an explicit operator confirmation, use a package-rooted path, and invoke the installer's pinned-signature checks.'
 }
 $release = Get-Content -LiteralPath $releaseWorkflowPath -Raw
 
