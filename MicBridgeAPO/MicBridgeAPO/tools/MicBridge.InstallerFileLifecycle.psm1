@@ -72,7 +72,12 @@ function Write-MBInstallerCleanupQueue {
     try {
         [IO.File]::WriteAllText($temp,$json,(New-Object Text.UTF8Encoding($false)))
         if (Test-Path -LiteralPath $fullQueue -PathType Leaf) {
-            [IO.File]::Replace($temp,$fullQueue,$null,$true)
+            $backup = Join-Path $parent ('.MicBridgeAPO-cleanup-queue.' + [guid]::NewGuid().ToString('N') + '.bak')
+            if (Test-Path -LiteralPath $backup) { throw 'Deferred cleanup queue replacement backup already exists.' }
+            [IO.File]::Replace($temp,$fullQueue,$backup,$true)
+            if (Test-Path -LiteralPath $backup -PathType Leaf) {
+                try { [IO.File]::Delete($backup) } catch {}
+            }
         } elseif (Test-Path -LiteralPath $fullQueue) {
             throw 'Deferred cleanup queue destination is not a regular file.'
         } else {
