@@ -67,7 +67,7 @@ if ($installer -notmatch '(?s)-not\s+\$manualBootstrapTrustEstablished' -or
     throw 'FAIL: installer must require explicit manual bootstrap confirmation and pin every script/module signature to the release signer.'
 }
 $verifyIndex = $installer.IndexOf('Test-MBInstallProvenanceManifest',[StringComparison]::Ordinal)
-$elevationIndex = $installer.IndexOf('Start-Process powershell -Verb RunAs',[StringComparison]::Ordinal)
+$elevationIndex = $installer.IndexOf('Start-Process -FilePath',[StringComparison]::Ordinal)
 $diagnosticIndex = $installer.IndexOf('function Resolve-MBLogPath',[StringComparison]::Ordinal)
 $lockIndex = $installer.IndexOf('Enter-MBRecoveryOperationLock',[StringComparison]::Ordinal)
 if ($verifyIndex -lt 0 -or $elevationIndex -lt 0 -or $diagnosticIndex -lt 0 -or $lockIndex -lt 0 -or
@@ -176,7 +176,7 @@ if ($installer -notmatch '(?s)-not\s+\$manualBootstrapTrustEstablished' -or
     throw 'FAIL: installer must require explicit manual bootstrap confirmation and pin every script/module signature to the release signer.'
 }
 $verifyIndex = $installer.IndexOf('Test-MBInstallProvenanceManifest',[StringComparison]::Ordinal)
-$elevationIndex = $installer.IndexOf('Start-Process powershell -Verb RunAs',[StringComparison]::Ordinal)
+$elevationIndex = $installer.IndexOf('Start-Process -FilePath',[StringComparison]::Ordinal)
 $diagnosticIndex = $installer.IndexOf('function Resolve-MBLogPath',[StringComparison]::Ordinal)
 $lockIndex = $installer.IndexOf('Enter-MBRecoveryOperationLock',[StringComparison]::Ordinal)
 if ($verifyIndex -lt 0 -or $elevationIndex -lt 0 -or $diagnosticIndex -lt 0 -or $lockIndex -lt 0 -or
