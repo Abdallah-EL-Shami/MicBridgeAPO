@@ -100,6 +100,8 @@ try {
         DllNewSha256=('A' * 64)
         DllBackupPath=$backupDll
         DllBackupSha256=$backupDllHash
+        DllPublishBackupPath=$publishBak
+        DllPublishBackupSha256=$backupDllHash
         DllReplacementStarted=$true
     }
     [IO.File]::WriteAllText((Join-Path $transactionRoot 'state.json'),(ConvertTo-Json -InputObject $transactionState -Depth 5),(New-Object Text.UTF8Encoding($false)))
@@ -115,6 +117,17 @@ try {
     if((Get-FileHash -LiteralPath $publishBak -Algorithm SHA256).Hash -ne $publishHashBefore) {
         throw 'FAIL: read-only publish-backup audit modified the backup.'
     }
+
+    # An identical-content .bak at a different pathname must not inherit the
+    # transaction's classification: evidence is bound to the exact recorded path.
+    $unboundSameHashBak=Join-Path $install ('.MicBridgeAPO.publish.'+([guid]::NewGuid().ToString('N'))+'.bak')
+    [IO.File]::WriteAllBytes($unboundSameHashBak,$backupBytes)
+    $unboundSameHashAudit=Test-MBLegacyInstallationState -InstallDirectory $install -DataDirectory $data -RegistryRoot $registryRoot -ExpectedDeviceId $expectedDevice
+    $unboundSameHashFinding=@($unboundSameHashAudit.Findings | Where-Object { $_.Path -eq $unboundSameHashBak })
+    if($unboundSameHashFinding.Count -ne 1 -or $unboundSameHashFinding[0].Classification -ne 'UnclassifiedFile') {
+        throw 'FAIL: same-content publish backup at an unrecorded path inherited transaction evidence.'
+    }
+    Remove-Item -LiteralPath $unboundSameHashBak -Force
 
     # A second unknown .bak remains a hard blocker even beside a valid candidate.
     $unknownPublishBak=Join-Path $install ('.MicBridgeAPO.publish.'+([guid]::NewGuid().ToString('N'))+'.bak')
