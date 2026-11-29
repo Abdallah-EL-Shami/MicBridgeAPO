@@ -25,6 +25,59 @@ function Test-MBLegacyRegExport {
     } catch { return $false }
 }
 
+
+function Get-MBLegacyVerifiedPublishBackupHashes {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$DataDirectory)
+
+    # Evidence matching only: transaction JSON is unsigned and does not record
+    # the publish .bak pathname. This never proves ownership or permits deletion.
+    $verified = [Collections.Generic.Dictionary[string,int]]::new([StringComparer]::OrdinalIgnoreCase)
+    $dataFull = [IO.Path]::GetFullPath($DataDirectory).TrimEnd('\')
+    $backupRoot = Join-Path $dataFull 'dll-backups'
+    if (-not (Test-Path -LiteralPath $backupRoot -PathType Container)) { return $verified }
+    $backupRootItem = Get-Item -LiteralPath $backupRoot -Force -ErrorAction Stop
+    if (($backupRootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { return $verified }
+
+    $transactionDirectories = @(Get-ChildItem -LiteralPath $dataFull -Directory -Force -ErrorAction Stop |
+        Where-Object { $_.Name -match '^transactions-v2-\d{8}-\d{6}-\d{3}$' })
+    foreach ($transactionDirectory in $transactionDirectories) {
+        try {
+            if (($transactionDirectory.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
+            $statePath = Join-Path $transactionDirectory.FullName 'state.json'
+            if (-not (Test-Path -LiteralPath $statePath -PathType Leaf)) { continue }
+            $stateItem = Get-Item -LiteralPath $statePath -Force -ErrorAction Stop
+            if (($stateItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
+            $state = [IO.File]::ReadAllText($statePath) | ConvertFrom-Json -ErrorAction Stop
+
+            $transactionId = [guid]::Empty
+            if (-not [guid]::TryParse([string]$state.TransactionId,[ref]$transactionId)) { continue }
+            if ($state.DllExisted -isnot [bool] -or -not $state.DllExisted) { continue }
+            if ($state.DllReplacementStarted -isnot [bool] -or -not $state.DllReplacementStarted) { continue }
+            $originalHash = [string]$state.DllOriginalSha256
+            $backupHash = [string]$state.DllBackupSha256
+            if ($originalHash -notmatch '^[A-Fa-f0-9]{64}$' -or
+                $backupHash -notmatch '^[A-Fa-f0-9]{64}$' -or
+                -not $originalHash.Equals($backupHash,[StringComparison]::OrdinalIgnoreCase)) { continue }
+
+            $recordedBackup = [string]$state.DllBackupPath
+            if ([string]::IsNullOrWhiteSpace($recordedBackup)) { continue }
+            $recordedFull = [IO.Path]::GetFullPath($recordedBackup)
+            if ([IO.Path]::GetDirectoryName($recordedFull).TrimEnd('\') -ine $backupRoot.TrimEnd('\')) { continue }
+            if ([IO.Path]::GetFileName($recordedFull) -notmatch '^MicBridge-[A-Za-z0-9._-]+\.dll$') { continue }
+            if (-not (Test-Path -LiteralPath $recordedFull -PathType Leaf)) { continue }
+            $backupItem = Get-Item -LiteralPath $recordedFull -Force -ErrorAction Stop
+            if (($backupItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
+            $actualHash = (Get-FileHash -LiteralPath $recordedFull -Algorithm SHA256 -ErrorAction Stop).Hash
+            if (-not $actualHash.Equals($backupHash,[StringComparison]::OrdinalIgnoreCase)) { continue }
+
+            if (-not $verified.ContainsKey($originalHash)) { $verified.Add($originalHash,0) }
+            $verified[$originalHash] = $verified[$originalHash] + 1
+        } catch { continue }
+    }
+    return $verified
+}
+
 function Test-MBLegacyInstallationState {
     [CmdletBinding()]
     param(
@@ -40,6 +93,7 @@ function Test-MBLegacyInstallationState {
     $RegistryRoot=$RegistryRoot.TrimEnd('\')
     $installFull=[IO.Path]::GetFullPath($InstallDirectory).TrimEnd('\')
     $dataFull=[IO.Path]::GetFullPath($DataDirectory).TrimEnd('\')
+    $verifiedPublishBackupHashes=Get-MBLegacyVerifiedPublishBackupHashes -DataDirectory $dataFull
     $clsid='{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}'
     $registryHiveName=if($RegistryRoot.StartsWith('HKLM:',[StringComparison]::OrdinalIgnoreCase)) {'HKEY_LOCAL_MACHINE'} else {'HKEY_CURRENT_USER'}
     $registrySubRoot=$RegistryRoot.Substring(5).Trim('\')
@@ -199,6 +253,13 @@ function Test-MBLegacyInstallationState {
                 $classification='UnclassifiedFile'
                 if($directory.Name -eq 'InstallDirectory' -and $item.Name -ieq 'MicBridgeAPO.dll') {
                     $classification='MicBridgeBinaryCandidate'
+                } elseif($directory.Name -eq 'InstallDirectory' -and
+                    $item.Name -match '^\.MicBridgeAPO\.publish\.[0-9a-fA-F]{32}\.bak$' -and
+                    ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0) {
+                    $publishHash=(Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256 -ErrorAction Stop).Hash
+                    if($verifiedPublishBackupHashes.ContainsKey($publishHash) -and $verifiedPublishBackupHashes[$publishHash] -eq 1) {
+                        $classification='MicBridgeContentVerifiedPublishBackupCandidate'
+                    }
                 } elseif($directory.Name -eq 'InstallDirectory' -and $item.Name -in @('MicBridgeUI.ps1','MicBridgeUI.bat','uninstall.ps1','uninstall.bat')) {
                     $classification='MicBridgeSupportFileCandidate'
                 } elseif($directory.Name -eq 'DataDirectory' -and $item.Name -in @('backup.json','composite-efx-backup.json','control.ini','MicBridge.ini','MicBridge.log','desktop-shortcut.sha256','previous-clsid.reg','previous-audioengine-apo.reg')) {
@@ -225,13 +286,13 @@ function Test-MBLegacyInstallationState {
         }
     }
 
-    $legacyArtifacts=@($findings | Where-Object { $_.Classification -in @('MicBridgeCandidate','MicBridgeBinaryCandidate','MicBridgeSupportFileCandidate','MicBridgeRecoveryEvidence') })
+    $legacyArtifacts=@($findings | Where-Object { $_.Classification -in @('MicBridgeCandidate','MicBridgeBinaryCandidate','MicBridgeSupportFileCandidate','MicBridgeRecoveryEvidence','MicBridgeContentVerifiedPublishBackupCandidate') })
     if(-not $IgnoreLegacyRecoveryBackups -and $baselineAssessment -eq 'NotPresent' -and $legacyArtifacts.Count -gt 0) {
         $baselineAssessment='Missing'
         $findings.Add([pscustomobject]@{Kind='PermanentBackup';Name='backup.json';Classification='MissingPermanentBackup';Path=$backupJson;ServerPath=$null;Sha256=$null})
     }
     $ambiguous=@($findings | Where-Object { $_.Classification -in @('Ambiguous','Unreadable','MissingOrUnresolvedServer','InvalidServerPath','ForeignOrSharedServer','UnclassifiedFile','ReparsePointPreserved','InvalidOrInsufficient','MissingPermanentBackup') })
-    $candidate=@($findings | Where-Object { $_.Classification -in @('MicBridgeCandidate','MicBridgeBinaryCandidate','MicBridgeSupportFileCandidate','MicBridgeRecoveryEvidence','StructurallyValidCandidate') })
+    $candidate=@($findings | Where-Object { $_.Classification -in @('MicBridgeCandidate','MicBridgeBinaryCandidate','MicBridgeSupportFileCandidate','MicBridgeRecoveryEvidence','MicBridgeContentVerifiedPublishBackupCandidate','StructurallyValidCandidate') })
     $outcome=if($ambiguous.Count -gt 0) {'ReviewRequired'} elseif($candidate.Count -gt 0) {'InventoryOnly'} else {'NoLegacyResidueDetected'}
 
     [pscustomobject]@{
