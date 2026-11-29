@@ -424,7 +424,7 @@ if ($found.Count -eq 0) {
     Write-Host "بعد ذلك أعد تشغيل المثبّت."
     Write-Host "لم تبدأ تغييرات التثبيت؛ أُوقف الفحص قبل إنشاء معاملة التثبيت أو تعديل إعدادات Registry."
     Write-Host "سجل التشخيص: $installLog" -ForegroundColor Yellow
-    return
+    exit 3
 }
 if ($found.Count -gt 1) { $found | Format-Table | Out-String | Write-Host; throw "أكثر من جهاز يطابق الاسم. اكتب اسمًا أدق عبر -DeviceName" }
 $dev = $found[0]
