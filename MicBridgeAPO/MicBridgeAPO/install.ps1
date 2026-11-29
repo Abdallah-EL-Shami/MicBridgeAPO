@@ -67,7 +67,7 @@ if (-not $isAdmin) {
     $a = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -DeviceName `"$DeviceName`" -DllSource `"$DllSource`" -PublisherSignatureVerified"
     $elevatedProcess = $null
     try {
-        $elevatedProcess = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\\WindowsPowerShell\\v1.0\\powershell.exe') -Verb RunAs -ArgumentList $a -Wait -PassThru -ErrorAction Stop
+        $elevatedProcess = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -Verb RunAs -ArgumentList $a -Wait -PassThru -ErrorAction Stop
     }
     finally { Close-MBInstallProvenanceLeases -Verification $verifiedPackage }
     if ($null -eq $elevatedProcess) { exit 1 }
