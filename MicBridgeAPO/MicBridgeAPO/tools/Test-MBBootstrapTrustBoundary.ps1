@@ -45,7 +45,11 @@ $revocationDesign = [IO.File]::ReadAllText($launcherDesignPath)
 $signatureTest = [IO.File]::ReadAllText($signatureTestPath)
 $launcherTest = [IO.File]::ReadAllText($launcherTestPath)
 
-if ($batch -notmatch '(?im)^\s*powershell\.exe\s+-NoProfile\s+-ExecutionPolicy\s+AllSigned\s+-File\s+"%~dp0install\.ps1"\s*$signatureLoopIndex = $installer.IndexOf('foreach ($scriptFile in $packageScripts)',[StringComparison]::Ordinal)
+if ($batch -notmatch '(?im)^\s*powershell\.exe\s+-NoProfile\s+-ExecutionPolicy\s+AllSigned\s+-File\s+"%~dp0install\.ps1"\s*$') {
+    throw 'FAIL: install.bat must use the package-relative installer path and enforce AllSigned before PowerShell executes the installer.'
+}
+
+$signatureLoopIndex = $installer.IndexOf('foreach ($scriptFile in $packageScripts)',[StringComparison]::Ordinal)
 $signatureCallIndex = $installer.IndexOf('Get-AuthenticodeSignature -FilePath $scriptFile.FullName',[StringComparison]::Ordinal)
 $manualTrustIndex = $installer.IndexOf('if (-not $PublisherSignatureVerified)',[StringComparison]::Ordinal)
 $scriptSignatureIndex = $installer.IndexOf('Get-AuthenticodeSignature -FilePath $scriptFile.FullName',[StringComparison]::Ordinal)
