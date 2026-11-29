@@ -64,7 +64,7 @@ if ($expectedPackageDll.Count -ne 1 -or
 # رفع الصلاحيات تلقائيًا
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $isAdmin) {
-    $a = "-NoProfile -ExecutionPolicy Bypass -NoExit -File `"$PSCommandPath`" -DeviceName `"$DeviceName`" -DllSource `"$DllSource`" -PublisherSignatureVerified"
+    $a = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -DeviceName `"$DeviceName`" -DllSource `"$DllSource`" -PublisherSignatureVerified"
     $elevatedProcess = $null
     try {
         $elevatedProcess = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\\WindowsPowerShell\\v1.0\\powershell.exe') -Verb RunAs -ArgumentList $a -Wait -PassThru -ErrorAction Stop
@@ -135,7 +135,7 @@ try {
     Import-Module -Name $recoveryModule -Force -ErrorAction Stop
     $operationLockPath = Join-Path $dataDir 'operation'
     $operationLock = Enter-MBRecoveryOperationLock -Path $operationLockPath -TimeoutSeconds 0
-    $fileLifecycleModule = Join-Path $PSScriptRoot 'tools\\MicBridge.InstallerFileLifecycle.psm1'
+    $fileLifecycleModule = Join-Path $PSScriptRoot 'tools\MicBridge.InstallerFileLifecycle.psm1'
     if (-not (Test-Path -LiteralPath $fileLifecycleModule -PathType Leaf)) {
         throw "Installer file lifecycle manager is missing: $fileLifecycleModule"
     }
