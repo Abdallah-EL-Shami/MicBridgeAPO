@@ -32,7 +32,7 @@ try {
         throw 'Deferred cleanup did not complete after the external handle was released.'
     }
 
-    # A mismatched hash must preserve the file and keep a warning-worthy queue entry.
+    # A mismatched hash must be rejected and the file preserved.
     $mismatch = Join-Path $install ('.MicBridgeAPO.publish.' + [guid]::NewGuid().ToString('N') + '.bak')
     [IO.File]::WriteAllText($mismatch,'do-not-delete')
     $actualHash = (Get-FileHash -LiteralPath $mismatch -Algorithm SHA256).Hash
