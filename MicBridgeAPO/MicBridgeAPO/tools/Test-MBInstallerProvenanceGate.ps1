@@ -76,7 +76,8 @@ if ($publishCleanupBlock -notmatch '(?s)try\s*\{.*Register-MBInstallerPendingFil
     throw 'FAIL: transient publish-backup cleanup must be warning-only and must not abort/rollback a verified DLL publish.'
 }
 $moduleText = Get-Content -LiteralPath $lifecycleModulePath -Raw
-foreach ($required in @('Get-MBInstallerCleanupCandidate','ReparsePoint','OrdinalIgnoreCase','ExpectedSha256','pending-file-cleanup','Invoke-MBInstallerPendingFileCleanup')) {
+if (-not $installer.Contains('pending-file-cleanup.json')) { throw 'FAIL: installer must persist deferred cleanup records outside the transaction snapshot.' }
+foreach ($required in @('Get-MBInstallerCleanupCandidate','ReparsePoint','OrdinalIgnoreCase','ExpectedSha256','Invoke-MBInstallerPendingFileCleanup')) {
     if (-not $moduleText.Contains($required)) { throw "FAIL: installer file lifecycle safety invariant is missing: $required" }
 }
 
