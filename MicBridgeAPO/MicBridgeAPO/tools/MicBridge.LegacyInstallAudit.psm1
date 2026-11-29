@@ -85,8 +85,10 @@ function Get-MBLegacyVerifiedPublishBackupHashes {
             $actualBackupHash = (Get-FileHash -LiteralPath $recordedFull -Algorithm SHA256 -ErrorAction Stop).Hash
             if (-not $actualBackupHash.Equals($backupHash,[StringComparison]::OrdinalIgnoreCase)) { continue }
 
-            $recordedPublish = [string]$state.DllPublishBackupPath
-            $publishHash = [string]$state.DllPublishBackupSha256
+            $publishPathProperty = $state.PSObject.Properties['DllPublishBackupPath']
+            $publishHashProperty = $state.PSObject.Properties['DllPublishBackupSha256']
+            $recordedPublish = if ($publishPathProperty) { [string]$publishPathProperty.Value } else { $null }
+            $publishHash = if ($publishHashProperty) { [string]$publishHashProperty.Value } else { $null }
             if ([string]::IsNullOrWhiteSpace($recordedPublish) -and [string]::IsNullOrWhiteSpace($publishHash)) {
                 # Backward-compatible evidence for transactions predating exact path recording.
                 if (-not $verified.ContainsKey($originalHash)) { $verified.Add($originalHash,0) }
