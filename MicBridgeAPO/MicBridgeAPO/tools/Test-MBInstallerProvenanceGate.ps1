@@ -14,7 +14,7 @@ $build = Get-Content -LiteralPath $buildWorkflowPath -Raw
 $launcherPath = Join-Path $repoRoot 'MicBridgeAPO/MicBridgeAPO/install.bat'
 if (-not (Test-Path -LiteralPath $launcherPath -PathType Leaf)) { throw 'Installer launcher is missing.' }
 $launcher = Get-Content -LiteralPath $launcherPath -Raw
-if ($launcher -notmatch '(?im)choice\\s+/C\\s+YN' -or
+if ($launcher -notmatch '(?im)choice\s+/C\s+YN' -or
     $launcher -notmatch '(?i)PublisherSignatureVerified' -or
     $launcher -notmatch '(?i)install[.]ps1' -or
     $launcher -notmatch '(?i)-ExecutionPolicy Bypass' -or
@@ -66,8 +66,8 @@ $publishCleanupCall = $installer.IndexOf('Register-MBInstallerPendingFileCleanup
 if ($lifecycleImport -lt 0 -or $publishHashCheck -lt 0 -or $publishCleanupCall -le $publishHashCheck) {
     throw 'FAIL: isolated file lifecycle manager must be loaded and transient publish cleanup must occur only after published DLL hash verification.'
 }
-$publishCleanupStart = $installer.IndexOf("if ($publishBackup -and (Test-Path -LiteralPath $publishBackup",[StringComparison]::Ordinal)
-$publishCleanupEnd = $installer.IndexOf("Write-InstallLog 'INFO' \"New DLL atomically published.",[StringComparison]::Ordinal)
+$publishCleanupStart = $installer.IndexOf('if ($publishBackup -and (Test-Path -LiteralPath $publishBackup',[StringComparison]::Ordinal)
+$publishCleanupEnd = $installer.IndexOf('Write-InstallLog ''INFO'' "New DLL atomically published.',[StringComparison]::Ordinal)
 if ($publishCleanupStart -lt 0 -or $publishCleanupEnd -le $publishCleanupStart) { throw 'FAIL: transient publish-backup cleanup block is missing.' }
 $publishCleanupBlock = $installer.Substring($publishCleanupStart,$publishCleanupEnd-$publishCleanupStart)
 if ($publishCleanupBlock -notmatch '(?s)try\s*\{.*Register-MBInstallerPendingFileCleanup.*\}\s*catch\s*\{.*Write-InstallLog ''WARN''' -or
