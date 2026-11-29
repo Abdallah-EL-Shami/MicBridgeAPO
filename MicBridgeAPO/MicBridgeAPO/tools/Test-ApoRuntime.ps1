@@ -110,6 +110,10 @@ if ($after.Count -gt 0) {
     foreach ($line in $before) { $beforeSet[$line] = $true }
     foreach ($line in $after) { if (-not $beforeSet.ContainsKey($line)) { $newLog += $line } }
 }
+$historicalLog = @($before | Where-Object {
+    $_ -match 'DllGetClassObject entry|ClassFactory::CreateInstance|NonDelegatingQueryInterface|Initialize (succeeded|rejected)|Is(Input|Output)FormatSupported (accepted|rejected)|LockForProcess (entered|succeeded|rejected)|APOProcess summary|Started: rate=|Stopped: tx='
+})
+$historicalLog = @($historicalLog | Select-Object -Last 80)
 $stoppedLine = @($newLog | Where-Object { $_ -match 'Stopped: tx=\d+ rx=\d+' } | Select-Object -Last 1)
 $txPackets = 0; $rxPackets = 0; $sendRingDrops = 0; $recvRingDrops = 0
 if ($stoppedLine.Count -gt 0 -and $stoppedLine[0] -match 'Stopped: tx=(\d+) rx=(\d+)') {
@@ -170,7 +174,11 @@ $report.Add("Send ring drops: $sendRingDrops")
 $report.Add("Receive ring drops: $recvRingDrops")
 $report.Add("UDP/58710 owners after capture: $($udpOwnersAfter.Count)")
 foreach ($owner in $udpOwnersAfter) { $report.Add(("UDP after: {0}:{1} PID={2} Process={3}" -f $owner.Address,$owner.Port,$owner.PID,$owner.Process)) }
-$report.Add('--- Runtime checkpoints ---')
+$report.Add('Checkpoint scope: Runtime checkpoints below use only log lines newly appended during this capture window; earlier events are reported separately.')
+$report.Add("Historical relevant log lines before capture: $($historicalLog.Count) (last 80 maximum)")
+$report.Add('--- Historical evidence before test window ---')
+foreach ($line in $historicalLog) { $report.Add("HISTORICAL: $line") }
+$report.Add('--- Runtime checkpoints (new events during test window only) ---')
 foreach ($entry in $checks.GetEnumerator()) { $report.Add(("{0}: {1}" -f $entry.Key, $entry.Value)) }
 $report.Add("Interface QI successes: $($qiSuccesses.Count)")
 foreach ($line in $qiResults) { $report.Add("QI: $line") }
