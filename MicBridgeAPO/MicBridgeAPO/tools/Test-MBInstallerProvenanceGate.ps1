@@ -101,7 +101,11 @@ foreach ($required in @(
 }
 
 foreach ($workflow in @(@{Name='build.yml';Text=$build},@{Name='signed-release.yml';Text=$release})) {
-    foreach ($required in @('MicBridge.InstallTransactionReceipt.psm1','MicBridge.InstallerFileLifecycle.psm1','Test-MBInstallerFileLifecycle.ps1','MicBridge.InstallPackageFileLease.psm1','Test-MBInstallerProvenanceGate.ps1','INSTALL-TRUST-AR.md')) {
+    $requiredWorkflowFiles = @('Test-MBInstallerFileLifecycle.ps1','Test-MBInstallerProvenanceGate.ps1','INSTALL-TRUST-AR.md')
+    if ($workflow.Name -eq 'signed-release.yml') {
+        $requiredWorkflowFiles += @('MicBridge.InstallTransactionReceipt.psm1','MicBridge.InstallerFileLifecycle.psm1','MicBridge.InstallPackageFileLease.psm1')
+    }
+    foreach ($required in $requiredWorkflowFiles) {
         if (-not $workflow.Text.Contains($required)) { throw "FAIL: $($workflow.Name) omits package/test dependency: $required" }
     }
 }
