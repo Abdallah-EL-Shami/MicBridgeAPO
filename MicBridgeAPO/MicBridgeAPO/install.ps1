@@ -65,9 +65,13 @@ if ($expectedPackageDll.Count -ne 1 -or
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $isAdmin) {
     $a = "-NoProfile -ExecutionPolicy Bypass -NoExit -File `"$PSCommandPath`" -DeviceName `"$DeviceName`" -DllSource `"$DllSource`" -PublisherSignatureVerified"
-    try { Start-Process powershell -Verb RunAs -ArgumentList $a }
+    $elevatedProcess = $null
+    try {
+        $elevatedProcess = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\\WindowsPowerShell\\v1.0\\powershell.exe') -Verb RunAs -ArgumentList $a -Wait -PassThru -ErrorAction Stop
+    }
     finally { Close-MBInstallProvenanceLeases -Verification $verifiedPackage }
-    exit
+    if ($null -eq $elevatedProcess) { exit 1 }
+    exit ([int]$elevatedProcess.ExitCode)
 }
 
 # Establish operation-specific diagnostics before acquiring locks or running preflight.
@@ -131,6 +135,22 @@ try {
     Import-Module -Name $recoveryModule -Force -ErrorAction Stop
     $operationLockPath = Join-Path $dataDir 'operation'
     $operationLock = Enter-MBRecoveryOperationLock -Path $operationLockPath -TimeoutSeconds 0
+    $fileLifecycleModule = Join-Path $PSScriptRoot 'tools\\MicBridge.InstallerFileLifecycle.psm1'
+    if (-not (Test-Path -LiteralPath $fileLifecycleModule -PathType Leaf)) {
+        throw "Installer file lifecycle manager is missing: $fileLifecycleModule"
+    }
+    Import-Module -Name $fileLifecycleModule -Force -ErrorAction Stop
+    $pendingCleanupQueue = Join-Path $dataDir 'pending-file-cleanup.json'
+    if (Test-Path -LiteralPath $pendingCleanupQueue -PathType Leaf) {
+        try {
+            foreach ($cleanupResult in @(Invoke-MBInstallerPendingFileCleanup -QueuePath $pendingCleanupQueue -AllowedRoot $installDir)) {
+                $cleanupLevel = if ($cleanupResult.Status -eq 'Deleted' -or $cleanupResult.Status -eq 'AlreadyAbsent') { 'INFO' } else { 'WARN' }
+                Write-EarlyInstallLog $cleanupLevel "Deferred transient-file cleanup: Path='$($cleanupResult.Path)'; Status='$($cleanupResult.Status)'; Detail='$($cleanupResult.Message)'"
+            }
+        } catch {
+            Write-EarlyInstallLog 'WARN' "Deferred transient-file cleanup queue was preserved; no install files were deleted by this failed queue pass. $($_.Exception.Message)"
+        }
+    }
 } catch {
     Write-EarlyInstallLog 'ERROR' "Installer could not initialize its recovery lock/module; installation did not start. $($_.Exception.ToString())"
     Write-RecoveryLog 'ERROR' "Installer initialization failed before any installation changes. $($_.Exception.ToString())"
@@ -769,7 +789,16 @@ if (-not [string]::Equals($publishedDllHash,$dllSourceHash,[StringComparison]::O
     throw 'Published DLL hash differs from the verified package source.'
 }
 if ($publishBackup -and (Test-Path -LiteralPath $publishBackup -PathType Leaf)) {
-    Remove-Item -LiteralPath $publishBackup -Force -ErrorAction Stop
+    try {
+        if ([string]::IsNullOrWhiteSpace([string]$transactionState.DllOriginalSha256)) {
+            throw 'Transaction snapshot has no original DLL hash; preserving the transient publish backup.'
+        }
+        $cleanupResult = Register-MBInstallerPendingFileCleanup -Path $publishBackup -AllowedRoot $installDir -ExpectedSha256 ([string]$transactionState.DllOriginalSha256) -QueuePath $pendingCleanupQueue -TransactionId ([string]$transactionState.TransactionId)
+        $cleanupLevel = if ($cleanupResult.Status -eq 'Deleted' -or $cleanupResult.Status -eq 'AlreadyAbsent') { 'INFO' } else { 'WARN' }
+        Write-InstallLog $cleanupLevel "Transient publish-backup lifecycle: Path='$($cleanupResult.Path)'; Status='$($cleanupResult.Status)'; Detail='$($cleanupResult.Message)'"
+    } catch {
+        Write-InstallLog 'WARN' "Published DLL passed SHA-256 verification; transient publish backup was retained because cleanup could not be completed safely. Path='$publishBackup'; Detail='$($_.Exception.Message)'"
+    }
 }
 Write-InstallLog 'INFO' "New DLL atomically published. SHA256=$publishedDllHash"
 foreach ($f in 'MicBridgeUI.ps1','MicBridgeUI.bat','uninstall.ps1','uninstall.bat') { if (Test-Path (Join-Path $PSScriptRoot $f)) { Copy-Item (Join-Path $PSScriptRoot $f) $installDir -Force } }
@@ -951,6 +980,7 @@ Write-Host "إن لم يعمل فأعد تشغيل الجهاز مرة واحد�
     Write-Host "فشل التثبيت: $($failure.Exception.Message)" -ForegroundColor Red
     Write-Host "سجل التثبيت: $installLog" -ForegroundColor Yellow
     Write-Warning "قد تكون بعض تغييرات Registry قد نُفذت. لا تشغّل uninstall.bat ولا تحذف backup.json؛ أرسل Install.log للمراجعة."
+    exit 1
 } finally {
     # Release all verified package handles on success and every rollback/error path.
     # The elevated child re-verifies and acquires its own leases after UAC.
