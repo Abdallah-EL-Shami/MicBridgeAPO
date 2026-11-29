@@ -27,7 +27,7 @@ $manualTrustIndex = $installer.IndexOf('if (-not $PublisherSignatureVerified)',[
 $scriptSignatureIndex = $installer.IndexOf('Get-AuthenticodeSignature -FilePath $scriptFile.FullName',[StringComparison]::Ordinal)
 $verifierImportIndex = $installer.IndexOf('Import-Module -Name $provenanceVerifier',[StringComparison]::Ordinal)
 $manifestVerifyIndex = $installer.IndexOf('Test-MBInstallProvenanceManifest',[StringComparison]::Ordinal)
-$elevationIndex = $installer.IndexOf('Start-Process powershell -Verb RunAs',[StringComparison]::Ordinal)
+$elevationIndex = $installer.IndexOf('Start-Process -FilePath',[StringComparison]::Ordinal)
 $diagnosticsIndex = $installer.IndexOf('# Establish operation-specific diagnostics',[StringComparison]::Ordinal)
 if ($manualTrustIndex -lt 0 -or $scriptSignatureIndex -le $manualTrustIndex -or
     $verifierImportIndex -le $scriptSignatureIndex -or $manifestVerifyIndex -le $verifierImportIndex -or
