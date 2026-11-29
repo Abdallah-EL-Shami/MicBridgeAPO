@@ -162,7 +162,13 @@ Assert-Contains $installer 'function Write-JsonAtomic' 'Installer writes recover
 Assert-Contains $installer '\[IO\.File\]::Replace' 'Atomic JSON helper replaces an existing snapshot atomically'
 Assert-Contains $installer '\$publishBackup\s*=\s*Join-Path\s+\$installDir' 'DLL publication keeps a same-directory copy of the previous image'
 Assert-Contains $installer '\[IO\.File\]::Replace\(\$stagedDll,\$installedDll,\$publishBackup,\$false\)' 'DLL publication never uses a null replacement backup'
-Assert-Contains $installer 'Remove-Item -LiteralPath \$publishBackup' 'DLL publication removes its temporary previous-image copy only after hash verification'
+Assert-Contains $installer 'Register-MBInstallerPendingFileCleanup -Path \\$publishBackup -AllowedRoot \\$installDir -ExpectedSha256 \(\[string\]\$transactionState\.DllOriginalSha256\)' 'DLL publication registers its temporary previous-image copy for hash-verified cleanup'
+$publishedHashCheckIndex = $installer.IndexOf('if (-not [string]::Equals($publishedDllHash,$dllSourceHash',[StringComparison]::Ordinal)
+$pendingCleanupIndex = $installer.IndexOf('Register-MBInstallerPendingFileCleanup -Path $publishBackup',[StringComparison]::Ordinal)
+if ($publishedHashCheckIndex -lt 0 -or $pendingCleanupIndex -le $publishedHashCheckIndex) {
+    throw 'FAIL: temporary previous-image cleanup must be registered only after the newly published DLL passes its package hash check.'
+}
+Write-Host 'PASS: temporary previous-image cleanup is gated by successful published-DLL hash verification'
 Assert-Contains $installer '\$replacementBackup\s*=\s*Join-Path\s+\$directory' 'Atomic JSON replacement uses a same-directory backup file'
 Assert-Contains $installer '\[IO\.File\]::Replace\(\$temp,\s*\$Path,\s*\$replacementBackup,\s*\$true\)' 'Atomic JSON replacement never passes an empty backup path'
 Assert-Contains $installer 'Remove-Item -LiteralPath \$replacementBackup' 'Atomic JSON replacement cleans up its temporary backup'
