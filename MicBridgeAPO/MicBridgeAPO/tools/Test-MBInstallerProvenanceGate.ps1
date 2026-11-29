@@ -3,9 +3,10 @@ Set-StrictMode -Version Latest
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
 $installerPath = Join-Path $repoRoot 'MicBridgeAPO/MicBridgeAPO/install.ps1'
+$lifecycleModulePath = Join-Path $repoRoot 'MicBridgeAPO/MicBridgeAPO/tools/MicBridge.InstallerFileLifecycle.psm1'
 $buildWorkflowPath = Join-Path $repoRoot '.github/workflows/build.yml'
 $releaseWorkflowPath = Join-Path $repoRoot '.github/workflows/signed-release.yml'
-foreach ($path in @($installerPath,$buildWorkflowPath,$releaseWorkflowPath)) {
+foreach ($path in @($installerPath,$buildWorkflowPath,$releaseWorkflowPath,$lifecycleModulePath)) {
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Required provenance integration file is missing: $path" }
 }
 $installer = Get-Content -LiteralPath $installerPath -Raw
@@ -59,6 +60,25 @@ if ($installer -notmatch '(?s)-not\s+\$manualBootstrapTrustEstablished' -or
     throw 'FAIL: installer must fail closed without manual trust and signed package evidence.'
 }
 
+$lifecycleImport = $installer.IndexOf('Import-Module -Name $fileLifecycleModule',[StringComparison]::Ordinal)
+$publishHashCheck = $installer.IndexOf('$publishedDllHash = (Get-FileHash -LiteralPath $installedDll',[StringComparison]::Ordinal)
+$publishCleanupCall = $installer.IndexOf('Register-MBInstallerPendingFileCleanup',[StringComparison]::Ordinal)
+if ($lifecycleImport -lt 0 -or $publishHashCheck -lt 0 -or $publishCleanupCall -le $publishHashCheck) {
+    throw 'FAIL: isolated file lifecycle manager must be loaded and transient publish cleanup must occur only after published DLL hash verification.'
+}
+$publishCleanupStart = $installer.IndexOf("if ($publishBackup -and (Test-Path -LiteralPath $publishBackup",[StringComparison]::Ordinal)
+$publishCleanupEnd = $installer.IndexOf("Write-InstallLog 'INFO' \"New DLL atomically published.",[StringComparison]::Ordinal)
+if ($publishCleanupStart -lt 0 -or $publishCleanupEnd -le $publishCleanupStart) { throw 'FAIL: transient publish-backup cleanup block is missing.' }
+$publishCleanupBlock = $installer.Substring($publishCleanupStart,$publishCleanupEnd-$publishCleanupStart)
+if ($publishCleanupBlock -notmatch '(?s)try\s*\{.*Register-MBInstallerPendingFileCleanup.*\}\s*catch\s*\{.*Write-InstallLog ''WARN''' -or
+    $publishCleanupBlock -match 'Remove-Item.*ErrorAction Stop') {
+    throw 'FAIL: transient publish-backup cleanup must be warning-only and must not abort/rollback a verified DLL publish.'
+}
+$moduleText = Get-Content -LiteralPath $lifecycleModulePath -Raw
+foreach ($required in @('Get-MBInstallerCleanupCandidate','ReparsePoint','OrdinalIgnoreCase','ExpectedSha256','pending-file-cleanup','Invoke-MBInstallerPendingFileCleanup')) {
+    if (-not $moduleText.Contains($required)) { throw "FAIL: installer file lifecycle safety invariant is missing: $required" }
+}
+
 $receiptCreate = $installer.IndexOf('New-MBInstallTransactionReceipt',[StringComparison]::Ordinal)
 $receiptVerify = $installer.IndexOf('Test-MBInstallTransactionReceipt -ReceiptPath $receiptPath -VerifyInstalledFiles',[StringComparison]::Ordinal)
 $success = $installer.IndexOf("Write-InstallLog 'INFO' 'Installation completed successfully.'",[StringComparison]::Ordinal)
@@ -80,7 +100,7 @@ foreach ($required in @(
 }
 
 foreach ($workflow in @(@{Name='build.yml';Text=$build},@{Name='signed-release.yml';Text=$release})) {
-    foreach ($required in @('MicBridge.InstallTransactionReceipt.psm1','MicBridge.InstallPackageFileLease.psm1','Test-MBInstallerProvenanceGate.ps1','INSTALL-TRUST-AR.md')) {
+    foreach ($required in @('MicBridge.InstallTransactionReceipt.psm1','MicBridge.InstallerFileLifecycle.psm1','Test-MBInstallerFileLifecycle.ps1','MicBridge.InstallPackageFileLease.psm1','Test-MBInstallerProvenanceGate.ps1','INSTALL-TRUST-AR.md')) {
         if (-not $workflow.Text.Contains($required)) { throw "FAIL: $($workflow.Name) omits package/test dependency: $required" }
     }
 }
