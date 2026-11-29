@@ -123,7 +123,43 @@ if ($stoppedLine.Count -gt 0 -and $stoppedLine[0] -match 'Stopped: tx=(\d+) rx=(
 $qiResults = @($newLog | Where-Object {
     $_ -match 'MicBridgeAPO::NonDelegatingQueryInterface iid=.* hr=0x[0-9A-Fa-f]{8}'
 })
-$qiSuccesses = @($qiResults | Where-Object { $_ -match 'hr=0x00000000
+$qiSuccesses = @($qiResults | Where-Object { $_ -match 'hr=0x00000000$' })
+$qiFailures = @($qiResults | Where-Object { $_ -match 'hr=0x(?!00000000)[0-9A-Fa-f]{8}$' })
+$createInstanceSuccess = [bool]($newLog -match 'ClassFactory::CreateInstance nondelegating QI hr=0x00000000')
+$initializeSuccess = [bool]($newLog -match 'Initialize succeeded')
+$formatAcceptedLines = @($newLog | Where-Object { $_ -match 'Is(Input|Output)FormatSupported accepted hr=0x00000000' })
+$formatRejectedLines = @($newLog | Where-Object { $_ -match 'Is(Input|Output)FormatSupported rejected hr=0x[0-9A-Fa-f]{8}' })
+$lockSuccess = [bool]($newLog -match 'LockForProcess succeeded')
+$processSummary = @($newLog | Where-Object { $_ -match 'APOProcess summary: calls=\d+ frames=\d+' } | Select-Object -Last 1)
+$processCalls = 0; $processFrames = 0
+if ($processSummary.Count -gt 0 -and $processSummary[0] -match 'calls=(\d+) frames=(\d+)') {
+    $processCalls = [int64]$Matches[1]
+    $processFrames = [int64]$Matches[2]
+}
+$checks = [ordered]@{
+    DllGetClassObject = [bool]($newLog -match 'DllGetClassObject entry')
+    FactoryCreateInstanceRequested = [bool]($newLog -match 'ClassFactory::CreateInstance requested')
+    FactoryCreateInstanceSucceeded = $createInstanceSuccess
+    InterfaceQuerySucceeded = ($qiSuccesses.Count -gt 0)
+    InterfaceQueryFailures = ($qiFailures.Count -gt 0)
+    InitializeSucceeded = $initializeSuccess
+    FormatAccepted = ($formatAcceptedLines.Count -gt 0)
+    FormatRejected = ($formatRejectedLines.Count -gt 0)
+    LockForProcessSucceeded = $lockSuccess
+    UdpBridgeStarted = [bool]($newLog -match 'Started: rate=')
+    UdpReceiveBindFailed = [bool]($newLog -match 'recv: bind .* failed|recv: SO_REUSEADDR failed')
+    ApoProcessSummaryAvailable = ($processSummary.Count -gt 0)
+    ApoProcessCallsObserved = ($processCalls -gt 0)
+    ApoProcessFramesObserved = ($processFrames -gt 0)
+    SentRawPackets = ($txPackets -gt 0)
+    ReceivedReaStreamPackets = ($rxPackets -gt 0)
+    StoppedSummaryAvailable = ($stoppedLine.Count -gt 0)
+    NoRingOverflowDrops = ($stoppedLine.Count -gt 0 -and $sendRingDrops -eq 0 -and $recvRingDrops -eq 0)
+    AudiodgSameUser = [bool]($audiodgOwners -contains $currentUser)
+    CantabileSameUserAsAudiodg = [bool](@($audiodgOwners | Where-Object { $cantabileOwners -contains $_ }).Count -gt 0)
+    SharedUdpPortOwnedByCantabileAndAudioDG = ([bool](@($udpOwnersAfter | Where-Object { $_.Process -ieq 'Cantabile' }).Count -gt 0) -and [bool](@($udpOwnersAfter | Where-Object { $_.Process -ieq 'audiodg' }).Count -gt 0))
+    DllObservedInAudiodg = ($moduleSamples.Count -gt 0)
+}
 $report = New-Object System.Collections.Generic.List[string]
 $report.Add('')
 $report.Add("Finished: $(Get-Date -Format o)")
