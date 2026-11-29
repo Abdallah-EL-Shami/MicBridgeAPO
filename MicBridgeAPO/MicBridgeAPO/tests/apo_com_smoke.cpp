@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <objbase.h>
 #include <audioenginebaseapo.h>
+#include <audiomediatype.h>
 
 #include <cstdio>
 
@@ -38,6 +39,57 @@ public:
         }
         return remaining;
     }
+};
+
+
+class TestAudioMediaType final : public IAudioMediaType {
+public:
+    explicit TestAudioMediaType(WORD bits, WORD tag = WAVE_FORMAT_IEEE_FLOAT) {
+        format_.wFormatTag = tag;
+        format_.nChannels = 1;
+        format_.nSamplesPerSec = 48000;
+        format_.wBitsPerSample = bits;
+        format_.nBlockAlign = static_cast<WORD>(format_.nChannels * (bits / 8));
+        format_.nAvgBytesPerSec = format_.nSamplesPerSec * format_.nBlockAlign;
+        format_.cbSize = 0;
+    }
+
+    STDMETHOD(QueryInterface)(REFIID iid, void** ppv) override {
+        if (!ppv) return E_POINTER;
+        *ppv = nullptr;
+        if (iid == IID_IUnknown || iid == __uuidof(IAudioMediaType)) {
+            *ppv = static_cast<IAudioMediaType*>(this);
+            AddRef();
+            return S_OK;
+        }
+        return E_NOINTERFACE;
+    }
+    STDMETHOD_(ULONG, AddRef)() override { return ++refs_; }
+    STDMETHOD_(ULONG, Release)() override {
+        const ULONG remaining = --refs_;
+        if (!remaining) delete this;
+        return remaining;
+    }
+    const WAVEFORMATEX* STDMETHODCALLTYPE GetAudioFormat() override { return &format_; }
+    STDMETHOD(GetUncompressedAudioFormat)(UNCOMPRESSEDAUDIOFORMAT* value) override {
+        if (!value) return E_POINTER;
+        ZeroMemory(value, sizeof(*value));
+        return E_NOTIMPL;
+    }
+    STDMETHOD(IsCompressedFormat)(BOOL* value) override {
+        if (!value) return E_POINTER;
+        *value = FALSE;
+        return S_OK;
+    }
+    STDMETHOD(IsEqual)(IAudioMediaType* other, DWORD* flags) override {
+        if (!flags) return E_POINTER;
+        *flags = 0;
+        return other == this ? S_OK : S_FALSE;
+    }
+
+private:
+    std::atomic<ULONG> refs_{1};
+    WAVEFORMATEX format_{};
 };
 
 #define CHECK_HR(expr) do { HRESULT _hr=(expr); if (FAILED(_hr)) { std::printf("FAIL line %d: %s -> 0x%08X\\n", __LINE__, #expr, (unsigned)_hr); return 1; } } while (0)
@@ -172,6 +224,96 @@ int wmain(int argc, wchar_t** argv) {
     good.cbSize = sizeof(good);
     good.clsid = CLSID_MicBridgeAPO;
     CHECK_HR(validApo->Initialize(sizeof(good), reinterpret_cast<BYTE*>(&good)));
+
+    // Exercise format negotiation with concrete WAVEFORMATEX descriptors.
+    // The media type objects are test doubles; this validates the APO contract,
+    // not the Windows Audio Engine's own media-type implementation.
+    auto* floatType = new TestAudioMediaType(32);
+    auto* pcmType = new TestAudioMediaType(16, WAVE_FORMAT_PCM);
+    IAudioMediaType* supported = nullptr;
+    CHECK_HR(validApo->IsInputFormatSupported(nullptr, floatType, &supported));
+    CHECK_TRUE(supported == floatType);
+    supported->Release();
+    supported = nullptr;
+    CHECK_HR(validApo->IsOutputFormatSupported(floatType, floatType, &supported));
+    CHECK_TRUE(supported == floatType);
+    supported->Release();
+    supported = reinterpret_cast<IAudioMediaType*>(static_cast<ULONG_PTR>(1));
+    HRESULT rejectedPcm = validApo->IsInputFormatSupported(nullptr, pcmType, &supported);
+    CHECK_TRUE(rejectedPcm == APOERR_FORMAT_NOT_SUPPORTED);
+    CHECK_TRUE(supported == nullptr);
+    supported = reinterpret_cast<IAudioMediaType*>(static_cast<ULONG_PTR>(1));
+    HRESULT rejectedOutputPcm = validApo->IsOutputFormatSupported(nullptr, pcmType, &supported);
+    CHECK_TRUE(rejectedOutputPcm == APOERR_FORMAT_NOT_SUPPORTED);
+    CHECK_TRUE(supported == nullptr);
+    CHECK_TRUE(validApo->IsInputFormatSupported(nullptr, nullptr, &supported) == E_POINTER);
+    CHECK_TRUE(validApo->IsOutputFormatSupported(nullptr, floatType, nullptr) == E_POINTER);
+
+    IAudioProcessingObjectConfiguration* validConfig = nullptr;
+    CHECK_HR(validApo->QueryInterface(__uuidof(IAudioProcessingObjectConfiguration),
+                                      reinterpret_cast<void**>(&validConfig)));
+    CHECK_TRUE(validConfig->LockForProcess(0, nullptr, 0, nullptr) == APOERR_NUM_CONNECTIONS_INVALID);
+    CHECK_TRUE(validConfig->LockForProcess(1, nullptr, 1, nullptr) == E_POINTER);
+
+    // Isolate StartBridge's config/status/log files under a unique temporary
+    // ProgramData root and explicitly disable UDP workers for this smoke test.
+    wchar_t oldProgramData[MAX_PATH] = {};
+    const DWORD oldProgramDataLength = GetEnvironmentVariableW(
+        L"ProgramData", oldProgramData, ARRAYSIZE(oldProgramData));
+    wchar_t tempRoot[MAX_PATH] = {};
+    DWORD tempLength = GetTempPathW(ARRAYSIZE(tempRoot), tempRoot);
+    CHECK_TRUE(tempLength > 0 && tempLength < ARRAYSIZE(tempRoot));
+    GUID tempGuid{};
+    CHECK_HR(CoCreateGuid(&tempGuid));
+    wchar_t guidText[40] = {};
+    CHECK_TRUE(StringFromGUID2(tempGuid, guidText, ARRAYSIZE(guidText)) > 0);
+    wcscat_s(tempRoot, L"MicBridgeAPO-Smoke-");
+    wcscat_s(tempRoot, guidText);
+    CHECK_TRUE(CreateDirectoryW(tempRoot, nullptr) != FALSE);
+    CHECK_TRUE(SetEnvironmentVariableW(L"ProgramData", tempRoot) != FALSE);
+    wchar_t dataDir[MAX_PATH] = {};
+    swprintf_s(dataDir, L"%s\\MicBridgeAPO", tempRoot);
+    CHECK_TRUE(CreateDirectoryW(dataDir, nullptr) != FALSE);
+    wchar_t iniPath[MAX_PATH] = {};
+    swprintf_s(iniPath, L"%s\\MicBridge.ini", dataDir);
+    HANDLE iniFile = CreateFileW(iniPath, GENERIC_WRITE, 0, nullptr, CREATE_NEW,
+                                 FILE_ATTRIBUTE_NORMAL, nullptr);
+    CHECK_TRUE(iniFile != INVALID_HANDLE_VALUE);
+    const char disabledConfig[] = "[Bridge]\r\nEnabled=0\r\n";
+    DWORD configWritten = 0;
+    const BOOL configOk = WriteFile(iniFile, disabledConfig,
+                                    static_cast<DWORD>(sizeof(disabledConfig) - 1),
+                                    &configWritten, nullptr);
+    CloseHandle(iniFile);
+    CHECK_TRUE(configOk && configWritten == sizeof(disabledConfig) - 1);
+
+    APO_CONNECTION_DESCRIPTOR inputDescriptor{};
+    inputDescriptor.pFormat = floatType;
+    inputDescriptor.u32MaxFrameCount = 480;
+    APO_CONNECTION_DESCRIPTOR outputDescriptor{};
+    outputDescriptor.pFormat = floatType;
+    outputDescriptor.u32MaxFrameCount = 480;
+    APO_CONNECTION_DESCRIPTOR* inputDescriptors[] = { &inputDescriptor };
+    APO_CONNECTION_DESCRIPTOR* outputDescriptors[] = { &outputDescriptor };
+    CHECK_HR(validConfig->LockForProcess(1, inputDescriptors, 1, outputDescriptors));
+    CHECK_HR(validConfig->UnlockForProcess());
+    validConfig->Release();
+
+    SetEnvironmentVariableW(L"ProgramData",
+        oldProgramDataLength > 0 && oldProgramDataLength < ARRAYSIZE(oldProgramData)
+            ? oldProgramData : nullptr);
+    DeleteFileW(iniPath);
+    wchar_t logPath[MAX_PATH] = {};
+    wchar_t statusPath[MAX_PATH] = {};
+    swprintf_s(logPath, L"%s\\MicBridge.log", dataDir);
+    swprintf_s(statusPath, L"%s\\status.txt", dataDir);
+    DeleteFileW(logPath);
+    DeleteFileW(statusPath);
+    RemoveDirectoryW(dataDir);
+    RemoveDirectoryW(tempRoot);
+
+    pcmType->Release();
+    floatType->Release();
     validApo->Release();
 
     // Prove server locks alone keep the module alive after the factory ref is released.
