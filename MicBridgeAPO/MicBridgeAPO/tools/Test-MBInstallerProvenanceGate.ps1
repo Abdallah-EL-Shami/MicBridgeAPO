@@ -14,12 +14,11 @@ $build = Get-Content -LiteralPath $buildWorkflowPath -Raw
 $launcherPath = Join-Path $repoRoot 'MicBridgeAPO/MicBridgeAPO/install.bat'
 if (-not (Test-Path -LiteralPath $launcherPath -PathType Leaf)) { throw 'Installer launcher is missing.' }
 $launcher = Get-Content -LiteralPath $launcherPath -Raw
-if ($launcher -notmatch '(?im)choice\s+/C\s+YN' -or
-    $launcher -notmatch '(?i)PublisherSignatureVerified' -or
+if ($launcher -notmatch '(?i)-ExecutionPolicy AllSigned' -or
     $launcher -notmatch '(?i)install[.]ps1' -or
-    $launcher -notmatch '(?i)-ExecutionPolicy Bypass' -or
-    $launcher -notmatch '(?i)%~dp0install[.]ps1') {
-    throw 'FAIL: install.bat must require an explicit operator confirmation, use a package-rooted path, and invoke the installer's pinned-signature checks.'
+    $launcher -notmatch '(?i)%~dp0install[.]ps1' -or
+    $launcher -match '(?i)-ExecutionPolicy Bypass') {
+    throw "FAIL: the optional batch launcher must use AllSigned, a package-rooted installer path, and must never bypass PowerShell policy."
 }
 $release = Get-Content -LiteralPath $releaseWorkflowPath -Raw
 
