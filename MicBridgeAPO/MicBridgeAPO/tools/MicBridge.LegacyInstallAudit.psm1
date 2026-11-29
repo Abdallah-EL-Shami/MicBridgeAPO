@@ -81,6 +81,7 @@ function Get-MBLegacyVerifiedPublishBackupMap {
     return [pscustomobject]@{ ByHash=$byHash; InstallRoot=$installRoot }
 }
 
+function Test-MBLegacyInstallationState {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$InstallDirectory,
