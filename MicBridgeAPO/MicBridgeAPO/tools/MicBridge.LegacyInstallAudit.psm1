@@ -63,7 +63,10 @@ function Get-MBLegacyVerifiedPublishBackupHashes {
             $originalHash = [string]$state.DllOriginalSha256
             $newHash = [string]$state.DllNewSha256
             $backupHash = [string]$state.DllBackupSha256
-            if ($originalHash -notmatch '^[A-Fa-f0-9]{64}
+            if ($originalHash -notmatch '^[A-Fa-f0-9]{64}$' -or
+                $backupHash -notmatch '^[A-Fa-f0-9]{64}$' -or
+                $newHash -notmatch '^[A-Fa-f0-9]{64}$' -or
+                -not $originalHash.Equals($backupHash,[StringComparison]::OrdinalIgnoreCase)) { continue }
 
             $recordedBackup = [string]$state.DllBackupPath
             if ([string]::IsNullOrWhiteSpace($recordedBackup)) { continue }
