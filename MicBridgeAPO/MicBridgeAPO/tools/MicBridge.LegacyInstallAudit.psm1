@@ -28,17 +28,23 @@ function Test-MBLegacyRegExport {
 
 function Get-MBLegacyVerifiedPublishBackupHashes {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$DataDirectory)
+    param(
+        [Parameter(Mandatory)][string]$DataDirectory,
+        [Parameter(Mandatory)][string]$InstallDirectory
+    )
 
-    # Evidence matching only: transaction JSON is unsigned and does not record
-    # the publish .bak pathname. This never proves ownership or permits deletion.
-    $verified = [Collections.Generic.Dictionary[string,int]]::new([StringComparer]::OrdinalIgnoreCase)
-    $dataFull = [IO.Path]::GetFullPath($DataDirectory).TrimEnd('\')
-    # Do not inspect transaction or backup paths until the data root itself
-    # has been confirmed as a real directory rather than a junction/symlink.
-    if (-not (Test-Path -LiteralPath $dataFull -PathType Container)) { return $verified }
+    # Exact-path evidence matching only. The transaction is unsigned and does
+    # not prove historical ownership or permit deletion; it only binds one
+    # publish .bak path to a verified old-image hash.
+    $verified = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $dataFull = [IO.Path]::GetFullPath($DataDirectory).TrimEnd('\\')
+    $installFull = [IO.Path]::GetFullPath($InstallDirectory).TrimEnd('\\')
+    if (-not (Test-Path -LiteralPath $dataFull -PathType Container) -or
+        -not (Test-Path -LiteralPath $installFull -PathType Container)) { return $verified }
     $dataRootItem = Get-Item -LiteralPath $dataFull -Force -ErrorAction Stop
-    if (($dataRootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { return $verified }
+    $installRootItem = Get-Item -LiteralPath $installFull -Force -ErrorAction Stop
+    if (($dataRootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0 -or
+        ($installRootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { return $verified }
 
     $backupRoot = Join-Path $dataFull 'dll-backups'
     if (-not (Test-Path -LiteralPath $backupRoot -PathType Container)) { return $verified }
@@ -46,7 +52,7 @@ function Get-MBLegacyVerifiedPublishBackupHashes {
     if (($backupRootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { return $verified }
 
     $transactionDirectories = @(Get-ChildItem -LiteralPath $dataFull -Directory -Force -ErrorAction Stop |
-        Where-Object { $_.Name -match '^transactions-v2-\d{8}-\d{6}-\d{3}$' })
+        Where-Object { $_.Name -match '^transactions-v2-\\d{8}-\\d{6}-\\d{3}$' })
     foreach ($transactionDirectory in $transactionDirectories) {
         try {
             if (($transactionDirectory.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
@@ -63,24 +69,38 @@ function Get-MBLegacyVerifiedPublishBackupHashes {
             $originalHash = [string]$state.DllOriginalSha256
             $newHash = [string]$state.DllNewSha256
             $backupHash = [string]$state.DllBackupSha256
+            $publishHash = [string]$state.DllPublishBackupSha256
             if ($originalHash -notmatch '^[A-Fa-f0-9]{64}$' -or
                 $backupHash -notmatch '^[A-Fa-f0-9]{64}$' -or
                 $newHash -notmatch '^[A-Fa-f0-9]{64}$' -or
-                -not $originalHash.Equals($backupHash,[StringComparison]::OrdinalIgnoreCase)) { continue }
+                $publishHash -notmatch '^[A-Fa-f0-9]{64}$' -or
+                -not $originalHash.Equals($backupHash,[StringComparison]::OrdinalIgnoreCase) -or
+                -not $originalHash.Equals($publishHash,[StringComparison]::OrdinalIgnoreCase)) { continue }
 
             $recordedBackup = [string]$state.DllBackupPath
             if ([string]::IsNullOrWhiteSpace($recordedBackup)) { continue }
             $recordedFull = [IO.Path]::GetFullPath($recordedBackup)
-            if ([IO.Path]::GetDirectoryName($recordedFull).TrimEnd('\') -ine $backupRoot.TrimEnd('\')) { continue }
-            if ([IO.Path]::GetFileName($recordedFull) -notmatch '^MicBridge[A-Za-z0-9._-]*\.dll$') { continue }
+            if ([IO.Path]::GetDirectoryName($recordedFull).TrimEnd('\\') -ine $backupRoot.TrimEnd('\\')) { continue }
+            if ([IO.Path]::GetFileName($recordedFull) -notmatch '^MicBridge[A-Za-z0-9._-]*\\.dll$') { continue }
             if (-not (Test-Path -LiteralPath $recordedFull -PathType Leaf)) { continue }
             $backupItem = Get-Item -LiteralPath $recordedFull -Force -ErrorAction Stop
             if (($backupItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
-            $actualHash = (Get-FileHash -LiteralPath $recordedFull -Algorithm SHA256 -ErrorAction Stop).Hash
-            if (-not $actualHash.Equals($backupHash,[StringComparison]::OrdinalIgnoreCase)) { continue }
+            $actualBackupHash = (Get-FileHash -LiteralPath $recordedFull -Algorithm SHA256 -ErrorAction Stop).Hash
+            if (-not $actualBackupHash.Equals($backupHash,[StringComparison]::OrdinalIgnoreCase)) { continue }
 
-            if (-not $verified.ContainsKey($originalHash)) { $verified.Add($originalHash,0) }
-            $verified[$originalHash] = $verified[$originalHash] + 1
+            $recordedPublish = [string]$state.DllPublishBackupPath
+            if ([string]::IsNullOrWhiteSpace($recordedPublish)) { continue }
+            $publishFull = [IO.Path]::GetFullPath($recordedPublish)
+            if ([IO.Path]::GetDirectoryName($publishFull).TrimEnd('\\') -ine $installFull) { continue }
+            if ([IO.Path]::GetFileName($publishFull) -notmatch '^\\.MicBridgeAPO\\.publish\\.[0-9a-fA-F]{32}\\.bak$') { continue }
+            if (-not (Test-Path -LiteralPath $publishFull -PathType Leaf)) { continue }
+            $publishItem = Get-Item -LiteralPath $publishFull -Force -ErrorAction Stop
+            if (($publishItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
+            $actualPublishHash = (Get-FileHash -LiteralPath $publishFull -Algorithm SHA256 -ErrorAction Stop).Hash
+            if (-not $actualPublishHash.Equals($publishHash,[StringComparison]::OrdinalIgnoreCase)) { continue }
+
+            if ($verified.ContainsKey($publishFull)) { continue }
+            $verified.Add($publishFull,$publishHash)
         } catch { continue }
     }
     return $verified
@@ -101,7 +121,7 @@ function Test-MBLegacyInstallationState {
     $RegistryRoot=$RegistryRoot.TrimEnd('\')
     $installFull=[IO.Path]::GetFullPath($InstallDirectory).TrimEnd('\')
     $dataFull=[IO.Path]::GetFullPath($DataDirectory).TrimEnd('\')
-    $verifiedPublishBackupHashes=Get-MBLegacyVerifiedPublishBackupHashes -DataDirectory $dataFull
+    $verifiedPublishBackupHashes=Get-MBLegacyVerifiedPublishBackupHashes -DataDirectory $dataFull -InstallDirectory $installFull
     $clsid='{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}'
     $registryHiveName=if($RegistryRoot.StartsWith('HKLM:',[StringComparison]::OrdinalIgnoreCase)) {'HKEY_LOCAL_MACHINE'} else {'HKEY_CURRENT_USER'}
     $registrySubRoot=$RegistryRoot.Substring(5).Trim('\')
@@ -265,7 +285,8 @@ function Test-MBLegacyInstallationState {
                     $item.Name -match '^\.MicBridgeAPO\.publish\.[0-9a-fA-F]{32}\.bak$' -and
                     ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0) {
                     $publishHash=(Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256 -ErrorAction Stop).Hash
-                    if($verifiedPublishBackupHashes.ContainsKey($publishHash) -and $verifiedPublishBackupHashes[$publishHash] -eq 1) {
+                    if($verifiedPublishBackupHashes.ContainsKey([IO.Path]::GetFullPath($item.FullName)) -and
+                        [string]::Equals($verifiedPublishBackupHashes[[IO.Path]::GetFullPath($item.FullName)],$publishHash,[StringComparison]::OrdinalIgnoreCase)) {
                         $classification='MicBridgeContentVerifiedPublishBackupCandidate'
                     }
                 } elseif($directory.Name -eq 'InstallDirectory' -and $item.Name -in @('MicBridgeUI.ps1','MicBridgeUI.bat','uninstall.ps1','uninstall.bat')) {
