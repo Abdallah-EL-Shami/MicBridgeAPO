@@ -64,7 +64,7 @@ function Get-MBLegacyVerifiedPublishBackupHashes {
             if ([string]::IsNullOrWhiteSpace($recordedBackup)) { continue }
             $recordedFull = [IO.Path]::GetFullPath($recordedBackup)
             if ([IO.Path]::GetDirectoryName($recordedFull).TrimEnd('\') -ine $backupRoot.TrimEnd('\')) { continue }
-            if ([IO.Path]::GetFileName($recordedFull) -notmatch '^MicBridge-[A-Za-z0-9._-]+\.dll$') { continue }
+            if ([IO.Path]::GetFileName($recordedFull) -notmatch '^MicBridge[A-Za-z0-9._-]*\.dll$') { continue }
             if (-not (Test-Path -LiteralPath $recordedFull -PathType Leaf)) { continue }
             $backupItem = Get-Item -LiteralPath $recordedFull -Force -ErrorAction Stop
             if (($backupItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
