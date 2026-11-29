@@ -5,6 +5,7 @@
 #include <audioenginebaseapo.h>
 #include <audiomediatype.h>
 
+#include <atomic>
 #include <cstdio>
 
 static const CLSID CLSID_MicBridgeAPO =
