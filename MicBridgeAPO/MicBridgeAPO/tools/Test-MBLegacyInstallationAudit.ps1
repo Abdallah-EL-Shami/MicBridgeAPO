@@ -173,6 +173,13 @@ try {
     $dataJunctionRoot = Join-Path $root 'data-junction'
     New-Item -ItemType Directory -Path $dataJunctionTarget -Force | Out-Null
     [IO.File]::WriteAllText((Join-Path $dataJunctionTarget 'foreign.dat'),'outside data')
+    # Put otherwise-valid transaction evidence behind the junction. The audit
+    # must not follow it to validate the matching publish backup.
+    $junctionBackupRoot = Join-Path $dataJunctionTarget 'dll-backups'
+    $junctionTransactionRoot = Join-Path $dataJunctionTarget 'transactions-v2-20261129-120000-001'
+    New-Item -ItemType Directory -Path $junctionBackupRoot,$junctionTransactionRoot -Force | Out-Null
+    Copy-Item -LiteralPath $backupDll -Destination (Join-Path $junctionBackupRoot (Split-Path -Leaf $backupDll))
+    Copy-Item -LiteralPath (Join-Path $transactionRoot 'state.json') -Destination (Join-Path $junctionTransactionRoot 'state.json')
     New-Item -ItemType Junction -Path $dataJunctionRoot -Target $dataJunctionTarget -ErrorAction Stop | Out-Null
     try {
         $dataRootJunctionAudit = Test-MBLegacyInstallationState -InstallDirectory $install -DataDirectory $dataJunctionRoot -RegistryRoot $registryRoot -ExpectedDeviceId $expectedDevice
@@ -180,6 +187,10 @@ try {
             throw 'FAIL: data root junction was not explicitly preserved for review.'
         }
         if ($dataRootJunctionAudit.Outcome -ne 'ReviewRequired') { throw 'FAIL: data root junction did not block clean-state classification.' }
+        $junctionPublishFinding = @($dataRootJunctionAudit.Findings | Where-Object { $_.Path -eq $publishBak })
+        if ($junctionPublishFinding.Count -ne 1 -or $junctionPublishFinding[0].Classification -ne 'UnclassifiedFile') {
+            throw 'FAIL: audit trusted transaction evidence reachable only through a data-root junction.'
+        }
     } finally { Remove-Item -LiteralPath $dataJunctionRoot -Force -ErrorAction Stop }
 
     $afterDll = (Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash
