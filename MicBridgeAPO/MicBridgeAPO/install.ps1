@@ -699,6 +699,8 @@ $transactionState = [pscustomobject]@{
     DllNewSha256 = $dllSourceHash
     DllBackupPath = $null
     DllBackupSha256 = $null
+    DllPublishBackupPath = $null
+    DllPublishBackupSha256 = $null
     DllReplacementStarted = $false
     IniExisted = (Test-Path -LiteralPath (Join-Path $dataDir 'MicBridge.ini'))
     IniOriginalSha256 = $iniOriginalSha256
@@ -775,6 +777,12 @@ try {
     if (Test-Path -LiteralPath $installedDll -PathType Leaf) {
         # Preserve the replaced image until the published DLL hash is verified.
         $publishBackup = Join-Path $installDir ('.MicBridgeAPO.publish.' + [guid]::NewGuid().ToString('N') + '.bak')
+        # Persist the exact publish-backup path and expected old-image hash before File.Replace.
+        # If the process exits immediately after the atomic replacement, the audit can
+        # still match this specific .bak to its transaction without broad hash matching.
+        $transactionState.DllPublishBackupPath = $publishBackup
+        $transactionState.DllPublishBackupSha256 = [string]$transactionState.DllOriginalSha256
+        Write-JsonAtomic -Value $transactionState -Path $transactionStateFile -Depth 10
         [IO.File]::Replace($stagedDll,$installedDll,$publishBackup,$false)
     } elseif (Test-Path -LiteralPath $installedDll) {
         throw 'Installed DLL destination changed to a non-file before publish.'
@@ -935,7 +943,17 @@ if (-not $receiptResult.Created -or -not $receiptCheck.ReceiptIntegrityVerified 
 }
 Write-InstallLog 'INFO' "Installation provenance receipt created and verified. TransactionId='$($receiptCheck.TransactionId)'; Receipt='$receiptPath'."
 Write-InstallLog 'INFO' 'Installation completed successfully.'
-try { Remove-Item -LiteralPath $transactionDir -Recurse -Force -ErrorAction Stop } catch { Write-InstallLog 'WARN' "Could not remove completed transaction snapshot: $($_.Exception.Message)" }
+$preserveTransactionSnapshot = $false
+if ($publishBackup -and (Test-Path -LiteralPath $publishBackup -PathType Leaf)) {
+    # A retained publish .bak depends on this exact transaction record for safe
+    # classification. Keep the evidence until the transient backup is actually gone.
+    $preserveTransactionSnapshot = $true
+    Write-InstallLog 'WARN' "Retaining completed transaction evidence because its publish backup still exists: '$publishBackup'."
+}
+if (-not $preserveTransactionSnapshot) {
+    try { Remove-Item -LiteralPath $transactionDir -Recurse -Force -ErrorAction Stop }
+    catch { Write-InstallLog 'WARN' "Could not remove completed transaction snapshot: $($_.Exception.Message)" }
+}
 Write-Host ""
 Write-Host "تم التثبيت. أغلق Chrome وأي برنامج يستخدم المايك ثم افتحه من جديد."
 Write-Host "الواجهة: اختصار MicBridge على سطح المكتب."
