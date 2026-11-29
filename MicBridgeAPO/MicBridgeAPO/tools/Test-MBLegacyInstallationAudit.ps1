@@ -129,6 +129,33 @@ try {
     }
     Remove-Item -LiteralPath $unboundSameHashBak -Force
 
+    # Legacy transaction snapshots have no publish-backup pathname. Preserve
+    # their unique content match as a non-authorizing candidate for compatibility.
+    $legacyBytes=[byte[]](71,72,73,74,75,76)
+    $legacyBackupDll=Join-Path $dllBackupRoot 'MicBridgeAPO-20261129-120000-003.dll'
+    $legacyPublishBak=Join-Path $install ('.MicBridgeAPO.publish.'+([guid]::NewGuid().ToString('N'))+'.bak')
+    $legacyTransactionRoot=Join-Path $data 'transactions-v2-20261129-120000-004'
+    New-Item -ItemType Directory -Force -Path $legacyTransactionRoot | Out-Null
+    [IO.File]::WriteAllBytes($legacyBackupDll,$legacyBytes)
+    [IO.File]::WriteAllBytes($legacyPublishBak,$legacyBytes)
+    $legacyHash=(Get-FileHash -LiteralPath $legacyBackupDll -Algorithm SHA256).Hash
+    $legacyState=[pscustomobject]@{
+        TransactionId=[guid]::NewGuid().ToString('D')
+        DllExisted=$true
+        DllOriginalSha256=$legacyHash
+        DllNewSha256=('B' * 64)
+        DllBackupPath=$legacyBackupDll
+        DllBackupSha256=$legacyHash
+        DllReplacementStarted=$true
+    }
+    [IO.File]::WriteAllText((Join-Path $legacyTransactionRoot 'state.json'),(ConvertTo-Json -InputObject $legacyState -Depth 5),(New-Object Text.UTF8Encoding($false)))
+    $legacyAudit=Test-MBLegacyInstallationState -InstallDirectory $install -DataDirectory $data -RegistryRoot $registryRoot -ExpectedDeviceId $expectedDevice
+    $legacyFinding=@($legacyAudit.Findings | Where-Object { $_.Path -eq $legacyPublishBak })
+    if($legacyFinding.Count -ne 1 -or $legacyFinding[0].Classification -ne 'MicBridgeContentVerifiedPublishBackupCandidate' -or
+        $legacyAudit.CleanupAllowed -or $legacyAudit.OwnershipProven) {
+        throw 'FAIL: legacy content-matched publish backup was not preserved as a non-authorizing candidate.'
+    }
+
     # A second unknown .bak remains a hard blocker even beside a valid candidate.
     $unknownPublishBak=Join-Path $install ('.MicBridgeAPO.publish.'+([guid]::NewGuid().ToString('N'))+'.bak')
     [IO.File]::WriteAllBytes($unknownPublishBak,[byte[]](99,98,97))
