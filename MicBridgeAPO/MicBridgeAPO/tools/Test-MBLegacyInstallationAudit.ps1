@@ -82,6 +82,50 @@ try {
     }
     if ($result.Outcome -eq 'NoLegacyResidueDetected') { throw 'FAIL: product-owned test candidates were not inventoried' }
 
+    # A publish .bak is only a content-matched candidate when a completed
+    # transaction record and its independently stored DLL backup both agree.
+    $dllBackupRoot=Join-Path $data 'dll-backups'
+    $transactionRoot=Join-Path $data ('transactions-v2-20261129-120000-001')
+    New-Item -ItemType Directory -Force -Path $dllBackupRoot,$transactionRoot | Out-Null
+    $backupBytes=[byte[]](11,22,33,44,55,66)
+    $backupDll=Join-Path $dllBackupRoot 'MicBridgeAPO-20261129-120000-002.dll'
+    $publishBak=Join-Path $install ('.MicBridgeAPO.publish.'+([guid]::NewGuid().ToString('N'))+'.bak')
+    [IO.File]::WriteAllBytes($backupDll,$backupBytes)
+    [IO.File]::WriteAllBytes($publishBak,$backupBytes)
+    $backupDllHash=(Get-FileHash -LiteralPath $backupDll -Algorithm SHA256).Hash
+    $transactionState=[pscustomobject]@{
+        TransactionId=[guid]::NewGuid().ToString('D')
+        DllExisted=$true
+        DllOriginalSha256=$backupDllHash
+        DllNewSha256=('A' * 64)
+        DllBackupPath=$backupDll
+        DllBackupSha256=$backupDllHash
+        DllReplacementStarted=$true
+    }
+    [IO.File]::WriteAllText((Join-Path $transactionRoot 'state.json'),(ConvertTo-Json -InputObject $transactionState -Depth 5),(New-Object Text.UTF8Encoding($false)))
+    $publishHashBefore=(Get-FileHash -LiteralPath $publishBak -Algorithm SHA256).Hash
+    $verifiedPublish=Test-MBLegacyInstallationState -InstallDirectory $install -DataDirectory $data -RegistryRoot $registryRoot -ExpectedDeviceId $expectedDevice
+    $publishFinding=@($verifiedPublish.Findings | Where-Object { $_.Path -eq $publishBak })
+    if($publishFinding.Count -ne 1 -or $publishFinding[0].Classification -ne 'MicBridgeContentVerifiedPublishBackupCandidate') {
+        throw 'FAIL: matching publish backup was not classified as a content-verified candidate.'
+    }
+    if($verifiedPublish.Outcome -ne 'InventoryOnly' -or $verifiedPublish.CleanupAllowed -or $verifiedPublish.OwnershipProven) {
+        throw 'FAIL: content-verified publish backup changed the read-only or non-ownership guarantees.'
+    }
+    if((Get-FileHash -LiteralPath $publishBak -Algorithm SHA256).Hash -ne $publishHashBefore) {
+        throw 'FAIL: read-only publish-backup audit modified the backup.'
+    }
+
+    # A second unknown .bak remains a hard blocker even beside a valid candidate.
+    $unknownPublishBak=Join-Path $install ('.MicBridgeAPO.publish.'+([guid]::NewGuid().ToString('N'))+'.bak')
+    [IO.File]::WriteAllBytes($unknownPublishBak,[byte[]](99,98,97))
+    $unknownPublish=Test-MBLegacyInstallationState -InstallDirectory $install -DataDirectory $data -RegistryRoot $registryRoot -ExpectedDeviceId $expectedDevice
+    $unknownFinding=@($unknownPublish.Findings | Where-Object { $_.Path -eq $unknownPublishBak })
+    if($unknownFinding.Count -ne 1 -or $unknownFinding[0].Classification -ne 'UnclassifiedFile' -or $unknownPublish.Outcome -ne 'ReviewRequired') {
+        throw 'FAIL: unverified publish backup did not remain an UnclassifiedFile blocker.'
+    }
+    Remove-Item -LiteralPath $unknownPublishBak -Force
+
     # Tampering or endpoint mismatch invalidates the baseline candidate without changing the live state.
     $clsidExportBytes=[IO.File]::ReadAllBytes($clsidExport)
     [IO.File]::AppendAllText($clsidExport,'tampered')
