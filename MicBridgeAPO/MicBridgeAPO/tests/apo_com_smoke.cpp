@@ -45,14 +45,30 @@ public:
 
 class TestAudioMediaType final : public IAudioMediaType {
 public:
-    explicit TestAudioMediaType(WORD bits, WORD tag = WAVE_FORMAT_IEEE_FLOAT) {
+    explicit TestAudioMediaType(WORD bits, WORD tag = WAVE_FORMAT_IEEE_FLOAT,
+                                WORD channels = 1, DWORD rate = 48000) {
         format_.wFormatTag = tag;
-        format_.nChannels = 1;
-        format_.nSamplesPerSec = 48000;
+        format_.nChannels = channels;
+        format_.nSamplesPerSec = rate;
         format_.wBitsPerSample = bits;
-        format_.nBlockAlign = static_cast<WORD>(format_.nChannels * (bits / 8));
-        format_.nAvgBytesPerSec = format_.nSamplesPerSec * format_.nBlockAlign;
+        format_.nBlockAlign = static_cast<WORD>(channels * (bits / 8));
+        format_.nAvgBytesPerSec = rate * format_.nBlockAlign;
         format_.cbSize = 0;
+    }
+
+    TestAudioMediaType(WORD channels, DWORD rate, DWORD channelMask,
+                       WORD validBits, const GUID& subFormat) {
+        extensible_.Format.wFormatTag = WAVE_FORMAT_EXTENSIBLE;
+        extensible_.Format.nChannels = channels;
+        extensible_.Format.nSamplesPerSec = rate;
+        extensible_.Format.wBitsPerSample = 32;
+        extensible_.Format.nBlockAlign = static_cast<WORD>(channels * sizeof(float));
+        extensible_.Format.nAvgBytesPerSec = rate * extensible_.Format.nBlockAlign;
+        extensible_.Format.cbSize = 22;
+        extensible_.Samples.wValidBitsPerSample = validBits;
+        extensible_.dwChannelMask = channelMask;
+        extensible_.SubFormat = subFormat;
+        useExtensible_ = true;
     }
 
     STDMETHOD(QueryInterface)(REFIID iid, void** ppv) override {
@@ -71,7 +87,9 @@ public:
         if (!remaining) delete this;
         return remaining;
     }
-    const WAVEFORMATEX* STDMETHODCALLTYPE GetAudioFormat() override { return &format_; }
+    const WAVEFORMATEX* STDMETHODCALLTYPE GetAudioFormat() override {
+        return useExtensible_ ? &extensible_.Format : &format_;
+    }
     STDMETHOD(GetUncompressedAudioFormat)(UNCOMPRESSEDAUDIOFORMAT* value) override {
         if (!value) return E_POINTER;
         ZeroMemory(value, sizeof(*value));
@@ -91,6 +109,8 @@ public:
 private:
     std::atomic<ULONG> refs_{1};
     WAVEFORMATEX format_{};
+    WAVEFORMATEXTENSIBLE extensible_{};
+    bool useExtensible_ = false;
 };
 
 #define CHECK_HR(expr) do { HRESULT _hr=(expr); if (FAILED(_hr)) { std::printf("FAIL line %d: %s -> 0x%08X\\n", __LINE__, #expr, (unsigned)_hr); return 1; } } while (0)
@@ -249,6 +269,43 @@ int wmain(int argc, wchar_t** argv) {
     CHECK_TRUE(supported == nullptr);
     CHECK_TRUE(validApo->IsInputFormatSupported(nullptr, nullptr, &supported) == E_POINTER);
     CHECK_TRUE(validApo->IsOutputFormatSupported(nullptr, floatType, nullptr) == E_POINTER);
+
+    // WAVEFORMATEXTENSIBLE must describe IEEE float32 consistently, including
+    // valid-bit depth and a channel mask whose population matches channel count.
+    static const GUID kIeeeFloatSubFormat =
+        {0x00000003, 0x0000, 0x0010, {0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71}};
+    static const GUID kPcmSubFormat =
+        {0x00000001, 0x0000, 0x0010, {0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71}};
+    auto* extensibleStereo = new TestAudioMediaType(2, 48000, 3, 32, kIeeeFloatSubFormat);
+    auto* extensibleBadMask = new TestAudioMediaType(2, 48000, 1, 32, kIeeeFloatSubFormat);
+    auto* extensibleBadValidBits = new TestAudioMediaType(2, 48000, 3, 24, kIeeeFloatSubFormat);
+    auto* extensiblePcm = new TestAudioMediaType(2, 48000, 3, 32, kPcmSubFormat);
+    auto* extensibleOtherMask = new TestAudioMediaType(2, 48000, 12, 32, kIeeeFloatSubFormat);
+    supported = nullptr;
+    CHECK_HR(validApo->IsInputFormatSupported(nullptr, extensibleStereo, &supported));
+    CHECK_TRUE(supported == extensibleStereo);
+    supported->Release();
+    supported = nullptr;
+    CHECK_HR(validApo->IsOutputFormatSupported(extensibleStereo, extensibleStereo, &supported));
+    CHECK_TRUE(supported == extensibleStereo);
+    supported->Release();
+    supported = reinterpret_cast<IAudioMediaType*>(static_cast<ULONG_PTR>(1));
+    CHECK_TRUE(validApo->IsInputFormatSupported(nullptr, extensibleBadMask, &supported) == APOERR_FORMAT_NOT_SUPPORTED);
+    CHECK_TRUE(supported == nullptr);
+    supported = reinterpret_cast<IAudioMediaType*>(static_cast<ULONG_PTR>(1));
+    CHECK_TRUE(validApo->IsInputFormatSupported(nullptr, extensibleBadValidBits, &supported) == APOERR_FORMAT_NOT_SUPPORTED);
+    CHECK_TRUE(supported == nullptr);
+    supported = reinterpret_cast<IAudioMediaType*>(static_cast<ULONG_PTR>(1));
+    CHECK_TRUE(validApo->IsInputFormatSupported(nullptr, extensiblePcm, &supported) == APOERR_FORMAT_NOT_SUPPORTED);
+    CHECK_TRUE(supported == nullptr);
+    supported = reinterpret_cast<IAudioMediaType*>(static_cast<ULONG_PTR>(1));
+    CHECK_TRUE(validApo->IsInputFormatSupported(extensibleOtherMask, extensibleStereo, &supported) == APOERR_FORMAT_NOT_SUPPORTED);
+    CHECK_TRUE(supported == nullptr);
+    extensibleOtherMask->Release();
+    extensiblePcm->Release();
+    extensibleBadValidBits->Release();
+    extensibleBadMask->Release();
+    extensibleStereo->Release();
 
     IAudioProcessingObjectConfiguration* validConfig = nullptr;
     CHECK_HR(validApo->QueryInterface(__uuidof(IAudioProcessingObjectConfiguration),
