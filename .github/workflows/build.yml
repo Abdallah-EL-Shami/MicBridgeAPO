@@ -67,6 +67,9 @@ jobs:
       - name: Test installer signed-package gate and post-install receipt ordering (static)
         shell: pwsh
         run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBInstallerProvenanceGate.ps1
+      - name: Test installer transient file lifecycle (temp-only fixtures)
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBInstallerFileLifecycle.ps1
       - name: Test independent bootstrap trust boundary contract (static)
         shell: pwsh
         run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBBootstrapTrustBoundary.ps1
