@@ -157,7 +157,10 @@ int wmain(int argc, wchar_t** argv) {
     CHECK_HR(apo->GetRegistrationProperties(&props));
     CHECK_TRUE(props != nullptr);
     CHECK_TRUE(IsEqualCLSID(props->clsid, CLSID_MicBridgeAPO));
-    CHECK_TRUE(props->Flags == (APO_FLAG)(APO_FLAG_DEFAULT | APO_FLAG_INPLACE));
+    CHECK_TRUE(props->Flags == (APO_FLAG)(APO_FLAG_SAMPLESPERFRAME_MUST_MATCH |
+                                                    APO_FLAG_FRAMESPERSECOND_MUST_MATCH));
+    CHECK_TRUE((props->Flags & APO_FLAG_INPLACE) == 0);
+    CHECK_TRUE((props->Flags & APO_FLAG_BITSPERSAMPLE_MUST_MATCH) == 0);
     CHECK_TRUE(props->u32MinInputConnections == 1 && props->u32MaxInputConnections == 1);
     CHECK_TRUE(props->u32MinOutputConnections == 1 && props->u32MaxOutputConnections == 1);
     CHECK_TRUE(props->u32NumAPOInterfaces == 1);
@@ -172,6 +175,13 @@ int wmain(int argc, wchar_t** argv) {
     CHECK_HR(apo->QueryInterface(__uuidof(IAudioProcessingObjectConfiguration), reinterpret_cast<void**>(&config)));
     CHECK_HR(apo->QueryInterface(__uuidof(IAudioSystemEffects), reinterpret_cast<void**>(&effects)));
     CHECK_HR(apo->QueryInterface(__uuidof(IAudioSystemEffects2), reinterpret_cast<void**>(&effects2)));
+    // This optional interface is for auxiliary streams (e.g. AEC reference input).
+    // MicBridge is a single-input endpoint APO and intentionally does not expose it.
+    static const IID IID_IApoAuxiliaryInputConfiguration =
+        {0x4CEB0AAB, 0xFA19, 0x48ED, {0xA8, 0x57, 0x87, 0x77, 0x1A, 0xE1, 0xB7, 0x68}};
+    void* auxiliaryInput = nullptr;
+    CHECK_TRUE(apo->QueryInterface(IID_IApoAuxiliaryInputConfiguration, &auxiliaryInput) == E_NOINTERFACE);
+    CHECK_TRUE(auxiliaryInput == nullptr);
     LPGUID effectIds = reinterpret_cast<LPGUID>(static_cast<ULONG_PTR>(1));
     UINT effectCount = 99;
     CHECK_HR(effects2->GetEffectsList(&effectIds, &effectCount, nullptr));

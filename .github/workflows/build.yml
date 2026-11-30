@@ -26,6 +26,9 @@ jobs:
         run: cmake -S MicBridgeAPO/MicBridgeAPO -B build -A x64
       - name: Build
         run: cmake --build build --config Release
+      - name: Verify APO PE manifest and dynamic CRT imports
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-ApoBuildContract.ps1 -DllPath ./build/Release/MicBridgeAPO.dll
       - name: Run Windows APO COM smoke test
         run: ctest --test-dir build -C Release --output-on-failure
       - name: Check installer registration and rollback safety
