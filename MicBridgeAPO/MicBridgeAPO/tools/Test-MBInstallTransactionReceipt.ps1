@@ -21,6 +21,36 @@ try {
     try { New-MBInstallTransactionReceipt -ReceiptPath $receipt -InstallRoot $install -ProductVersion '0.0.0-ci' -ReleaseManifestSha256 ('A'*64) -SignerThumbprint '29BAC42BFC53F2586559A9B95D1FEEB658E8891A' -TransactionId $installTransactionId -ReleaseManifestTransactionId $manifestTransactionId -InstalledFiles @(@{RelativePath='MicBridgeAPO.dll';Sha256=$hash}) | Out-Null }
     catch { $duplicateRejected=$_.Exception.Message -match 'refusing to overwrite history' }
     if (-not $duplicateRejected) { throw 'FAIL: existing receipt could be overwritten.' }
+
+    # Simulate a newer successful receipt whose own transaction was later rolled
+    # back. The restored older receipt must become active, based on TransactionId,
+    # not by silently accepting an arbitrary stale/tampered receipt.
+    $rolledBackTransactionId=[guid]::NewGuid()
+    $rolledBackReceipt=Join-Path $data 'install-transaction-rolledback.receipt'
+    $rolledBackDllBytes=[byte[]](9,2,6,5,3,5)
+    [IO.File]::WriteAllBytes($dll,$rolledBackDllBytes)
+    $rolledBackHash=(Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash
+    $rolledBackCreated=New-MBInstallTransactionReceipt -ReceiptPath $rolledBackReceipt -InstallRoot $install -ProductVersion '0.0.0-rolled-back' -ReleaseManifestSha256 ('B'*64) -SignerThumbprint '29BAC42BFC53F2586559A9B95D1FEEB658E8891A' -TransactionId $rolledBackTransactionId -ReleaseManifestTransactionId ([guid]::NewGuid()) -InstalledFiles @(@{RelativePath='MicBridgeAPO.dll';Sha256=$rolledBackHash})
+    [IO.File]::SetLastWriteTimeUtc($receipt,[DateTime]::UtcNow.AddMinutes(-2))
+    [IO.File]::SetLastWriteTimeUtc($rolledBackReceipt,[DateTime]::UtcNow)
+    [IO.File]::WriteAllBytes($dll,[byte[]](2,7,1,8,2,8))
+    $selection=Select-MBActiveInstallTransactionReceipt -ReceiptPaths @($receipt,$rolledBackReceipt) -CompletedRollbackTransactionIds @($rolledBackTransactionId.ToString('D'))
+    if ($selection.ActiveReceiptPath -ne $receipt -or $selection.ActiveTransactionId -ne $installTransactionId.ToString() -or @($selection.SkippedRolledBackReceipts).Count -ne 1 -or $selection.SkippedRolledBackReceipts[0].TransactionId -ne $rolledBackTransactionId.ToString()) {
+        throw 'FAIL: receipt selection did not skip only the receipt bound to the completed rollback TransactionId.'
+    }
+    $selectedOlderReceipt=Test-MBInstallTransactionReceipt -ReceiptPath $selection.ActiveReceiptPath -VerifyInstalledFiles
+    if (-not $selectedOlderReceipt.InstalledFilesVerified) { throw 'FAIL: restored older receipt was not verified against the installed files.' }
+
+    # Even a receipt associated with a completed rollback must pass DPAPI integrity
+    # before its TransactionId can be used to exclude it from active selection.
+    $rolledBackTamperBytes=[IO.File]::ReadAllBytes($rolledBackReceipt)
+    $rolledBackTamperBytes[0]=[byte]($rolledBackTamperBytes[0] -bxor 0xFF)
+    [IO.File]::WriteAllBytes($rolledBackReceipt,$rolledBackTamperBytes)
+    $tamperedRolledBackRejected=$false
+    try { Select-MBActiveInstallTransactionReceipt -ReceiptPaths @($receipt,$rolledBackReceipt) -CompletedRollbackTransactionIds @($rolledBackTransactionId.ToString('D')) | Out-Null }
+    catch { $tamperedRolledBackRejected=$true }
+    if (-not $tamperedRolledBackRejected) { throw 'FAIL: tampered receipt was skipped without first verifying its machine-bound integrity.' }
+
     [IO.File]::WriteAllBytes($dll,[byte[]](3,1,4,1,5,9))
     $tamperRejected=$false
     try { Test-MBInstallTransactionReceipt -ReceiptPath $receipt -VerifyInstalledFiles | Out-Null }
@@ -36,6 +66,6 @@ try {
     try { New-MBInstallTransactionReceipt -ReceiptPath (Join-Path $data 'bad.receipt') -InstallRoot $install -ProductVersion '0.0.0-ci' -ReleaseManifestSha256 ('A'*64) -SignerThumbprint '29BAC42BFC53F2586559A9B95D1FEEB658E8891A' -TransactionId ([guid]::NewGuid()) -ReleaseManifestTransactionId $manifestTransactionId -InstalledFiles @(@{RelativePath='../outside.dll';Sha256=$hash}) | Out-Null }
     catch { $traversalRejected=$_.Exception.Message -match 'unsafe path' }
     if (-not $traversalRejected) { throw 'FAIL: receipt accepted path traversal.' }
-    Write-Host 'PASS: machine-bound transaction receipt, atomic create/no-overwrite, file tamper detection, receipt tamper detection, and path traversal rejection.'
+    Write-Host 'PASS: machine-bound transaction receipt, atomic create/no-overwrite, rollback-aware TransactionId selection, file/receipt tamper detection, and path traversal rejection.'
     Write-Host 'PASS: receipt never asserts historical ownership, COM ownership, or execution authorization.'
 } finally { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }
