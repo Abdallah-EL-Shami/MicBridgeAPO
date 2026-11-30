@@ -81,23 +81,18 @@ public class TokenPriv {
 }
 '@
 
-$secAll = [System.Security.AccessControl.AccessControlSections]'Owner,Group,Access'
-$hklm   = [Microsoft.Win32.Registry]::LocalMachine
-
-function Get-Sddl([string]$sub) {      # يقرأ المالك والصلاحيات بصيغة SDDL
-    $k = $hklm.OpenSubKey($sub, [Microsoft.Win32.RegistryKeyPermissionCheck]::ReadSubTree, [System.Security.AccessControl.RegistryRights]::ReadPermissions)
-    if (-not $k) { return $null }
-    $sd = $k.GetAccessControl($secAll); $k.Close()
-    return $sd.GetSecurityDescriptorSddlForm($secAll)
+$hklm = [Microsoft.Win32.Registry]::LocalMachine
+$registryAclModule = Join-Path $PSScriptRoot 'tools\MicBridge.RegistryAclRollback.psm1'
+if (-not (Test-Path -LiteralPath $registryAclModule -PathType Leaf)) {
+    throw "Required registry ACL recovery module is missing: $registryAclModule"
 }
-function Restore-Sddl([string]$sub, [string]$sddl) {   # يعيد المالك والصلاحيات الأصلية
-    [TokenPriv]::Enable('SeTakeOwnershipPrivilege') | Out-Null
-    [TokenPriv]::Enable('SeRestorePrivilege') | Out-Null
-    $k = $hklm.OpenSubKey($sub, [Microsoft.Win32.RegistryKeyPermissionCheck]::ReadWriteSubTree, [System.Security.AccessControl.RegistryRights]'TakeOwnership,ChangePermissions')
-    if (-not $k) { throw "تعذر فتح المفتاح $sub" }
-    $sec = New-Object System.Security.AccessControl.RegistrySecurity
-    $sec.SetSecurityDescriptorSddlForm($sddl)
-    $k.SetAccessControl($sec); $k.Close()
+Import-Module -Name $registryAclModule -Force -ErrorAction Stop
+
+function Get-Sddl([string]$sub) {
+    Get-MBRegistryAclSddl -Hive HKLM -SubKeyPath $sub
+}
+function Restore-Sddl([string]$sub, [string]$sddl) {
+    Restore-MBRegistryAclSddl -Hive HKLM -SubKeyPath $sub -Sddl $sddl
 }
 
 
@@ -125,11 +120,9 @@ function Test-MBRegistrySnapshot([string]$RegistrySubKey, [string]$SnapshotPath,
 
 function Test-MBEndpointAclSnapshot([string]$DeviceSubKey, [string]$FxSubKey, [string]$ExpectedDeviceSddl, [string]$ExpectedFxSddl) {
     try {
-        $actualDeviceSddl = Get-Sddl $DeviceSubKey
-        if (-not $actualDeviceSddl -or -not [string]::Equals($actualDeviceSddl,$ExpectedDeviceSddl,[StringComparison]::Ordinal)) { return $false }
+        if (-not (Test-MBRegistryAclSddl -Hive HKLM -SubKeyPath $DeviceSubKey -ExpectedSddl $ExpectedDeviceSddl)) { return $false }
         if ($ExpectedFxSddl) {
-            $actualFxSddl = Get-Sddl $FxSubKey
-            if (-not $actualFxSddl -or -not [string]::Equals($actualFxSddl,$ExpectedFxSddl,[StringComparison]::Ordinal)) { return $false }
+            if (-not (Test-MBRegistryAclSddl -Hive HKLM -SubKeyPath $FxSubKey -ExpectedSddl $ExpectedFxSddl)) { return $false }
         }
         return $true
     } catch { return $false }
