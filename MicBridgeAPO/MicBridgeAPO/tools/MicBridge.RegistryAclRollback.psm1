@@ -81,8 +81,8 @@ public static class MicBridgeRegistryAclPrivilege
 
             TOKEN_PRIVILEGES_ONE privileges = new TOKEN_PRIVILEGES_ONE();
             privileges.PrivilegeCount = 1;
-            privileges.Luid = luid;
-            privileges.Attributes = SE_PRIVILEGE_ENABLED;
+            privileges.Privileges.Luid = luid;
+            privileges.Privileges.Attributes = SE_PRIVILEGE_ENABLED;
 
             if (!AdjustTokenPrivileges(token, false, ref privileges, 0, IntPtr.Zero, IntPtr.Zero))
                 throw new Win32Exception(Marshal.GetLastWin32Error(), "AdjustTokenPrivileges failed for " + privilegeName + ".");
