@@ -338,7 +338,7 @@ function Test-MBLegacyInstallationState {
         }
     }
 
-    $legacyArtifacts=@($findings | Where-Object { $_.Classification -in @('MicBridgeCandidate','MicBridgeBinaryCandidate','MicBridgeSupportFileCandidate','MicBridgeRecoveryEvidence','MicBridgeContentVerifiedPublishBackupCandidate') })
+    $legacyArtifacts=@($findings | Where-Object { $_.Classification -in @('MicBridgeCandidate','MicBridgeBinaryCandidate','MicBridgeSupportFileCandidate','MicBridgeRecoveryEvidence','MicBridgeContentVerifiedPublishBackupCandidate','MicBridgeContentVerifiedRollbackBackupCandidate') })
     if(-not $IgnoreLegacyRecoveryBackups -and $baselineAssessment -eq 'NotPresent' -and $legacyArtifacts.Count -gt 0) {
         $baselineAssessment='Missing'
         $findings.Add([pscustomobject]@{Kind='PermanentBackup';Name='backup.json';Classification='MissingPermanentBackup';Path=$backupJson;ServerPath=$null;Sha256=$null})
