@@ -61,26 +61,127 @@ if ($expectedPackageDll.Count -ne 1 -or
     throw 'DllSource must resolve to the exact MicBridgeAPO.dll covered by the signed release manifest.'
 }
 
-# /MD makes the APO depend on the machine-wide x64 VC runtime. Check this
-# prerequisite before elevation or any registry/file/service mutation. The
-# Universal CRT is an OS component on supported Windows 10 builds; the VC
-# runtime DLLs are supplied by the Microsoft Visual C++ 2015-2022 x64 package.
+# Windows APO deployment preflight:
+# - APO is an x64 in-process DLL hosted by the x64 AudioDG process.
+# - Resolve its actual PE import table instead of assuming a fixed set of CRT DLLs.
+# - API-set names are OS contracts and are resolved by the Windows loader.
+# - Every ordinary direct dependency must exist in the x64 system directory.
+# This runs before elevation and before any Registry/file/service mutation.
 if (-not [Environment]::Is64BitOperatingSystem) {
     Close-MBInstallProvenanceLeases -Verification $verifiedPackage
-    throw 'MicBridgeAPO requires 64-bit Windows and the x64 Microsoft Visual C++ runtime.'
+    throw 'MicBridgeAPO requires 64-bit Windows.'
 }
 $runtimeSystemDirectory = if ([Environment]::Is64BitProcess) {
     [Environment]::SystemDirectory
 } else {
     Join-Path $env:SystemRoot 'Sysnative'
 }
-$requiredRuntimeFiles = @('vcruntime140.dll','vcruntime140_1.dll','msvcp140.dll','ucrtbase.dll')
-$missingRuntimeFiles = @($requiredRuntimeFiles | Where-Object {
-    -not (Test-Path -LiteralPath (Join-Path $runtimeSystemDirectory $_) -PathType Leaf)
-})
-if ($missingRuntimeFiles.Count -gt 0) {
+
+function Get-MBPeImportNames([string]$Path) {
+    $stream = $null
+    $reader = $null
+    try {
+        $stream = [IO.File]::Open($Path,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete)
+        $reader = New-Object IO.BinaryReader($stream)
+        if ($reader.ReadUInt16() -ne 0x5A4D) { throw "Invalid DOS header: $Path" }
+        $stream.Position = 0x3C
+        $peOffset = $reader.ReadInt32()
+        if ($peOffset -lt 64 -or $peOffset -gt ($stream.Length - 256)) { throw "Invalid PE header offset: $Path" }
+        $stream.Position = $peOffset
+        if ($reader.ReadUInt32() -ne 0x00004550) { throw "Invalid PE signature: $Path" }
+        $machine = $reader.ReadUInt16()
+        $sectionCount = $reader.ReadUInt16()
+        $stream.Position = $peOffset + 20
+        $optionalSize = $reader.ReadUInt16()
+        $optionalOffset = $peOffset + 24
+        $stream.Position = $optionalOffset
+        $optionalMagic = $reader.ReadUInt16()
+        if ($machine -ne 0x8664 -or $optionalMagic -ne 0x20B) {
+            throw "APO or dependency is not a 64-bit PE image: $Path"
+        }
+        if ($optionalSize -lt 128 -or $sectionCount -lt 1 -or $sectionCount -gt 96) {
+            throw "Invalid PE optional header or section count: $Path"
+        }
+        # PE32+ data directory #1 is the Import Directory at optional-header offset 120.
+        $stream.Position = $optionalOffset + 120
+        $importRva = $reader.ReadUInt32()
+        $importSize = $reader.ReadUInt32()
+        if ($importRva -eq 0 -or $importSize -eq 0) { return @() }
+
+        $sectionTable = $optionalOffset + $optionalSize
+        $sections = @()
+        for ($i = 0; $i -lt $sectionCount; $i++) {
+            $stream.Position = $sectionTable + (40 * $i)
+            $null = $reader.ReadBytes(8)
+            $virtualSize = $reader.ReadUInt32()
+            $virtualAddress = $reader.ReadUInt32()
+            $rawSize = $reader.ReadUInt32()
+            $rawPointer = $reader.ReadUInt32()
+            $sections += [pscustomobject]@{
+                VirtualSize = [long]$virtualSize
+                VirtualAddress = [long]$virtualAddress
+                RawSize = [long]$rawSize
+                RawPointer = [long]$rawPointer
+            }
+        }
+        $mapRva = {
+            param([long]$Rva)
+            foreach ($section in $sections) {
+                $span = [Math]::Max($section.VirtualSize,$section.RawSize)
+                if ($Rva -ge $section.VirtualAddress -and $Rva -lt ($section.VirtualAddress + $span)) {
+                    $offset = $section.RawPointer + ($Rva - $section.VirtualAddress)
+                    if ($offset -ge 0 -and $offset -lt $stream.Length) { return [long]$offset }
+                }
+            }
+            throw ("Import RVA 0x{0:X} is outside PE sections: {1}" -f $Rva,$Path)
+        }
+        $descriptorOffset = & $mapRva ([long]$importRva)
+        $imports = New-Object 'System.Collections.Generic.List[string]'
+        $maxDescriptors = [Math]::Min(4096,[Math]::Floor($importSize / 20) + 1)
+        for ($i = 0; $i -lt $maxDescriptors; $i++) {
+            $stream.Position = $descriptorOffset + (20 * $i)
+            $descriptor = $reader.ReadBytes(20)
+            if ($descriptor.Length -ne 20) { throw "Truncated import descriptor table: $Path" }
+            $nameRva = [BitConverter]::ToUInt32($descriptor,12)
+            if ($nameRva -eq 0) { break }
+            $nameOffset = & $mapRva ([long]$nameRva)
+            $stream.Position = $nameOffset
+            $nameBytes = New-Object 'System.Collections.Generic.List[byte]'
+            for ($j = 0; $j -lt 260 -and $stream.Position -lt $stream.Length; $j++) {
+                $value = $reader.ReadByte()
+                if ($value -eq 0) { break }
+                $nameBytes.Add($value)
+            }
+            if ($nameBytes.Count -eq 0 -or $nameBytes.Count -ge 260) {
+                throw "Invalid imported module name in PE image: $Path"
+            }
+            $imports.Add([Text.Encoding]::ASCII.GetString($nameBytes.ToArray()))
+        }
+        if ($imports.Count -eq 0) { throw "No valid PE import descriptors were found: $Path" }
+        return @($imports | Sort-Object -Unique)
+    }
+    finally {
+        if ($reader) { $reader.Dispose() }
+        elseif ($stream) { $stream.Dispose() }
+    }
+}
+
+try {
+    $apoImports = @(Get-MBPeImportNames -Path $DllSource)
+    $apiSetImports = @($apoImports | Where-Object { $_ -match '^(?i:api-ms-win-|ext-ms-win-)' })
+    $ordinaryImports = @($apoImports | Where-Object { $_ -notmatch '^(?i:api-ms-win-|ext-ms-win-)' })
+    $missingImports = @($ordinaryImports | Where-Object {
+        -not (Test-Path -LiteralPath (Join-Path $runtimeSystemDirectory $_) -PathType Leaf)
+    })
+    if ($missingImports.Count -gt 0) {
+        throw ("MicBridgeAPO's actual x64 PE import table contains dependencies missing from the Windows system directory ({0}): {1}. Install/repair the official Microsoft x64 runtime or the relevant Windows component, then retry. No elevation or MicBridge installation changes were attempted." -f $runtimeSystemDirectory,($missingImports -join ', '))
+    }
+    Write-Host ("APO dependency preflight passed. Direct imports checked: {0}; Windows API-set contracts: {1}; directory: {2}" -f $ordinaryImports.Count,$apiSetImports.Count,$runtimeSystemDirectory)
+    Write-Host ("Direct imports: " + ($apoImports -join ', '))
+}
+catch {
     Close-MBInstallProvenanceLeases -Verification $verifiedPackage
-    throw ("MicBridgeAPO uses /MD and requires the Microsoft Visual C++ 2015-2022 Redistributable (x64). Missing from the Windows system directory: {0}. Install the official x64 redistributable, then rerun the installer. No elevation or MicBridge installation changes were attempted." -f ($missingRuntimeFiles -join ', '))
+    throw
 }
 
 # رفع الصلاحيات تلقائيًا
