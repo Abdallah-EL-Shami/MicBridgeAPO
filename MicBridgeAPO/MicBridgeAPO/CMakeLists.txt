@@ -1,4 +1,9 @@
 cmake_minimum_required(VERSION 3.20)
+
+# CMP0091 must be NEW before the first project()/enable_language() call.
+# This lets the APO select the DLL CRT explicitly without changing helper targets.
+cmake_policy(SET CMP0091 NEW)
+
 project(MicBridgeAPO LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
@@ -13,18 +18,25 @@ if(MICBRIDGE_BUILD_APO)
         message(FATAL_ERROR "MicBridgeAPO is Windows-only. Use -DMICBRIDGE_BUILD_APO=OFF to build portable core tests.")
     endif()
 
-    # Static CRT keeps audiodg.exe independent of a separately installed VC runtime.
-    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-
     add_library(MicBridgeAPO SHARED
         src/MicBridgeAPO.cpp
         src/MicBridgeAPO.def
     )
+    # Use the dynamic MSVC CRT (/MD or /MDd) for the APO DLL only.
+    # Modern Windows supplies Universal CRT; the VC runtime dependency is
+    # verified separately in the Windows build workflow.
+    set_property(TARGET MicBridgeAPO PROPERTY
+        MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL"
+    )
+    # Do not embed the default asInvoker manifest in the in-process APO DLL.
+    # This option is intentionally scoped to MicBridgeAPO, not the installer
+    # or bootstrap executables.
     target_compile_definitions(MicBridgeAPO PRIVATE
         UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX
         _WINSOCK_DEPRECATED_NO_WARNINGS
     )
     target_compile_options(MicBridgeAPO PRIVATE /W4 /permissive- /EHsc)
+    target_link_options(MicBridgeAPO PRIVATE /MANIFEST:NO)
     target_link_libraries(MicBridgeAPO PRIVATE ws2_32 ole32 iphlpapi)
 endif()
 
