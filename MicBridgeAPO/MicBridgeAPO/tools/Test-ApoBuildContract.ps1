@@ -19,6 +19,7 @@ $dumpbin = $dumpbinCandidates[0].FullName
 $dependencies = (& $dumpbin /nologo /dependents $dll 2>&1 | Out-String)
 if ($LASTEXITCODE -ne 0) { throw "dumpbin /dependents failed: $dependencies" }
 if ($dependencies -notmatch '(?i) VCRUNTIME140\.dll') { throw 'APO does not import VCRUNTIME140.dll; expected dynamic MSVC CRT (/MD).' }
+if ($dependencies -notmatch '(?i) VCRUNTIME140_1\.dll') { throw 'APO does not import VCRUNTIME140_1.dll; expected the complete dynamic MSVC runtime dependency set.' }
 if ($dependencies -notmatch '(?i) MSVCP140\.dll') { throw 'APO does not import MSVCP140.dll; expected dynamic C++ runtime (/MD).' }
 if ($dependencies -notmatch '(?i)(api-ms-win-crt-|ucrtbase\.dll)') { throw 'APO does not show a Universal CRT import.' }
 
@@ -44,5 +45,5 @@ try {
     [void][MBPeResourceCheck]::FreeLibrary($module)
 }
 Write-Host 'PASS: APO has no embedded RT_MANIFEST resource.'
-Write-Host 'PASS: APO imports VCRUNTIME140/MSVCP140 and Universal CRT API sets.'
+Write-Host 'PASS: APO imports VCRUNTIME140, VCRUNTIME140_1, MSVCP140 and Universal CRT API sets.'
 Write-Host $dependencies

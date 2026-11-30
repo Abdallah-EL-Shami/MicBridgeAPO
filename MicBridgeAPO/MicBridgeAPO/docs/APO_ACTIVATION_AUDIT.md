@@ -30,7 +30,7 @@ References:
 
 ## Additional endpoint-registration finding
 
-The current installer writes `PKEY_FX_EndpointEffectClsid` (property `{D04E05A6-594B-4fb6-A80D-01AF5EED7D1D},7`) but does not write `PKEY_FX_Association` (the same property-set GUID, key `,0`).
+The current experimental installer writes the direct `PKEY_FX_EndpointEffectClsid` property (property `{D04E05A6-594B-4fb6-A80D-01AF5EED7D1D},7`) and preserves/initializes `PKEY_FX_Association` (property key `,0`) to the existing value or `KSNODETYPE_ANY` when absent.
 
 Microsoft's APO registration guidance says the association is compared with the KS pin-category GUID and that a custom APO must explicitly declare its compatible KS node type. The documented wildcard value `KSNODETYPE_ANY` is the null GUID `{00000000-0000-0000-0000-000000000000}`. The installer omission is therefore a concrete registration gap to investigate; it is not yet proven to be the cause on this specific USB endpoint.
 
@@ -67,3 +67,7 @@ No APO source, installer, registry, or device settings have been modified. The e
 ## Optional auxiliary-input interface request
 
 The observed IID `{4CEB0AAB-FA19-48ED-A857-87771AE1B768}` is `IApoAuxiliaryInputConfiguration`, an optional API for auxiliary streams used by scenarios such as AEC reference input. Microsoft lists Windows 10 build 20348 as its minimum supported client. The investigated target is build 19045, so `E_NOINTERFACE` is expected there. MicBridge is not an AEC APO and has no auxiliary input to add; this IID is not one of the four core interfaces required for the current endpoint-effect path. Do not add a stub implementation merely to make this optional query return `S_OK`. [Microsoft documentation](https://learn.microsoft.com/en-us/windows/win32/api/audioenginebaseapo/nn-audioenginebaseapo-iapoauxiliaryinputconfiguration).
+
+## Dynamic CRT deployment prerequisite
+
+The APO is built with `/MD`, and the verified PE import table includes `VCRUNTIME140.dll`, `VCRUNTIME140_1.dll`, `MSVCP140.dll`, and Universal CRT API-set imports. The installer therefore checks for the x64 VC runtime DLLs and `ucrtbase.dll` in the Windows system directory before elevation or any installation mutation. If absent, install the official Microsoft Visual C++ 2015-2022 Redistributable (x64) first. The uninstaller does not remove this shared Microsoft runtime.

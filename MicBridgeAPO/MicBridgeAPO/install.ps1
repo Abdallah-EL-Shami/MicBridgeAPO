@@ -61,6 +61,28 @@ if ($expectedPackageDll.Count -ne 1 -or
     throw 'DllSource must resolve to the exact MicBridgeAPO.dll covered by the signed release manifest.'
 }
 
+# /MD makes the APO depend on the machine-wide x64 VC runtime. Check this
+# prerequisite before elevation or any registry/file/service mutation. The
+# Universal CRT is an OS component on supported Windows 10 builds; the VC
+# runtime DLLs are supplied by the Microsoft Visual C++ 2015-2022 x64 package.
+if (-not [Environment]::Is64BitOperatingSystem) {
+    Close-MBInstallProvenanceLeases -Verification $verifiedPackage
+    throw 'MicBridgeAPO requires 64-bit Windows and the x64 Microsoft Visual C++ runtime.'
+}
+$runtimeSystemDirectory = if ([Environment]::Is64BitProcess) {
+    [Environment]::SystemDirectory
+} else {
+    Join-Path $env:SystemRoot 'Sysnative'
+}
+$requiredRuntimeFiles = @('vcruntime140.dll','vcruntime140_1.dll','msvcp140.dll','ucrtbase.dll')
+$missingRuntimeFiles = @($requiredRuntimeFiles | Where-Object {
+    -not (Test-Path -LiteralPath (Join-Path $runtimeSystemDirectory $_) -PathType Leaf)
+})
+if ($missingRuntimeFiles.Count -gt 0) {
+    Close-MBInstallProvenanceLeases -Verification $verifiedPackage
+    throw ("MicBridgeAPO uses /MD and requires the Microsoft Visual C++ 2015-2022 Redistributable (x64). Missing from the Windows system directory: {0}. Install the official x64 redistributable, then rerun the installer. No elevation or MicBridge installation changes were attempted." -f ($missingRuntimeFiles -join ', '))
+}
+
 # رفع الصلاحيات تلقائيًا
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $isAdmin) {

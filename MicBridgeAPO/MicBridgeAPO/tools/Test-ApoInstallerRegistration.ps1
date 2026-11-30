@@ -82,6 +82,8 @@ Assert-Contains $installer 'receipt-bound baseline is missing required endpoint 
 Assert-NotContains $installer 'existingAssociation = [(]Get-ItemProperty' 'Installer does not infer historical association from current registry state'
 
 Assert-Contains $installer 'PKEY_FX_EndpointEffectClsid' 'Installer registers the direct endpoint-effect property'
+Assert-Contains $installer '\$requiredRuntimeFiles\s*=\s*@\(' 'Installer preflights all /MD runtime DLLs before elevation'
+Assert-Contains $installer 'No elevation or MicBridge installation changes were attempted' 'Missing VC runtime fails closed before installer mutations'
 Assert-Contains $installer '\$fxValue\s*=\s*''\{d04e05a6-594b-4fb6-a80d-01af5eed7d1d\},7''' 'Installer targets the direct EFX property key'
 Assert-Contains $installer '\$dataDir\s*=\s*Join-Path \$env:ProgramData\s+''MicBridgeAPO''[\s\S]*?\$compositeBackupFile\s*=\s*Join-Path \$dataDir' 'Installer initializes ProgramData path before deriving backup paths'
 Assert-Contains $installer 'Register MicBridge through PKEY_FX_EndpointEffectClsid' 'Installer selects direct endpoint EFX rather than CompositeFX'
