@@ -25,11 +25,11 @@ It does not reinterpret 24-bit PCM bytes as floats. Supporting PCM24 requires a 
 - The APO output uses the tested Blender for a gradual dry/wet transition, underrun fallback, recovery, and queue-overrun control.
 - The bridge reports its configured jitter-buffer target as APO latency. Actual end-to-end network latency can vary and is not fully represented by this target.
 
-## EFX coexistence
+## EFX registration experiment
 
-On Windows 10 version 1803 and later, the installer registers MicBridge in PKEY_CompositeFX_EndpointEffectClsid (property ID 15, REG_MULTI_SZ) and preserves the original composite list in a separate recovery record. It restores the original legacy PKEY_FX_EndpointEffectClsid value rather than replacing it with MicBridge. The uninstaller removes only MicBridge from the live list and retains other entries, including vendor APOs added after installation.
+This branch registers MicBridge through PKEY_FX_EndpointEffectClsid (property ID 7, REG_SZ), the direct single endpoint-effect property. It preserves the existing PKEY_CompositeFX_EndpointEffectClsid (property ID 15, REG_MULTI_SZ) baseline for recovery and removes only a stale MicBridge CLSID from the live composite list, retaining vendor entries. The previous direct endpoint-effect value and the composite baseline are restored by the existing rollback/uninstall transaction.
 
-This preserves the prior EFX CLSIDs in the registry, but it does not prove that Windows activates the complete chain or that the chosen order is appropriate for every Realtek APO. Verify actual graph activation and audio ordering on the target machine.
+This is an experiment, not proof that Windows will select the direct property on the target endpoint. Verify the actual registry state, Audio Engine activation callbacks, and vendor APO coexistence on Windows 10 before considering release.
 
 ## Required verification before release
 
