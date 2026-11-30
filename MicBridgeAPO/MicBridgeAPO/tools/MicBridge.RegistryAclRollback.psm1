@@ -30,7 +30,7 @@ public static class MicBridgeRegistryAclPrivilege
     private const UInt32 SE_PRIVILEGE_ENABLED = 0x00000002;
     private const Int32 ERROR_NOT_ALL_ASSIGNED = 1300;
 
-    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    [StructLayout(LayoutKind.Sequential)]
     private struct TOKEN_PRIVILEGES_ONE
     {
         public UInt32 PrivilegeCount;
@@ -129,7 +129,7 @@ function Restore-MBRegistryAclSddl {
     $base = Get-MBRegistryBaseKey $Hive
     $rights = [System.Security.AccessControl.RegistryRights]'TakeOwnership,ChangePermissions'
     $key = $base.OpenSubKey($SubKeyPath,[Microsoft.Win32.RegistryKeyPermissionCheck]::ReadWriteSubTree,$rights)
-    if (-not $key) { throw "Registry key does not exist: $Hive\\$SubKeyPath" }
+    if (-not $key) { throw "Registry key does not exist: $Hive\$SubKeyPath" }
     try {
         $security = New-Object System.Security.AccessControl.RegistrySecurity
         $security.SetSecurityDescriptorSddlForm($Sddl)
