@@ -93,7 +93,6 @@ function Get-MBLegacyVerifiedPublishBackupHashes {
             if (-not $verified.ContainsKey('rollback-hash:' + $newHash)) {
                 $verified.Add('rollback-hash:' + $newHash,1)
             }
-
             $publishPathProperty = $state.PSObject.Properties['DllPublishBackupPath']
             $publishHashProperty = $state.PSObject.Properties['DllPublishBackupSha256']
             $recordedPublish = if ($publishPathProperty) { [string]$publishPathProperty.Value } else { $null }
@@ -306,55 +305,7 @@ function Test-MBLegacyInstallationState {
                         $classification='MicBridgeContentVerifiedPublishBackupCandidate'
                     }
                 } elseif($directory.Name -eq 'InstallDirectory' -and
-                    $item.Name -match '^\.MicBridgeAPO\.rollback\.[0-9a-fA-F]{32}\.bak
-                    $classification='MicBridgeSupportFileCandidate'
-                } elseif($directory.Name -eq 'DataDirectory' -and $item.Name -in @('backup.json','composite-efx-backup.json','control.ini','MicBridge.ini','MicBridge.log','desktop-shortcut.sha256','previous-clsid.reg','previous-audioengine-apo.reg')) {
-                    $classification='MicBridgeRecoveryEvidence'
-                } elseif($directory.Name -eq 'DataDirectory' -and $item.FullName -match '\\com-registration-backup\\|\\dll-backups\\|\\transactions-[^\\]+\\') {
-                    $classification='MicBridgeRecoveryEvidence'
-                } elseif($directory.Name -eq 'DataDirectory') {
-                    $classification='PreserveDataFile'
-                }
-                $hash=$null
-                $isOperationalLock=($directory.Name -eq 'DataDirectory' -and
-                    $item.FullName.Equals((Join-Path $dataFull 'operation.operation.lock'),[StringComparison]::OrdinalIgnoreCase))
-                if(($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
-                    $classification='ReparsePointPreserved'
-                } elseif($isOperationalLock) {
-                    # The installer holds this exact file with FileShare.None while
-                    # the audit runs. Record its presence without opening or hashing it.
-                    $classification='OperationalLockMetadata'
-                } else {
-                    $hash=(Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256 -ErrorAction Stop).Hash
-                }
-                $findings.Add([pscustomobject]@{Kind='File';Name=$item.Name;Classification=$classification;Path=$item.FullName;ServerPath=$null;Sha256=$hash})
-            }
-        }
-    }
-
-    $legacyArtifacts=@($findings | Where-Object { $_.Classification -in @('MicBridgeCandidate','MicBridgeBinaryCandidate','MicBridgeSupportFileCandidate','MicBridgeRecoveryEvidence','MicBridgeContentVerifiedPublishBackupCandidate','MicBridgeContentVerifiedRollbackBackupCandidate') })
-    if(-not $IgnoreLegacyRecoveryBackups -and $baselineAssessment -eq 'NotPresent' -and $legacyArtifacts.Count -gt 0) {
-        $baselineAssessment='Missing'
-        $findings.Add([pscustomobject]@{Kind='PermanentBackup';Name='backup.json';Classification='MissingPermanentBackup';Path=$backupJson;ServerPath=$null;Sha256=$null})
-    }
-    $ambiguous=@($findings | Where-Object { $_.Classification -in @('Ambiguous','Unreadable','MissingOrUnresolvedServer','InvalidServerPath','ForeignOrSharedServer','UnclassifiedFile','ReparsePointPreserved','InvalidOrInsufficient','MissingPermanentBackup') })
-    $candidate=@($findings | Where-Object { $_.Classification -in @('MicBridgeCandidate','MicBridgeBinaryCandidate','MicBridgeSupportFileCandidate','MicBridgeRecoveryEvidence','MicBridgeContentVerifiedPublishBackupCandidate','StructurallyValidCandidate') })
-    $outcome=if($ambiguous.Count -gt 0) {'ReviewRequired'} elseif($candidate.Count -gt 0) {'InventoryOnly'} else {'NoLegacyResidueDetected'}
-
-    [pscustomobject]@{
-        IsReadOnly=$true
-        Outcome=$outcome
-        CleanupAllowed=$false
-        OwnershipProven=$false
-        OwnershipEvidenceStatus='NotEstablished'
-        OriginalWindowsBaselineProven=$false
-        BaselineAssessment=$baselineAssessment
-        Findings=@($findings)
-        Warnings=@('A matching product path or SHA-256 proves neither historical ownership nor that the captured values were the original Windows state.')
-    }
-}
-Export-ModuleMember -Function Test-MBLegacyInstallationState
- -and
+                    $item.Name -match '^\.MicBridgeAPO\.rollback\.[0-9a-fA-F]{32}\.bak$' -and
                     ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0) {
                     $rollbackHash=(Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256 -ErrorAction Stop).Hash
                     if($verifiedPublishBackupHashes.ContainsKey('rollback-hash:' + $rollbackHash) -and
@@ -393,7 +344,7 @@ Export-ModuleMember -Function Test-MBLegacyInstallationState
         $findings.Add([pscustomobject]@{Kind='PermanentBackup';Name='backup.json';Classification='MissingPermanentBackup';Path=$backupJson;ServerPath=$null;Sha256=$null})
     }
     $ambiguous=@($findings | Where-Object { $_.Classification -in @('Ambiguous','Unreadable','MissingOrUnresolvedServer','InvalidServerPath','ForeignOrSharedServer','UnclassifiedFile','ReparsePointPreserved','InvalidOrInsufficient','MissingPermanentBackup') })
-    $candidate=@($findings | Where-Object { $_.Classification -in @('MicBridgeCandidate','MicBridgeBinaryCandidate','MicBridgeSupportFileCandidate','MicBridgeRecoveryEvidence','MicBridgeContentVerifiedPublishBackupCandidate','StructurallyValidCandidate') })
+    $candidate=@($findings | Where-Object { $_.Classification -in @('MicBridgeCandidate','MicBridgeBinaryCandidate','MicBridgeSupportFileCandidate','MicBridgeRecoveryEvidence','MicBridgeContentVerifiedPublishBackupCandidate','MicBridgeContentVerifiedRollbackBackupCandidate','StructurallyValidCandidate') })
     $outcome=if($ambiguous.Count -gt 0) {'ReviewRequired'} elseif($candidate.Count -gt 0) {'InventoryOnly'} else {'NoLegacyResidueDetected'}
 
     [pscustomobject]@{
