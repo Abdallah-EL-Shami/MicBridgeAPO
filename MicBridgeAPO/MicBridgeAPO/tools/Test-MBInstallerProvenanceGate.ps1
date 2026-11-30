@@ -80,6 +80,17 @@ foreach ($required in @('Get-MBInstallerCleanupCandidate','ReparsePoint','Ordina
     if (-not $moduleText.Contains($required)) { throw "FAIL: installer file lifecycle safety invariant is missing: $required" }
 }
 
+$rollbackInventoryIndex = $installer.IndexOf('$completedRollbackTransactionIds = [Collections.Generic.HashSet[string]]::new',[StringComparison]::Ordinal)
+$rollbackIdentityIndex = $installer.IndexOf('$candidateValidation.Journal.TransactionId',[StringComparison]::Ordinal)
+$receiptSelectionIndex = $installer.IndexOf('Select-MBActiveInstallTransactionReceipt',[StringComparison]::Ordinal)
+$receiptInventoryIndex = $installer.IndexOf("$receiptFiles = @()",[StringComparison]::Ordinal)
+if ($rollbackInventoryIndex -lt 0 -or $rollbackIdentityIndex -le $rollbackInventoryIndex -or
+    $receiptSelectionIndex -le $rollbackIdentityIndex -or $receiptInventoryIndex -le $receiptSelectionIndex -or
+    $installer -notmatch 'CompletedInstallRollback' -or
+    $installer -notmatch 'Preserving rolled-back receipt as history') {
+    throw 'FAIL: active receipt selection must be bound to a validated, completed rollback TransactionId and preserve historical receipt files.'
+}
+
 $receiptCreate = $installer.IndexOf('New-MBInstallTransactionReceipt',[StringComparison]::Ordinal)
 $receiptVerify = $installer.IndexOf('Test-MBInstallTransactionReceipt -ReceiptPath $receiptPath -VerifyInstalledFiles',[StringComparison]::Ordinal)
 $success = $installer.IndexOf("Write-InstallLog 'INFO' 'Installation completed successfully.'",[StringComparison]::Ordinal)
