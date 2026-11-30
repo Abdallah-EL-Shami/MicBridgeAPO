@@ -177,10 +177,10 @@ int wmain(int argc, wchar_t** argv) {
     CHECK_HR(apo->QueryInterface(__uuidof(IAudioSystemEffects2), reinterpret_cast<void**>(&effects2)));
     // This optional interface is for auxiliary streams (e.g. AEC reference input).
     // MicBridge is a single-input endpoint APO and intentionally does not expose it.
-    static const IID IID_IApoAuxiliaryInputConfiguration =
+    static const IID kOptionalAuxiliaryInputConfigurationIid =
         {0x4CEB0AAB, 0xFA19, 0x48ED, {0xA8, 0x57, 0x87, 0x77, 0x1A, 0xE1, 0xB7, 0x68}};
     void* auxiliaryInput = nullptr;
-    CHECK_TRUE(apo->QueryInterface(IID_IApoAuxiliaryInputConfiguration, &auxiliaryInput) == E_NOINTERFACE);
+    CHECK_TRUE(apo->QueryInterface(kOptionalAuxiliaryInputConfigurationIid, &auxiliaryInput) == E_NOINTERFACE);
     CHECK_TRUE(auxiliaryInput == nullptr);
     LPGUID effectIds = reinterpret_cast<LPGUID>(static_cast<ULONG_PTR>(1));
     UINT effectCount = 99;
@@ -269,10 +269,14 @@ int wmain(int argc, wchar_t** argv) {
     CHECK_HR(validApo->IsOutputFormatSupported(floatType, floatType, &supported));
     CHECK_TRUE(supported == floatType);
     supported->Release();
-    supported = reinterpret_cast<IAudioMediaType*>(static_cast<ULONG_PTR>(1));
-    HRESULT rejectedPcm = validApo->IsInputFormatSupported(nullptr, pcmType, &supported);
-    CHECK_TRUE(rejectedPcm == APOERR_FORMAT_NOT_SUPPORTED);
-    CHECK_TRUE(supported == nullptr);
+    supported = nullptr;
+    CHECK_HR(validApo->IsInputFormatSupported(nullptr, pcmType, &supported));
+    CHECK_TRUE(supported == pcmType);
+    supported->Release();
+    supported = nullptr;
+    CHECK_HR(validApo->IsInputFormatSupported(floatType, pcmType, &supported));
+    CHECK_TRUE(supported == pcmType);
+    supported->Release();
     supported = reinterpret_cast<IAudioMediaType*>(static_cast<ULONG_PTR>(1));
     HRESULT rejectedOutputPcm = validApo->IsOutputFormatSupported(nullptr, pcmType, &supported);
     CHECK_TRUE(rejectedOutputPcm == APOERR_FORMAT_NOT_SUPPORTED);
@@ -280,8 +284,8 @@ int wmain(int argc, wchar_t** argv) {
     CHECK_TRUE(validApo->IsInputFormatSupported(nullptr, nullptr, &supported) == E_POINTER);
     CHECK_TRUE(validApo->IsOutputFormatSupported(nullptr, floatType, nullptr) == E_POINTER);
 
-    // WAVEFORMATEXTENSIBLE must describe IEEE float32 consistently, including
-    // valid-bit depth and a channel mask whose population matches channel count.
+    // WAVEFORMATEXTENSIBLE input accepts PCM and IEEE float, validates valid bits
+    // and channel masks, while the output connection remains IEEE Float32.
     static const GUID kIeeeFloatSubFormat =
         {0x00000003, 0x0000, 0x0010, {0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71}};
     static const GUID kPcmSubFormat =
@@ -305,9 +309,10 @@ int wmain(int argc, wchar_t** argv) {
     supported = reinterpret_cast<IAudioMediaType*>(static_cast<ULONG_PTR>(1));
     CHECK_TRUE(validApo->IsInputFormatSupported(nullptr, extensibleBadValidBits, &supported) == APOERR_FORMAT_NOT_SUPPORTED);
     CHECK_TRUE(supported == nullptr);
-    supported = reinterpret_cast<IAudioMediaType*>(static_cast<ULONG_PTR>(1));
-    CHECK_TRUE(validApo->IsInputFormatSupported(nullptr, extensiblePcm, &supported) == APOERR_FORMAT_NOT_SUPPORTED);
-    CHECK_TRUE(supported == nullptr);
+    supported = nullptr;
+    CHECK_HR(validApo->IsInputFormatSupported(extensibleStereo, extensiblePcm, &supported));
+    CHECK_TRUE(supported == extensiblePcm);
+    supported->Release();
     supported = reinterpret_cast<IAudioMediaType*>(static_cast<ULONG_PTR>(1));
     CHECK_TRUE(validApo->IsInputFormatSupported(extensibleOtherMask, extensibleStereo, &supported) == APOERR_FORMAT_NOT_SUPPORTED);
     CHECK_TRUE(supported == nullptr);

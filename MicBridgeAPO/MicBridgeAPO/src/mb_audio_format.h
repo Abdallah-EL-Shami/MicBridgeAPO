@@ -18,6 +18,7 @@ struct AudioSampleFormat {
     uint16_t channels = 1;
     uint16_t blockAlign = 4;
     uint32_t sampleRate = 48000;
+    uint32_t channelMask = 0;
 };
 
 inline bool IsSupportedAudioSampleFormat(const AudioSampleFormat& f) {

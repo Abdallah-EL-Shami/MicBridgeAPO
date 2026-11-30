@@ -383,6 +383,7 @@ static const char* AudioFormatFailureReason(IAudioMediaType* type,
             return "EXTENSIBLE subtype is neither PCM nor IEEE_FLOAT";
         }
         f.validBits = ext->Samples.wValidBitsPerSample;
+        f.channelMask = ext->dwChannelMask;
         if (ext->dwChannelMask) {
             DWORD mask = ext->dwChannelMask;
             UINT32 count = 0;
@@ -443,6 +444,8 @@ static const char* PairMismatchReason(const mb::AudioSampleFormat& input,
                                       const mb::AudioSampleFormat& output) {
     if (input.sampleRate != output.sampleRate) return "sample rates differ";
     if (input.channels != output.channels) return "channel counts differ";
+    if (input.channelMask && output.channelMask && input.channelMask != output.channelMask)
+        return "channel masks differ";
     return nullptr;
 }
 
