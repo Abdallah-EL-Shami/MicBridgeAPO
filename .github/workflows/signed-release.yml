@@ -115,6 +115,9 @@ jobs:
       - name: Test isolated endpoint ACL rollback and crash recovery (HKCU only)
         shell: pwsh
         run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBRegistryAclRollback.ps1
+      - name: Test isolated endpoint ACL rollback in HKLM (elevated integration)
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBRegistryAclRollbackHKLM.ps1
       - name: Stage complete install package
         shell: pwsh
         run: |
@@ -197,6 +200,8 @@ jobs:
           $aclRollbackModule = Join-Path $source 'tools/MicBridge.RegistryAclRollback.psm1'
           if (-not (Test-Path -LiteralPath $aclRollbackModule -PathType Leaf)) { throw "Required ACL rollback module missing: $aclRollbackModule" }
           Copy-Item -LiteralPath $aclRollbackModule -Destination $toolsPackage
+          $stagedAclRollbackModule = Join-Path $toolsPackage 'MicBridge.RegistryAclRollback.psm1'
+          if (-not (Test-Path -LiteralPath $stagedAclRollbackModule -PathType Leaf)) { throw 'Registry ACL rollback module was not staged in the required tools directory.' }
           $dllRollbackModule = Join-Path $source 'tools/MicBridge.InstallRollbackActions.psm1'
           if (-not (Test-Path -LiteralPath $dllRollbackModule -PathType Leaf)) { throw "Required DLL rollback module missing: $dllRollbackModule" }
           Copy-Item -LiteralPath $dllRollbackModule -Destination $toolsPackage
