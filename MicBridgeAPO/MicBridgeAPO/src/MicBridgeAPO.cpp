@@ -527,28 +527,36 @@ public:
         return S_OK;
     }
     STDMETHOD(GetRegistrationProperties)(APO_REG_PROPERTIES** ppRegProps) override {
-        if (!ppRegProps) return E_POINTER;
+        Log("APO instance=%ld GetRegistrationProperties ENTER", m_instanceId);
+        if (!ppRegProps) {
+            Log("APO instance=%ld GetRegistrationProperties REJECT reason=null output pointer", m_instanceId);
+            return E_POINTER;
+        }
         *ppRegProps = static_cast<APO_REG_PROPERTIES*>(CoTaskMemAlloc(sizeof(APO_REG_PROPERTIES)));
-        if (!*ppRegProps) return E_OUTOFMEMORY;
+        if (!*ppRegProps) {
+            Log("APO instance=%ld GetRegistrationProperties REJECT reason=CoTaskMemAlloc failed", m_instanceId);
+            return E_OUTOFMEMORY;
+        }
         memcpy(*ppRegProps, RegProps(), sizeof(APO_REG_PROPERTIES));
+        Log("APO instance=%ld GetRegistrationProperties COMPLETE result=S_OK", m_instanceId);
         return S_OK;
     }
     STDMETHOD(Initialize)(UINT32 cbDataSize, BYTE* pbyData) override {
         Log("APO instance=%ld Initialize ENTER object=%p cbDataSize=%u payload=%p alreadyInitialized=%d",
             m_instanceId, this, cbDataSize, pbyData, m_initialized);
         if (cbDataSize != 0 && !pbyData) {
-            Log("Initialize rejected: null payload with size=%u", cbDataSize);
+            Log("APO instance=%ld Initialize REJECT reason=null payload cbDataSize=%u", m_instanceId, cbDataSize);
             return E_POINTER;
         }
         if (m_initialized) {
-            Log("Initialize rejected: already initialized");
+            Log("APO instance=%ld Initialize REJECT reason=already initialized", m_instanceId);
             return APOERR_ALREADY_INITIALIZED;
         }
         // A zero-length payload is explicitly valid. If data is supplied, require
         // the documented APOInitBaseStruct prefix and verify its size and CLSID.
         if (cbDataSize != 0) {
             if (cbDataSize < sizeof(APOInitBaseStruct)) {
-                Log("Initialize rejected: payload too small (%u)", cbDataSize);
+                Log("APO instance=%ld Initialize REJECT reason=payload too small cbDataSize=%u", m_instanceId, cbDataSize);
                 return E_INVALIDARG;
             }
             const auto* base = reinterpret_cast<const APOInitBaseStruct*>(pbyData);
@@ -558,8 +566,8 @@ public:
                 m_instanceId, base->cbSize, initClsid);
             if (base->cbSize < sizeof(APOInitBaseStruct) || base->cbSize > cbDataSize ||
                 !IsEqualCLSID(base->clsid, CLSID_MicBridgeAPO)) {
-                Log("Initialize rejected: invalid base header cbSize=%u payload=%u clsidMatch=%d",
-                    base->cbSize, cbDataSize, IsEqualCLSID(base->clsid, CLSID_MicBridgeAPO));
+                Log("APO instance=%ld Initialize REJECT reason=invalid base header cbSize=%u payload=%u clsidMatch=%d",
+                    m_instanceId, base->cbSize, cbDataSize, IsEqualCLSID(base->clsid, CLSID_MicBridgeAPO));
                 return E_INVALIDARG;
             }
         }
@@ -625,9 +633,14 @@ public:
     // IAudioSystemEffects2
     STDMETHOD(GetEffectsList)(LPGUID* ppEffectsIds, UINT* pcEffects, HANDLE Event) override {
         UNREFERENCED_PARAMETER(Event);
-        if (!ppEffectsIds || !pcEffects) return E_POINTER;
+        Log("APO instance=%ld GetEffectsList ENTER", m_instanceId);
+        if (!ppEffectsIds || !pcEffects) {
+            Log("APO instance=%ld GetEffectsList REJECT reason=null output pointer", m_instanceId);
+            return E_POINTER;
+        }
         *ppEffectsIds = nullptr;
         *pcEffects = 0;
+        Log("APO instance=%ld GetEffectsList COMPLETE effects=0 result=S_OK", m_instanceId);
         return S_OK;
     }
 
@@ -1233,13 +1246,8 @@ extern "C" HRESULT __stdcall DllGetClassObject(REFCLSID rclsid, REFIID riid, voi
 }
 
 extern "C" HRESULT __stdcall DllCanUnloadNow() {
-    const long objects = g_objects.load();
-    const long factories = g_factoryRefs.load();
-    const long locks = g_serverLocks.load();
-    const HRESULT hr = (objects == 0 && factories == 0 && locks == 0) ? S_OK : S_FALSE;
-    Log("DllCanUnloadNow objects=%ld factoryRefs=%ld serverLocks=%ld hr=0x%08X",
-        objects, factories, locks, (unsigned)hr);
-    return hr;
+    return (g_objects.load() == 0 && g_factoryRefs.load() == 0 &&
+            g_serverLocks.load() == 0) ? S_OK : S_FALSE;
 }
 
 BOOL APIENTRY DllMain(HMODULE h, DWORD reason, LPVOID) {
