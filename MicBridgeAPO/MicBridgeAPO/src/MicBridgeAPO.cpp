@@ -249,7 +249,7 @@ static void RunStartupDiagnostics() {
             const bool compositeMatch = ReadRegMultiStringContains(HKEY_LOCAL_MACHINE, fxKey,
                 L"{D04E05A6-594B-4FB6-A80D-01AF5EED7D1D},15",
                 L"{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}");
-            if (legacyMatch || compositeMatch) {
+            if (legacyMatch) {
                 DWORD state = 0;
                 wchar_t stateKey[512];
                 swprintf_s(stateKey, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\MMDevices\\Audio\\Capture\\%s", endpoint);
@@ -257,7 +257,7 @@ static void RunStartupDiagnostics() {
                 const bool assocOk = ReadRegString(HKEY_LOCAL_MACHINE, fxKey,
                     L"{D04E05A6-594B-4FB6-A80D-01AF5EED7D1D},0", association, 128);
                 ++matched;
-                Log("APO endpoint match #%u: id=%ls DeviceState=%lu(present=%d) LegacyEFX=%ls(present=%d) CompositeEFXMatch=%d Association=%ls(present=%d)",
+                Log("APO direct endpoint EFX match #%u: id=%ls DeviceState=%lu(present=%d) EndpointEffect=%ls(present=%d) CompositeEFXMatch=%d Association=%ls(present=%d)",
                     matched, endpoint, state, stateOk, effectOk ? effect : L"<missing>", effectOk,
                     compositeMatch, assocOk ? association : L"<missing>", assocOk);
             }
@@ -267,7 +267,7 @@ static void RunStartupDiagnostics() {
         Log("WARNING: cannot enumerate Capture endpoints, registry error=%ld", openRc);
     }
     Log("Capture endpoints registered to this APO: %u", matched);
-    if (!matched) Log("WARNING: no Capture endpoint currently references this APO CLSID");
+    if (!matched) Log("WARNING: no Capture endpoint currently references this APO CLSID through PKEY_FX_EndpointEffectClsid");
     Log("=== Startup diagnostic checks completed ===");
 }
 
