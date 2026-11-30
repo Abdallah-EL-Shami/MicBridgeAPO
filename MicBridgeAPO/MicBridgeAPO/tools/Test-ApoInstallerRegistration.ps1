@@ -85,7 +85,7 @@ Assert-Contains $installer 'PKEY_FX_EndpointEffectClsid' 'Installer registers th
 Assert-Contains $installer '\$fxValue\s*=\s*''\{d04e05a6-594b-4fb6-a80d-01af5eed7d1d\},7''' 'Installer targets the direct EFX property key'
 Assert-Contains $installer '\$dataDir\s*=\s*Join-Path \$env:ProgramData\s+''MicBridgeAPO''[\s\S]*?\$compositeBackupFile\s*=\s*Join-Path \$dataDir' 'Installer initializes ProgramData path before deriving backup paths'
 Assert-Contains $installer 'Register MicBridge through PKEY_FX_EndpointEffectClsid' 'Installer selects direct endpoint EFX rather than CompositeFX'
-Assert-Contains $installer 'Name $fxValue -Value $clsid -Type String' 'Installer writes the MicBridge CLSID as REG_SZ to direct EFX'
+Assert-Contains $installer 'Name\s+\$fxValue\s+-Value\s+\$clsid\s+-Type\s+String' 'Installer writes the MicBridge CLSID as REG_SZ to direct EFX'
 Assert-Contains $installer 'remove only' 'Installer documents preservation of vendor composite entries'
 Assert-Contains $installer 'install-composite-baseline-v2.json' 'Installer retains the original composite EFX recovery record'
 Assert-Contains $installer 'Current composite EFX value has unexpected type' 'Installer refuses to overwrite a malformed composite EFX value'
