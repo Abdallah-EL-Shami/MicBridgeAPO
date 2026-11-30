@@ -75,6 +75,9 @@ jobs:
       - name: Test installer signed-package gate and post-install receipt ordering (static)
         shell: pwsh
         run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBInstallerProvenanceGate.ps1
+      - name: Test signed-release workflow ACL packaging and HKLM coverage (static)
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBReleaseSigningWorkflow.ps1
       - name: Test installer transient file lifecycle (temp-only fixtures)
         shell: pwsh
         run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBInstallerFileLifecycle.ps1
