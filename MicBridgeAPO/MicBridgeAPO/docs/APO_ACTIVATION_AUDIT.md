@@ -12,8 +12,8 @@ This pass isolates Windows Audio Engine activation from the UDP/ReaStream runtim
 - `QueryInterface` exposes the four core interfaces expected of a system-effects APO: `IAudioProcessingObject`, `IAudioProcessingObjectConfiguration`, `IAudioProcessingObjectRT`, and `IAudioSystemEffects`.
 - `GetRegistrationProperties` allocates and returns one `APO_REG_PROPERTIES` record. It reports one interface IID, `IAudioProcessingObject`.
 - `Initialize` currently returns `S_OK` without validating or recording the initialization payload.
-- `IsInputFormatSupported` and `IsOutputFormatSupported` accept only 32-bit float and require matching sample rate/channel count when an opposite format is supplied.
-- `LockForProcess` validates only connection counts and the top-level arrays. It does not validate the individual descriptors/formats before reading them, and it returns `S_OK` after calling `StartBridge`.
+- `IsInputFormatSupported` accepts validated PCM 8/16/24/32-bit and IEEE Float32/Float64 inputs; `IsOutputFormatSupported` requires Float32 output. The input/output pair must retain matching sample rate and channel count.
+- `LockForProcess` validates each connection descriptor, the supported input encoding, Float32 output, matching rate/channel layout, and frame bounds. It allocates the input-conversion scratch buffer before real-time processing, then calls `StartBridge`.
 - The first normal log line is written from `StartBridge`, which is called by `LockForProcess`. There is no stage logging in DLL entry, class creation, `Initialize`, or either format-negotiation method.
 - `Log` silently returns if it cannot open the ProgramData log file. Therefore an empty log does not prove that the DLL was never loaded; it also fits an earlier activation failure or a log-access/path failure.
 - The real-time `APOProcess` currently performs only memory copies/loops/atomics and signals an event; it does not write the log file. Keep all diagnostic file I/O out of `APOProcess`.
@@ -42,7 +42,7 @@ References:
 
 ## Installer registration correction (source change; not yet machine-tested)
 
-The installer now writes `PKEY_FX_Association` (property `{D04E05A6-594B-4fb6-A80D-01AF5EED7D1D},0`) alongside `PKEY_FX_EndpointEffectClsid`, using `KSNODETYPE_ANY` (`{00000000-0000-0000-0000-000000000000}`). This follows Microsoft's documented generic-APO registration example. The USB endpoint's actual KS pin category has not yet been independently enumerated, so the wildcard is a deliberate generic compatibility declaration, not proof that Windows will activate this APO on this endpoint.
+The installer preserves `PKEY_FX_Association` (property `{D04E05A6-594B-4fb6-A80D-01AF5EED7D1D},0`), using the existing value or `KSNODETYPE_ANY` (`{00000000-0000-0000-0000-000000000000}`) when absent. In this experiment it writes MicBridge to the direct `PKEY_FX_EndpointEffectClsid` property and does not add MicBridge to the composite list. The original direct value and composite baseline remain part of the rollback/uninstall state. This is a registration experiment, not proof that Windows will activate the APO on this endpoint.
 
 Backup/rollback behavior was updated:
 - New backups preserve the endpoint's pre-existing association value.
@@ -62,3 +62,8 @@ A static PowerShell check (`tools/Test-ApoInstallerRegistration.ps1`) is now par
 ## Not changed in this pass
 
 No APO source, installer, registry, or device settings have been modified. The existing installation should remain untouched. The UDP worker lifecycle, ReaStream packet semantics, and DSP integration are separate follow-up tasks and are not activation fixes.
+
+
+## Optional auxiliary-input interface request
+
+The observed IID `{4CEB0AAB-FA19-48ED-A857-87771AE1B768}` is `IApoAuxiliaryInputConfiguration`, an optional API for auxiliary streams used by scenarios such as AEC reference input. Microsoft lists Windows 10 build 20348 as its minimum supported client. The investigated target is build 19045, so `E_NOINTERFACE` is expected there. MicBridge is not an AEC APO and has no auxiliary input to add; this IID is not one of the four core interfaces required for the current endpoint-effect path. Do not add a stub implementation merely to make this optional query return `S_OK`. [Microsoft documentation](https://learn.microsoft.com/en-us/windows/win32/api/audioenginebaseapo/nn-audioenginebaseapo-iapoauxiliaryinputconfiguration).
