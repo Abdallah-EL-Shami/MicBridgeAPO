@@ -4,9 +4,10 @@ Set-StrictMode -Version Latest
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
 $installerPath = Join-Path $repoRoot 'MicBridgeAPO/MicBridgeAPO/install.ps1'
 $lifecycleModulePath = Join-Path $repoRoot 'MicBridgeAPO/MicBridgeAPO/tools/MicBridge.InstallerFileLifecycle.psm1'
+$receiptModulePath = Join-Path $repoRoot 'MicBridgeAPO/MicBridgeAPO/tools/MicBridge.InstallTransactionReceipt.psm1'
 $buildWorkflowPath = Join-Path $repoRoot '.github/workflows/build.yml'
 $releaseWorkflowPath = Join-Path $repoRoot '.github/workflows/signed-release.yml'
-foreach ($path in @($installerPath,$buildWorkflowPath,$releaseWorkflowPath,$lifecycleModulePath)) {
+foreach ($path in @($installerPath,$buildWorkflowPath,$releaseWorkflowPath,$lifecycleModulePath,$receiptModulePath)) {
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Required provenance integration file is missing: $path" }
 }
 $installer = Get-Content -LiteralPath $installerPath -Raw
@@ -75,6 +76,7 @@ if ($publishCleanupBlock -notmatch '(?s)try\s*\{.*Register-MBInstallerPendingFil
     throw 'FAIL: transient publish-backup cleanup must be warning-only and must not abort/rollback a verified DLL publish.'
 }
 $moduleText = Get-Content -LiteralPath $lifecycleModulePath -Raw
+$receiptModuleText = Get-Content -LiteralPath $receiptModulePath -Raw
 if (-not $installer.Contains('pending-file-cleanup.json')) { throw 'FAIL: installer must persist deferred cleanup records outside the transaction snapshot.' }
 foreach ($required in @('Get-MBInstallerCleanupCandidate','ReparsePoint','OrdinalIgnoreCase','ExpectedSha256','Invoke-MBInstallerPendingFileCleanup')) {
     if (-not $moduleText.Contains($required)) { throw "FAIL: installer file lifecycle safety invariant is missing: $required" }
@@ -86,7 +88,8 @@ $receiptSelectionIndex = $installer.IndexOf('Select-MBActiveInstallTransactionRe
 $receiptInventoryIndex = $installer.IndexOf('$receiptFiles = @()',[StringComparison]::Ordinal)
 if ($rollbackInventoryIndex -lt 0 -or $rollbackIdentityIndex -le $rollbackInventoryIndex -or
     $receiptInventoryIndex -lt $rollbackIdentityIndex -or $receiptSelectionIndex -le $receiptInventoryIndex -or
-    $installer -notmatch 'CompletedInstallRollback' -or
+    $receiptModuleText -notmatch 'Reason=''CompletedInstallRollback''' -or
+    $receiptModuleText -notmatch 'Select-MBActiveInstallTransactionReceipt' -or
     $installer -notmatch 'Preserving rolled-back receipt as history') {
     throw 'FAIL: active receipt selection must be bound to a validated, completed rollback TransactionId and preserve historical receipt files.'
 }
