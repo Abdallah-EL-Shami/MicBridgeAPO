@@ -119,6 +119,9 @@ jobs:
       - name: Test isolated endpoint ACL rollback and crash recovery (HKCU only)
         shell: pwsh
         run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBRegistryAclRollback.ps1
+      - name: Test isolated endpoint ACL rollback in HKLM (elevated integration)
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBRegistryAclRollbackHKLM.ps1
       - name: Stage complete install package
         shell: pwsh
         run: |
