@@ -1,10 +1,12 @@
 // core_tests.cpp - اختبارات المنطق الخالص (تعمل على ويندوز وعلى لينكس).
 #include "mb_core.h"
+#include "mb_audio_format.h"
 
 #include <cstdio>
 #include <cstdlib>
 #include <string>
 #include <vector>
+#include <limits>
 
 static int g_fail = 0, g_pass = 0;
 static constexpr double kPi = 3.14159265358979323846;
@@ -163,6 +165,68 @@ static void TestChannelMapping() {
     float o[4];
     mb::ExtractMono(eb, 4, 1, 0, o);
     CHECK(o[0] == 0.f && o[1] == 0.f && o[2] == 0.f && o[3] == 1.f);
+}
+
+
+static void TestWindowsAudioFormatConversion() {
+    SECTION("Windows PCM/Float input conversion to internal Float32");
+    {
+        mb::AudioSampleFormat f{mb::AudioSampleEncoding::SignedPcm,16,16,1,2,48000};
+        const uint8_t bytes[] = {0x00,0x80, 0x00,0x00, 0xff,0x7f};
+        float out[3] = {};
+        CHECK(mb::IsSupportedAudioSampleFormat(f));
+        CHECK(mb::DecodeInterleavedToFloat(bytes,sizeof(bytes),f,3,out,3));
+        CHECK(out[0] == -1.0f);
+        CHECK(out[1] == 0.0f);
+        CHECK(out[2] > 0.9999f && out[2] < 1.0f);
+    }
+    {
+        mb::AudioSampleFormat f{mb::AudioSampleEncoding::SignedPcm,24,24,1,3,48000};
+        const uint8_t bytes[] = {0x00,0x00,0x00, 0xff,0xff,0x7f, 0x00,0x00,0x80, 0xff,0xff,0xff};
+        float out[4] = {};
+        CHECK(mb::DecodeInterleavedToFloat(bytes,sizeof(bytes),f,4,out,4));
+        CHECK(out[0] == 0.0f);
+        CHECK(out[1] > 0.9999f && out[1] < 1.0f);
+        CHECK(out[2] == -1.0f);
+        CHECK(out[3] < 0.0f && out[3] > -0.000001f);
+    }
+    {
+        // 24 valid bits left-aligned in a 32-bit PCM container.
+        mb::AudioSampleFormat f{mb::AudioSampleEncoding::SignedPcm,32,24,1,4,48000};
+        const int32_t samples[] = {static_cast<int32_t>(0x7fffff00u), static_cast<int32_t>(0x80000000u)};
+        float out[2] = {};
+        CHECK(mb::DecodeInterleavedToFloat(reinterpret_cast<const uint8_t*>(samples),sizeof(samples),f,2,out,2));
+        CHECK(out[0] > 0.9999f && out[0] < 1.0f);
+        CHECK(out[1] == -1.0f);
+    }
+    {
+        mb::AudioSampleFormat f{mb::AudioSampleEncoding::UnsignedPcm8,8,8,1,1,48000};
+        const uint8_t bytes[] = {0,128,255};
+        float out[3] = {};
+        CHECK(mb::DecodeInterleavedToFloat(bytes,sizeof(bytes),f,3,out,3));
+        CHECK(out[0] == -1.0f && out[1] == 0.0f && out[2] < 1.0f && out[2] > 0.99f);
+    }
+    {
+        mb::AudioSampleFormat f{mb::AudioSampleEncoding::IeeeFloat,32,32,1,4,48000};
+        const float samples[] = {-0.5f,0.25f,2.0f};
+        float out[3] = {};
+        CHECK(mb::DecodeInterleavedToFloat(reinterpret_cast<const uint8_t*>(samples),sizeof(samples),f,3,out,3));
+        CHECK(out[0] == -0.5f && out[1] == 0.25f && out[2] == 1.0f);
+    }
+    {
+        mb::AudioSampleFormat f{mb::AudioSampleEncoding::IeeeFloat,64,64,1,8,48000};
+        const double samples[] = {-0.5,0.25,std::numeric_limits<double>::infinity()};
+        float out[3] = {};
+        CHECK(mb::DecodeInterleavedToFloat(reinterpret_cast<const uint8_t*>(samples),sizeof(samples),f,3,out,3));
+        CHECK(out[0] == -0.5f && out[1] == 0.25f && out[2] == 0.0f);
+    }
+    {
+        mb::AudioSampleFormat invalid{mb::AudioSampleEncoding::SignedPcm,24,24,2,3,48000};
+        CHECK(!mb::IsSupportedAudioSampleFormat(invalid)); // wrong block alignment
+        float out[4] = {};
+        const uint8_t bytes[12] = {};
+        CHECK(!mb::DecodeInterleavedToFloat(bytes,sizeof(bytes),invalid,2,out,4));
+    }
 }
 
 static void TestRing() {
@@ -357,6 +421,7 @@ int main() {
     TestPackParseRoundtrip();
     TestParseMalformed();
     TestChannelMapping();
+    TestWindowsAudioFormatConversion();
     TestRing();
     TestSendChunking();
     TestResampler();
