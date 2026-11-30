@@ -217,4 +217,52 @@ function Test-MBInstallTransactionReceipt {
     }
 }
 
-Export-ModuleMember -Function New-MBInstallTransactionReceipt,Test-MBInstallTransactionReceipt
+
+function Select-MBActiveInstallTransactionReceipt {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string[]]$ReceiptPaths,
+        [string[]]$CompletedRollbackTransactionIds = @()
+    )
+    $completed = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($identity in @($CompletedRollbackTransactionIds)) {
+        $parsed = [guid]::Empty
+        if (-not [guid]::TryParse([string]$identity,[ref]$parsed) -or $parsed -eq [guid]::Empty) {
+            throw 'Completed rollback inventory contains an invalid transaction identity.'
+        }
+        [void]$completed.Add($parsed.ToString('D'))
+    }
+
+    $receiptItems = @($ReceiptPaths | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) } |
+        ForEach-Object { Get-Item -LiteralPath $_ -Force -ErrorAction Stop } |
+        Sort-Object LastWriteTimeUtc -Descending)
+    $skipped = [Collections.Generic.List[object]]::new()
+    foreach ($receiptItem in $receiptItems) {
+        # Authenticate every receipt considered for selection before trusting its
+        # TransactionId. A corrupt receipt is never silently skipped as rolled back.
+        $check = Test-MBInstallTransactionReceipt -ReceiptPath $receiptItem.FullName
+        if (-not $check.ReceiptIntegrityVerified -or -not $check.MachineBound) {
+            throw "Install receipt failed integrity or machine-binding verification: $($receiptItem.FullName)"
+        }
+        if ($completed.Contains([string]$check.TransactionId)) {
+            $skipped.Add([pscustomobject]@{
+                ReceiptPath=$receiptItem.FullName
+                TransactionId=[string]$check.TransactionId
+                Reason='CompletedInstallRollback'
+            })
+            continue
+        }
+        return [pscustomobject]@{
+            ActiveReceiptPath=$receiptItem.FullName
+            ActiveTransactionId=[string]$check.TransactionId
+            SkippedRolledBackReceipts=@($skipped.ToArray())
+        }
+    }
+    return [pscustomobject]@{
+        ActiveReceiptPath=$null
+        ActiveTransactionId=$null
+        SkippedRolledBackReceipts=@($skipped.ToArray())
+    }
+}
+
+Export-ModuleMember -Function New-MBInstallTransactionReceipt,Test-MBInstallTransactionReceipt,Select-MBActiveInstallTransactionReceipt
