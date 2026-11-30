@@ -349,3 +349,16 @@ Assert-Contains $readme 'Recovery.log' 'README documents the separate recovery l
 Assert-Contains $installer 'Write-Host .*سجل فحص الترقية:.*upgradeLog' 'Installer announces the separate upgrade-audit log path'
 Assert-Contains $installer 'Write-UpgradeLog .INFO.' 'Installer writes legacy audit results to the dedicated upgrade log'
 Assert-Contains $readme 'Upgrade.log' 'README documents the dedicated upgrade audit log'
+
+
+# HKLM rollback must enable and verify the required token privileges at the
+# point of use; the HKCU fixture above must remain independent of elevation.
+$aclRollbackModule = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'MicBridge.RegistryAclRollback.psm1') -Raw
+Assert-Contains $aclRollbackModule 'function Enable-MBRegistryRestorePrivileges' 'ACL rollback owns its required privilege-enablement helper'
+Assert-Contains $aclRollbackModule "EnableRequired\('SeTakeOwnershipPrivilege'\)" 'ACL rollback enables SeTakeOwnershipPrivilege before restoring HKLM security'
+Assert-Contains $aclRollbackModule "EnableRequired\('SeRestorePrivilege'\)" 'ACL rollback enables SeRestorePrivilege before restoring HKLM security'
+Assert-Contains $aclRollbackModule 'ERROR_NOT_ALL_ASSIGNED = 1300' 'ACL rollback rejects AdjustTokenPrivileges success without assigned privileges'
+Assert-Contains $aclRollbackModule 'Marshal.GetLastWin32Error\(\)' 'ACL rollback checks the native privilege API error result'
+Assert-Contains $aclRollbackModule 'CloseHandle\(token\)' 'ACL rollback closes the process token handle'
+Assert-Contains $aclRollbackModule "if \(\$Hive -eq 'HKLM'\)\s*\{\s*Enable-MBRegistryRestorePrivileges\s*\}" 'Only machine-hive ACL restoration requires elevated token privileges'
+Write-Host 'PASS: HKLM ACL rollback privilege contract; HKCU rollback remains privilege-free.'

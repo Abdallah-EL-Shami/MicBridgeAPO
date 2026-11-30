@@ -7,10 +7,89 @@ function Get-MBRegistryBaseKey([ValidateSet('HKCU','HKLM')][string]$Hive) {
 
 function Assert-MBRegistrySubKeyPath([string]$SubKeyPath) {
     if ([string]::IsNullOrWhiteSpace($SubKeyPath) -or
-        $SubKeyPath.StartsWith('\') -or $SubKeyPath.EndsWith('\') -or
+        $SubKeyPath.StartsWith('\\') -or $SubKeyPath.EndsWith('\\') -or
         $SubKeyPath -match '(^|\\)\.\.?($|\\)' -or $SubKeyPath -match '[:/]') {
         throw 'Registry subkey path is not a safe relative path.'
     }
+}
+
+# Enable the privileges needed to restore both the original registry owner and
+# DACL. AdjustTokenPrivileges can return success while assigning none of the
+# requested privileges, so ERROR_NOT_ALL_ASSIGNED must be treated as failure.
+function Enable-MBRegistryRestorePrivileges {
+    if (-not ('MicBridge.RegistryAclPrivilege' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+
+public static class MicBridgeRegistryAclPrivilege
+{
+    private const UInt32 TOKEN_ADJUST_PRIVILEGES = 0x0020;
+    private const UInt32 TOKEN_QUERY = 0x0008;
+    private const UInt32 SE_PRIVILEGE_ENABLED = 0x00000002;
+    private const Int32 ERROR_NOT_ALL_ASSIGNED = 1300;
+
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    private struct TOKEN_PRIVILEGES_ONE
+    {
+        public UInt32 PrivilegeCount;
+        public Int64 Luid;
+        public UInt32 Attributes;
+    }
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GetCurrentProcess();
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool CloseHandle(IntPtr handle);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool OpenProcessToken(IntPtr process, UInt32 access, out IntPtr token);
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "LookupPrivilegeValueW")]
+    private static extern bool LookupPrivilegeValue(string systemName, string name, out Int64 luid);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool AdjustTokenPrivileges(IntPtr token, bool disableAll,
+        ref TOKEN_PRIVILEGES_ONE newState, UInt32 bufferLength, IntPtr previousState, IntPtr returnLength);
+
+    public static void EnableRequired(string privilegeName)
+    {
+        IntPtr token;
+        if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY | TOKEN_ADJUST_PRIVILEGES, out token))
+            throw new Win32Exception(Marshal.GetLastWin32Error(), "OpenProcessToken failed.");
+
+        try
+        {
+            Int64 luid;
+            if (!LookupPrivilegeValue(null, privilegeName, out luid))
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "LookupPrivilegeValue failed for " + privilegeName + ".");
+
+            TOKEN_PRIVILEGES_ONE privileges = new TOKEN_PRIVILEGES_ONE();
+            privileges.PrivilegeCount = 1;
+            privileges.Luid = luid;
+            privileges.Attributes = SE_PRIVILEGE_ENABLED;
+
+            if (!AdjustTokenPrivileges(token, false, ref privileges, 0, IntPtr.Zero, IntPtr.Zero))
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "AdjustTokenPrivileges failed for " + privilegeName + ".");
+
+            Int32 error = Marshal.GetLastWin32Error();
+            if (error == ERROR_NOT_ALL_ASSIGNED)
+                throw new Win32Exception(error, "The process token does not contain required privilege " + privilegeName + ".");
+            if (error != 0)
+                throw new Win32Exception(error, "Could not enable required privilege " + privilegeName + ".");
+        }
+        finally
+        {
+            CloseHandle(token);
+        }
+    }
+}
+'@ -ErrorAction Stop
+    }
+    [MicBridge.RegistryAclPrivilege]::EnableRequired('SeTakeOwnershipPrivilege')
+    [MicBridge.RegistryAclPrivilege]::EnableRequired('SeRestorePrivilege')
 }
 
 function Get-MBRegistryAclSddl {
@@ -38,10 +117,19 @@ function Restore-MBRegistryAclSddl {
         [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Sddl
     )
     Assert-MBRegistrySubKeyPath $SubKeyPath
+
+    # Full installer rollback invokes this module directly, not install.ps1's
+    # local Restore-Sddl wrapper. Keep the privilege requirement at the point
+    # of use so every HKLM recovery path is covered. HKCU fixtures remain
+    # unprivileged and continue to exercise the same ACL round-trip behavior.
+    if ($Hive -eq 'HKLM') {
+        Enable-MBRegistryRestorePrivileges
+    }
+
     $base = Get-MBRegistryBaseKey $Hive
     $rights = [System.Security.AccessControl.RegistryRights]'TakeOwnership,ChangePermissions'
     $key = $base.OpenSubKey($SubKeyPath,[Microsoft.Win32.RegistryKeyPermissionCheck]::ReadWriteSubTree,$rights)
-    if (-not $key) { throw "Registry key does not exist: $Hive\$SubKeyPath" }
+    if (-not $key) { throw "Registry key does not exist: $Hive\\$SubKeyPath" }
     try {
         $security = New-Object System.Security.AccessControl.RegistrySecurity
         $security.SetSecurityDescriptorSddlForm($Sddl)
