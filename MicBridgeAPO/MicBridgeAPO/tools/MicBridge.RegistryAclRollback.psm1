@@ -7,7 +7,7 @@ function Get-MBRegistryBaseKey([ValidateSet('HKCU','HKLM')][string]$Hive) {
 
 function Assert-MBRegistrySubKeyPath([string]$SubKeyPath) {
     if ([string]::IsNullOrWhiteSpace($SubKeyPath) -or
-        $SubKeyPath.StartsWith('\\') -or $SubKeyPath.EndsWith('\\') -or
+        $SubKeyPath.StartsWith('\') -or $SubKeyPath.EndsWith('\') -or
         $SubKeyPath -match '(^|\\)\.\.?($|\\)' -or $SubKeyPath -match '[:/]') {
         throw 'Registry subkey path is not a safe relative path.'
     }
