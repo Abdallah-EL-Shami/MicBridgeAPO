@@ -618,8 +618,8 @@ if (-not (Test-Path $backupFile)) {
     Write-InstallLog 'INFO' 'Existing backup validated and retained; registry state was not used to guess historical values.'
 }
 
-# Preserve the composite EFX list separately from the immutable first-install backup.
-# This value is REG_MULTI_SZ on Windows 10 1803+ and allows coexisting endpoint APOs.
+# Preserve the pre-existing composite EFX list for rollback/uninstall compatibility.
+# This experiment registers MicBridge through the direct single-CLSID endpoint property.
 if (-not (Test-Path -LiteralPath $compositeBackupFile)) {
     $fxKey = $hklm.OpenSubKey($fxSub, [Microsoft.Win32.RegistryKeyPermissionCheck]::ReadSubTree, [System.Security.AccessControl.RegistryRights]::ReadKey)
     $compositeExists = $false; $compositeKind = 'MultiString'; $compositeValue = @()
@@ -632,9 +632,6 @@ if (-not (Test-Path -LiteralPath $compositeBackupFile)) {
                 $compositeValue = @($fxKey.GetValue($fxCompositeValue, $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames))
             }
         } finally { $fxKey.Close() }
-    }
-    if (-not $compositeExists -and $backup.PrevEndpointEffect -and [string]$backup.PrevEndpointEffect -ne $clsid) {
-        $compositeValue = @([string]$backup.PrevEndpointEffect)
     }
     Write-JsonAtomic -Value ([pscustomobject]@{ DeviceId=$dev.Id; Exists=$compositeExists; Kind=$compositeKind; Value=$compositeValue }) -Path $compositeBackupFile -Depth 5
     Write-InstallLog 'INFO' 'Captured original composite EFX state in a separate recovery record.'
@@ -739,6 +736,9 @@ $transactionState = [pscustomobject]@{
     ShortcutBackupSha256 = $shortcutBackupSha256
     ShortcutNewSha256 = $null
     InstallDirExisted = (Test-Path -LiteralPath $installDir)
+}
+if ($transactionState.FxEffect.Exists -and [string]$transactionState.FxEffect.Kind -ne 'String') {
+    throw "Current direct endpoint EFX value has unexpected type '$($transactionState.FxEffect.Kind)'; refusing to overwrite it."
 }
 if ($transactionState.FxComposite.Exists -and [string]$transactionState.FxComposite.Kind -ne 'MultiString') {
     throw "Current composite EFX value has unexpected type '$($transactionState.FxComposite.Kind)'; refusing to overwrite it."
@@ -887,21 +887,26 @@ Grant-Key $fxSub
 $associationToUse = if ($transactionState.FxAssociation.Exists) { [string]$transactionState.FxAssociation.Value } else { $ksNodeTypeAny }
 Set-ItemProperty -LiteralPath "$capRoot\$($dev.Id)\FxProperties" -Name $fxAssociationValue -Value $associationToUse -Type String
 
-# Build the live EFX chain from the endpoint's CURRENT driver state, never from
-# backup.json. On a clean endpoint with no vendor EFX this naturally starts empty.
-# Keep the legacy single-CLSID property untouched; CompositeFX is the multi-APO
-# registration used on Windows 10 version 1803 and later.
+# Register MicBridge through PKEY_FX_EndpointEffectClsid (REG_SZ), not the
+# Windows 10 composite list. Preserve vendor composite entries and remove only
+# a stale MicBridge entry left by an earlier composite installation.
+Set-ItemProperty -LiteralPath "$capRoot\$($dev.Id)\FxProperties" -Name $fxValue -Value $clsid -Type String
 $efxList = @()
 if ($transactionState.FxComposite.Exists) {
-    $efxList = @($transactionState.FxComposite.Value | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) })
-} elseif ($transactionState.FxEffect.Exists -and [string]$transactionState.FxEffect.Value -ne $clsid) {
-    $efxList = @([string]$transactionState.FxEffect.Value)
+    $efxList = @($transactionState.FxComposite.Value | Where-Object {
+        -not [string]::IsNullOrWhiteSpace([string]$_) -and [string]$_ -ne $clsid
+    })
 }
-# Replace only our own CLSID and retain the current vendor list, including later driver updates.
-$efxList = @($efxList | Where-Object { [string]$_ -ne $clsid })
-$efxList += $clsid
-Set-ItemProperty -LiteralPath "$capRoot\$($dev.Id)\FxProperties" -Name $fxCompositeValue -Value ([string[]]$efxList) -Type MultiString
-Write-InstallLog 'INFO' ("Registered composite EFX list: {0}" -f ($efxList -join '; '))
+$fxKey = $hklm.OpenSubKey($fxSub, [Microsoft.Win32.RegistryKeyPermissionCheck]::ReadWriteSubTree, [System.Security.AccessControl.RegistryRights]::SetValue -bor [System.Security.AccessControl.RegistryRights]::QueryValues)
+if (-not $fxKey) { throw 'Could not reopen endpoint FxProperties to preserve the composite list.' }
+try {
+    if ($efxList.Count -gt 0) {
+        $fxKey.SetValue($fxCompositeValue, [string[]]$efxList, [Microsoft.Win32.RegistryValueKind]::MultiString)
+    } elseif ($fxKey.GetValueNames() -contains $fxCompositeValue) {
+        $fxKey.DeleteValue($fxCompositeValue, $false)
+    }
+} finally { $fxKey.Close() }
+Write-InstallLog 'INFO' ("Registered direct endpoint EFX CLSID: {0}; preserved composite entries: {1}" -f $clsid, ($efxList -join '; '))
 
 # ---- 8) Create an owned desktop shortcut without overwriting a pre-existing user shortcut.
 $shortcutPath = Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) 'MicBridge.lnk'
