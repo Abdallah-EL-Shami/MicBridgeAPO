@@ -161,6 +161,7 @@ try {
 # replay handler is available, never start a new transaction over uncertain state.
 if (Test-Path -LiteralPath $dataDir -PathType Container) {
     $pendingRollbackJournals = @()
+    $completedRollbackTransactionIds = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($transactionFolder in @(Get-ChildItem -LiteralPath $dataDir -Directory -Filter 'transactions-v2-*' -ErrorAction Stop)) {
         $candidateJournal = Join-Path $transactionFolder.FullName 'rollback-recovery.json'
         if (-not (Test-Path -LiteralPath $candidateJournal -PathType Leaf)) { continue }
@@ -188,6 +189,16 @@ if (Test-Path -LiteralPath $dataDir -PathType Container) {
         $unfinished = @($candidateValidation.Journal.Steps | Where-Object { $_.State -ne 'Completed' })
         if ($unfinished.Count -gt 0) {
             $pendingRollbackJournals += $candidateJournal
+        } else {
+            # A fully validated, fully completed rollback invalidates only the
+            # receipt carrying this exact transaction identity. Keep the receipt
+            # file itself as immutable history; never infer rollback from timestamps.
+            $completedRollbackId = [guid]::Empty
+            if (-not [guid]::TryParse([string]$candidateValidation.Journal.TransactionId,[ref]$completedRollbackId) -or
+                $completedRollbackId -eq [guid]::Empty) {
+                throw "Completed rollback journal has an invalid transaction identity: $candidateJournal"
+            }
+            [void]$completedRollbackTransactionIds.Add($completedRollbackId.ToString('D'))
         }
     }
     if ($pendingRollbackJournals.Count -gt 1) {
@@ -460,6 +471,22 @@ if (Test-Path -LiteralPath $dataDir -PathType Container) {
     $receiptFiles = @(Get-ChildItem -LiteralPath $dataDir -File -Filter 'install-transaction-*.receipt' -ErrorAction Stop |
         Sort-Object LastWriteTimeUtc -Descending)
 }
+$activeReceipt = $null
+if ($receiptFiles.Count -gt 0) {
+    $receiptModule = Join-Path $PSScriptRoot 'tools\\MicBridge.InstallTransactionReceipt.psm1'
+    if (-not (Test-Path -LiteralPath $receiptModule -PathType Leaf)) { throw 'Install receipt verifier is missing; upgrade is blocked.' }
+    Import-Module -Name $receiptModule -Force -ErrorAction Stop
+    $receiptSelection = Select-MBActiveInstallTransactionReceipt -ReceiptPaths @($receiptFiles | ForEach-Object { $_.FullName }) -CompletedRollbackTransactionIds @($completedRollbackTransactionIds)
+    foreach ($skippedReceipt in @($receiptSelection.SkippedRolledBackReceipts)) {
+        Write-UpgradeLog 'INFO' "Preserving rolled-back receipt as history; excluded from active-install selection by completed TransactionId='$($skippedReceipt.TransactionId)'. Receipt='$($skippedReceipt.ReceiptPath)'."
+    }
+    if (-not [string]::IsNullOrWhiteSpace([string]$receiptSelection.ActiveReceiptPath)) {
+        $activeReceipt = Get-Item -LiteralPath $receiptSelection.ActiveReceiptPath -Force -ErrorAction Stop
+        $receiptFiles = @($activeReceipt)
+    } else {
+        $receiptFiles = @()
+    }
+}
 
 if ($receiptFiles.Count -gt 0) {
     # A receipt is the discriminator for a managed install. Never downgrade an
@@ -478,10 +505,6 @@ if ($receiptFiles.Count -gt 0) {
         throw 'The receipt-bound baseline is missing required endpoint association state; upgrade is blocked.'
     }
 
-    $receiptModule = Join-Path $PSScriptRoot 'tools\\MicBridge.InstallTransactionReceipt.psm1'
-    if (-not (Test-Path -LiteralPath $receiptModule -PathType Leaf)) { throw 'Install receipt verifier is missing; upgrade is blocked.' }
-    Import-Module -Name $receiptModule -Force -ErrorAction Stop
-    $activeReceipt = $receiptFiles[0]
     $activeReceiptCheck = Test-MBInstallTransactionReceipt -ReceiptPath $activeReceipt.FullName -VerifyInstalledFiles
     if (-not $activeReceiptCheck.ReceiptIntegrityVerified -or -not $activeReceiptCheck.MachineBound -or
         -not $activeReceiptCheck.InstalledFilesVerified -or
