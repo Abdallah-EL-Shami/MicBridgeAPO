@@ -453,37 +453,12 @@ Write-InstallLog 'INFO' "Installer started with administrative privileges. Devic
 $capSub     = 'SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture'
 $capRoot    = "HKLM:\$capSub"
 
-Add-Type @'
-using System; using System.Runtime.InteropServices;
-public class TokenPriv {
-  [DllImport("advapi32.dll", SetLastError=true)] static extern bool OpenProcessToken(IntPtr h, int acc, ref IntPtr tok);
-  [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
-  [DllImport("advapi32.dll", SetLastError=true)] static extern bool LookupPrivilegeValue(string host, string name, ref long luid);
-  [DllImport("advapi32.dll", SetLastError=true)] static extern bool AdjustTokenPrivileges(IntPtr tok, bool dis, ref TokPriv1Luid n, int len, IntPtr prev, IntPtr rlen);
-  [StructLayout(LayoutKind.Sequential, Pack=1)] struct TokPriv1Luid { public int Count; public long Luid; public int Attr; }
-  public static bool Enable(string priv) {
-    TokPriv1Luid tp; IntPtr tok = IntPtr.Zero;
-    tp.Count = 1; tp.Luid = 0; tp.Attr = 2;
-    if (!OpenProcessToken(GetCurrentProcess(), 0x28, ref tok)) return false;
-    if (!LookupPrivilegeValue(null, priv, ref tp.Luid)) return false;
-    return AdjustTokenPrivileges(tok, false, ref tp, 0, IntPtr.Zero, IntPtr.Zero);
-  }
-}
-'@
-
 $secAll = [System.Security.AccessControl.AccessControlSections]'Owner,Group,Access'
 $hklm   = [Microsoft.Win32.Registry]::LocalMachine
-
 $registryAclModule = Join-Path $PSScriptRoot 'tools\MicBridge.RegistryAclRollback.psm1'
 Import-Module -Name $registryAclModule -Force -ErrorAction Stop
-function Get-Sddl([string]$sub) {
-    Get-MBRegistryAclSddl -Hive HKLM -SubKeyPath $sub
-}
-function Restore-Sddl([string]$sub, [string]$sddl) {
-    [TokenPriv]::Enable('SeTakeOwnershipPrivilege') | Out-Null
-    [TokenPriv]::Enable('SeRestorePrivilege') | Out-Null
-    Restore-MBRegistryAclSddl -Hive HKLM -SubKeyPath $sub -Sddl $sddl
-}
+function Get-Sddl([string]$sub) { Get-MBRegistryAclSddl -Hive HKLM -SubKeyPath $sub }
+function Restore-Sddl([string]$sub, [string]$sddl) { Restore-MBRegistryAclSddl -Hive HKLM -SubKeyPath $sub -Sddl $sddl }
 
 function Get-RegistryValueSnapshot([string]$sub, [string]$name) {
     $key = $hklm.OpenSubKey($sub, [Microsoft.Win32.RegistryKeyPermissionCheck]::ReadSubTree, [System.Security.AccessControl.RegistryRights]::ReadKey)
@@ -992,8 +967,7 @@ Set-ItemProperty $apo APOInterface0 $iidApo
 Write-InstallLog 'INFO' 'Windows AudioDG protection setting left unchanged.'
 
 # ---- 7) ربط الـ APO بالمايك (مع أخذ ملكية المفتاح مؤقتًا؛ تُعاد عند الإزالة)
-[TokenPriv]::Enable('SeTakeOwnershipPrivilege') | Out-Null
-[TokenPriv]::Enable('SeRestorePrivilege') | Out-Null
+Enable-MBRegistryAclRestorePrivileges
 function Grant-Key([string]$sub) {
     $admins = New-Object System.Security.Principal.SecurityIdentifier('S-1-5-32-544')
     $k = $hklm.OpenSubKey($sub, [Microsoft.Win32.RegistryKeyPermissionCheck]::ReadWriteSubTree, [System.Security.AccessControl.RegistryRights]::TakeOwnership)

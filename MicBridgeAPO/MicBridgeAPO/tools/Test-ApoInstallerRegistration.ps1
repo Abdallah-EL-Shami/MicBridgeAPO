@@ -4,6 +4,9 @@ $installer = Get-Content -LiteralPath (Join-Path $root 'install.ps1') -Raw
 $uninstaller = Get-Content -LiteralPath (Join-Path $root 'uninstall.ps1') -Raw
 $rollbackModule = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'MicBridge.InstallRollbackActions.psm1') -Raw
 $fullExecutor = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'MicBridge.FullInstallRollbackExecutor.psm1') -Raw
+$aclRollback = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'MicBridge.RegistryAclRollback.psm1') -Raw
+$installBat = Get-Content -LiteralPath (Join-Path $root 'install.bat') -Raw
+$trustDoc = Get-Content -LiteralPath (Join-Path $root 'INSTALL-TRUST-AR.md') -Raw
 $rollbackValidationModule = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'MicBridge.InstallRollbackValidation.psm1') -Raw
 $legacyAuditModule = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'MicBridge.LegacyInstallAudit.psm1') -Raw
 $ui = Get-Content -LiteralPath (Join-Path $root 'MicBridgeUI.ps1') -Raw
@@ -78,6 +81,17 @@ Assert-Contains $fullExecutor 'Restore-MBComRegistrySnapshot' 'Full executor res
 Assert-Contains $fullExecutor 'Restore-MBDllSnapshot' 'Full executor restores the previous DLL by hash'
 Assert-Contains $fullExecutor 'Restore-MBInstallSupportFiles' 'Full executor restores the four fixed support files'
 Assert-Contains $fullExecutor 'Restore-MBInstallMetadataSnapshot' 'Full executor restores configuration, shortcut and ProgramData ACL metadata'
+Assert-Contains $aclRollback 'Enable-MBRegistryAclRestorePrivileges' 'ACL restore module owns and activates its required token privileges'
+Assert-Contains $aclRollback 'GetLastWin32Error\(\)' 'Privilege activation checks Win32 status immediately after AdjustTokenPrivileges'
+Assert-Contains $aclRollback 'ERROR_NOT_ALL_ASSIGNED\s*=\s*1300' 'Privilege activation rejects ERROR_NOT_ALL_ASSIGNED'
+Assert-Contains $aclRollback 'CloseHandle\(token\)' 'Privilege activation always closes the process token handle'
+Assert-Contains $aclRollback '(?s)function Restore-MBRegistryAclSddl.*?Enable-MBRegistryAclRestorePrivileges.*?OpenSubKey' 'Every ACL restore activates privileges before opening the registry key'
+Assert-Contains $installer 'Enable-MBRegistryAclRestorePrivileges' 'Installer enables ACL privileges through the shared checked implementation'
+Assert-NotContains $installer 'TokenPriv' 'Installer does not retain the unchecked inline token privilege helper'
+Assert-Contains $installBat 'install\.ps1.*-PublisherSignatureVerified' 'Installer BAT passes the explicit post-verification acknowledgement'
+Assert-Contains $installBat 'MB_TRUST_CONFIRM' 'Installer BAT requires explicit user confirmation after manual publisher verification'
+Assert-Contains $trustDoc 'ExecutionPolicy AllSigned -File \.\\install\.ps1 -PublisherSignatureVerified' 'Trust documentation matches the signed BAT invocation'
+
 Assert-Contains $installer 'receipt-bound baseline is missing required endpoint association state' 'Installer refuses incomplete receipt-bound baseline association data'
 Assert-NotContains $installer 'existingAssociation = [(]Get-ItemProperty' 'Installer does not infer historical association from current registry state'
 
