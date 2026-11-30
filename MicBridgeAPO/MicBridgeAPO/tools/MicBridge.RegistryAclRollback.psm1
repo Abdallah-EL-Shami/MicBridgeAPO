@@ -23,7 +23,9 @@ using System;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 
-public static class MicBridgeRegistryAclPrivilege
+namespace MicBridge
+{
+public static class RegistryAclPrivilege
 {
     private const UInt32 TOKEN_ADJUST_PRIVILEGES = 0x0020;
     private const UInt32 TOKEN_QUERY = 0x0008;
@@ -98,6 +100,7 @@ public static class MicBridgeRegistryAclPrivilege
             CloseHandle(token);
         }
     }
+}
 }
 '@ -ErrorAction Stop
     }
