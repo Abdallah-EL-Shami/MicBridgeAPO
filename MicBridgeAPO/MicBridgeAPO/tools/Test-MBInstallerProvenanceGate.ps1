@@ -83,7 +83,7 @@ foreach ($required in @('Get-MBInstallerCleanupCandidate','ReparsePoint','Ordina
 $rollbackInventoryIndex = $installer.IndexOf('$completedRollbackTransactionIds = [Collections.Generic.HashSet[string]]::new',[StringComparison]::Ordinal)
 $rollbackIdentityIndex = $installer.IndexOf('$candidateValidation.Journal.TransactionId',[StringComparison]::Ordinal)
 $receiptSelectionIndex = $installer.IndexOf('Select-MBActiveInstallTransactionReceipt',[StringComparison]::Ordinal)
-$receiptInventoryIndex = $installer.IndexOf("$receiptFiles = @()",[StringComparison]::Ordinal)
+$receiptInventoryIndex = $installer.IndexOf('$receiptFiles = @()',[StringComparison]::Ordinal)
 if ($rollbackInventoryIndex -lt 0 -or $rollbackIdentityIndex -le $rollbackInventoryIndex -or
     $receiptInventoryIndex -lt $rollbackIdentityIndex -or $receiptSelectionIndex -le $receiptInventoryIndex -or
     $installer -notmatch 'CompletedInstallRollback' -or
