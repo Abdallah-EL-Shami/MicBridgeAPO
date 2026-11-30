@@ -43,6 +43,7 @@ static const GUID CLSID_MicBridgeAPO =
     {0xA3F6C1D2, 0x7B84, 0x4E19, {0x9C, 0x55, 0x2D, 0x8E, 0x1F, 0x0B, 0x6A, 0x47}};
 
 static std::atomic<long> g_objects{0};
+static std::atomic<long> g_nextObjectId{0};
 static std::atomic<long> g_factoryRefs{0};
 static std::atomic<long> g_serverLocks{0};
 static HMODULE g_module = nullptr;
@@ -342,27 +343,36 @@ static const APO_REG_PROPERTIES* RegProps() {
 }
 
 // ---------------------------------------------------------------- فحص الصيغة (float32 فقط)
-static bool IsFloat32(IAudioMediaType* t) {
-    if (!t) return false;
+static const char* Float32FailureReason(IAudioMediaType* t) {
+    if (!t) return "media type is null";
     const WAVEFORMATEX* w = t->GetAudioFormat();
-    if (!w || w->wBitsPerSample != 32 || w->nChannels == 0 || w->nChannels > 8 ||
-        w->nSamplesPerSec < mb::kMinRate || w->nSamplesPerSec > mb::kMaxRate ||
-        w->nBlockAlign != w->nChannels * sizeof(float) ||
-        w->nAvgBytesPerSec != w->nSamplesPerSec * w->nBlockAlign) return false;
-    if (w->wFormatTag == WAVE_FORMAT_IEEE_FLOAT) return w->cbSize == 0;
-    if (w->wFormatTag == WAVE_FORMAT_EXTENSIBLE && w->cbSize >= 22) {
+    if (!w) return "GetAudioFormat returned null";
+    if (w->wBitsPerSample != 32) return "bitsPerSample is not 32";
+    if (w->nChannels == 0) return "channel count is zero";
+    if (w->nChannels > 8) return "channel count exceeds 8";
+    if (w->nSamplesPerSec < mb::kMinRate || w->nSamplesPerSec > mb::kMaxRate)
+        return "sample rate outside MicBridge supported range";
+    if (w->nBlockAlign != w->nChannels * sizeof(float)) return "blockAlign does not match Float32 channel layout";
+    if (w->nAvgBytesPerSec != w->nSamplesPerSec * w->nBlockAlign)
+        return "avgBytesPerSec does not match sampleRate*blockAlign";
+    if (w->wFormatTag == WAVE_FORMAT_IEEE_FLOAT)
+        return w->cbSize == 0 ? nullptr : "IEEE_FLOAT cbSize is not zero";
+    if (w->wFormatTag == WAVE_FORMAT_EXTENSIBLE) {
+        if (w->cbSize < 22) return "EXTENSIBLE cbSize is smaller than 22";
         static const GUID kFloat = {0x00000003, 0x0000, 0x0010, {0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71}};
         const WAVEFORMATEXTENSIBLE* e = reinterpret_cast<const WAVEFORMATEXTENSIBLE*>(w);
-        if (!IsEqualGUID(e->SubFormat, kFloat) || e->Samples.wValidBitsPerSample != 32) return false;
+        if (!IsEqualGUID(e->SubFormat, kFloat)) return "EXTENSIBLE SubFormat is not IEEE_FLOAT";
+        if (e->Samples.wValidBitsPerSample != 32) return "validBitsPerSample is not 32";
         if (e->dwChannelMask) {
             DWORD mask = e->dwChannelMask; UINT32 count = 0;
             while (mask) { count += (mask & 1u); mask >>= 1; }
-            if (count != w->nChannels) return false;
+            if (count != w->nChannels) return "channelMask population does not equal channel count";
         }
-        return true;
+        return nullptr;
     }
-    return false;
+    return "formatTag is neither IEEE_FLOAT nor EXTENSIBLE";
 }
+static bool IsFloat32(IAudioMediaType* t) { return Float32FailureReason(t) == nullptr; }
 static DWORD ChannelMask(IAudioMediaType* t) {
     const WAVEFORMATEX* w = t ? t->GetAudioFormat() : nullptr;
     if (w && w->wFormatTag == WAVE_FORMAT_EXTENSIBLE && w->cbSize >= 22)
@@ -380,9 +390,35 @@ static bool SameLayout(IAudioMediaType* a, IAudioMediaType* b) {
 static void LogMediaType(const char* stage, IAudioMediaType* type, HRESULT hr) {
     const WAVEFORMATEX* wf = type ? type->GetAudioFormat() : nullptr;
     if (!wf) { Log("%s hr=0x%08X format=null", stage, (unsigned)hr); return; }
-    Log("%s hr=0x%08X tag=%u rate=%u ch=%u bits=%u block=%u cb=%u",
-        stage, (unsigned)hr, wf->wFormatTag, wf->nSamplesPerSec, wf->nChannels,
-        wf->wBitsPerSample, wf->nBlockAlign, wf->cbSize);
+    const char* reason = Float32FailureReason(type);
+    if (wf->wFormatTag == WAVE_FORMAT_EXTENSIBLE && wf->cbSize >= 22) {
+        const WAVEFORMATEXTENSIBLE* ext = reinterpret_cast<const WAVEFORMATEXTENSIBLE*>(wf);
+        wchar_t subFormat[40] = {};
+        StringFromGUID2(ext->SubFormat, subFormat, ARRAYSIZE(subFormat));
+        Log("%s hr=0x%08X tag=%u rate=%u ch=%u bits=%u block=%u avg=%u cb=%u subtype=%ls validBits=%u channelMask=0x%08X float32Reason=%s",
+            stage, (unsigned)hr, wf->wFormatTag, wf->nSamplesPerSec, wf->nChannels,
+            wf->wBitsPerSample, wf->nBlockAlign, wf->nAvgBytesPerSec, wf->cbSize,
+            subFormat, ext->Samples.wValidBitsPerSample, ext->dwChannelMask,
+            reason ? reason : "accepted");
+    } else {
+        Log("%s hr=0x%08X tag=%u rate=%u ch=%u bits=%u block=%u avg=%u cb=%u float32Reason=%s",
+            stage, (unsigned)hr, wf->wFormatTag, wf->nSamplesPerSec, wf->nChannels,
+            wf->wBitsPerSample, wf->nBlockAlign, wf->nAvgBytesPerSec, wf->cbSize,
+            reason ? reason : "accepted");
+    }
+}
+static const char* LayoutMismatchReason(IAudioMediaType* a, IAudioMediaType* b) {
+    if (!a || !b) return "one of the media types is null";
+    const WAVEFORMATEX* x = a->GetAudioFormat();
+    const WAVEFORMATEX* y = b->GetAudioFormat();
+    if (!x || !y) return "one of GetAudioFormat results is null";
+    if (x->nSamplesPerSec != y->nSamplesPerSec) return "sample rates differ";
+    if (x->nChannels != y->nChannels) return "channel counts differ";
+    if (x->wBitsPerSample != y->wBitsPerSample) return "bit depths differ";
+    if (x->nBlockAlign != y->nBlockAlign) return "blockAlign values differ";
+    if (x->nAvgBytesPerSec != y->nAvgBytesPerSec) return "avgBytesPerSec values differ";
+    if (ChannelMask(a) != ChannelMask(b)) return "channel masks differ";
+    return nullptr;
 }
 
 // ---------------------------------------------------------------- الـ APO
@@ -404,8 +440,19 @@ class MicBridgeAPO : public IAudioProcessingObject,
 
 public:
     explicit MicBridgeAPO(IUnknown* outer = nullptr)
-        : m_outer(outer), m_nonDelegatingUnknown(this) { ++g_objects; }
-    virtual ~MicBridgeAPO() { StopBridge(); --g_objects; }
+        : m_outer(outer), m_nonDelegatingUnknown(this) {
+        const long live = ++g_objects;
+        Log("APO object CONSTRUCT instance=%ld object=%p outer=%p aggregation=%d liveObjects=%ld",
+            m_instanceId, this, outer, outer != nullptr, live);
+    }
+    virtual ~MicBridgeAPO() {
+        Log("APO object DESTRUCT begin instance=%ld object=%p ref=%ld liveObjectsBefore=%ld",
+            m_instanceId, this, m_ref.load(), g_objects.load());
+        StopBridge();
+        const long live = --g_objects;
+        Log("APO object DESTRUCT complete instance=%ld object=%p liveObjects=%ld",
+            m_instanceId, this, live);
+    }
 
     // Public interface IUnknown delegates identity and lifetime to the outer
     // object when aggregated. The inner unknown remains non-delegating.
@@ -448,12 +495,18 @@ private:
         wchar_t iidText[40] = {};
         StringFromGUID2(iid, iidText, ARRAYSIZE(iidText));
         const HRESULT hr = *ppv ? S_OK : E_NOINTERFACE;
-        Log("MicBridgeAPO::NonDelegatingQueryInterface iid=%ls hr=0x%08X", iidText, (unsigned)hr);
+        Log("APO instance=%ld NonDelegatingQueryInterface iid=%ls hr=0x%08X innerRef=%ld",
+            m_instanceId, iidText, (unsigned)hr, m_ref.load());
         return hr;
     }
-    ULONG NonDelegatingAddRef() { return (ULONG)++m_ref; }
+    ULONG NonDelegatingAddRef() {
+        const long refs = ++m_ref;
+        Log("APO instance=%ld NonDelegatingAddRef ref=%ld", m_instanceId, refs);
+        return (ULONG)refs;
+    }
     ULONG NonDelegatingRelease() {
         const long refs = --m_ref;
+        Log("APO instance=%ld NonDelegatingRelease ref=%ld", m_instanceId, refs);
         if (refs == 0) delete this;
         return (ULONG)refs;
     }
@@ -481,6 +534,8 @@ public:
         return S_OK;
     }
     STDMETHOD(Initialize)(UINT32 cbDataSize, BYTE* pbyData) override {
+        Log("APO instance=%ld Initialize ENTER object=%p cbDataSize=%u payload=%p alreadyInitialized=%d",
+            m_instanceId, this, cbDataSize, pbyData, m_initialized);
         if (cbDataSize != 0 && !pbyData) {
             Log("Initialize rejected: null payload with size=%u", cbDataSize);
             return E_POINTER;
@@ -497,6 +552,10 @@ public:
                 return E_INVALIDARG;
             }
             const auto* base = reinterpret_cast<const APOInitBaseStruct*>(pbyData);
+            wchar_t initClsid[40] = {};
+            StringFromGUID2(base->clsid, initClsid, ARRAYSIZE(initClsid));
+            Log("APO instance=%ld Initialize payload header cbSize=%u clsid=%ls",
+                m_instanceId, base->cbSize, initClsid);
             if (base->cbSize < sizeof(APOInitBaseStruct) || base->cbSize > cbDataSize ||
                 !IsEqualCLSID(base->clsid, CLSID_MicBridgeAPO)) {
                 Log("Initialize rejected: invalid base header cbSize=%u payload=%u clsidMatch=%d",
@@ -505,32 +564,58 @@ public:
             }
         }
         m_initialized = true;
-        Log("Initialize succeeded: cbDataSize=%u", cbDataSize);
+        Log("APO instance=%ld Initialize SUCCEEDED cbDataSize=%u", m_instanceId, cbDataSize);
         return S_OK;
     }
     STDMETHOD(IsInputFormatSupported)(IAudioMediaType* pOut, IAudioMediaType* pReq,
                                       IAudioMediaType** ppSupported) override {
-        if (!pReq || !ppSupported) return E_POINTER;
+        Log("APO instance=%ld IsInputFormatSupported ENTER requestedInput=%p currentOutput=%p",
+            m_instanceId, pReq, pOut);
+        if (!pReq || !ppSupported) {
+            Log("APO instance=%ld IsInputFormatSupported REJECT reason=%s", m_instanceId,
+                !pReq ? "requested input is null" : "supported-format output pointer is null");
+            return E_POINTER;
+        }
         *ppSupported = nullptr;
-        if (!IsFloat32(pReq) || (pOut && (!IsFloat32(pOut) || !SameLayout(pOut, pReq)))) {
-            LogMediaType("IsInputFormatSupported rejected", pReq, APOERR_FORMAT_NOT_SUPPORTED);
-            if (pOut) LogMediaType("IsInputFormatSupported output", pOut, APOERR_FORMAT_NOT_SUPPORTED);
+        LogMediaType("IsInputFormatSupported requested-input", pReq, S_OK);
+        if (pOut) LogMediaType("IsInputFormatSupported current-output", pOut, S_OK);
+        const char* inputReason = Float32FailureReason(pReq);
+        const char* outputReason = pOut ? Float32FailureReason(pOut) : nullptr;
+        const char* layoutReason = pOut ? LayoutMismatchReason(pOut, pReq) : nullptr;
+        if (inputReason || outputReason || layoutReason) {
+            Log("APO instance=%ld IsInputFormatSupported REJECT inputReason=%s outputReason=%s layoutReason=%s",
+                m_instanceId, inputReason ? inputReason : "none",
+                outputReason ? outputReason : "none", layoutReason ? layoutReason : "none");
             return APOERR_FORMAT_NOT_SUPPORTED;
         }
         *ppSupported = pReq; pReq->AddRef();
-        LogMediaType("IsInputFormatSupported accepted", pReq, S_OK); return S_OK;
+        Log("APO instance=%ld IsInputFormatSupported ACCEPT requested input format", m_instanceId);
+        return S_OK;
     }
     STDMETHOD(IsOutputFormatSupported)(IAudioMediaType* pIn, IAudioMediaType* pReq,
                                        IAudioMediaType** ppSupported) override {
-        if (!pReq || !ppSupported) return E_POINTER;
+        Log("APO instance=%ld IsOutputFormatSupported ENTER requestedOutput=%p currentInput=%p",
+            m_instanceId, pReq, pIn);
+        if (!pReq || !ppSupported) {
+            Log("APO instance=%ld IsOutputFormatSupported REJECT reason=%s", m_instanceId,
+                !pReq ? "requested output is null" : "supported-format output pointer is null");
+            return E_POINTER;
+        }
         *ppSupported = nullptr;
-        if (!IsFloat32(pReq) || (pIn && (!IsFloat32(pIn) || !SameLayout(pIn, pReq)))) {
-            LogMediaType("IsOutputFormatSupported rejected", pReq, APOERR_FORMAT_NOT_SUPPORTED);
-            if (pIn) LogMediaType("IsOutputFormatSupported input", pIn, APOERR_FORMAT_NOT_SUPPORTED);
+        LogMediaType("IsOutputFormatSupported requested-output", pReq, S_OK);
+        if (pIn) LogMediaType("IsOutputFormatSupported current-input", pIn, S_OK);
+        const char* outputReason = Float32FailureReason(pReq);
+        const char* inputReason = pIn ? Float32FailureReason(pIn) : nullptr;
+        const char* layoutReason = pIn ? LayoutMismatchReason(pIn, pReq) : nullptr;
+        if (outputReason || inputReason || layoutReason) {
+            Log("APO instance=%ld IsOutputFormatSupported REJECT outputReason=%s inputReason=%s layoutReason=%s",
+                m_instanceId, outputReason ? outputReason : "none",
+                inputReason ? inputReason : "none", layoutReason ? layoutReason : "none");
             return APOERR_FORMAT_NOT_SUPPORTED;
         }
         *ppSupported = pReq; pReq->AddRef();
-        LogMediaType("IsOutputFormatSupported accepted", pReq, S_OK); return S_OK;
+        Log("APO instance=%ld IsOutputFormatSupported ACCEPT requested output format", m_instanceId);
+        return S_OK;
     }
     STDMETHOD(GetInputChannelCount)(UINT32* pCount) override {
         if (!pCount) return E_POINTER;
@@ -553,34 +638,70 @@ public:
     // IAudioProcessingObjectConfiguration
     STDMETHOD(LockForProcess)(UINT32 nIn, APO_CONNECTION_DESCRIPTOR** ppIn, UINT32 nOut,
                               APO_CONNECTION_DESCRIPTOR** ppOut) override {
-        if (nIn != 1 || nOut != 1) { Log("LockForProcess rejected: connections in=%u out=%u",nIn,nOut); return APOERR_NUM_CONNECTIONS_INVALID; }
-        if (!ppIn || !ppOut || !ppIn[0] || !ppOut[0] || !ppIn[0]->pFormat || !ppOut[0]->pFormat) { Log("LockForProcess rejected: null descriptor/format"); return E_POINTER; }
-        if (!m_initialized || m_locked) { Log("LockForProcess rejected: initialized=%d locked=%d",m_initialized,m_locked); return E_UNEXPECTED; }
+        Log("APO instance=%ld LockForProcess ENTER inConnections=%u outConnections=%u initialized=%d locked=%d",
+            m_instanceId, nIn, nOut, m_initialized, m_locked);
+        if (nIn != 1 || nOut != 1) {
+            Log("APO instance=%ld LockForProcess REJECT reason=connection-count in=%u out=%u expected=1/1",
+                m_instanceId, nIn, nOut);
+            return APOERR_NUM_CONNECTIONS_INVALID;
+        }
+        if (!ppIn || !ppOut || !ppIn[0] || !ppOut[0] || !ppIn[0]->pFormat || !ppOut[0]->pFormat) {
+            Log("APO instance=%ld LockForProcess REJECT reason=null connection descriptor or media format", m_instanceId);
+            return E_POINTER;
+        }
+        if (!m_initialized || m_locked) {
+            Log("APO instance=%ld LockForProcess REJECT reason=state initialized=%d locked=%d",
+                m_instanceId, m_initialized, m_locked);
+            return E_UNEXPECTED;
+        }
+        LogMediaType("LockForProcess input-format received", ppIn[0]->pFormat, S_OK);
+        LogMediaType("LockForProcess output-format received", ppOut[0]->pFormat, S_OK);
         const WAVEFORMATEX* iw=ppIn[0]->pFormat->GetAudioFormat(); const WAVEFORMATEX* ow=ppOut[0]->pFormat->GetAudioFormat();
         UINT32 fi=ppIn[0]->u32MaxFrameCount, fo=ppOut[0]->u32MaxFrameCount;
-        if (!iw || !ow || !IsFloat32(ppIn[0]->pFormat) || !IsFloat32(ppOut[0]->pFormat) ||
-            iw->nSamplesPerSec!=ow->nSamplesPerSec || iw->nChannels!=ow->nChannels || iw->nChannels==0 || iw->nChannels>8 || fi==0 || fi>16384 || fo<fi || fo>16384) {
-            Log("LockForProcess rejected: format/frame mismatch in=%u/%u/%u out=%u/%u/%u",iw?iw->nSamplesPerSec:0,iw?iw->nChannels:0,fi,ow?ow->nSamplesPerSec:0,ow?ow->nChannels:0,fo);
+        const char* inputReason = Float32FailureReason(ppIn[0]->pFormat);
+        const char* outputReason = Float32FailureReason(ppOut[0]->pFormat);
+        const bool rateMismatch = iw && ow && iw->nSamplesPerSec != ow->nSamplesPerSec;
+        const bool channelMismatch = iw && ow && iw->nChannels != ow->nChannels;
+        const bool invalidFrames = fi == 0 || fi > 16384 || fo < fi || fo > 16384;
+        if (!iw || !ow || inputReason || outputReason || rateMismatch || channelMismatch ||
+            (iw && (iw->nChannels == 0 || iw->nChannels > 8)) || invalidFrames) {
+            Log("APO instance=%ld LockForProcess REJECT inputReason=%s outputReason=%s rateMismatch=%d channelMismatch=%d invalidFrames=%d in=%u/%u/%u out=%u/%u/%u",
+                m_instanceId, inputReason ? inputReason : "none",
+                outputReason ? outputReason : "none", rateMismatch, channelMismatch, invalidFrames,
+                iw ? iw->nSamplesPerSec : 0, iw ? iw->nChannels : 0, fi,
+                ow ? ow->nSamplesPerSec : 0, ow ? ow->nChannels : 0, fo);
             return APOERR_FORMAT_NOT_SUPPORTED;
         }
         m_rate=iw->nSamplesPerSec; m_ch=iw->nChannels; m_maxFrames=fi; m_locked=true;
-        Log("LockForProcess entered rate=%u ch=%u bits=%u frames=%u",m_rate,m_ch,iw->wBitsPerSample,m_maxFrames);
-        StartBridge(); Log("LockForProcess succeeded"); return S_OK;
+        Log("APO instance=%ld LockForProcess ACCEPT rate=%u ch=%u bits=%u frames=%u",
+            m_instanceId, m_rate, m_ch, iw->wBitsPerSample, m_maxFrames);
+        StartBridge();
+        Log("APO instance=%ld LockForProcess COMPLETE result=S_OK", m_instanceId);
+        return S_OK;
     }
     STDMETHOD(UnlockForProcess)(void) override {
-        if (!m_locked) { Log("UnlockForProcess while not locked"); return S_OK; }
+        Log("APO instance=%ld UnlockForProcess ENTER locked=%d", m_instanceId, m_locked);
+        if (!m_locked) {
+            Log("APO instance=%ld UnlockForProcess no-op reason=not locked", m_instanceId);
+            return S_OK;
+        }
         StopBridge();
         Log("APOProcess summary: calls=%llu frames=%llu silentCalls=%llu invalidCalls=%llu underruns=%u overruns=%u primings=%u",
             (unsigned long long)m_processCalls.load(), (unsigned long long)m_processFrames.load(),
             (unsigned long long)m_silentCalls.load(), (unsigned long long)m_invalidCalls.load(),
             m_blender.underruns(), m_blender.overruns(), m_blender.primings());
-        m_locked=false; Log("UnlockForProcess succeeded"); return S_OK;
+        m_locked=false;
+        Log("APO instance=%ld UnlockForProcess COMPLETE", m_instanceId);
+        return S_OK;
     }
 
     // IAudioProcessingObjectRT
     STDMETHOD_(void, APOProcess)(UINT32 nIn, APO_CONNECTION_PROPERTY** ppIn, UINT32 nOut,
                                  APO_CONNECTION_PROPERTY** ppOut) override {
-        ++m_processCalls;
+        const uint64_t processCall = ++m_processCalls;
+        if (processCall == 1) {
+            Log("APO instance=%ld APOProcess FIRST_CALL in=%u out=%u", m_instanceId, nIn, nOut);
+        }
         if (nIn < 1 || nOut < 1 || !ppIn || !ppOut || !ppIn[0] || !ppOut[0]) { ++m_invalidCalls; return; }
         APO_CONNECTION_PROPERTY* in = ppIn[0];
         APO_CONNECTION_PROPERTY* out = ppOut[0];
@@ -977,6 +1098,7 @@ private:
 
     // ------------------------------------------------------------ الحالة
     std::mutex m_statusMutex;
+    const long m_instanceId = ++g_nextObjectId;
     std::atomic<long> m_ref{1};
     IUnknown* m_outer = nullptr;
     NonDelegatingUnknown m_nonDelegatingUnknown;
@@ -1110,7 +1232,15 @@ extern "C" HRESULT __stdcall DllGetClassObject(REFCLSID rclsid, REFIID riid, voi
     return hr;
 }
 
-extern "C" HRESULT __stdcall DllCanUnloadNow() { return (g_objects.load() == 0 && g_factoryRefs.load() == 0 && g_serverLocks.load() == 0) ? S_OK : S_FALSE; }
+extern "C" HRESULT __stdcall DllCanUnloadNow() {
+    const long objects = g_objects.load();
+    const long factories = g_factoryRefs.load();
+    const long locks = g_serverLocks.load();
+    const HRESULT hr = (objects == 0 && factories == 0 && locks == 0) ? S_OK : S_FALSE;
+    Log("DllCanUnloadNow objects=%ld factoryRefs=%ld serverLocks=%ld hr=0x%08X",
+        objects, factories, locks, (unsigned)hr);
+    return hr;
+}
 
 BOOL APIENTRY DllMain(HMODULE h, DWORD reason, LPVOID) {
     if (reason == DLL_PROCESS_ATTACH) {
