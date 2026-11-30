@@ -91,6 +91,36 @@ try {
         throw 'FAIL: rollback removed or changed a destination not owned by this transaction'
     }
     Remove-Item -LiteralPath $newInstallDll -Force
+    if (-not (Test-MBDllSnapshotRestored @removeArgs)) { throw 'FAIL: absent new DLL did not verify as restored' }
+    Restore-MBDllSnapshot @removeArgs | Out-Null
+
+    # A dangling symbolic link is still a reparse-point directory entry. It
+    # must not be mistaken for an absent DLL and must never be removed by rollback.
+    $danglingLink = Join-Path $installRoot 'dangling-new-install.dll'
+    $danglingTarget = Join-Path $installRoot 'missing-dangling-target.dll'
+    $linkCreated = $false
+    try {
+        & $env:ComSpec /d /c ('mklink "' + $danglingLink + '" "' + $danglingTarget + '"') | Out-Null
+        $linkCreated = ($LASTEXITCODE -eq 0)
+    } catch { $linkCreated = $false }
+    if ($linkCreated) {
+        $danglingArgs = $removeArgs.Clone()
+        $danglingArgs.InstalledDllPath = $danglingLink
+        if (Test-MBDllSnapshotRestored @danglingArgs) {
+            throw 'FAIL: dangling symbolic link was misclassified as an absent restored DLL'
+        }
+        $danglingRejected = $false
+        try { Restore-MBDllSnapshot @danglingArgs | Out-Null } catch { $danglingRejected = $true }
+        if (-not $danglingRejected) { throw 'FAIL: rollback accepted a dangling symbolic link as an absent DLL' }
+        $danglingAttributes = [IO.File]::GetAttributes($danglingLink)
+        if (($danglingAttributes -band [IO.FileAttributes]::ReparsePoint) -eq 0) {
+            throw 'FAIL: dangling symbolic link lost its reparse-point attribute during rollback'
+        }
+        Remove-Item -LiteralPath $danglingLink -Force
+    } else {
+        Write-Host 'SKIP: Windows runner did not permit creating a symbolic link for the dangling-link rollback test'
+    }
+
     $outsideFile = Join-Path $root 'unrelated.dll'
     [IO.File]::WriteAllBytes($outsideFile,$newBytes)
     $outsideRejected = $false
