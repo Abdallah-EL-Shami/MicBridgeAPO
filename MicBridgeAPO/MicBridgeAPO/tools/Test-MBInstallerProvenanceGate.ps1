@@ -85,7 +85,7 @@ $rollbackIdentityIndex = $installer.IndexOf('$candidateValidation.Journal.Transa
 $receiptSelectionIndex = $installer.IndexOf('Select-MBActiveInstallTransactionReceipt',[StringComparison]::Ordinal)
 $receiptInventoryIndex = $installer.IndexOf("$receiptFiles = @()",[StringComparison]::Ordinal)
 if ($rollbackInventoryIndex -lt 0 -or $rollbackIdentityIndex -le $rollbackInventoryIndex -or
-    $receiptSelectionIndex -le $rollbackIdentityIndex -or $receiptInventoryIndex -le $receiptSelectionIndex -or
+    $receiptInventoryIndex -lt $rollbackIdentityIndex -or $receiptSelectionIndex -le $receiptInventoryIndex -or
     $installer -notmatch 'CompletedInstallRollback' -or
     $installer -notmatch 'Preserving rolled-back receipt as history') {
     throw 'FAIL: active receipt selection must be bound to a validated, completed rollback TransactionId and preserve historical receipt files.'
