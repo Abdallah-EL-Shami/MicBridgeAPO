@@ -34,6 +34,11 @@ foreach ($entry in $requiredReleasePatterns.GetEnumerator()) {
 if ($release -match '(?im)^\s*push\s*:\s*\r?\n\s*branches\s*:') { throw 'Release signing workflow must never trigger on branch pushes.' }
 if ($release -match '(?im)^\s*pull_request\s*:') { throw 'Release signing workflow must never subscribe to pull_request.' }
 if ($release -match '(?i)upload-artifact[\s\S]{0,500}\.pfx') { throw 'Private PFX material must never be uploaded as an artifact.' }
+if ($release -notmatch 'Test-MBRegistryAclRollbackHKLM[.]ps1') { throw 'Signed release workflow must run the elevated HKLM ACL rollback integration test.' }
+if ($release -notmatch '\$stagedAclRollbackModule\s*=\s*Join-Path\s+\$toolsPackage\s+''MicBridge[.]RegistryAclRollback[.]psm1''' -or
+    $release -notmatch 'Test-Path\s+-LiteralPath\s+\$stagedAclRollbackModule\s+-PathType\s+Leaf') {
+    throw 'Signed release package must explicitly verify the staged registry ACL rollback module.'
+}
 if ($release -match '(?i)Cert:\\\\CurrentUser\\\\Root|Import-Certificate|rootCertAdded|rootStorePath') {
     throw 'Release signing workflow must not promote the self-signed leaf certificate into a trusted Root store.'
 }
