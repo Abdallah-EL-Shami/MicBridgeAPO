@@ -6,7 +6,7 @@ $ErrorActionPreference = 'Stop'
 $dll = (Resolve-Path -LiteralPath $DllPath).Path
 if (-not (Test-Path -LiteralPath $dll -PathType Leaf)) { throw "APO DLL not found: $dll" }
 
-$vswhere = Join-Path $env:ProgramFiles(x86) 'Microsoft Visual Studio\Installer\vswhere.exe'
+$vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
 if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) { throw 'vswhere.exe not found; cannot verify PE imports.' }
 $vsInstall = (& $vswhere -latest -products '*' -property installationPath | Select-Object -First 1)
 if ([string]::IsNullOrWhiteSpace($vsInstall)) { throw 'Visual Studio installation was not found.' }
