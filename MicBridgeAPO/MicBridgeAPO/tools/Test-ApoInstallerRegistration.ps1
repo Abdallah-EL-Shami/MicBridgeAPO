@@ -360,5 +360,5 @@ Assert-Contains $aclRollbackModule "EnableRequired\('SeRestorePrivilege'\)" 'ACL
 Assert-Contains $aclRollbackModule 'ERROR_NOT_ALL_ASSIGNED = 1300' 'ACL rollback rejects AdjustTokenPrivileges success without assigned privileges'
 Assert-Contains $aclRollbackModule 'Marshal.GetLastWin32Error\(\)' 'ACL rollback checks the native privilege API error result'
 Assert-Contains $aclRollbackModule 'CloseHandle\(token\)' 'ACL rollback closes the process token handle'
-Assert-Contains $aclRollbackModule 'if \(\$Hive -eq ''HKLM''\)\s*\{\s*Enable-MBRegistryRestorePrivileges\s*\}' 'Only machine-hive ACL restoration requires elevated token privileges'
+Assert-Contains $aclRollbackModule "if \(\$Hive -eq 'HKLM'\)\s*\{\s*Enable-MBRegistryRestorePrivileges\s*\}" 'Only machine-hive ACL restoration requires elevated token privileges'
 Write-Host 'PASS: HKLM ACL rollback privilege contract; HKCU rollback remains privilege-free.'

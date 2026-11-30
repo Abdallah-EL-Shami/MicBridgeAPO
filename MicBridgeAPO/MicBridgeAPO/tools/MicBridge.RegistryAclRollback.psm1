@@ -31,11 +31,24 @@ public static class MicBridgeRegistryAclPrivilege
     private const Int32 ERROR_NOT_ALL_ASSIGNED = 1300;
 
     [StructLayout(LayoutKind.Sequential)]
+    private struct LUID
+    {
+        public UInt32 LowPart;
+        public Int32 HighPart;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LUID_AND_ATTRIBUTES
+    {
+        public LUID Luid;
+        public UInt32 Attributes;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     private struct TOKEN_PRIVILEGES_ONE
     {
         public UInt32 PrivilegeCount;
-        public Int64 Luid;
-        public UInt32 Attributes;
+        public LUID_AND_ATTRIBUTES Privileges;
     }
 
     [DllImport("kernel32.dll")]
@@ -48,7 +61,7 @@ public static class MicBridgeRegistryAclPrivilege
     private static extern bool OpenProcessToken(IntPtr process, UInt32 access, out IntPtr token);
 
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "LookupPrivilegeValueW")]
-    private static extern bool LookupPrivilegeValue(string systemName, string name, out Int64 luid);
+    private static extern bool LookupPrivilegeValue(string systemName, string name, out LUID luid);
 
     [DllImport("advapi32.dll", SetLastError = true)]
     private static extern bool AdjustTokenPrivileges(IntPtr token, bool disableAll,
@@ -62,7 +75,7 @@ public static class MicBridgeRegistryAclPrivilege
 
         try
         {
-            Int64 luid;
+            LUID luid;
             if (!LookupPrivilegeValue(null, privilegeName, out luid))
                 throw new Win32Exception(Marshal.GetLastWin32Error(), "LookupPrivilegeValue failed for " + privilegeName + ".");
 
