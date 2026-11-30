@@ -480,8 +480,6 @@ function Get-Sddl([string]$sub) {
     Get-MBRegistryAclSddl -Hive HKLM -SubKeyPath $sub
 }
 function Restore-Sddl([string]$sub, [string]$sddl) {
-    [TokenPriv]::Enable('SeTakeOwnershipPrivilege') | Out-Null
-    [TokenPriv]::Enable('SeRestorePrivilege') | Out-Null
     Restore-MBRegistryAclSddl -Hive HKLM -SubKeyPath $sub -Sddl $sddl
 }
 
