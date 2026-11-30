@@ -81,7 +81,9 @@ function Restore-MBRegistryAclSddl {
         [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Sddl
     )
     Assert-MBRegistrySubKeyPath $SubKeyPath
-    Enable-MBRegistryAclRestorePrivileges
+    # HKCU fixture restores are user-owned and must remain testable without admin token privileges.
+    # The protected machine-wide endpoint ACLs restored by the installer require both privileges.
+    if ($Hive -eq 'HKLM') { Enable-MBRegistryAclRestorePrivileges }
     $base = Get-MBRegistryBaseKey $Hive
     $rights = [System.Security.AccessControl.RegistryRights]'TakeOwnership,ChangePermissions'
     $key = $base.OpenSubKey($SubKeyPath,[Microsoft.Win32.RegistryKeyPermissionCheck]::ReadWriteSubTree,$rights)

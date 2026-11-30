@@ -85,6 +85,7 @@ Assert-Contains $aclRollback 'Enable-MBRegistryAclRestorePrivileges' 'ACL restor
 Assert-Contains $aclRollback 'GetLastWin32Error\(\)' 'Privilege activation checks Win32 status immediately after AdjustTokenPrivileges'
 Assert-Contains $aclRollback 'ERROR_NOT_ALL_ASSIGNED\s*=\s*1300' 'Privilege activation rejects ERROR_NOT_ALL_ASSIGNED'
 Assert-Contains $aclRollback 'CloseHandle\(token\)' 'Privilege activation always closes the process token handle'
+Assert-Contains $aclRollback "if \(\$Hive -eq 'HKLM'\) \{ Enable-MBRegistryAclRestorePrivileges \}" 'Only machine-wide ACL restores require the administrative token privileges'
 Assert-Contains $aclRollback '(?s)function Restore-MBRegistryAclSddl.*?Enable-MBRegistryAclRestorePrivileges.*?OpenSubKey' 'Every ACL restore activates privileges before opening the registry key'
 Assert-Contains $installer 'Enable-MBRegistryAclRestorePrivileges' 'Installer enables ACL privileges through the shared checked implementation'
 Assert-NotContains $installer 'TokenPriv' 'Installer does not retain the unchecked inline token privilege helper'
