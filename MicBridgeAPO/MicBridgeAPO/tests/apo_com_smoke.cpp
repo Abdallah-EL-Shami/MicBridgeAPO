@@ -618,6 +618,38 @@ int wmain(int argc, wchar_t** argv) {
     CHECK_TRUE(std::memcmp(pcmInputSamples, pcmOutputSamples, sizeof(pcmInputSamples)) == 0);
     CHECK_HR(validConfig->UnlockForProcess());
 
+    // Also verify the PCM16 lifecycle at 44.1 and 96 kHz; the converter's
+    // encoding is rate-independent, but APO negotiation must preserve each rate.
+    for (DWORD rate : { 44100u, 96000u }) {
+        auto* pcm16RateType = new TestAudioMediaType(16, WAVE_FORMAT_PCM, 1, rate);
+        APO_CONNECTION_DESCRIPTOR rateInDesc{};
+        rateInDesc.pFormat = pcm16RateType;
+        rateInDesc.u32MaxFrameCount = 480;
+        APO_CONNECTION_DESCRIPTOR rateOutDesc{};
+        rateOutDesc.pFormat = pcm16RateType;
+        rateOutDesc.u32MaxFrameCount = 480;
+        APO_CONNECTION_DESCRIPTOR* rateInDescs[] = { &rateInDesc };
+        APO_CONNECTION_DESCRIPTOR* rateOutDescs[] = { &rateOutDesc };
+        CHECK_HR(validConfig->LockForProcess(1, rateInDescs, 1, rateOutDescs));
+        int16_t rateInput[4] = { -32768, -1234, 1234, 32767 };
+        int16_t rateOutput[4] = {};
+        APO_CONNECTION_PROPERTY rateInputProperty{};
+        rateInputProperty.pBuffer = reinterpret_cast<UINT_PTR>(rateInput);
+        rateInputProperty.u32ValidFrameCount = 4;
+        rateInputProperty.u32BufferFlags = BUFFER_VALID;
+        APO_CONNECTION_PROPERTY rateOutputProperty{};
+        rateOutputProperty.pBuffer = reinterpret_cast<UINT_PTR>(rateOutput);
+        rateOutputProperty.u32BufferFlags = BUFFER_INVALID;
+        APO_CONNECTION_PROPERTY* rateInputs[] = { &rateInputProperty };
+        APO_CONNECTION_PROPERTY* rateOutputs[] = { &rateOutputProperty };
+        validRt->APOProcess(1, rateInputs, 1, rateOutputs);
+        CHECK_TRUE(rateOutputProperty.u32ValidFrameCount == 4);
+        CHECK_TRUE(rateOutputProperty.u32BufferFlags == BUFFER_VALID);
+        CHECK_TRUE(std::memcmp(rateInput, rateOutput, sizeof(rateInput)) == 0);
+        CHECK_HR(validConfig->UnlockForProcess());
+        pcm16RateType->Release();
+    }
+
     // Exercise packed PCM24 at the three target capture rates.
     const DWORD targetRates[] = { 44100, 48000, 96000 };
     const uint8_t packed24Input[] = {
