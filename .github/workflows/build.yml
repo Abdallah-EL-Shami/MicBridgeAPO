@@ -28,6 +28,9 @@ jobs:
         run: cmake --build build --config Release
       - name: Run Windows APO COM smoke test
         run: ctest --test-dir build -C Release --output-on-failure
+      - name: Check APO real-time callback contract
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-ApoRealtimeContract.ps1
       - name: Check installer registration and rollback safety
         shell: pwsh
         run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-ApoInstallerRegistration.ps1
