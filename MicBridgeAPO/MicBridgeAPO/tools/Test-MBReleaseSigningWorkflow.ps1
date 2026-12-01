@@ -37,16 +37,18 @@ if ($release -match '(?i)upload-artifact[\s\S]{0,500}\.pfx') { throw 'Private PF
 if ($release -match '(?i)Cert:\\\\CurrentUser\\\\Root|Import-Certificate|rootCertAdded|rootStorePath') {
     throw 'Release signing workflow must not promote the self-signed leaf certificate into a trusted Root store.'
 }
-if ($release -notmatch 'terminated in a root certificate which is not trusted by the trust provider' -or
-    $release -notmatch 'SignatureStatus]::UnknownError' -or
+if ($release -notmatch 'SignatureStatus]::UnknownError' -or
     $release -notmatch 'SignatureStatus]::Valid' -or
-    $release -notmatch 'Authenticode digest or pinned signer verification failed') {
-    throw 'Release signing workflow must accept only Valid or the exact untrusted-root status for the pinned signer, while rejecting digest mismatches.'
+    $release -notmatch 'StatusMessage\] -match' -or
+    $release -notmatch 'terminated in a root certificate which is not trusted by the trust provider' -or
+    $release -notmatch 'SignerCertificate[.]Thumbprint -ne \$Thumbprint' -or
+    $release -notmatch 'HashMismatch') {
+    throw 'The Windows PowerShell signer must pin the signer, constrain the untrusted-root exception, and reject modified signed content.'
 }
-if ($release -notmatch 'AUTHENTICODE NEGATIVE CONTROL PASSED' -or
-    $release -notmatch 'ReadAllBytes\(\$uiScript[.]FullName\)' -or
-    $release -notmatch 'SignatureStatus]::HashMismatch') {
-    throw 'Release signing workflow must prove MicBridgeUI.ps1 content tampering is rejected.'
+if ($release -notmatch 'WINDOWS POWERSHELL 5[.]1 NEGATIVE CONTROL PASSED' -or
+    $release -notmatch 'ReadAllBytes\(\$testScript[.]FullName\)' -or
+    $release -notmatch 'tamperResult[.]Status -ne \[Management[.]Automation[.]SignatureStatus\]::HashMismatch') {
+    throw 'Release signing workflow must prove that changing a packaged signed script is rejected as a digest mismatch.'
 }
 if ($release -notmatch 'WindowsPowerShell/v1[.]0/powershell[.]exe' -or
     $release -notmatch 'Sign-And-Verify-MicBridgeScripts[.]ps1' -or
