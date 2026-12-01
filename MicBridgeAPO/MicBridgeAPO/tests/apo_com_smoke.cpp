@@ -187,6 +187,41 @@ static bool RunConverterTests() {
         !Decode(floatBytes,floatOutput,3,ff) ||
         std::memcmp(floatInput,floatOutput,sizeof(floatInput))!=0) return false;
 
+    // Explicit mono format matrix: converter acceptance must preserve each
+    // requested rate and bit depth. This tests the converter only; APO format
+    // negotiation remains Float32-only until the lifecycle integration stage.
+    const DWORD rates[] = {44100, 48000, 96000};
+    const WORD depths[] = {16, 24};
+    for (WORD depth : depths) {
+        for (DWORD rate : rates) {
+            WAVEFORMATEX matrix{};
+            matrix.wFormatTag = WAVE_FORMAT_PCM;
+            matrix.nChannels = 1;
+            matrix.nSamplesPerSec = rate;
+            matrix.wBitsPerSample = depth;
+            matrix.nBlockAlign = static_cast<WORD>(depth / 8);
+            matrix.nAvgBytesPerSec = rate * matrix.nBlockAlign;
+            Format matrixFormat{};
+            if (!Describe(&matrix, matrixFormat) ||
+                matrixFormat.sampleRate != rate ||
+                matrixFormat.channels != 1 ||
+                matrixFormat.containerBits != depth ||
+                matrixFormat.validBits != depth ||
+                matrixFormat.blockAlign != matrix.nBlockAlign ||
+                matrixFormat.avgBytesPerSec != matrix.nAvgBytesPerSec) return false;
+
+            const uint8_t source[] = {
+                0x00, 0x00, 0x00, 0x80, 0xff, 0x7f, 0x35, 0x12
+            };
+            float decoded[2]{};
+            uint8_t encoded[sizeof(source)]{};
+            const uint32_t bytesPerSample = depth / 8;
+            if (!Decode(source, decoded, 2, matrixFormat) ||
+                !Encode(decoded, encoded, 2, matrixFormat) ||
+                std::memcmp(source, encoded, 2 * bytesPerSample) != 0) return false;
+        }
+    }
+
     WAVEFORMATEX malformed=w16;
     malformed.nBlockAlign=0;
     Format ignored{};
