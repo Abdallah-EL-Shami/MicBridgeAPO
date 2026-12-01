@@ -27,6 +27,7 @@
 #include <mmreg.h>
 #include <mmdeviceapi.h>
 #include <audioenginebaseapo.h>
+#include <baseaudioprocessingobject.h>
 #include <strsafe.h>
 
 #include <algorithm>
@@ -445,9 +446,7 @@ static const char* LayoutMismatchReason(IAudioMediaType* a, IAudioMediaType* b) 
 }
 
 // ---------------------------------------------------------------- الـ APO
-class MicBridgeAPO : public IAudioProcessingObject,
-                     public IAudioProcessingObjectRT,
-                     public IAudioProcessingObjectConfiguration,
+class MicBridgeAPO : public CBaseAudioProcessingObject,
                      public IAudioSystemEffects2 {
     class NonDelegatingUnknown final : public IUnknown {
     public:
@@ -463,7 +462,8 @@ class MicBridgeAPO : public IAudioProcessingObject,
 
 public:
     explicit MicBridgeAPO(IUnknown* outer = nullptr)
-        : m_outer(outer), m_nonDelegatingUnknown(this) {
+        : CBaseAudioProcessingObject(RegProps()),
+          m_outer(outer), m_nonDelegatingUnknown(this) {
         const long live = ++g_objects;
         Log("APO object CONSTRUCT instance=%ld object=%p outer=%p aggregation=%d liveObjects=%ld",
             m_instanceId, this, outer, outer != nullptr, live);
@@ -661,6 +661,7 @@ public:
             }
         }
         m_initialized = true;
+        m_bIsInitialized = true;
         Log("APO instance=%ld Initialize SUCCEEDED cbDataSize=%u endpointIdAvailable=%d discoveryOnly=%d",
             m_instanceId, cbDataSize, m_hasEndpointId, m_discoveryOnly);
         return S_OK;
@@ -785,6 +786,12 @@ public:
                 ow ? ow->nSamplesPerSec : 0, ow ? ow->nChannels : 0, fo);
             return APOERR_FORMAT_NOT_SUPPORTED;
         }
+        const HRESULT baseLockHr = CBaseAudioProcessingObject::LockForProcess(nIn, ppIn, nOut, ppOut);
+        if (FAILED(baseLockHr)) {
+            Log("APO instance=%ld LockForProcess base-class validation failed hr=0x%08X",
+                m_instanceId, (unsigned)baseLockHr);
+            return baseLockHr;
+        }
         try {
             const size_t sampleCapacity = static_cast<size_t>(fi) * negotiatedFormat.channels;
             m_floatInput.assign(sampleCapacity, 0.0f);
@@ -792,6 +799,7 @@ public:
         } catch (...) {
             m_floatInput.clear();
             m_floatOutput.clear();
+            CBaseAudioProcessingObject::UnlockForProcess();
             Log("APO instance=%ld LockForProcess REJECT reason=Float32 scratch allocation failed", m_instanceId);
             return E_OUTOFMEMORY;
         }
@@ -824,8 +832,9 @@ public:
             (unsigned long long)m_silentCalls.load(), (unsigned long long)m_invalidCalls.load(),
             m_blender.underruns(), m_blender.overruns(), m_blender.primings());
         m_locked=false;
-        Log("APO instance=%ld UnlockForProcess COMPLETE", m_instanceId);
-        return S_OK;
+        const HRESULT baseUnlockHr = CBaseAudioProcessingObject::UnlockForProcess();
+        Log("APO instance=%ld UnlockForProcess COMPLETE baseHr=0x%08X", m_instanceId, (unsigned)baseUnlockHr);
+        return baseUnlockHr;
     }
 
     // IAudioProcessingObjectRT
@@ -936,7 +945,54 @@ public:
         out->u32BufferFlags = BUFFER_VALID;
     }
 
+
 private:
+    // CBaseAudioProcessingObject defaults to Float32. MicBridge intentionally
+    // accepts native PCM16/PCM24/PCM32 as well as IEEE Float32, so override
+    // only its format policy while retaining the base lifecycle validation.
+    HRESULT ValidateDefaultAPOFormat(UNCOMPRESSEDAUDIOFORMAT& audioFormat,
+                                     bool /*isInput*/) override {
+        static const GUID kPcmFormat =
+            {0x00000001, 0x0000, 0x0010, {0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71}};
+        static const GUID kFloatFormat =
+            {0x00000003, 0x0000, 0x0010, {0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71}};
+
+        if (audioFormat.dwSamplesPerFrame == 0 || audioFormat.dwSamplesPerFrame > 8 ||
+            !(audioFormat.fFramesPerSecond >= static_cast<FLOAT32>(mb::kMinRate) &&
+              audioFormat.fFramesPerSecond <= static_cast<FLOAT32>(mb::kMaxRate))) {
+            return APOERR_FORMAT_NOT_SUPPORTED;
+        }
+
+        if (IsEqualGUID(audioFormat.guidFormatType, kPcmFormat)) {
+            const DWORD bytes = audioFormat.dwBytesPerSampleContainer;
+            const DWORD bits = audioFormat.dwValidBitsPerSample;
+            const bool supportedPcm =
+                (bytes == 2 && bits == 16) ||
+                (bytes == 3 && bits == 24) ||
+                (bytes == 4 && (bits == 24 || bits == 32));
+            if (!supportedPcm) return APOERR_FORMAT_NOT_SUPPORTED;
+        } else if (IsEqualGUID(audioFormat.guidFormatType, kFloatFormat)) {
+            if (audioFormat.dwBytesPerSampleContainer != 4 ||
+                audioFormat.dwValidBitsPerSample != 32) {
+                return APOERR_FORMAT_NOT_SUPPORTED;
+            }
+        } else {
+            return APOERR_FORMAT_NOT_SUPPORTED;
+        }
+
+        if (audioFormat.dwChannelMask != 0) {
+            DWORD mask = audioFormat.dwChannelMask;
+            UINT32 channelsInMask = 0;
+            while (mask) {
+                channelsInMask += (mask & 1u);
+                mask >>= 1;
+            }
+            if (channelsInMask != audioFormat.dwSamplesPerFrame)
+                return APOERR_FORMAT_NOT_SUPPORTED;
+        }
+        return S_OK;
+    }
+
     // ------------------------------------------------------------ تشغيل/إيقاف الجسر
     void StartBridge() {
         StopBridge();
