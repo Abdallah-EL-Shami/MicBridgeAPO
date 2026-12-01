@@ -917,7 +917,15 @@ Grant-Key $devSub
 if (-not (Test-Path "$capRoot\$($dev.Id)\FxProperties")) { New-Item "$capRoot\$($dev.Id)\FxProperties" | Out-Null }
 Grant-Key $fxSub
 $associationToUse = if ($transactionState.FxAssociation.Exists) { [string]$transactionState.FxAssociation.Value } else { $ksNodeTypeAny }
+Write-InstallLog 'INFO' ("Endpoint EFX pre-state: DeviceId='{0}'; FxAssociation={1}; FxComposite={2}; FxEffect={3}" -f $dev.Id,(ConvertTo-Json -InputObject $transactionState.FxAssociation -Compress -Depth 6),(ConvertTo-Json -InputObject $transactionState.FxComposite -Compress -Depth 6),(ConvertTo-Json -InputObject $transactionState.FxEffect -Compress -Depth 6))
 Set-ItemProperty -LiteralPath "$capRoot\$($dev.Id)\FxProperties" -Name $fxAssociationValue -Value $associationToUse -Type String
+$associationAfterWrite = Get-RegistryValueSnapshot $fxSub $fxAssociationValue
+if (-not $associationAfterWrite.Exists -or [string]$associationAfterWrite.Kind -ne 'String' -or
+    -not [string]::Equals([string]$associationAfterWrite.Value,$associationToUse,[StringComparison]::OrdinalIgnoreCase)) {
+    Write-InstallLog 'ERROR' ("EFX association read-back verification failed. DeviceId='{0}'; Expected='{1}'; Actual={2}" -f $dev.Id,$associationToUse,(ConvertTo-Json -InputObject $associationAfterWrite -Compress -Depth 6))
+    throw 'EFX association registry write did not pass read-back verification.'
+}
+Write-InstallLog 'INFO' ("EFX association write/read-back verified. DeviceId='{0}'; Value='{1}'" -f $dev.Id,$associationToUse)
 
 # Build the live EFX chain from the endpoint's CURRENT driver state, never from
 # backup.json. On a clean endpoint with no vendor EFX this naturally starts empty.
@@ -933,7 +941,24 @@ if ($transactionState.FxComposite.Exists) {
 $efxList = @($efxList | Where-Object { [string]$_ -ne $clsid })
 $efxList += $clsid
 Set-ItemProperty -LiteralPath "$capRoot\$($dev.Id)\FxProperties" -Name $fxCompositeValue -Value ([string[]]$efxList) -Type MultiString
-Write-InstallLog 'INFO' ("Registered composite EFX list: {0}" -f ($efxList -join '; '))
+$compositeAfterWrite = Get-RegistryValueSnapshot $fxSub $fxCompositeValue
+$actualEfxList = @($compositeAfterWrite.Value | ForEach-Object { [string]$_ })
+$expectedEfxList = @($efxList | ForEach-Object { [string]$_ })
+$efxReadBackMatches = $compositeAfterWrite.Exists -and [string]$compositeAfterWrite.Kind -eq 'MultiString' -and
+    $actualEfxList.Count -eq $expectedEfxList.Count
+if ($efxReadBackMatches) {
+    for ($efxIndex = 0; $efxIndex -lt $expectedEfxList.Count; $efxIndex++) {
+        if (-not [string]::Equals($actualEfxList[$efxIndex],$expectedEfxList[$efxIndex],[StringComparison]::OrdinalIgnoreCase)) {
+            $efxReadBackMatches = $false
+            break
+        }
+    }
+}
+if (-not $efxReadBackMatches) {
+    Write-InstallLog 'ERROR' ("Composite EFX write/read-back verification failed. DeviceId='{0}'; Expected='{1}'; Actual='{2}'" -f $dev.Id,($expectedEfxList -join '; '),($actualEfxList -join '; '))
+    throw 'Composite EFX registry write did not pass read-back verification.'
+}
+Write-InstallLog 'INFO' ("Composite EFX write/read-back verified. DeviceId='{0}'; EFX list: {1}" -f $dev.Id,($efxList -join '; '))
 
 # ---- 8) Create an owned desktop shortcut without overwriting a pre-existing user shortcut.
 $shortcutPath = Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) 'MicBridge.lnk'
