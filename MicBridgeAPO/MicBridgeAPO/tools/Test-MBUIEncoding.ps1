@@ -64,19 +64,14 @@ if ($parseErrors.Count -gt 0) { throw "Windows PowerShell 5.1 parser rejected no
     if ($managerText -notmatch 'EnumAudioEndpoints\(1,\s*0xF' -or $managerText -notmatch '\$script:activeIds') {
         throw 'Device manager does not enumerate all capture endpoint states or validate active selection.'
     }
-    $deviceTokens = $null
-    $deviceParseErrors = $null
-    $managerAst = [System.Management.Automation.Language.Parser]::ParseFile($managerPath,[ref]$deviceTokens,[ref]$deviceParseErrors)
-    if ($deviceParseErrors.Count -gt 0) { throw "PowerShell parser rejected source before MMDevice interop compilation: $($deviceParseErrors[0].Message)" }
-    $sourceAssignment = @($managerAst.FindAll({
-        param($node)
-        $node -is [System.Management.Automation.Language.AssignmentStatementAst] -and
-        $node.Left -is [System.Management.Automation.Language.VariableExpressionAst] -and
-        $node.Left.VariablePath.UserPath -eq 'source' -and
-        $node.Right -is [System.Management.Automation.Language.StringConstantExpressionAst]
-    },$true))
-    if ($sourceAssignment.Count -ne 1) { throw 'Expected exactly one embedded MMDevice C# source block.' }
-    Add-Type -TypeDefinition $sourceAssignment[0].Right.Value -Language CSharp -ErrorAction Stop
+    $sourceMatch = [regex]::Match($managerText,"(?s)\$source\s*=\s*@'\s*(.*?)\s*'@")
+    if (-not $sourceMatch.Success -or [string]::IsNullOrWhiteSpace($sourceMatch.Groups[1].Value)) {
+        throw 'Expected exactly one non-empty embedded MMDevice C# here-string.'
+    }
+    if ([regex]::Matches($managerText,"(?m)^\s*\$source\s*=\s*@'").Count -ne 1) {
+        throw 'Expected exactly one embedded MMDevice C# source declaration.'
+    }
+    Add-Type -TypeDefinition $sourceMatch.Groups[1].Value -Language CSharp -ErrorAction Stop
     if ($managerText -notmatch '\$script:selectedIds\.Contains' -or $managerText -notmatch 'CheckBox') {
         throw 'Device manager does not retain explicit per-endpoint checkbox selection.'
     }
