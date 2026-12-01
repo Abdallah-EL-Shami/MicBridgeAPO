@@ -72,6 +72,13 @@ if(MICBRIDGE_BUILD_APO)
     )
     if(MICBRIDGE_BASEAPO_INCLUDE_DIR AND MICBRIDGE_BASEAPO_LIBRARY
        AND MICBRIDGE_AUDIOMEDIATYPECRT_LIBRARY AND MICBRIDGE_AUDIOENG_LIBRARY)
+        target_include_directories(MicBridgeAPO PRIVATE
+            ${MICBRIDGE_BASEAPO_INCLUDE_DIR})
+        target_link_libraries(MicBridgeAPO PRIVATE
+            ${MICBRIDGE_BASEAPO_LIBRARY}
+            ${MICBRIDGE_AUDIOMEDIATYPECRT_LIBRARY}
+            ${MICBRIDGE_AUDIOENG_LIBRARY}
+            ole32 oleaut32 advapi32 user32 uuid)
         add_executable(micbridge_cbase_link_probe tests/cbase_link_probe.cpp)
         target_include_directories(micbridge_cbase_link_probe PRIVATE
             ${MICBRIDGE_BASEAPO_INCLUDE_DIR})
@@ -87,8 +94,8 @@ if(MICBRIDGE_BUILD_APO)
             COMMAND micbridge_cbase_link_probe)
         message(STATUS "CBaseAudioProcessingObject link probe ENABLED")
     else()
-        message(STATUS
-            "CBaseAudioProcessingObject link probe SKIPPED: WDK header/library set not found; production APO inheritance remains unchanged")
+        message(FATAL_ERROR
+            "CBaseAudioProcessingObject is now required by MicBridgeAPO, but the WDK header or AudioBaseProcessingObjectV140/audiomediatypecrt/AudioEng libraries were not found")
     endif()
 endif()
 
