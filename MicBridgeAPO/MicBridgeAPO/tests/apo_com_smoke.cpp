@@ -509,6 +509,35 @@ int wmain(int argc, wchar_t** argv) {
     APO_CONNECTION_DESCRIPTOR* inputDescriptors[] = { &inputDescriptor };
     APO_CONNECTION_DESCRIPTOR* outputDescriptors[] = { &outputDescriptor };
     CHECK_HR(validConfig->LockForProcess(1, inputDescriptors, 1, outputDescriptors));
+
+    // BUFFER_INVALID must not be dereferenced or copied to the output. A null
+    // input buffer is intentional here: the APO must reject the property state
+    // before touching sample memory, while preserving the caller's output.
+    IAudioProcessingObjectRT* validRt = nullptr;
+    CHECK_HR(validApo->QueryInterface(__uuidof(IAudioProcessingObjectRT),
+                                      reinterpret_cast<void**>(&validRt)));
+    float invalidOutputSamples[4] = { 0.125f, -0.25f, 0.5f, -0.75f };
+    const float invalidOutputBefore[4] = {
+        invalidOutputSamples[0], invalidOutputSamples[1],
+        invalidOutputSamples[2], invalidOutputSamples[3]
+    };
+    APO_CONNECTION_PROPERTY invalidInputProperty{};
+    invalidInputProperty.pBuffer = nullptr;
+    invalidInputProperty.u32ValidFrameCount = 4;
+    invalidInputProperty.u32BufferFlags = BUFFER_INVALID;
+    APO_CONNECTION_PROPERTY invalidOutputProperty{};
+    invalidOutputProperty.pBuffer = invalidOutputSamples;
+    invalidOutputProperty.u32ValidFrameCount = 0;
+    invalidOutputProperty.u32BufferFlags = BUFFER_SILENT;
+    APO_CONNECTION_PROPERTY* invalidInputProperties[] = { &invalidInputProperty };
+    APO_CONNECTION_PROPERTY* invalidOutputProperties[] = { &invalidOutputProperty };
+    validRt->APOProcess(1, invalidInputProperties, 1, invalidOutputProperties);
+    CHECK_TRUE(invalidOutputProperty.u32ValidFrameCount == 0);
+    CHECK_TRUE(invalidOutputProperty.u32BufferFlags == BUFFER_SILENT);
+    CHECK_TRUE(std::memcmp(invalidOutputSamples, invalidOutputBefore,
+                           sizeof(invalidOutputSamples)) == 0);
+    validRt->Release();
+
     CHECK_HR(validConfig->UnlockForProcess());
     validConfig->Release();
 
