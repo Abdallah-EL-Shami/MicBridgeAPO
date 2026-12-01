@@ -831,10 +831,9 @@ public:
     // IAudioProcessingObjectRT
     STDMETHOD_(void, APOProcess)(UINT32 nIn, APO_CONNECTION_PROPERTY** ppIn, UINT32 nOut,
                                  APO_CONNECTION_PROPERTY** ppOut) override {
-        const uint64_t processCall = ++m_processCalls;
-        if (processCall == 1) {
-            Log("APO instance=%ld APOProcess FIRST_CALL in=%u out=%u", m_instanceId, nIn, nOut);
-        }
+        // Keep the real-time callback free of diagnostic file I/O.
+        // UnlockForProcess reports aggregate counters on the control path.
+        ++m_processCalls;
         if (nIn < 1 || nOut < 1 || !ppIn || !ppOut || !ppIn[0] || !ppOut[0]) { ++m_invalidCalls; return; }
         APO_CONNECTION_PROPERTY* in = ppIn[0];
         APO_CONNECTION_PROPERTY* out = ppOut[0];
@@ -913,7 +912,8 @@ public:
         }
         const uint64_t sendDropped = m_sendRing.push(tmp, frames);
         if (sendDropped) m_sendRingDrops.fetch_add(sendDropped, std::memory_order_relaxed);
-        if (m_sendEvt) SetEvent(m_sendEvt);
+        // The send worker polls its bounded ring; do not signal a kernel event
+        // from this real-time callback.
 
         // Blender and bridge remain Float32 internally. Encode only after the
         // complete wet/dry mix, so the Windows connection format stays native.
@@ -1093,7 +1093,8 @@ private:
         ReaHdr* h = reinterpret_cast<ReaHdr*>(pkt);
         float samples[300];
         while (!m_stop) {
-            WaitForSingleObject(m_sendEvt, 20);
+            // Bounded polling avoids a SetEvent call from APOProcess.
+            WaitForSingleObject(m_sendEvt, 5);
             for (;;) {
                 uint64_t n = m_sendRing.available();
                 if (n == 0 || m_stop) break;
