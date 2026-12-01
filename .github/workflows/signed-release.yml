@@ -281,23 +281,41 @@ $signingCert = Get-Item -LiteralPath ("Cert:\CurrentUser\My\" + $Thumbprint)
 if ($null -eq $signingCert -or -not $signingCert.HasPrivateKey) { throw 'Pinned signing certificate/private key is unavailable to Windows PowerShell 5.1.' }
 
 $strictUtf8 = [Text.UTF8Encoding]::new($false,$true)
+$strictUtf16Le = [Text.UnicodeEncoding]::new($false,$true,$true)
 $utf16LeBom = [Text.UnicodeEncoding]::new($false,$true,$true)
 $scriptFiles = @(Get-ChildItem -LiteralPath $PackagePath -File -Recurse -Force |
   Where-Object { $_.Extension -in @('.ps1','.psm1') } | Sort-Object FullName)
 if ($scriptFiles.Count -eq 0) { throw 'No PowerShell scripts were found for Authenticode signing.' }
 
 foreach ($scriptFile in $scriptFiles) {
-  # Decode source as strict UTF-8, then emit deterministic UTF-16LE+BOM.
-  # Do this before signing so Windows PowerShell 5.1 reads the same text
-  # that was reviewed in the repository, including Arabic UI strings.
+  # Detect the actual byte-order mark before decoding. The UI staging step
+  # already emits UTF-16LE+BOM; other repository scripts are UTF-8 (with or
+  # without BOM). Never decode UTF-16 bytes as UTF-8: that corrupts Arabic.
   $bytes = [IO.File]::ReadAllBytes($scriptFile.FullName)
-  $text = $strictUtf8.GetString($bytes)
-  if ($text.Length -gt 0 -and $text[0] -eq [char]0xFEFF) { $text = $text.Substring(1) }
+  if ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE) {
+    if ((($bytes.Length - 2) % 2) -ne 0) { throw "Malformed UTF-16LE byte count: $($scriptFile.Name)" }
+    $text = $strictUtf16Le.GetString($bytes,2,$bytes.Length - 2)
+    $sourceEncoding = 'UTF-16LE-BOM'
+  }
+  elseif ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFE -and $bytes[1] -eq 0xFF) {
+    throw "UTF-16BE is not a supported packaged script encoding: $($scriptFile.Name)"
+  }
+  else {
+    $utf8Offset = 0
+    if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) { $utf8Offset = 3 }
+    $text = $strictUtf8.GetString($bytes,$utf8Offset,$bytes.Length - $utf8Offset)
+    $sourceEncoding = if ($utf8Offset -eq 3) { 'UTF-8-BOM' } else { 'UTF-8' }
+  }
+
+  # Write a deterministic Windows PowerShell 5.1-friendly representation.
+  # Compare decoded text, not normalized bytes, so line endings and Arabic
+  # characters remain exactly as present in the source text.
   [IO.File]::WriteAllText($scriptFile.FullName,$text,$utf16LeBom)
-  $roundTrip = [IO.File]::ReadAllText($scriptFile.FullName,[Text.Encoding]::Unicode)
-  if ($roundTrip -cne $text) { throw "UTF-16LE normalization round-trip failed: $($scriptFile.Name)" }
   $normalized = [IO.File]::ReadAllBytes($scriptFile.FullName)
   if ($normalized.Length -lt 2 -or $normalized[0] -ne 0xFF -or $normalized[1] -ne 0xFE) { throw "UTF-16LE BOM missing: $($scriptFile.Name)" }
+  $roundTrip = $strictUtf16Le.GetString($normalized,2,$normalized.Length - 2)
+  if ($roundTrip -cne $text) { throw "UTF-16LE normalization changed script text (source=$sourceEncoding): $($scriptFile.Name)" }
+  Write-Host ("SCRIPT ENCODING NORMALIZED: file={0}; source={1}; output=UTF-16LE-BOM; textRoundTrip=exact" -f $scriptFile.Name,$sourceEncoding)
 
   $setResult = Set-AuthenticodeSignature -FilePath $scriptFile.FullName -Certificate $signingCert -HashAlgorithm SHA256 -ErrorAction Stop
   $verifyResult = Get-AuthenticodeSignature -FilePath $scriptFile.FullName
