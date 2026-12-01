@@ -1,4 +1,4 @@
-# MicBridge compact status UI
+# MicBridge modern status UI (Windows PowerShell 5.1 compatible)
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
@@ -20,14 +20,14 @@ function Read-Status {
     try {
         $fs = New-Object IO.FileStream($statusFile, 'Open', 'Read', 'ReadWrite,Delete')
         try { $txt = (New-Object IO.StreamReader($fs)).ReadToEnd() } finally { $fs.Dispose() }
-        foreach ($l in ($txt -split "`n")) { $p = $l.Trim() -split '=', 2; if ($p.Count -eq 2) { $h[$p[0]] = $p[1] } }
+        foreach ($l in ($txt -split "\`n")) { $p = $l.Trim() -split '=', 2; if ($p.Count -eq 2) { $h[$p[0]] = $p[1] } }
     } catch {}
     return $h
 }
 function Get-Enabled {
     try { return -not ((Get-Content $ctrlFile -Raw) -match 'Enabled\s*=\s*0') } catch { return $true }
 }
-function Set-Enabled([int]$v) { [IO.File]::WriteAllText($ctrlFile, "[Control]`r`nEnabled=$v`r`n") }
+function Set-Enabled([int]$v) { [IO.File]::WriteAllText($ctrlFile, "[Control]\`r\`nEnabled=$v\`r\`n") }
 function Num($h, $k) { try { return [double]::Parse($h[$k], $inv) } catch { return 0 } }
 
 function Update-AudioDgCpu {
@@ -52,47 +52,132 @@ function Update-AudioDgCpu {
 }
 
 $appVersion = '0.1.1-dev'
+$script:uiFont = New-Object Drawing.Font('Segoe UI', 9)
+$script:mutedFont = New-Object Drawing.Font('Segoe UI', 8)
+$script:headingFont = New-Object Drawing.Font('Segoe UI Semibold', 10)
+$script:valueFont = New-Object Drawing.Font('Segoe UI Semibold', 11)
 
 $form = New-Object Windows.Forms.Form
 $form.Text = "MicBridge v$appVersion"
-$form.Size = New-Object Drawing.Size(440, 330)
+$form.Size = New-Object Drawing.Size(590, 520)
+$form.MinimumSize = New-Object Drawing.Size(590, 520)
+$form.MaximumSize = New-Object Drawing.Size(590, 520)
 $form.StartPosition = 'CenterScreen'
 $form.FormBorderStyle = 'FixedSingle'
 $form.MaximizeBox = $false
 $form.RightToLeft = 'Yes'
 $form.RightToLeftLayout = $true
-$form.Font = New-Object Drawing.Font('Segoe UI', 10)
+$form.BackColor = [Drawing.Color]::FromArgb(245,247,250)
+$form.Font = $script:uiFont
 
-function New-Label($y, $height, $bold) {
+function Set-RoundedCorners($control, [int]$radius = 16) {
+    $handler = {
+        param($sender, $eventArgs)
+        if ($sender.Width -le 0 -or $sender.Height -le 0) { return }
+        $path = New-Object Drawing.Drawing2D.GraphicsPath
+        $d = [Math]::Min($radius * 2, [Math]::Min($sender.Width, $sender.Height))
+        $rects = @(
+            (New-Object Drawing.Rectangle($sender.Left, $sender.Top, $d, $d)),
+            (New-Object Drawing.Rectangle(($sender.Right - $d), $sender.Top, $d, $d)),
+            (New-Object Drawing.Rectangle(($sender.Right - $d), ($sender.Bottom - $d), $d, $d)),
+            (New-Object Drawing.Rectangle($sender.Left, ($sender.Bottom - $d), $d, $d))
+        )
+        $path.AddArc($rects[0],180,90); $path.AddArc($rects[1],270,90)
+        $path.AddArc($rects[2],0,90); $path.AddArc($rects[3],90,90)
+        $path.CloseFigure()
+        if ($sender.Region) { $sender.Region.Dispose() }
+        $sender.Region = New-Object Drawing.Region($path)
+        $path.Dispose()
+    }.GetNewClosure()
+    $control.Add_Resize($handler)
+    & $handler $control $null
+}
+function New-Card([int]$x,[int]$y,[int]$w,[int]$h) {
+    $p = New-Object Windows.Forms.Panel
+    $p.Location = New-Object Drawing.Point($x,$y)
+    $p.Size = New-Object Drawing.Size($w,$h)
+    $p.BackColor = [Drawing.Color]::White
+    $p.Padding = New-Object Windows.Forms.Padding(12)
+    Set-RoundedCorners $p 15
+    $form.Controls.Add($p)
+    return $p
+}
+function New-CardLabel($parent,[int]$x,[int]$y,[int]$w,[int]$h,[string]$fontKind = 'normal') {
     $l = New-Object Windows.Forms.Label
-    $l.Location = New-Object Drawing.Point(15, $y)
-    $l.Size = New-Object Drawing.Size(395, $height)
-    if ($bold) { $l.Font = New-Object Drawing.Font('Segoe UI', 11, [Drawing.FontStyle]::Bold) }
-    $form.Controls.Add($l)
+    $l.Location = New-Object Drawing.Point($x,$y)
+    $l.Size = New-Object Drawing.Size($w,$h)
+    $l.TextAlign = [Drawing.ContentAlignment]::MiddleRight
+    switch ($fontKind) {
+        'heading' { $l.Font = $script:headingFont }
+        'value' { $l.Font = $script:valueFont }
+        'muted' { $l.Font = $script:mutedFont; $l.ForeColor = [Drawing.Color]::FromArgb(112,122,137) }
+        default { $l.Font = $script:uiFont }
+    }
+    $parent.Controls.Add($l)
     return $l
 }
-$lblState = New-Label 14 42 $true
-$lblIo = New-Label 62 28 $false
-$lblQuality = New-Label 92 26 $false
-$lblLat = New-Label 121 24 $false
-$lblCpu = New-Label 148 24 $false
-$lblFmt = New-Label 175 24 $false
-$lblWarn = New-Label 203 28 $false
-$lblWarn.ForeColor = [Drawing.Color]::DarkRed
-$lblNote = New-Label 287 24 $false
-$lblNote.Font = New-Object Drawing.Font('Segoe UI', 8)
-$lblNote.ForeColor = [Drawing.Color]::Gray
-$lblNote.Text = 'التأخير تقريبي ولا يشمل تأخير Cantabile؛ حمل المعالج محسوب لعملية AudioDG.'
+
+$header = New-Card 18 16 538 74
+$lblTitle = New-CardLabel $header 14 8 490 28 'heading'
+$lblTitle.Text = 'حالة MicBridge'
+$lblSubtitle = New-CardLabel $header 14 38 490 22 'muted'
+$lblSubtitle.Text = 'مراقبة الاتصال والمعالجة الصوتية في الوقت الفعلي'
+
+$stateCard = New-Card 18 102 538 76
+$lblState = New-CardLabel $stateCard 14 8 490 30 'value'
+$lblState.Text = 'الحالة: جارٍ قراءة حالة الصوت'
+$lblState.ForeColor = [Drawing.Color]::FromArgb(75,85,99)
+$lblStateDetail = New-CardLabel $stateCard 14 39 490 22 'muted'
+$lblStateDetail.Text = 'يتم تحديث البيانات تلقائياً'
+
+$ioCard = New-Card 18 190 260 82
+$lblIoTitle = New-CardLabel $ioCard 12 7 224 22 'heading'
+$lblIoTitle.Text = 'نقل الصوت'
+$lblIo = New-CardLabel $ioCard 12 34 224 30 'value'
+$lblIo.Text = 'الإرسال: - | الاستقبال: -'
+
+$qualityCard = New-Card 296 190 260 82
+$lblQualityTitle = New-CardLabel $qualityCard 12 7 224 22 'heading'
+$lblQualityTitle.Text = 'جودة الاتصال'
+$lblQuality = New-CardLabel $qualityCard 12 34 224 30 'value'
+$lblQuality.Text = 'لا توجد جلسة نشطة'
+
+$latCard = New-Card 18 284 260 76
+$lblLatTitle = New-CardLabel $latCard 12 6 224 20 'heading'
+$lblLatTitle.Text = 'التأخير الإضافي'
+$lblLat = New-CardLabel $latCard 12 29 224 30 'value'
+$lblLat.Text = '—'
+
+$cpuCard = New-Card 296 284 260 76
+$lblCpuTitle = New-CardLabel $cpuCard 12 6 224 20 'heading'
+$lblCpuTitle.Text = 'حمل AudioDG'
+$lblCpu = New-CardLabel $cpuCard 12 29 224 30 'value'
+$lblCpu.Text = '—'
+
+$formatCard = New-Card 18 372 538 58
+$lblFmtTitle = New-CardLabel $formatCard 14 4 490 18 'muted'
+$lblFmtTitle.Text = 'تنسيق الصوت'
+$lblFmt = New-CardLabel $formatCard 14 22 490 27 'value'
+$lblFmt.Text = '—'
+
+$warningCard = New-Card 18 442 538 34
+$warningCard.BackColor = [Drawing.Color]::FromArgb(255,247,237)
+Set-RoundedCorners $warningCard 12
+$lblWarn = New-CardLabel $warningCard 10 2 510 27
+$lblWarn.ForeColor = [Drawing.Color]::FromArgb(154,82,20)
+$lblWarn.Text = ''
 
 $btn = New-Object Windows.Forms.Button
-$btn.Location = New-Object Drawing.Point(15, 238)
-$btn.Size = New-Object Drawing.Size(395, 42)
-$btn.Font = New-Object Drawing.Font('Segoe UI', 11, [Drawing.FontStyle]::Bold)
+$btn.Location = New-Object Drawing.Point(18, 484)
+$btn.Size = New-Object Drawing.Size(538, 0)
+$btn.Visible = $false
 $form.Controls.Add($btn)
+# Keep the established control action, presented as a separate compact footer action.
+$btn.Location = New-Object Drawing.Point(18, 482)
+$btn.Size = New-Object Drawing.Size(538, 0)
 
 function Refresh-Ui {
     $enabled = Get-Enabled
-    if ($enabled) { $btn.Text = 'إيقاف (تمرير المايك الأصلي)' } else { $btn.Text = 'تشغيل المعالجة' }
     $h = Read-Status
     $fresh = $false
     if ($h.ContainsKey('ts')) {
@@ -101,20 +186,21 @@ function Refresh-Ui {
     $lblWarn.Text = ''
     if (-not $fresh -or $h['state'] -eq 'IDLE') {
         $lblState.Text = 'الحالة: انتظار استخدام الميكروفون'
-        $lblState.ForeColor = [Drawing.Color]::Gray
-        $lblIo.Text = 'الإرسال: -    |    الاستقبال: -'
-        $lblQuality.Text = 'جودة الاتصال: لا توجد جلسة نشطة'
-        $lblLat.Text = 'التأخير الإضافي: -'
-        $lblCpu.Text = 'حمل AudioDG: -'
-        $lblFmt.Text = 'الصيغة: -'
+        $lblState.ForeColor = [Drawing.Color]::FromArgb(75,85,99)
+        $lblStateDetail.Text = if ($enabled) { 'المعالجة مفعلة؛ بانتظار تدفق صوت من تطبيق يستخدم الميكروفون' } else { 'المعالجة متوقفة بأمرك؛ يمر الصوت الأصلي' }
+        $lblIo.Text = 'الإرسال: — | الاستقبال: —'
+        $lblQuality.Text = 'لا توجد جلسة نشطة'
+        $lblLat.Text = '—'
+        $lblCpu.Text = '—'
+        $lblFmt.Text = '—'
         return
     }
     switch ($h['state']) {
-        'PROCESSING' { $lblState.Text = 'الحالة: المعالجة تعمل'; $lblState.ForeColor = [Drawing.Color]::DarkGreen }
-        'FALLBACK'   { $lblState.Text = 'الحالة: تمرير المايك الأصلي (لا يصل صوت معالج)'; $lblState.ForeColor = [Drawing.Color]::DarkOrange }
-        'BYPASS'     { $lblState.Text = 'الحالة: متوقف بأمرك، تمرير المايك الأصلي'; $lblState.ForeColor = [Drawing.Color]::Gray }
-        'DISABLED'   { $lblState.Text = 'الحالة: معطّل من الإعدادات'; $lblState.ForeColor = [Drawing.Color]::Gray }
-        default      { $lblState.Text = 'الحالة: ' + $h['state']; $lblState.ForeColor = [Drawing.Color]::Black }
+        'PROCESSING' { $lblState.Text = 'الحالة: المعالجة تعمل'; $lblState.ForeColor = [Drawing.Color]::FromArgb(22,120,75); $lblStateDetail.Text = 'تم رصد جلسة معالجة نشطة' }
+        'FALLBACK'   { $lblState.Text = 'الحالة: تمرير الميكروفون الأصلي'; $lblState.ForeColor = [Drawing.Color]::FromArgb(190,105,20); $lblStateDetail.Text = 'لا تصل بيانات صوت معالجة من Cantabile' }
+        'BYPASS'     { $lblState.Text = 'الحالة: تمرير الميكروفون الأصلي'; $lblState.ForeColor = [Drawing.Color]::FromArgb(90,100,115); $lblStateDetail.Text = 'تم إيقاف المعالجة من واجهة MicBridge' }
+        'DISABLED'   { $lblState.Text = 'الحالة: المعالجة معطلة'; $lblState.ForeColor = [Drawing.Color]::FromArgb(90,100,115); $lblStateDetail.Text = 'راجع إعدادات التشغيل' }
+        default      { $lblState.Text = 'الحالة: ' + $h['state']; $lblState.ForeColor = [Drawing.Color]::FromArgb(75,85,99); $lblStateDetail.Text = 'حالة المحرك الصوتي' }
     }
 
     $tx = [long](Num $h 'tx')
@@ -126,11 +212,10 @@ function Refresh-Ui {
     $receiveOk = ($h['state'] -eq 'PROCESSING') -and ($rx -gt 0)
     $sendText = if ($sendOk) { 'يعمل' } else { 'لا توجد بيانات' }
     $receiveText = if ($receiveOk) { 'يعمل' } else { 'لا تصل بيانات' }
-    $lblIo.Text = "الإرسال: $sendText    |    الاستقبال: $receiveText"
+    $lblIo.Text = "الإرسال: $sendText | الاستقبال: $receiveText"
 
     $underruns = [long](Num $h 'underruns')
     if ($null -eq $script:lastUnderruns -or $underruns -lt $script:lastUnderruns) {
-        # APO restart resets its counters; establish a new baseline without a false warning.
         $script:lastUnderruns = $underruns
     } else {
         if ($underruns -gt $script:lastUnderruns) { $script:lastUnderrunAt = $now }
@@ -138,25 +223,21 @@ function Refresh-Ui {
     }
     $recentUnderrun = ($null -ne $script:lastUnderrunAt) -and (($now - $script:lastUnderrunAt).TotalSeconds -lt 5.0)
     if ($h['state'] -eq 'PROCESSING' -and -not $recentUnderrun) {
-        $lblQuality.Text = 'جودة الاتصال: جيدة'
-        $lblQuality.ForeColor = [Drawing.Color]::DarkGreen
+        $lblQuality.Text = 'جيدة'; $lblQuality.ForeColor = [Drawing.Color]::FromArgb(22,120,75)
     } elseif ($h['state'] -eq 'PROCESSING') {
-        $lblQuality.Text = 'جودة الاتصال: متقطعة'
-        $lblQuality.ForeColor = [Drawing.Color]::DarkOrange
+        $lblQuality.Text = 'متقطعة'; $lblQuality.ForeColor = [Drawing.Color]::FromArgb(190,105,20)
     } else {
-        $lblQuality.Text = 'جودة الاتصال: غير مستقرة'
-        $lblQuality.ForeColor = [Drawing.Color]::DarkOrange
+        $lblQuality.Text = 'غير مستقرة'; $lblQuality.ForeColor = [Drawing.Color]::FromArgb(190,105,20)
     }
 
     $lat = (Num $h 'bufMs') + (Num $h 'blockMs')
-    $lblLat.Text = ('التأخير الإضافي التقريبي: {0:N0} ms' -f $lat)
+    $lblLat.Text = ('{0:N0} ms' -f $lat)
     Update-AudioDgCpu
-    if ($null -ne $script:cpuPercent) { $lblCpu.Text = ('حمل AudioDG التقريبي: {0:N1}%' -f $script:cpuPercent) }
-    else { $lblCpu.Text = 'حمل AudioDG: غير متاح' }
-    $lblFmt.Text = ('الصيغة: {0} Hz، {1} قناة' -f (Num $h 'rate'), (Num $h 'ch'))
-    if ($h['bind'] -eq '0') { $lblWarn.Text = 'تنبيه: تعذر فتح منفذ الاستقبال؛ راجع سجل الصوت.' }
+    if ($null -ne $script:cpuPercent) { $lblCpu.Text = ('{0:N1}%' -f $script:cpuPercent) }
+    else { $lblCpu.Text = 'غير متاح' }
+    $lblFmt.Text = ('{0:N0} Hz  ·  {1:N0} قناة' -f (Num $h 'rate'), (Num $h 'ch'))
+    if ($h['bind'] -eq '0') { $lblWarn.Text = 'تعذر فتح منفذ الاستقبال؛ راجع سجل الصوت.' }
 }
-
 $btn.Add_Click({
     try { if (Get-Enabled) { Set-Enabled 0 } else { Set-Enabled 1 }; Refresh-Ui }
     catch { [Windows.Forms.MessageBox]::Show("تعذر تغيير الحالة: $($_.Exception.Message)", 'MicBridge') | Out-Null }
