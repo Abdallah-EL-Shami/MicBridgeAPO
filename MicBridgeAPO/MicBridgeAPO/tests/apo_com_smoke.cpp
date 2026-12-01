@@ -620,7 +620,9 @@ int wmain(int argc, wchar_t** argv) {
 
     // Also verify the PCM16 lifecycle at 44.1 and 96 kHz; the converter's
     // encoding is rate-independent, but APO negotiation must preserve each rate.
-    for (DWORD rate : { 44100u, 96000u }) {
+    const DWORD pcm16TargetRates[] = { 44100u, 96000u };
+    for (DWORD rateIndex = 0; rateIndex < ARRAYSIZE(pcm16TargetRates); ++rateIndex) {
+        const DWORD rate = pcm16TargetRates[rateIndex];
         auto* pcm16RateType = new TestAudioMediaType(16, WAVE_FORMAT_PCM, 1, rate);
         APO_CONNECTION_DESCRIPTOR rateInDesc{};
         rateInDesc.pFormat = pcm16RateType;
