@@ -380,6 +380,19 @@ int wmain(int argc, wchar_t** argv) {
     CHECK_TRUE(mb_audio::Encode(decoded24,encoded24,2,fmt24));
     CHECK_TRUE(std::memcmp(pcm24,encoded24,sizeof(pcm24))==0);
 
+    WAVEFORMATEX wf32{};
+    wf32.wFormatTag=WAVE_FORMAT_PCM; wf32.nChannels=1; wf32.nSamplesPerSec=48000;
+    wf32.wBitsPerSample=32; wf32.nBlockAlign=4; wf32.nAvgBytesPerSec=192000;
+    mb_audio::Format fmt32{};
+    CHECK_TRUE(mb_audio::Describe(&wf32,fmt32));
+    const uint8_t pcm32[]={0x00,0x00,0x00,0x80,0xff,0xff,0xff,0x7f};
+    float decoded32[2]{};
+    CHECK_TRUE(mb_audio::Decode(pcm32,decoded32,2,fmt32));
+    CHECK_TRUE(decoded32[0] == -1.0f && decoded32[1] > 0.999999f);
+    uint8_t encoded32[8]{};
+    CHECK_TRUE(mb_audio::Encode(decoded32,encoded32,2,fmt32));
+    CHECK_TRUE(std::memcmp(pcm32,encoded32,sizeof(pcm32))==0);
+
     WAVEFORMATEXTENSIBLE wf24in32{};
     wf24in32.Format.wFormatTag=WAVE_FORMAT_EXTENSIBLE;
     wf24in32.Format.nChannels=1; wf24in32.Format.nSamplesPerSec=48000;
