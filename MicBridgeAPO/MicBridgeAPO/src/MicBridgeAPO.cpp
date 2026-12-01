@@ -39,6 +39,7 @@
 #include <mutex>
 #include <vector>
 #include "mb_core.h"
+#include "audio_sample_converter.h"
 
 // {A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}
 static const GUID CLSID_MicBridgeAPO =
@@ -374,7 +375,27 @@ static const char* Float32FailureReason(IAudioMediaType* t) {
     }
     return "formatTag is neither IEEE_FLOAT nor EXTENSIBLE";
 }
-static bool IsFloat32(IAudioMediaType* t) { return Float32FailureReason(t) == nullptr; }
+static const char* AudioFormatFailureReason(IAudioMediaType* t) {
+    if (!t) return "media type is null";
+    mb_audio::Format format{};
+    return mb_audio::Describe(t->GetAudioFormat(), format)
+        ? nullptr : "unsupported or malformed PCM/IEEE-float format";
+}
+static bool IsSupportedAudioFormat(IAudioMediaType* t) {
+    return AudioFormatFailureReason(t) == nullptr;
+}
+static bool SameAudioFormat(IAudioMediaType* a, IAudioMediaType* b) {
+    if (!a || !b) return false;
+    mb_audio::Format x{}, y{};
+    const WAVEFORMATEX* wx = a->GetAudioFormat();
+    const WAVEFORMATEX* wy = b->GetAudioFormat();
+    if (!mb_audio::Describe(wx, x) || !mb_audio::Describe(wy, y)) return false;
+    return x.kind == y.kind && x.channels == y.channels &&
+        x.containerBits == y.containerBits && x.validBits == y.validBits &&
+        x.sampleRate == y.sampleRate && x.blockAlign == y.blockAlign &&
+        x.avgBytesPerSec == y.avgBytesPerSec && x.channelMask == y.channelMask &&
+        x.extensible == y.extensible;
+}
 static DWORD ChannelMask(IAudioMediaType* t) {
     const WAVEFORMATEX* w = t ? t->GetAudioFormat() : nullptr;
     if (w && w->wFormatTag == WAVE_FORMAT_EXTENSIBLE && w->cbSize >= 22)
@@ -656,9 +677,11 @@ public:
         *ppSupported = nullptr;
         LogMediaType("IsInputFormatSupported requested-input", pReq, S_OK);
         if (pOut) LogMediaType("IsInputFormatSupported current-output", pOut, S_OK);
-        const char* inputReason = Float32FailureReason(pReq);
-        const char* outputReason = pOut ? Float32FailureReason(pOut) : nullptr;
+        const char* inputReason = AudioFormatFailureReason(pReq);
+        const char* outputReason = pOut ? AudioFormatFailureReason(pOut) : nullptr;
         const char* layoutReason = pOut ? LayoutMismatchReason(pOut, pReq) : nullptr;
+        if (!layoutReason && pOut && !SameAudioFormat(pOut, pReq))
+            layoutReason = "input/output sample encoding differs";
         if (inputReason || outputReason || layoutReason) {
             Log("APO instance=%ld IsInputFormatSupported REJECT inputReason=%s outputReason=%s layoutReason=%s",
                 m_instanceId, inputReason ? inputReason : "none",
@@ -681,9 +704,11 @@ public:
         *ppSupported = nullptr;
         LogMediaType("IsOutputFormatSupported requested-output", pReq, S_OK);
         if (pIn) LogMediaType("IsOutputFormatSupported current-input", pIn, S_OK);
-        const char* outputReason = Float32FailureReason(pReq);
-        const char* inputReason = pIn ? Float32FailureReason(pIn) : nullptr;
+        const char* outputReason = AudioFormatFailureReason(pReq);
+        const char* inputReason = pIn ? AudioFormatFailureReason(pIn) : nullptr;
         const char* layoutReason = pIn ? LayoutMismatchReason(pIn, pReq) : nullptr;
+        if (!layoutReason && pIn && !SameAudioFormat(pIn, pReq))
+            layoutReason = "input/output sample encoding differs";
         if (outputReason || inputReason || layoutReason) {
             Log("APO instance=%ld IsOutputFormatSupported REJECT outputReason=%s inputReason=%s layoutReason=%s",
                 m_instanceId, outputReason ? outputReason : "none",
@@ -740,13 +765,17 @@ public:
         LogMediaType("LockForProcess output-format received", ppOut[0]->pFormat, S_OK);
         const WAVEFORMATEX* iw=ppIn[0]->pFormat->GetAudioFormat(); const WAVEFORMATEX* ow=ppOut[0]->pFormat->GetAudioFormat();
         UINT32 fi=ppIn[0]->u32MaxFrameCount, fo=ppOut[0]->u32MaxFrameCount;
-        const char* inputReason = Float32FailureReason(ppIn[0]->pFormat);
-        const char* outputReason = Float32FailureReason(ppOut[0]->pFormat);
+        const char* inputReason = AudioFormatFailureReason(ppIn[0]->pFormat);
+        const char* outputReason = AudioFormatFailureReason(ppOut[0]->pFormat);
         const bool rateMismatch = iw && ow && iw->nSamplesPerSec != ow->nSamplesPerSec;
         const bool channelMismatch = iw && ow && iw->nChannels != ow->nChannels;
         const char* layoutMismatchReason = LayoutMismatchReason(ppIn[0]->pFormat, ppOut[0]->pFormat);
+        if (!layoutMismatchReason && !SameAudioFormat(ppIn[0]->pFormat, ppOut[0]->pFormat))
+            layoutMismatchReason = "in-place input/output sample encoding differs";
+        mb_audio::Format negotiatedFormat{};
+        const bool invalidFormat = !mb_audio::Describe(iw, negotiatedFormat);
         const bool invalidFrames = fi == 0 || fi > 16384 || fo < fi || fo > 16384;
-        if (!iw || !ow || inputReason || outputReason || rateMismatch || channelMismatch ||
+        if (!iw || !ow || inputReason || outputReason || invalidFormat || rateMismatch || channelMismatch ||
             layoutMismatchReason || (iw && (iw->nChannels == 0 || iw->nChannels > 8)) || invalidFrames) {
             Log("APO instance=%ld LockForProcess REJECT inputReason=%s outputReason=%s rateMismatch=%d channelMismatch=%d layoutMismatch=%s invalidFrames=%d in=%u/%u/%u out=%u/%u/%u",
                 m_instanceId, inputReason ? inputReason : "none",
@@ -756,6 +785,17 @@ public:
                 ow ? ow->nSamplesPerSec : 0, ow ? ow->nChannels : 0, fo);
             return APOERR_FORMAT_NOT_SUPPORTED;
         }
+        try {
+            const size_t sampleCapacity = static_cast<size_t>(fi) * negotiatedFormat.channels;
+            m_floatInput.assign(sampleCapacity, 0.0f);
+            m_floatOutput.assign(sampleCapacity, 0.0f);
+        } catch (...) {
+            m_floatInput.clear();
+            m_floatOutput.clear();
+            Log("APO instance=%ld LockForProcess REJECT reason=Float32 scratch allocation failed", m_instanceId);
+            return E_OUTOFMEMORY;
+        }
+        m_audioFormat = negotiatedFormat;
         m_rate=iw->nSamplesPerSec; m_ch=iw->nChannels; m_maxFrames=fi; m_locked=true;
         Log("APO instance=%ld LockForProcess ACCEPT rate=%u ch=%u bits=%u frames=%u discoveryOnly=%d",
             m_instanceId, m_rate, m_ch, iw->wBitsPerSample, m_maxFrames, m_discoveryOnly);
@@ -776,6 +816,9 @@ public:
             return S_OK;
         }
         StopBridge();
+        m_floatInput.clear();
+        m_floatOutput.clear();
+        m_maxFrames = 0;
         Log("APOProcess summary: calls=%llu frames=%llu silentCalls=%llu invalidCalls=%llu underruns=%u overruns=%u primings=%u",
             (unsigned long long)m_processCalls.load(), (unsigned long long)m_processFrames.load(),
             (unsigned long long)m_silentCalls.load(), (unsigned long long)m_invalidCalls.load(),
@@ -809,30 +852,53 @@ public:
         }
         if (!in->pBuffer || !out->pBuffer) { ++m_invalidCalls; return; }
         const UINT32 frames = in->u32ValidFrameCount;
-        m_processFrames += frames;
         const uint32_t ch = m_ch;
-        float* inb = reinterpret_cast<float*>(in->pBuffer);
-        float* outb = reinterpret_cast<float*>(out->pBuffer);
         const bool silent = (in->u32BufferFlags == BUFFER_SILENT);
+        if (frames > m_maxFrames || m_floatInput.size() < static_cast<size_t>(frames) * ch ||
+            m_floatOutput.size() < static_cast<size_t>(frames) * ch) {
+            ++m_invalidCalls;
+            out->u32ValidFrameCount = 0;
+            out->u32BufferFlags = BUFFER_INVALID;
+            return;
+        }
+        m_processFrames += frames;
         if (silent) ++m_silentCalls;
         if (m_resetProcessRequested.exchange(false, std::memory_order_acq_rel)) {
             m_blender.Reset();
             m_recvRing.skip(m_recvRing.available());
         }
 
-        out->u32ValidFrameCount = frames;
-        out->u32BufferFlags = in->u32BufferFlags;
-
-        auto passthrough = [&]() {
-            if (!silent && inb != outb) memcpy(outb, inb, (size_t)frames * ch * sizeof(float));
-        };
-
-        if (!m_active.load(std::memory_order_relaxed) || !m_userEnabled.load(std::memory_order_relaxed) || frames == 0 || frames > m_scratch.size()) {
-            passthrough();
+        float* inb = m_floatInput.data();
+        float* outb = m_floatOutput.data();
+        if (silent) {
+            std::fill(inb, inb + static_cast<size_t>(frames) * ch, 0.0f);
+        } else if (!mb_audio::Decode(reinterpret_cast<const void*>(in->pBuffer),
+                                     inb, frames, m_audioFormat)) {
+            ++m_invalidCalls;
+            out->u32ValidFrameCount = 0;
+            out->u32BufferFlags = BUFFER_INVALID;
             return;
         }
 
-        // 1) إرسال المايك (قناة أحادية: متوسط القنوات)
+        out->u32ValidFrameCount = frames;
+        out->u32BufferFlags = in->u32BufferFlags;
+        const bool bridgeReady = m_active.load(std::memory_order_relaxed) &&
+            m_userEnabled.load(std::memory_order_relaxed) && frames != 0;
+
+        if (!bridgeReady) {
+            if (silent) {
+                out->u32BufferFlags = BUFFER_SILENT;
+                return;
+            }
+            if (!mb_audio::Encode(inb, reinterpret_cast<void*>(out->pBuffer), frames, m_audioFormat)) {
+                ++m_invalidCalls;
+                out->u32ValidFrameCount = 0;
+                out->u32BufferFlags = BUFFER_INVALID;
+            }
+            return;
+        }
+
+        // 1) إرسال المايك بصيغة Float32 أحادية إلى ReaStream.
         float* tmp = m_scratch.data();
         if (silent) {
             memset(tmp, 0, frames * sizeof(float));
@@ -840,24 +906,34 @@ public:
             memcpy(tmp, inb, frames * sizeof(float));
         } else {
             for (UINT32 i = 0; i < frames; ++i) {
-                float s = 0;
-                for (uint32_t c = 0; c < ch; ++c) s += inb[i * ch + c];
-                tmp[i] = s / (float)ch;
+                float sum = 0.0f;
+                for (uint32_t channel = 0; channel < ch; ++channel) sum += inb[i * ch + channel];
+                tmp[i] = sum / static_cast<float>(ch);
             }
         }
         const uint64_t sendDropped = m_sendRing.push(tmp, frames);
         if (sendDropped) m_sendRingDrops.fetch_add(sendDropped, std::memory_order_relaxed);
-        SetEvent(m_sendEvt);
+        if (m_sendEvt) SetEvent(m_sendEvt);
 
-        // Preserve the dry input in the output buffer, then crossfade to wet audio.
-        // Blender runs on the APO processing thread and performs no allocation or I/O.
+        // Blender and bridge remain Float32 internally. Encode only after the
+        // complete wet/dry mix, so the Windows connection format stays native.
         if (silent) {
-            memset(outb, 0, (size_t)frames * ch * sizeof(float));
-        } else if (inb != outb) {
-            memcpy(outb, inb, (size_t)frames * ch * sizeof(float));
+            memset(outb, 0, static_cast<size_t>(frames) * ch * sizeof(float));
+        } else {
+            memcpy(outb, inb, static_cast<size_t>(frames) * ch * sizeof(float));
         }
         m_blender.Process(outb, frames, ch, m_recvRing, true, tmp);
-        out->u32BufferFlags = (silent && !m_blender.touchedWet()) ? BUFFER_SILENT : BUFFER_VALID;
+        if (silent && !m_blender.touchedWet()) {
+            out->u32BufferFlags = BUFFER_SILENT;
+            return;
+        }
+        if (!mb_audio::Encode(outb, reinterpret_cast<void*>(out->pBuffer), frames, m_audioFormat)) {
+            ++m_invalidCalls;
+            out->u32ValidFrameCount = 0;
+            out->u32BufferFlags = BUFFER_INVALID;
+            return;
+        }
+        out->u32BufferFlags = BUFFER_VALID;
     }
 
 private:
@@ -1224,6 +1300,8 @@ private:
     mb::Blender m_blender;
     uint64_t m_jitter = 0, m_hi = 0;
     std::vector<float> m_scratch, m_rs;
+    std::vector<float> m_floatInput, m_floatOutput;
+    mb_audio::Format m_audioFormat{};
     mb::LinearResampler m_resampler;
     uint32_t m_resamplerInputRate = 0;
     std::atomic<uint32_t> m_resampleCapacityHits{0}, m_nonLocalPackets{0};
