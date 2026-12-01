@@ -59,9 +59,9 @@ $script:valueFont = New-Object Drawing.Font('Segoe UI Semibold', 11)
 
 $form = New-Object Windows.Forms.Form
 $form.Text = "MicBridge v$appVersion"
-$form.Size = New-Object Drawing.Size(590, 520)
-$form.MinimumSize = New-Object Drawing.Size(590, 520)
-$form.MaximumSize = New-Object Drawing.Size(590, 520)
+$form.Size = New-Object Drawing.Size(590, 570)
+$form.MinimumSize = New-Object Drawing.Size(590, 570)
+$form.MaximumSize = New-Object Drawing.Size(590, 570)
 $form.StartPosition = 'CenterScreen'
 $form.FormBorderStyle = 'FixedSingle'
 $form.MaximizeBox = $false
@@ -169,12 +169,15 @@ $lblWarn.Text = ''
 
 $btn = New-Object Windows.Forms.Button
 $btn.Location = New-Object Drawing.Point(18, 484)
-$btn.Size = New-Object Drawing.Size(538, 0)
-$btn.Visible = $false
+$btn.Size = New-Object Drawing.Size(538, 40)
+$btn.Font = New-Object Drawing.Font('Segoe UI Semibold', 10)
+$btn.FlatStyle = [Windows.Forms.FlatStyle]::Flat
+$btn.FlatAppearance.BorderSize = 0
+$btn.BackColor = [Drawing.Color]::FromArgb(35,105,180)
+$btn.ForeColor = [Drawing.Color]::White
+$btn.Cursor = [Windows.Forms.Cursors]::Hand
 $form.Controls.Add($btn)
-# Keep the established control action, presented as a separate compact footer action.
-$btn.Location = New-Object Drawing.Point(18, 482)
-$btn.Size = New-Object Drawing.Size(538, 0)
+Set-RoundedCorners $btn 12
 
 function Refresh-Ui {
     $enabled = Get-Enabled
