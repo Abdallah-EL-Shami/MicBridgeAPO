@@ -237,13 +237,15 @@ int wmain(int argc, wchar_t** argv) {
     CHECK_TRUE(badHr == E_INVALIDARG);
     invalidApo->Release();
 
-    // A correctly formed base header is accepted.
+    // A correctly formed Windows system-effects v1 payload is accepted and
+    // is the only kind of non-empty initialization payload that may start
+    // the streaming bridge (v2 is also recognized, subject to discoveryOnly).
+    APOInitSystemEffects good{};
+    good.APOInit.cbSize = sizeof(good);
+    good.APOInit.clsid = CLSID_MicBridgeAPO;
     IAudioProcessingObject* validApo = nullptr;
     CHECK_HR(factory->CreateInstance(nullptr, __uuidof(IAudioProcessingObject),
                                      reinterpret_cast<void**>(&validApo)));
-    APOInitBaseStruct good{};
-    good.cbSize = sizeof(good);
-    good.clsid = CLSID_MicBridgeAPO;
     CHECK_HR(validApo->Initialize(sizeof(good), reinterpret_cast<BYTE*>(&good)));
 
     // Exercise the documented Windows system-effects initialization payloads.
