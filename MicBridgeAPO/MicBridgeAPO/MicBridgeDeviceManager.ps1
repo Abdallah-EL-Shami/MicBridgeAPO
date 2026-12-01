@@ -271,7 +271,7 @@ function Refresh-Devices {
                 if ($sender.Checked) { [void]$script:selectedIds.Add([string]$sender.Tag) }
                 else { [void]$script:selectedIds.Remove([string]$sender.Tag) }
                 $countLabel.Text = ('تم تحديد {0} جهاز' -f $script:selectedIds.Count)
-                $apply.Enabled = ($script:selectedIds.Count -eq 1 -and $script:activeIds.Contains([string]$sender.Tag))
+                $apply.Enabled = ($script:selectedIds.Count -le 1 -and ($script:selectedIds.Count -eq 0 -or $script:activeIds.Contains([string]$sender.Tag)))
                 if ($script:selectedIds.Count -gt 1) { $notice.Text = 'اختر جهازاً واحداً فقط في هذه النسخة.' }
                 elseif ($script:selectedIds.Count -eq 0) { $notice.Text = 'لم يتم تحديد جهاز؛ يمكنك ترك الحالة دون اختيار.' }
                 else { $notice.Text = 'تم تحديد جهاز واحد. لم يبدأ أي تغيير بعد.' }
@@ -324,16 +324,20 @@ function Refresh-Devices {
     } finally {
         $refresh.Enabled = $true
         $selectedActiveCount = @($script:selectedIds | Where-Object { $script:activeIds.Contains($_) }).Count
-        $apply.Enabled = ($enumerationSucceeded -and $script:selectedIds.Count -eq 1 -and $selectedActiveCount -eq 1)
+        $apply.Enabled = ($enumerationSucceeded -and $script:selectedIds.Count -le 1 -and ($script:selectedIds.Count -eq 0 -or $selectedActiveCount -eq 1))
     }
 }
 $refresh.Add_Click({ Refresh-Devices })
 $apply.Add_Click({
-    if ($script:selectedIds.Count -ne 1) {
-        [Windows.Forms.MessageBox]::Show('اختر جهازاً واحداً فقط.','MicBridge') | Out-Null
+    if ($script:selectedIds.Count -gt 1) {
+        [Windows.Forms.MessageBox]::Show('يمكن اختيار جهاز واحد فقط في هذه النسخة.','MicBridge') | Out-Null
         return
     }
-    [Windows.Forms.MessageBox]::Show('تم حفظ اختيارك لهذه الجلسة فقط. تطبيق الربط الفعلي سيُفعّل بعد اكتمال مسار Endpoint ID ومعاملة الاستعادة؛ لم يتم تغيير إعدادات Windows.','MicBridge',[Windows.Forms.MessageBoxButtons]::OK,[Windows.Forms.MessageBoxIcon]::Information) | Out-Null
+    if ($script:selectedIds.Count -eq 0) {
+        [Windows.Forms.MessageBox]::Show('تم تأكيد عدم اختيار أي جهاز في هذه الجلسة. فصل APO واستعادة إعدادات الجهاز ستُفعّلان عند اكتمال معاملة Endpoint ID؛ لم يتم تغيير إعدادات Windows.','MicBridge',[Windows.Forms.MessageBoxButtons]::OK,[Windows.Forms.MessageBoxIcon]::Information) | Out-Null
+        return
+    }
+    [Windows.Forms.MessageBox]::Show('تم تأكيد اختيار الجهاز لهذه الجلسة فقط. تطبيق الربط الفعلي سيُفعّل بعد اكتمال مسار Endpoint ID ومعاملة الاستعادة؛ لم يتم تغيير إعدادات Windows.','MicBridge',[Windows.Forms.MessageBoxButtons]::OK,[Windows.Forms.MessageBoxIcon]::Information) | Out-Null
 })
 $form.Add_Shown({ Refresh-Devices })
 [void]$form.ShowDialog()
