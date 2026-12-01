@@ -84,3 +84,17 @@ These are useful lifecycle and DSP-initialization patterns, not code to copy. Th
 - Microsoft, APOProcess real-time contract: https://learn.microsoft.com/en-us/windows/win32/api/audioenginebaseapo/nf-audioenginebaseapo-iaudioprocessingobjectrt-apoprocess
 - Microsoft SYSVAD Swap APO sample: https://github.com/microsoft/Windows-driver-samples/tree/main/audio/sysvad/APO/SwapAPO
 - Equalizer APO source reference (GPL; architecture study only): https://github.com/mirror/equalizerapo/blob/master/EqualizerAPO/EqualizerAPO.cpp
+
+
+## New dependency evidence and non-invasive link probe
+
+A review of Microsoft's public Windows-driver-samples now identifies the concrete implementation library used by its SYSVAD APO projects: `AudioBaseProcessingObjectV140.lib`. The official sample project files also list `audiomediatypecrt.lib` and `AudioEng.lib` alongside it. This is stronger evidence than the SDK header declaration alone.
+
+References:
+- [Microsoft SYSVAD SwapAPO project](https://github.com/microsoft/Windows-driver-samples/blob/main/audio/sysvad/APO/SwapAPO/SwapAPO.vcxproj) — links `AudioBaseProcessingObjectV140.lib`, `audiomediatypecrt.lib`, and `AudioEng.lib`.
+- [Microsoft SYSVAD SwapAPO class](https://github.com/microsoft/Windows-driver-samples/blob/main/audio/sysvad/APO/SwapAPO/SwapAPO.h) — derives from `CBaseAudioProcessingObject`.
+- [Microsoft SYSVAD SwapAPO implementation](https://github.com/microsoft/Windows-driver-samples/blob/main/audio/sysvad/APO/SwapAPO/swapapomfx.cpp) — explicitly invokes the base `LockForProcess`.
+
+A separate CMake target, `micbridge_cbase_link_probe`, has been added. When the Windows kit/WDK installation exposes the base header and all three libraries, it compiles and links a minimal derived class whose constructor and destructor force resolution of the base implementation. It does not alter the production APO class. If the WDK files are absent, CMake reports that the probe was skipped; this is not counted as proof of availability.
+
+**Current production decision:** `MicBridgeAPO` still does not inherit from `CBaseAudioProcessingObject`. Do not perform that refactor until the probe is observed passing in the actual build environment and the base class's default format/connection validation is reconciled with MicBridge's PCM 16/24-bit, float, channel-mask, sample-rate, aggregation, and `IAudioSystemEffects2` requirements. The probe is a dependency check, not an activation test.
