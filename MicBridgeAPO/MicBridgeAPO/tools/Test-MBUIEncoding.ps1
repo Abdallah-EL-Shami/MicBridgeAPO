@@ -79,6 +79,23 @@ if ($parseErrors.Count -gt 0) { throw "Windows PowerShell 5.1 parser rejected no
     if ($managerText -notmatch '\$script:selectedIds\.Contains' -or $managerText -notmatch 'CheckBox') {
         throw 'Device manager does not retain explicit per-endpoint checkbox selection.'
     }
+    if ($managerText -notmatch 'function Show-StatusWindow' -or
+        $managerText -notmatch '\$statusButton\.Add_Click\(\{ Show-StatusWindow \}\)' -or
+        $managerText -notmatch 'MicBridge · حالة الأجهزة') {
+        throw 'Device manager does not provide a separate status window with an explicit user action.'
+    }
+    if ($managerText -notmatch 'function Update-StatusWindow' -or
+        $managerText -notmatch '\$script:lastVerificationResult = \$result' -or
+        $managerText -notmatch 'حالة APO: لم يتم تطبيقه أو تأكيد تشغيله') {
+        throw 'Separate status window does not track verification independently from actual APO processing.'
+    }
+    if ($managerText -notmatch 'Update-StatusWindow' -or
+        $managerText -notmatch 'New-RoundedRegion \$script:statusSummaryLabel') {
+        throw 'Separate status window does not refresh its view or apply rounded visual treatment.'
+    }
+
+        throw 'Device manager does not retain explicit per-endpoint checkbox selection.'
+    }
     if ($managerText -notmatch '\$script:selectedIds\.Count\s+-eq\s+0' -or $managerText -notmatch 'عدم اختيار أي جهاز') {
         throw 'Device manager does not provide an explicit empty-selection path for detaching all endpoints.'
     }
