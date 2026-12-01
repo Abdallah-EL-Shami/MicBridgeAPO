@@ -510,9 +510,8 @@ int wmain(int argc, wchar_t** argv) {
     APO_CONNECTION_DESCRIPTOR* outputDescriptors[] = { &outputDescriptor };
     CHECK_HR(validConfig->LockForProcess(1, inputDescriptors, 1, outputDescriptors));
 
-    // BUFFER_INVALID must not be dereferenced or copied to the output. A null
-    // input buffer is intentional here: the APO must reject the property state
-    // before touching sample memory, while preserving the caller's output.
+    // BUFFER_INVALID must not be dereferenced or copied to the output. The
+    // backing address is valid, but the property state says it is unusable.
     IAudioProcessingObjectRT* validRt = nullptr;
     CHECK_HR(validApo->QueryInterface(__uuidof(IAudioProcessingObjectRT),
                                       reinterpret_cast<void**>(&validRt)));
@@ -523,11 +522,11 @@ int wmain(int argc, wchar_t** argv) {
     };
     float invalidInputSamples[4] = { 0.9f, -0.8f, 0.7f, -0.6f };
     APO_CONNECTION_PROPERTY invalidInputProperty{};
-    invalidInputProperty.pBuffer = invalidInputSamples;
+    invalidInputProperty.pBuffer = reinterpret_cast<UINT_PTR>(invalidInputSamples);
     invalidInputProperty.u32ValidFrameCount = 4;
     invalidInputProperty.u32BufferFlags = BUFFER_INVALID;
     APO_CONNECTION_PROPERTY invalidOutputProperty{};
-    invalidOutputProperty.pBuffer = invalidOutputSamples;
+    invalidOutputProperty.pBuffer = reinterpret_cast<UINT_PTR>(invalidOutputSamples);
     invalidOutputProperty.u32ValidFrameCount = 0;
     invalidOutputProperty.u32BufferFlags = BUFFER_SILENT;
     APO_CONNECTION_PROPERTY* invalidInputProperties[] = { &invalidInputProperty };
