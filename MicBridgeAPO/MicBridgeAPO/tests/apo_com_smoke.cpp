@@ -521,8 +521,9 @@ int wmain(int argc, wchar_t** argv) {
         invalidOutputSamples[0], invalidOutputSamples[1],
         invalidOutputSamples[2], invalidOutputSamples[3]
     };
+    float invalidInputSamples[4] = { 0.9f, -0.8f, 0.7f, -0.6f };
     APO_CONNECTION_PROPERTY invalidInputProperty{};
-    invalidInputProperty.pBuffer = nullptr;
+    invalidInputProperty.pBuffer = invalidInputSamples;
     invalidInputProperty.u32ValidFrameCount = 4;
     invalidInputProperty.u32BufferFlags = BUFFER_INVALID;
     APO_CONNECTION_PROPERTY invalidOutputProperty{};
