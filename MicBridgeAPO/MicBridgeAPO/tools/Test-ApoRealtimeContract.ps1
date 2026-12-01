@@ -5,10 +5,19 @@ $source = [System.IO.File]::ReadAllText((Resolve-Path $sourcePath))
 $signature = 'STDMETHOD_\(void,\s*APOProcess\)\s*\(UINT32\s+nIn'
 $match = [regex]::Match($source, $signature)
 if (-not $match.Success) { throw 'APOProcess signature was not found.' }
-$tail = $source.Substring($match.Index)
-$endMatch = [regex]::Match($tail, '\r?\n[ \t]*}[ \t]*\r?\n[ \t]*private\s*:')
-if (-not $endMatch.Success) { throw 'Could not isolate the APOProcess body safely.' }
-$body = $tail.Substring(0, $endMatch.Index + $endMatch.Length)
+$openBrace = $source.IndexOf('{', $match.Index)
+if ($openBrace -lt 0) { throw 'APOProcess opening brace was not found.' }
+$depth = 0
+$closeBrace = -1
+for ($i = $openBrace; $i -lt $source.Length; $i++) {
+    if ($source[$i] -eq '{') { $depth++ }
+    elseif ($source[$i] -eq '}') {
+        $depth--
+        if ($depth -eq 0) { $closeBrace = $i; break }
+    }
+}
+if ($closeBrace -lt 0) { throw 'Could not find the matching APOProcess closing brace.' }
+$body = $source.Substring($match.Index, $closeBrace - $match.Index + 1)
 $forbidden = @(
     @{ Name = 'file/diagnostic logging'; Pattern = '\bLog\s*\(' },
     @{ Name = 'kernel event signaling'; Pattern = '\bSetEvent\s*\(' },
