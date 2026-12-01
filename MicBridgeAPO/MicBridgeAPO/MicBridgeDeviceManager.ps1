@@ -167,20 +167,24 @@ namespace MicBridge {
                     var devices = DeviceDiscovery.GetCaptureEndpoints();
                     if (String.IsNullOrWhiteSpace(endpointId)) {
                         result.Status = "NoSelection";
+                        result.FailureStage = "EndpointVerification.Selection";
                         result.Detail = "تم تأكيد عدم اختيار أي جهاز. فصل جميع endpoints واستعادة Baseline غير مفعّل في هذه النسخة؛ لم تُجرَ أي تغييرات على Windows.";
                     } else {
                         var matches = Array.FindAll(devices, d =>
                             String.Equals(d.Id, endpointId, StringComparison.OrdinalIgnoreCase));
                         if (matches.Length != 1) {
                             result.Status = "MissingOrAmbiguous";
+                            result.FailureStage = "EndpointVerification.EndpointMatch";
                             result.Detail = "تعذر العثور على Endpoint ID المحدد بصورة فريدة عند إعادة الفحص.";
                         } else {
                             result.Name = matches[0].Name ?? String.Empty;
                             if (matches[0].State != 1) {
                                 result.Status = "NotActive";
+                                result.FailureStage = "EndpointVerification.EndpointState";
                                 result.Detail = "الجهاز موجود لكنه غير نشط. حالة MMDevice: " + matches[0].State;
                             } else {
                                 result.Status = "Verified";
+                                result.FailureStage = "EndpointVerification.Complete";
                                 result.Detail = "تمت إعادة قراءة Endpoint ID وتأكيد أن الجهاز نشط. لم يبدأ تطبيق APO أو تعديل Registry.";
                             }
                         }
@@ -476,7 +480,6 @@ function Refresh-Devices {
     Write-UiLog -Stage 'DeviceDiscovery.Refresh' -Outcome 'ENTER' -Detail 'Enumerating capture endpoints; no system settings are modified.'
     $script:lastVerificationResult = $null
     $script:cachedDevices = @()
-    Write-UiLog -Stage 'DeviceVerification.Request' -Outcome 'ENTER' -Detail ('endpointId="{0}" selectedCount={1}' -f ([string]$requestedId -replace '"','\"'),$script:selectedIds.Count)
     $refresh.Enabled = $false
     $apply.Enabled = $false
     $list.Controls.Clear()
@@ -625,6 +628,7 @@ $apply.Add_Click({
     if ($verificationTimer.Enabled) { return }
     $requestedId = ''
     if ($script:selectedIds.Count -eq 1) { $requestedId = @($script:selectedIds)[0] }
+    Write-UiLog -Stage 'DeviceVerification.Request' -Outcome 'ENTER' -Detail ('endpointId="{0}" selectedCount={1}' -f ([string]$requestedId -replace '"','\"'),$script:selectedIds.Count)
     $refresh.Enabled = $false
     $apply.Enabled = $false
     foreach ($card in $script:deviceCards) { $card.CheckBox.Enabled = $false }
