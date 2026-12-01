@@ -1,5 +1,3 @@
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
 #include <windows.h>
 #include <audioenginebaseapo.h>
 #include <baseaudioprocessingobject.h>
@@ -11,6 +9,14 @@ static APO_REG_PROPERTIES g_registrationProperties{};
 class CBaseLinkProbe final : public CBaseAudioProcessingObject {
 public:
     CBaseLinkProbe() : CBaseAudioProcessingObject(&g_registrationProperties) {}
+
+    STDMETHOD(QueryInterface)(REFIID, void** value) override {
+        if (!value) return E_POINTER;
+        *value = nullptr;
+        return E_NOINTERFACE;
+    }
+    STDMETHOD_(ULONG, AddRef)() override { return 1; }
+    STDMETHOD_(ULONG, Release)() override { return 1; }
 
     STDMETHOD_(void, APOProcess)(
         UINT32,
