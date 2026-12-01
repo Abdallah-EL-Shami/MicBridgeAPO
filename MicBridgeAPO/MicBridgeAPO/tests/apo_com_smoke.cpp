@@ -726,6 +726,94 @@ int wmain(int argc, wchar_t** argv) {
     CHECK_HR(validConfig->UnlockForProcess());
     pcm24In32Type->Release();
 
+    // PCM32 lifecycle: preserve signed full-scale endpoints and exact samples.
+    auto* pcm32Type = new TestAudioMediaType(32, WAVE_FORMAT_PCM, 1, 48000);
+    APO_CONNECTION_DESCRIPTOR pcm32InDesc{};
+    pcm32InDesc.pFormat = pcm32Type;
+    pcm32InDesc.u32MaxFrameCount = 480;
+    APO_CONNECTION_DESCRIPTOR pcm32OutDesc{};
+    pcm32OutDesc.pFormat = pcm32Type;
+    pcm32OutDesc.u32MaxFrameCount = 480;
+    APO_CONNECTION_DESCRIPTOR* pcm32InDescs[] = { &pcm32InDesc };
+    APO_CONNECTION_DESCRIPTOR* pcm32OutDescs[] = { &pcm32OutDesc };
+    CHECK_HR(validConfig->LockForProcess(1, pcm32InDescs, 1, pcm32OutDescs));
+    const int32_t pcm32Input[] = { INT32_MIN, -123456789, 0, INT32_MAX };
+    int32_t pcm32Output[4]{};
+    APO_CONNECTION_PROPERTY pcm32InProperty{};
+    pcm32InProperty.pBuffer = reinterpret_cast<UINT_PTR>(const_cast<int32_t*>(pcm32Input));
+    pcm32InProperty.u32ValidFrameCount = 4;
+    pcm32InProperty.u32BufferFlags = BUFFER_VALID;
+    APO_CONNECTION_PROPERTY pcm32OutProperty{};
+    pcm32OutProperty.pBuffer = reinterpret_cast<UINT_PTR>(pcm32Output);
+    pcm32OutProperty.u32BufferFlags = BUFFER_INVALID;
+    APO_CONNECTION_PROPERTY* pcm32Inputs[] = { &pcm32InProperty };
+    APO_CONNECTION_PROPERTY* pcm32Outputs[] = { &pcm32OutProperty };
+    validRt->APOProcess(1, pcm32Inputs, 1, pcm32Outputs);
+    CHECK_TRUE(pcm32OutProperty.u32ValidFrameCount == 4);
+    CHECK_TRUE(pcm32OutProperty.u32BufferFlags == BUFFER_VALID);
+    CHECK_TRUE(std::memcmp(pcm32Input, pcm32Output, sizeof(pcm32Input)) == 0);
+    CHECK_HR(validConfig->UnlockForProcess());
+    pcm32Type->Release();
+
+    // IEEE Float32 WAVEFORMATEX lifecycle.
+    auto* float32Type = new TestAudioMediaType(32, WAVE_FORMAT_IEEE_FLOAT, 1, 48000);
+    APO_CONNECTION_DESCRIPTOR float32InDesc{};
+    float32InDesc.pFormat = float32Type;
+    float32InDesc.u32MaxFrameCount = 480;
+    APO_CONNECTION_DESCRIPTOR float32OutDesc{};
+    float32OutDesc.pFormat = float32Type;
+    float32OutDesc.u32MaxFrameCount = 480;
+    APO_CONNECTION_DESCRIPTOR* float32InDescs[] = { &float32InDesc };
+    APO_CONNECTION_DESCRIPTOR* float32OutDescs[] = { &float32OutDesc };
+    CHECK_HR(validConfig->LockForProcess(1, float32InDescs, 1, float32OutDescs));
+    const float float32Input[] = { -1.0f, -0.25f, 0.0f, 0.875f };
+    float float32Output[4]{};
+    APO_CONNECTION_PROPERTY float32InProperty{};
+    float32InProperty.pBuffer = reinterpret_cast<UINT_PTR>(const_cast<float*>(float32Input));
+    float32InProperty.u32ValidFrameCount = 4;
+    float32InProperty.u32BufferFlags = BUFFER_VALID;
+    APO_CONNECTION_PROPERTY float32OutProperty{};
+    float32OutProperty.pBuffer = reinterpret_cast<UINT_PTR>(float32Output);
+    float32OutProperty.u32BufferFlags = BUFFER_INVALID;
+    APO_CONNECTION_PROPERTY* float32Inputs[] = { &float32InProperty };
+    APO_CONNECTION_PROPERTY* float32Outputs[] = { &float32OutProperty };
+    validRt->APOProcess(1, float32Inputs, 1, float32Outputs);
+    CHECK_TRUE(float32OutProperty.u32ValidFrameCount == 4);
+    CHECK_TRUE(float32OutProperty.u32BufferFlags == BUFFER_VALID);
+    CHECK_TRUE(std::memcmp(float32Input, float32Output, sizeof(float32Input)) == 0);
+    CHECK_HR(validConfig->UnlockForProcess());
+    float32Type->Release();
+
+    // WAVEFORMATEXTENSIBLE IEEE Float32 stereo lifecycle validates channel
+    // interleaving and the channel-mask path without downmixing the output.
+    auto* extensibleFloatType = new TestAudioMediaType(2, 48000, 3, 32, kIeeeFloatSubFormat);
+    APO_CONNECTION_DESCRIPTOR extFloatInDesc{};
+    extFloatInDesc.pFormat = extensibleFloatType;
+    extFloatInDesc.u32MaxFrameCount = 480;
+    APO_CONNECTION_DESCRIPTOR extFloatOutDesc{};
+    extFloatOutDesc.pFormat = extensibleFloatType;
+    extFloatOutDesc.u32MaxFrameCount = 480;
+    APO_CONNECTION_DESCRIPTOR* extFloatInDescs[] = { &extFloatInDesc };
+    APO_CONNECTION_DESCRIPTOR* extFloatOutDescs[] = { &extFloatOutDesc };
+    CHECK_HR(validConfig->LockForProcess(1, extFloatInDescs, 1, extFloatOutDescs));
+    const float extFloatInput[] = { -0.9f, 0.8f, -0.3f, 0.2f, 0.1f, -0.7f, 0.6f, -0.5f };
+    float extFloatOutput[ARRAYSIZE(extFloatInput)]{};
+    APO_CONNECTION_PROPERTY extFloatInProperty{};
+    extFloatInProperty.pBuffer = reinterpret_cast<UINT_PTR>(const_cast<float*>(extFloatInput));
+    extFloatInProperty.u32ValidFrameCount = 4;
+    extFloatInProperty.u32BufferFlags = BUFFER_VALID;
+    APO_CONNECTION_PROPERTY extFloatOutProperty{};
+    extFloatOutProperty.pBuffer = reinterpret_cast<UINT_PTR>(extFloatOutput);
+    extFloatOutProperty.u32BufferFlags = BUFFER_INVALID;
+    APO_CONNECTION_PROPERTY* extFloatInputs[] = { &extFloatInProperty };
+    APO_CONNECTION_PROPERTY* extFloatOutputs[] = { &extFloatOutProperty };
+    validRt->APOProcess(1, extFloatInputs, 1, extFloatOutputs);
+    CHECK_TRUE(extFloatOutProperty.u32ValidFrameCount == 4);
+    CHECK_TRUE(extFloatOutProperty.u32BufferFlags == BUFFER_VALID);
+    CHECK_TRUE(std::memcmp(extFloatInput, extFloatOutput, sizeof(extFloatInput)) == 0);
+    CHECK_HR(validConfig->UnlockForProcess());
+    extensibleFloatType->Release();
+
     validRt->Release();
     validConfig->Release();
 
