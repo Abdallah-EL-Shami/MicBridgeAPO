@@ -1,6 +1,22 @@
 # MicBridge Capture Device Manager - read-only discovery prototype
 # Windows PowerShell 5.1; discovery and selection do not modify the system.
 $ErrorActionPreference = 'Stop'
+
+# UI/discovery diagnostics are deliberately outside the audio real-time callback.
+$script:uiLogPath = Join-Path $env:ProgramData 'MicBridgeAPO\\MicBridge-UI.log'
+function Write-UiLog {
+    param([string]$Stage,[string]$Outcome,[string]$Detail='')
+    $line = '{0} [PID={1}] [TID={2}] stage={3} outcome={4} {5}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss.fff'),$PID,[Threading.Thread]::CurrentThread.ManagedThreadId,$Stage,$Outcome,$Detail
+    try {
+        $directory = Split-Path -Parent $script:uiLogPath
+        if (-not (Test-Path -LiteralPath $directory)) { [void](New-Item -ItemType Directory -Path $directory -Force -ErrorAction Stop) }
+        Add-Content -LiteralPath $script:uiLogPath -Value $line -Encoding UTF8 -ErrorAction Stop
+    } catch {
+        # Keep UI operation available if ProgramData logging is denied; expose the logging failure in the debugger.
+        [Diagnostics.Debug]::WriteLine(('MicBridge UI log write failed: {0}; original={1}' -f $_.Exception.Message,$line))
+    }
+}
+Write-UiLog -Stage 'UI.Startup' -Outcome 'ENTER' -Detail ('script={0}' -f $PSCommandPath)
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [Windows.Forms.Application]::EnableVisualStyles()
@@ -16,6 +32,7 @@ namespace MicBridge {
         public string Id { get; set; }
         public string Name { get; set; }
         public uint State { get; set; }
+        public string NameReadError { get; set; }
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -89,6 +106,7 @@ namespace MicBridge {
                         Marshal.ThrowExceptionForHR(device.GetId(out idPtr));
                         string id = Marshal.PtrToStringUni(idPtr);
                         string name = id;
+                        string nameReadError = String.Empty;
                         try {
                             Marshal.ThrowExceptionForHR(device.OpenPropertyStore(0, out store));
                             var key = new PropertyKey { fmtid = FriendlyNameFormat, pid = 14 };
@@ -100,8 +118,10 @@ namespace MicBridge {
                                 else if (value.vt == VT_BSTR && value.pointer != IntPtr.Zero)
                                     name = Marshal.PtrToStringBSTR(value.pointer);
                             } finally { PropVariantClear(ref value); }
-                        } catch { }
-                        results.Add(new CaptureEndpoint { Id = id, Name = name, State = state });
+                        } catch (Exception nameEx) {
+                            nameReadError = nameEx.GetType().FullName + ": " + nameEx.Message + " (HRESULT=0x" + nameEx.HResult.ToString("X8") + ")";
+                        }
+                        results.Add(new CaptureEndpoint { Id = id, Name = name, State = state, NameReadError = nameReadError });
                     } finally {
                         if (idPtr != IntPtr.Zero) Marshal.FreeCoTaskMem(idPtr);
                         if (store != null) Marshal.ReleaseComObject(store);
@@ -124,6 +144,8 @@ namespace MicBridge {
         public string EndpointId { get; set; }
         public string Name { get; set; }
         public string Detail { get; set; }
+        public int HResult { get; set; }
+        public string FailureStage { get; set; }
     }
 
     // The worker stays entirely in managed C#; no PowerShell scriptblock is run
@@ -136,6 +158,7 @@ namespace MicBridge {
             System.Threading.ThreadPool.QueueUserWorkItem(delegate {
                 var result = new EndpointVerificationResult {
                     Status = "EnumerationFailed",
+                    FailureStage = "EndpointVerification.Begin",
                     EndpointId = endpointId ?? String.Empty,
                     Name = String.Empty,
                     Detail = String.Empty
@@ -164,7 +187,9 @@ namespace MicBridge {
                     }
                 } catch (Exception ex) {
                     result.Status = "EnumerationFailed";
-                    result.Detail = ex.Message;
+                    result.FailureStage = "DeviceDiscovery.GetCaptureEndpoints";
+                    result.HResult = ex.HResult;
+                    result.Detail = ex.GetType().FullName + ": " + ex.Message + " (HRESULT=0x" + ex.HResult.ToString("X8") + ")";
                 }
                 Results.Enqueue(result);
             });
@@ -448,8 +473,10 @@ New-RoundedRegion $apply 12
 $form.Controls.Add($apply)
 
 function Refresh-Devices {
+    Write-UiLog -Stage 'DeviceDiscovery.Refresh' -Outcome 'ENTER' -Detail 'Enumerating capture endpoints; no system settings are modified.'
     $script:lastVerificationResult = $null
     $script:cachedDevices = @()
+    Write-UiLog -Stage 'DeviceVerification.Request' -Outcome 'ENTER' -Detail ('endpointId="{0}" selectedCount={1}' -f ([string]$requestedId -replace '"','\"'),$script:selectedIds.Count)
     $refresh.Enabled = $false
     $apply.Enabled = $false
     $list.Controls.Clear()
@@ -459,6 +486,10 @@ function Refresh-Devices {
     $enumerationSucceeded = $false
     try {
         $devices = @([MicBridge.DeviceDiscovery]::GetCaptureEndpoints())
+        Write-UiLog -Stage 'DeviceDiscovery.GetCaptureEndpoints' -Outcome 'SUCCESS' -Detail ('count={0}' -f $devices.Count)
+        foreach ($device in $devices) {
+            Write-UiLog -Stage 'DeviceDiscovery.Endpoint' -Outcome 'DATA' -Detail ('endpointId="{0}" name="{1}" state={2} nameReadError="{3}"' -f ([string]$device.Id -replace '"','\"'),([string]$device.Name -replace '"','\"'),[uint32]$device.State,([string]$device.NameReadError -replace '"','\"'))
+        }
         $script:cachedDevices = @($devices)
         $enumerationSucceeded = $true
         $newAvailable = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
@@ -485,6 +516,7 @@ function Refresh-Devices {
                 else { [void]$script:selectedIds.Remove([string]$sender.Tag) }
                 $countLabel.Text = ('تم تحديد {0} جهاز' -f $script:selectedIds.Count)
                 $apply.Enabled = ($script:selectedIds.Count -le 1 -and ($script:selectedIds.Count -eq 0 -or $script:activeIds.Contains([string]$sender.Tag)))
+                Write-UiLog -Stage 'DeviceSelection.Change' -Outcome $(if ($sender.Checked) {'SELECTED'} else {'DESELECTED'}) -Detail ('endpointId="{0}" selectedCount={1}' -f ([string]$sender.Tag -replace '"','\"'),$script:selectedIds.Count)
                 if ($script:selectedIds.Count -gt 1) { $notice.Text = 'اختر جهازاً واحداً فقط في هذه النسخة.' }
                 elseif ($script:selectedIds.Count -eq 0) { $notice.Text = 'لم يتم تحديد جهاز؛ يمكنك ترك الحالة دون اختيار.' }
                 else { $notice.Text = 'تم تحديد جهاز واحد. لم يبدأ أي تغيير بعد.' }
@@ -534,6 +566,8 @@ function Refresh-Devices {
         else { $notice.Text = 'اختر الجهاز يدوياً. لا توجد اختيارات افتراضية.' }
     } catch {
         $script:cachedDevices = @()
+        $hr = $_.Exception.HResult
+        Write-UiLog -Stage 'DeviceDiscovery.GetCaptureEndpoints' -Outcome 'FAIL' -Detail ('type={0} HRESULT=0x{1:X8} message="{2}"' -f $_.Exception.GetType().FullName,$hr,$_.Exception.Message)
         $notice.Text = 'تعذر تعداد الأجهزة: ' + $_.Exception.Message
         $countLabel.Text = 'فشل اكتشاف الأجهزة'
     } finally {
@@ -564,6 +598,7 @@ $verificationTimer.Add_Tick({
     $selectedActiveCount = @($script:selectedIds | Where-Object { $script:activeIds.Contains($_) }).Count
     $apply.Enabled = ($script:selectedIds.Count -le 1 -and ($script:selectedIds.Count -eq 0 -or $selectedActiveCount -eq 1))
     $script:lastVerificationResult = $result
+    Write-UiLog -Stage ([string]$result.FailureStage) -Outcome ([string]$result.Status) -Detail ('endpointId="{0}" name="{1}" HRESULT=0x{2:X8} detail="{3}"' -f ([string]$result.EndpointId -replace '"','\"'),([string]$result.Name -replace '"','\"'),[int]$result.HResult,([string]$result.Detail -replace '"','\"'))
     Update-StatusWindow
     switch ([string]$result.Status) {
         'Verified' {
