@@ -4,9 +4,12 @@
 #include <objbase.h>
 #include <audioenginebaseapo.h>
 #include <audiomediatype.h>
+#include "../src/audio_sample_converter.h"
 
 #include <atomic>
 #include <cstdio>
+#include <cstring>
+#include <cstdint>
 
 static const CLSID CLSID_MicBridgeAPO =
     {0xA3F6C1D2, 0x7B84, 0x4E19, {0x9C, 0x55, 0x2D, 0x8E, 0x1F, 0x0B, 0x6A, 0x47}};
@@ -116,6 +119,81 @@ private:
 #define CHECK_HR(expr) do { HRESULT _hr=(expr); if (FAILED(_hr)) { std::printf("FAIL line %d: %s -> 0x%08X\\n", __LINE__, #expr, (unsigned)_hr); return 1; } } while (0)
 #define CHECK_TRUE(expr) do { if (!(expr)) { std::printf("FAIL line %d: %s\\n", __LINE__, #expr); return 1; } } while (0)
 
+static bool RunConverterTests() {
+    using namespace mb_audio;
+    Format f16{};
+    WAVEFORMATEX w16{};
+    w16.wFormatTag=WAVE_FORMAT_PCM; w16.nChannels=1; w16.nSamplesPerSec=48000;
+    w16.wBitsPerSample=16; w16.nBlockAlign=2; w16.nAvgBytesPerSec=96000;
+    if (!Describe(&w16,f16)) return false;
+    const uint8_t raw16[]={0x00,0x80,0xff,0x7f,0x00,0x00};
+    float samples16[3]{};
+    uint8_t round16[sizeof(raw16)]{};
+    if (!Decode(raw16,samples16,3,f16) || samples16[0]!=-1.0f ||
+        samples16[1]<0.9999f || samples16[2]!=0.0f ||
+        !Encode(samples16,round16,3,f16) ||
+        std::memcmp(raw16,round16,sizeof(raw16))!=0) return false;
+
+    Format f24{};
+    WAVEFORMATEX w24{};
+    w24.wFormatTag=WAVE_FORMAT_PCM; w24.nChannels=1; w24.nSamplesPerSec=48000;
+    w24.wBitsPerSample=24; w24.nBlockAlign=3; w24.nAvgBytesPerSec=144000;
+    if (!Describe(&w24,f24)) return false;
+    const uint8_t raw24[]={0x00,0x00,0x80,0xff,0xff,0x7f};
+    float samples24[2]{};
+    uint8_t round24[sizeof(raw24)]{};
+    if (!Decode(raw24,samples24,2,f24) || samples24[0]!=-1.0f ||
+        samples24[1]<0.99999f || !Encode(samples24,round24,2,f24) ||
+        std::memcmp(raw24,round24,sizeof(raw24))!=0) return false;
+
+    Format f32{};
+    WAVEFORMATEX w32{};
+    w32.wFormatTag=WAVE_FORMAT_PCM; w32.nChannels=1; w32.nSamplesPerSec=48000;
+    w32.wBitsPerSample=32; w32.nBlockAlign=4; w32.nAvgBytesPerSec=192000;
+    if (!Describe(&w32,f32)) return false;
+    const uint8_t raw32[]={0x00,0x00,0x00,0x80,0xff,0xff,0xff,0x7f};
+    float samples32[2]{};
+    uint8_t round32[sizeof(raw32)]{};
+    if (!Decode(raw32,samples32,2,f32) || samples32[0]!=-1.0f ||
+        samples32[1]<0.999999f || !Encode(samples32,round32,2,f32) ||
+        std::memcmp(raw32,round32,sizeof(raw32))!=0) return false;
+
+    WAVEFORMATEXTENSIBLE w24in32{};
+    w24in32.Format.wFormatTag=WAVE_FORMAT_EXTENSIBLE;
+    w24in32.Format.nChannels=1; w24in32.Format.nSamplesPerSec=48000;
+    w24in32.Format.wBitsPerSample=32; w24in32.Format.nBlockAlign=4;
+    w24in32.Format.nAvgBytesPerSec=192000; w24in32.Format.cbSize=22;
+    w24in32.Samples.wValidBitsPerSample=24;
+    w24in32.SubFormat=GUID{0x00000001,0x0000,0x0010,{0x80,0x00,0x00,0xaa,0x00,0x38,0x9b,0x71}};
+    Format f24in32{};
+    const uint8_t raw24in32[]={0x00,0x00,0x00,0x80,0x00,0xff,0xff,0x7f};
+    float samples24in32[2]{};
+    uint8_t round24in32[sizeof(raw24in32)]{};
+    if (!Describe(&w24in32.Format,f24in32) ||
+        !Decode(raw24in32,samples24in32,2,f24in32) ||
+        samples24in32[0]!=-1.0f || samples24in32[1]<0.99999f ||
+        !Encode(samples24in32,round24in32,2,f24in32) ||
+        std::memcmp(raw24in32,round24in32,sizeof(raw24in32))!=0) return false;
+
+    Format ff{};
+    WAVEFORMATEX wf{};
+    wf.wFormatTag=WAVE_FORMAT_IEEE_FLOAT; wf.nChannels=1; wf.nSamplesPerSec=48000;
+    wf.wBitsPerSample=32; wf.nBlockAlign=4; wf.nAvgBytesPerSec=192000;
+    if (!Describe(&wf,ff)) return false;
+    const float floatInput[]={-0.75f,0.0f,0.625f};
+    uint8_t floatBytes[sizeof(floatInput)]{};
+    float floatOutput[3]{};
+    if (!Encode(floatInput,floatBytes,3,ff) ||
+        !Decode(floatBytes,floatOutput,3,ff) ||
+        std::memcmp(floatInput,floatOutput,sizeof(floatInput))!=0) return false;
+
+    WAVEFORMATEX malformed=w16;
+    malformed.nBlockAlign=0;
+    Format ignored{};
+    if (Describe(&malformed,ignored)) return false;
+    return true;
+}
+
 int wmain(int argc, wchar_t** argv) {
     if (argc != 2) {
         wprintf(L"Usage: apo_com_smoke.exe <path-to-MicBridgeAPO.dll>\\n");
@@ -129,6 +207,7 @@ int wmain(int argc, wchar_t** argv) {
     CHECK_TRUE(getClassObject != nullptr);
 
     CHECK_HR(CoInitializeEx(nullptr, COINIT_MULTITHREADED));
+    CHECK_TRUE(RunConverterTests());
 
     using DllCanUnloadNowFn = HRESULT (STDAPICALLTYPE*)();
     auto canUnload = reinterpret_cast<DllCanUnloadNowFn>(GetProcAddress(module, "DllCanUnloadNow"));
