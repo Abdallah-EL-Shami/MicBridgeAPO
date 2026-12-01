@@ -1,0 +1,106 @@
+# تدقيق دورة حياة APO واختيار Endpoint — خط أساس Build 1999
+
+تاريخ التدقيق: 2026-12-01  
+فرع العمل: `research/build-1999-endpoint-lifecycle`  
+الفرع المصدر: `research/apo-endpoint-lifecycle`  
+Commit نقطة الانطلاق: `6c7065d06c22aac0c781e16128b1a4834b70c530`
+
+## الغرض وحدود التغيير
+
+هذا الفرع مخصص لدراسة وتحسين ارتباط MicBridgeAPO بجهاز الالتقاط ودورة حياة كائن APO داخل Windows Audio Engine. يظل تصميم الجسر كما هو: التقاط الخام ثم الإرسال إلى Cantabile عبر ReaStream بالمعرف `APO_MIC_RAW`، واستقبال المعالج بالمعرف `APO_MIC_FX` وإعادته على Endpoint الميكروفون الأصلي.
+
+لا يشمل هذا العمل إعادة تصميم UDP/ReaStream أو إضافة VST أو تغيير إعدادات Cantabile أو IDs. ولا يغيّر فرع الإصدار المستقر أو Registry الجهاز أو يثبت أي حزمة.
+
+## الملفات التي تمت مراجعتها
+
+| الملف | SHA-256 Git blob |
+|---|---|
+| `MicBridgeAPO/MicBridgeAPO/src/MicBridgeAPO.cpp` | `7d02a0e5cffadbe13e69993246e974674459eedb` |
+| `MicBridgeAPO/MicBridgeAPO/install.ps1` | `8ab4a60a5d6cc213d645e7f74e508bc346a96b53` |
+| `MicBridgeAPO/MicBridgeAPO/tools/Inspect-ApoEndpoint.ps1` | `60f08c9fb62c0b32488c66bf61e8f2cd1e12cb9b` |
+| `MicBridgeAPO/MicBridgeAPO/tests/apo_com_smoke.cpp` | تمت مراجعته على هذا الفرع |
+
+## نتائج مؤكدة من المصدر
+
+### 1. اختيار جهاز الالتقاط في المثبّت
+
+- المعامل الحالي هو `-DeviceName`، وقيمته الافتراضية `AT2040USB`.
+- يمسح المثبّت أجهزة Capture ذات `DeviceState = 1`، ثم يقارن الاسم بمطابقة جزئية `-like "*$DeviceName*"` على قيم الخصائص النصية.
+- يتوقف إذا لم يجد تطابقًا أو وجد أكثر من تطابق. عند النجاح يستخدم GUID الخاص بمفتاح الجهاز الذي عثر عليه.
+- لا يوجد في واجهة المثبّت الحالية معامل صريح `-EndpointId` يتيح اختيار GUID مباشرة.
+- لذلك اختيار الجهاز يتم في مرحلة التثبيت، وليس بواسطة DLL وهي تعمل. يجب عدم جعل DLL تختار Endpoint من خلال تعداد الأجهزة أو مطابقة أسماء.
+
+### 2. تسجيل EFX الحالي
+
+- يكتب المثبّت `PKEY_CompositeFX_EndpointEffectClsid`، قيمة الخاصية `{D04E05A6-594B-4fb6-A80D-01AF5EED7D1D},15`، كقائمة `REG_MULTI_SZ`.
+- يبني القائمة من حالة Endpoint الحالية، يحتفظ بمؤثرات الشركة المصنّعة، يزيل تكرار CLSID الخاص بـMicBridge ثم يضيفه.
+- يترك قيمة EFX القديمة المفردة عند الفهرس `7` دون تعديل.
+- يكتب `PKEY_FX_Association` عند الفهرس `0`. إذا كانت القيمة موجودة مسبقًا يحتفظ بها، وإلا يستخدم `KSNODETYPE_ANY` (GUID صفري).
+- وفق توثيق Microsoft، قيمة Association تتم مقارنتها مع `KSPINDESCRIPTOR.Category` عند نهاية مسار الإشارة. و`KSNODETYPE_ANY` تعني التوافق مع أي KS node type. لذلك الاحتفاظ بقيمة سابقة ليس مضمون الملاءمة لكل Endpoint؛ يجب فحص قيمتها الفعلية ومقارنتها بفئة pin قبل تغيير هذا السلوك. لا يُجرى أي تعديل Registry يدويًا.
+
+### 3. فجوة سياق Endpoint داخل Initialize
+
+- الفئة تنفذ `IAudioSystemEffects2` بالإضافة إلى واجهات APO الأساسية.
+- `Initialize` الحالي يتحقق من `APOInitBaseStruct` و`cbSize` وCLSID، ثم يضبط `m_initialized = true`.
+- لا يفسر حاليًا `APOInitSystemEffects` أو `APOInitSystemEffects2`، ولا يقرأ `pDeviceCollection`، ولا يستخرج Endpoint ID، ولا يسجل `AudioProcessingMode` أو `InitializeForDiscoveryOnly`.
+- توثيق Microsoft لـ`APOInitSystemEffects2` يذكر أن `pDeviceCollection` يحتوي مجموعة الأجهزة، وأن آخر عنصر فيها هو IMMDevice الخاص بالـEndpoint الذي يجري تهيئة APO له. كما يحتوي على وضع المعالجة وعلامة تهيئة الاكتشاف فقط.
+- هذه فرصة واضحة لإضافة تشخيص موثوق لهوية الـEndpoint الذي أنشأ Windows كائن APO من أجله، دون أن يعدد DLL الأجهزة أو يختار بينها.
+- يجب التعامل مع مؤشرات COM في بيانات التهيئة كمؤشرات مستعارة: لا يتم تحرير `pDeviceCollection`، ويُحرر فقط مرجع IMMDevice الذي يعيده `Item`، وتحرر سلسلة `GetId` باستخدام `CoTaskMemFree`.
+- لا ينبغي افتراض أن غياب سياق النظام يعني فشل التفعيل قبل قياس شكل وحجم payload الفعلي على Windows. التوافق مع payload الأساسي القديم يظل قرارًا مقصودًا ومختبرًا، لا تخمينًا.
+
+### 4. GetEffectsList ليس سبب فشل مثبتًا
+
+- يعيد `GetEffectsList` حاليًا `S_OK` مع `ppEffectsIds = nullptr` و`pcEffects = 0`.
+- توثيق Microsoft ينص صراحة على أن هذا سلوك صالح عندما لا توجد مؤثرات معلنة. لذلك لا نغير القائمة أو نضيف GUID اعتباطيًا لمعالجة مشكلة التنشيط.
+- تجاهل Event مناسب فقط ما دام APO لا يملك قائمة Effects متغيرة تحتاج إلى إشعار؛ يجب إبقاء هذا القرار منفصلًا عن هوية Endpoint.
+
+### 5. دورة الحياة الحالية
+
+- `ClassFactory::CreateInstance` يدعم COM aggregation بشرط طلب inner `IUnknown`، مع تسجيل مراحل الإنشاء وQueryInterface.
+- `LockForProcess` يتحقق من اتصال واحد دخلًا وواحد خرجًا، ومن صيغ Float32، ثم يستدعي `StartBridge()`.
+- `UnlockForProcess` يستدعي `StopBridge()` ويسجل ملخص المعالجة.
+- لذلك نجاح `Initialize` وحده لا يثبت دخول APO في مسار الصوت؛ `LockForProcess` ثم أول `APOProcess` يظلان أدلة أقوى على التشغيل الفعلي.
+- اختبار `apo_com_smoke` الحالي يغطي COM aggregation والواجهات وGetEffectsList والتفاوض على الصيغ، لكنه لا يختبر payload كاملًا من نوع `APOInitSystemEffects2` ولا يثبت استخراج Endpoint ID.
+
+## خطة التنفيذ
+
+### المرحلة 1 — إثبات سياق التهيئة
+
+1. إضافة تحليل دفاعي لـ`APOInitSystemEffects` / `APOInitSystemEffects2` عند توفر الحجم الصحيح.
+2. استخراج Endpoint ID من آخر IMMDevice في `pDeviceCollection` وتسجيله في سجل APO مع وضع المعالجة وعلامة DiscoveryOnly.
+3. عدم تغيير اختيار الجهاز أو بدء/إيقاف الجسر بناءً على هذا السياق في أول تعديل؛ الهدف الأول هو القياس والتشخيص دون تغيير سلوك الصوت.
+4. توسيع COM smoke test ليغطي payload كاملًا مع COM test doubles لمجموعة الأجهزة والـEndpoint، بالإضافة إلى حالات المؤشر/المجموعة الفارغة.
+5. بناء واختبار CI على نفس commit قبل اعتماد أي تعديل.
+
+### المرحلة 2 — اختيار Endpoint بصورة دقيقة
+
+1. إضافة مسار اختيار اختياري بالـEndpoint GUID إلى المثبّت، مع التحقق من وجود الجهاز ونوعه وحالته وعدم الالتباس.
+2. الإبقاء على `-DeviceName` للتوافق، لكن عدم اعتباره هوية ثابتة.
+3. جعل السجلات تربط بين GUID الذي اختاره المثبّت والـGUID الذي مرره Windows إلى APO في Initialize.
+4. مراجعة `PKEY_FX_Association` مقابل فئة KS pin الفعلية قبل أي تغيير في قيمته أو طريقة حفظ القيمة السابقة.
+
+### المرحلة 3 — اختبار Audio Engine الفعلي
+
+- إثبات التسلسل: CoCreateInstance / QueryInterface / Initialize / format negotiation / LockForProcess / APOProcess / UnlockForProcess / destruction.
+- تمييز كائن DiscoveryOnly عن كائن Streaming، وعدم اعتبار إنشاء كائن ثم تدميره فشلًا دون دليل إضافي.
+- لا تغيير إلى SFX ولا تغيير في IDs أو النقل ولا تثبيت على جهاز المستخدم ضمن هذا الفرع دون موافقة منفصلة.
+
+## المراجع الرسمية
+
+- Microsoft — APOInitSystemEffects2: https://learn.microsoft.com/en-us/windows/win32/api/audioenginebaseapo/ns-audioenginebaseapo-apoinitsystemeffects2
+- Microsoft — APOInitSystemEffects: https://learn.microsoft.com/en-us/windows/win32/api/audioenginebaseapo/ns-audioenginebaseapo-apoinitsystemeffects
+- Microsoft — IAudioSystemEffects2::GetEffectsList: https://learn.microsoft.com/en-us/windows/win32/api/audioenginebaseapo/nf-audioenginebaseapo-iaudiosystemeffects2-geteffectslist
+- Microsoft — Implementing Audio Processing Objects (registration, Association, failure monitoring): https://learn.microsoft.com/en-us/windows-hardware/drivers/audio/implementing-audio-processing-objects
+- Microsoft — PKEY_CompositeFX_EndpointEffectClsid: https://learn.microsoft.com/en-us/windows-hardware/drivers/audio/pkey-compositefx-endpointeffectclsid
+
+## حالة التنفيذ
+
+- [x] إنشاء فرع بحث مستقل من `research/apo-endpoint-lifecycle`.
+- [x] مراجعة المصدر الحالي للمثبّت وAPO واختبار COM.
+- [x] توثيق فجوة سياق Endpoint والحقائق المؤكدة حول EFX وGetEffectsList.
+- [ ] تنفيذ استخراج Endpoint ID من Initialize.
+- [ ] إضافة اختبارات payload الكامل وDiscoveryOnly.
+- [ ] تشغيل Build وCTest والتحقق من commit ونتائج CI.
+- [ ] اختبار Audio Engine على جهاز المستخدم بموافقة منفصلة.
+
+هذا الملف سجل تدقيق حي؛ يجب تحديثه مع كل تغيير مصدر ونتيجة اختبار، وعدم كتابة نتيجة غير منفذة على أنها ناجحة.
