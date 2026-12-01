@@ -456,9 +456,14 @@ int wmain(int argc, wchar_t** argv) {
     supported = reinterpret_cast<IAudioMediaType*>(static_cast<ULONG_PTR>(1));
     CHECK_TRUE(validApo->IsInputFormatSupported(nullptr, extensibleBadValidBits, &supported) == APOERR_FORMAT_NOT_SUPPORTED);
     CHECK_TRUE(supported == nullptr);
-    supported = reinterpret_cast<IAudioMediaType*>(static_cast<ULONG_PTR>(1));
-    CHECK_TRUE(validApo->IsInputFormatSupported(nullptr, extensiblePcm, &supported) == APOERR_FORMAT_NOT_SUPPORTED);
-    CHECK_TRUE(supported == nullptr);
+    supported = nullptr;
+    CHECK_HR(validApo->IsInputFormatSupported(nullptr, extensiblePcm, &supported));
+    CHECK_TRUE(supported == extensiblePcm);
+    supported->Release();
+    supported = nullptr;
+    CHECK_HR(validApo->IsOutputFormatSupported(nullptr, extensiblePcm, &supported));
+    CHECK_TRUE(supported == extensiblePcm);
+    supported->Release();
     supported = reinterpret_cast<IAudioMediaType*>(static_cast<ULONG_PTR>(1));
     CHECK_TRUE(validApo->IsInputFormatSupported(extensibleOtherMask, extensibleStereo, &supported) == APOERR_FORMAT_NOT_SUPPORTED);
     CHECK_TRUE(supported == nullptr);
