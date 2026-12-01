@@ -366,26 +366,12 @@ static void LogMediaType(const char* stage, IAudioMediaType* type, HRESULT hr) {
             subFormat, ext->Samples.wValidBitsPerSample, ext->dwChannelMask,
             reason ? reason : "accepted");
     } else {
-        Log("%s hr=0x%08X tag=%u rate=%u ch=%u bits=%u block=%u avg=%u cb=%u float32Reason=%s",
+        Log("%s hr=0x%08X tag=%u rate=%u ch=%u bits=%u block=%u avg=%u cb=%u formatReason=%s",
             stage, (unsigned)hr, wf->wFormatTag, wf->nSamplesPerSec, wf->nChannels,
             wf->wBitsPerSample, wf->nBlockAlign, wf->nAvgBytesPerSec, wf->cbSize,
             reason ? reason : "accepted");
     }
 }
-static const char* LayoutMismatchReason(IAudioMediaType* a, IAudioMediaType* b) {
-    if (!a || !b) return "one of the media types is null";
-    const WAVEFORMATEX* x = a->GetAudioFormat();
-    const WAVEFORMATEX* y = b->GetAudioFormat();
-    if (!x || !y) return "one of GetAudioFormat results is null";
-    if (x->nSamplesPerSec != y->nSamplesPerSec) return "sample rates differ";
-    if (x->nChannels != y->nChannels) return "channel counts differ";
-    if (x->wBitsPerSample != y->wBitsPerSample) return "bit depths differ";
-    if (x->nBlockAlign != y->nBlockAlign) return "blockAlign values differ";
-    if (x->nAvgBytesPerSec != y->nAvgBytesPerSec) return "avgBytesPerSec values differ";
-    if (ChannelMask(a) != ChannelMask(b)) return "channel masks differ";
-    return nullptr;
-}
-
 // ---------------------------------------------------------------- الـ APO
 class MicBridgeAPO : public IAudioProcessingObject,
                      public IAudioProcessingObjectRT,
