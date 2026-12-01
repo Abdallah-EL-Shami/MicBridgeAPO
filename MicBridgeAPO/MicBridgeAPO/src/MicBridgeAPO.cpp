@@ -39,6 +39,7 @@
 #include <mutex>
 #include <vector>
 #include "mb_core.h"
+#include "audio_sample_converter.h"
 
 // {A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}
 static const GUID CLSID_MicBridgeAPO =
@@ -344,37 +345,29 @@ static const APO_REG_PROPERTIES* RegProps() {
     return &p;
 }
 
-// ---------------------------------------------------------------- فحص الصيغة (float32 فقط)
-static const char* Float32FailureReason(IAudioMediaType* t) {
+// ---------------------------------------------------------------- Windows audio format validation
+static const char* AudioFormatFailureReason(IAudioMediaType* t) {
     if (!t) return "media type is null";
-    const WAVEFORMATEX* w = t->GetAudioFormat();
-    if (!w) return "GetAudioFormat returned null";
-    if (w->wBitsPerSample != 32) return "bitsPerSample is not 32";
-    if (w->nChannels == 0) return "channel count is zero";
-    if (w->nChannels > 8) return "channel count exceeds 8";
-    if (w->nSamplesPerSec < mb::kMinRate || w->nSamplesPerSec > mb::kMaxRate)
-        return "sample rate outside MicBridge supported range";
-    if (w->nBlockAlign != w->nChannels * sizeof(float)) return "blockAlign does not match Float32 channel layout";
-    if (w->nAvgBytesPerSec != w->nSamplesPerSec * w->nBlockAlign)
-        return "avgBytesPerSec does not match sampleRate*blockAlign";
-    if (w->wFormatTag == WAVE_FORMAT_IEEE_FLOAT)
-        return w->cbSize == 0 ? nullptr : "IEEE_FLOAT cbSize is not zero";
-    if (w->wFormatTag == WAVE_FORMAT_EXTENSIBLE) {
-        if (w->cbSize < 22) return "EXTENSIBLE cbSize is smaller than 22";
-        static const GUID kFloat = {0x00000003, 0x0000, 0x0010, {0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71}};
-        const WAVEFORMATEXTENSIBLE* e = reinterpret_cast<const WAVEFORMATEXTENSIBLE*>(w);
-        if (!IsEqualGUID(e->SubFormat, kFloat)) return "EXTENSIBLE SubFormat is not IEEE_FLOAT";
-        if (e->Samples.wValidBitsPerSample != 32) return "validBitsPerSample is not 32";
-        if (e->dwChannelMask) {
-            DWORD mask = e->dwChannelMask; UINT32 count = 0;
-            while (mask) { count += (mask & 1u); mask >>= 1; }
-            if (count != w->nChannels) return "channelMask population does not equal channel count";
-        }
-        return nullptr;
-    }
-    return "formatTag is neither IEEE_FLOAT nor EXTENSIBLE";
+    mb_audio::Format format{};
+    return mb_audio::Describe(t->GetAudioFormat(), format) ? nullptr :
+        "unsupported or malformed PCM/IEEE_FLOAT format";
 }
-static bool IsFloat32(IAudioMediaType* t) { return Float32FailureReason(t) == nullptr; }
+static DWORD ChannelMask(IAudioMediaType* t) {
+    const WAVEFORMATEX* w = t ? t->GetAudioFormat() : nullptr;
+    if (w && w->wFormatTag == WAVE_FORMAT_EXTENSIBLE && w->cbSize >= 22)
+        return reinterpret_cast<const WAVEFORMATEXTENSIBLE*>(w)->dwChannelMask;
+    return 0;
+}
+static bool SameAudioFormat(IAudioMediaType* a, IAudioMediaType* b) {
+    if (!a || !b) return false;
+    mb_audio::Format x{}, y{};
+    if (!mb_audio::Describe(a->GetAudioFormat(), x) ||
+        !mb_audio::Describe(b->GetAudioFormat(), y)) return false;
+    return x.kind == y.kind && x.channels == y.channels &&
+        x.containerBits == y.containerBits && x.validBits == y.validBits &&
+        x.blockAlign == y.blockAlign && x.sampleRate == y.sampleRate &&
+        x.channelMask == y.channelMask;
+}
 static DWORD ChannelMask(IAudioMediaType* t) {
     const WAVEFORMATEX* w = t ? t->GetAudioFormat() : nullptr;
     if (w && w->wFormatTag == WAVE_FORMAT_EXTENSIBLE && w->cbSize >= 22)
@@ -392,12 +385,12 @@ static bool SameLayout(IAudioMediaType* a, IAudioMediaType* b) {
 static void LogMediaType(const char* stage, IAudioMediaType* type, HRESULT hr) {
     const WAVEFORMATEX* wf = type ? type->GetAudioFormat() : nullptr;
     if (!wf) { Log("%s hr=0x%08X format=null", stage, (unsigned)hr); return; }
-    const char* reason = Float32FailureReason(type);
+    const char* reason = AudioFormatFailureReason(type);
     if (wf->wFormatTag == WAVE_FORMAT_EXTENSIBLE && wf->cbSize >= 22) {
         const WAVEFORMATEXTENSIBLE* ext = reinterpret_cast<const WAVEFORMATEXTENSIBLE*>(wf);
         wchar_t subFormat[40] = {};
         StringFromGUID2(ext->SubFormat, subFormat, ARRAYSIZE(subFormat));
-        Log("%s hr=0x%08X tag=%u rate=%u ch=%u bits=%u block=%u avg=%u cb=%u subtype=%ls validBits=%u channelMask=0x%08X float32Reason=%s",
+        Log("%s hr=0x%08X tag=%u rate=%u ch=%u bits=%u block=%u avg=%u cb=%u subtype=%ls validBits=%u channelMask=0x%08X formatReason=%s",
             stage, (unsigned)hr, wf->wFormatTag, wf->nSamplesPerSec, wf->nChannels,
             wf->wBitsPerSample, wf->nBlockAlign, wf->nAvgBytesPerSec, wf->cbSize,
             subFormat, ext->Samples.wValidBitsPerSample, ext->dwChannelMask,
@@ -656,8 +649,8 @@ public:
         *ppSupported = nullptr;
         LogMediaType("IsInputFormatSupported requested-input", pReq, S_OK);
         if (pOut) LogMediaType("IsInputFormatSupported current-output", pOut, S_OK);
-        const char* inputReason = Float32FailureReason(pReq);
-        const char* outputReason = pOut ? Float32FailureReason(pOut) : nullptr;
+        const char* inputReason = AudioFormatFailureReason(pReq);
+        const char* outputReason = pOut ? AudioFormatFailureReason(pOut) : nullptr;
         const char* layoutReason = pOut ? LayoutMismatchReason(pOut, pReq) : nullptr;
         if (inputReason || outputReason || layoutReason) {
             Log("APO instance=%ld IsInputFormatSupported REJECT inputReason=%s outputReason=%s layoutReason=%s",
@@ -681,8 +674,8 @@ public:
         *ppSupported = nullptr;
         LogMediaType("IsOutputFormatSupported requested-output", pReq, S_OK);
         if (pIn) LogMediaType("IsOutputFormatSupported current-input", pIn, S_OK);
-        const char* outputReason = Float32FailureReason(pReq);
-        const char* inputReason = pIn ? Float32FailureReason(pIn) : nullptr;
+        const char* outputReason = AudioFormatFailureReason(pReq);
+        const char* inputReason = pIn ? AudioFormatFailureReason(pIn) : nullptr;
         const char* layoutReason = pIn ? LayoutMismatchReason(pIn, pReq) : nullptr;
         if (outputReason || inputReason || layoutReason) {
             Log("APO instance=%ld IsOutputFormatSupported REJECT outputReason=%s inputReason=%s layoutReason=%s",
@@ -740,12 +733,13 @@ public:
         LogMediaType("LockForProcess output-format received", ppOut[0]->pFormat, S_OK);
         const WAVEFORMATEX* iw=ppIn[0]->pFormat->GetAudioFormat(); const WAVEFORMATEX* ow=ppOut[0]->pFormat->GetAudioFormat();
         UINT32 fi=ppIn[0]->u32MaxFrameCount, fo=ppOut[0]->u32MaxFrameCount;
-        const char* inputReason = Float32FailureReason(ppIn[0]->pFormat);
-        const char* outputReason = Float32FailureReason(ppOut[0]->pFormat);
+        const char* inputReason = AudioFormatFailureReason(ppIn[0]->pFormat);
+        const char* outputReason = AudioFormatFailureReason(ppOut[0]->pFormat);
         const bool rateMismatch = iw && ow && iw->nSamplesPerSec != ow->nSamplesPerSec;
         const bool channelMismatch = iw && ow && iw->nChannels != ow->nChannels;
-        const char* layoutMismatchReason = LayoutMismatchReason(ppIn[0]->pFormat, ppOut[0]->pFormat);
-        const bool invalidFrames = fi == 0 || fi > 16384 || fo < fi || fo > 16384;
+        const char* layoutMismatchReason = SameAudioFormat(ppIn[0]->pFormat, ppOut[0]->pFormat) ? nullptr : "input/output sample formats differ";
+        const bool invalidFrames = fi == 0 || fi > 16384 || fo < fi || fo > 16384 ||
+            (iw && uint64_t(fi) * iw->nChannels > SIZE_MAX / sizeof(float));
         if (!iw || !ow || inputReason || outputReason || rateMismatch || channelMismatch ||
             layoutMismatchReason || (iw && (iw->nChannels == 0 || iw->nChannels > 8)) || invalidFrames) {
             Log("APO instance=%ld LockForProcess REJECT inputReason=%s outputReason=%s rateMismatch=%d channelMismatch=%d layoutMismatch=%s invalidFrames=%d in=%u/%u/%u out=%u/%u/%u",
@@ -756,9 +750,20 @@ public:
                 ow ? ow->nSamplesPerSec : 0, ow ? ow->nChannels : 0, fo);
             return APOERR_FORMAT_NOT_SUPPORTED;
         }
+        try {
+            m_floatScratch.assign(static_cast<size_t>(fi) * iw->nChannels, 0.0f);
+        } catch (const std::bad_alloc&) {
+            Log("APO instance=%ld LockForProcess REJECT reason=float scratch allocation failed",
+                m_instanceId);
+            return E_OUTOFMEMORY;
+        }
+        if (!mb_audio::Describe(iw, m_inputFormat)) {
+            m_floatScratch.clear();
+            return APOERR_FORMAT_NOT_SUPPORTED;
+        }
         m_rate=iw->nSamplesPerSec; m_ch=iw->nChannels; m_maxFrames=fi; m_locked=true;
-        Log("APO instance=%ld LockForProcess ACCEPT rate=%u ch=%u bits=%u frames=%u discoveryOnly=%d",
-            m_instanceId, m_rate, m_ch, iw->wBitsPerSample, m_maxFrames, m_discoveryOnly);
+        Log("APO instance=%ld LockForProcess ACCEPT rate=%u ch=%u bits=%u validBits=%u frames=%u discoveryOnly=%d",
+            m_instanceId, m_rate, m_ch, iw->wBitsPerSample, m_inputFormat.validBits, m_maxFrames, m_discoveryOnly);
         if (m_discoveryOnly || !m_bridgeActivationAllowed) {
             Log("APO instance=%ld LockForProcess bridge startup skipped: %s",
                 m_instanceId, m_discoveryOnly ? "discovery-only instance" :
@@ -776,6 +781,7 @@ public:
             return S_OK;
         }
         StopBridge();
+        m_floatScratch.clear();
         Log("APOProcess summary: calls=%llu frames=%llu silentCalls=%llu invalidCalls=%llu underruns=%u overruns=%u primings=%u",
             (unsigned long long)m_processCalls.load(), (unsigned long long)m_processFrames.load(),
             (unsigned long long)m_silentCalls.load(), (unsigned long long)m_invalidCalls.load(),
@@ -799,52 +805,64 @@ public:
         const UINT32 frames = in->u32ValidFrameCount;
         m_processFrames += frames;
         const uint32_t ch = m_ch;
-        float* inb = reinterpret_cast<float*>(in->pBuffer);
-        float* outb = reinterpret_cast<float*>(out->pBuffer);
         const bool silent = (in->u32BufferFlags == BUFFER_SILENT);
         if (silent) ++m_silentCalls;
-        if (m_resetProcessRequested.exchange(false, std::memory_order_acq_rel)) {
-            m_blender.Reset();
-            m_recvRing.skip(m_recvRing.available());
+        if (frames == 0 || frames > m_maxFrames ||
+            uint64_t(frames) * ch > m_floatScratch.size()) {
+            ++m_invalidCalls;
+            out->u32ValidFrameCount = 0;
+            out->u32BufferFlags = BUFFER_SILENT;
+            return;
         }
-
         out->u32ValidFrameCount = frames;
         out->u32BufferFlags = in->u32BufferFlags;
 
-        auto passthrough = [&]() {
-            if (!silent && inb != outb) memcpy(outb, inb, (size_t)frames * ch * sizeof(float));
-        };
-
-        if (!m_active.load(std::memory_order_relaxed) || !m_userEnabled.load(std::memory_order_relaxed) || frames == 0 || frames > m_scratch.size()) {
-            passthrough();
+        // Decode before writing output: safe for in-place buffers. Scratch is preallocated in LockForProcess.
+        float* work = m_floatScratch.data();
+        const size_t sampleCount = static_cast<size_t>(frames) * ch;
+        if (silent) {
+            std::fill(work, work + sampleCount, 0.0f);
+        } else if (!mb_audio::Decode(in->pBuffer, work, frames, m_inputFormat)) {
+            ++m_invalidCalls;
+            if (in->pBuffer != out->pBuffer)
+                std::memcpy(out->pBuffer, in->pBuffer, static_cast<size_t>(frames) * m_inputFormat.blockAlign);
             return;
         }
 
-        // 1) إرسال المايك (قناة أحادية: متوسط القنوات)
-        float* tmp = m_scratch.data();
-        if (silent) {
-            memset(tmp, 0, frames * sizeof(float));
-        } else if (ch == 1) {
-            memcpy(tmp, inb, frames * sizeof(float));
+        if (!m_active.load(std::memory_order_relaxed) ||
+            !m_userEnabled.load(std::memory_order_relaxed)) {
+            if (silent) {
+                std::memset(out->pBuffer, 0, static_cast<size_t>(frames) * m_inputFormat.blockAlign);
+                out->u32BufferFlags = BUFFER_SILENT;
+            } else if (in->pBuffer != out->pBuffer) {
+                std::memcpy(out->pBuffer, in->pBuffer, static_cast<size_t>(frames) * m_inputFormat.blockAlign);
+            }
+            return;
+        }
+
+        // Preserve the established ReaStream Float32 mono protocol and IDs.
+        float* mono = m_scratch.data();
+        if (ch == 1) {
+            std::memcpy(mono, work, frames * sizeof(float));
         } else {
             for (UINT32 i = 0; i < frames; ++i) {
-                float s = 0;
-                for (uint32_t c = 0; c < ch; ++c) s += inb[i * ch + c];
-                tmp[i] = s / (float)ch;
+                float sum = 0.0f;
+                for (uint32_t c = 0; c < ch; ++c)
+                    sum += work[static_cast<size_t>(i) * ch + c];
+                mono[i] = sum / static_cast<float>(ch);
             }
         }
-        const uint64_t sendDropped = m_sendRing.push(tmp, frames);
+        const uint64_t sendDropped = m_sendRing.push(mono, frames);
         if (sendDropped) m_sendRingDrops.fetch_add(sendDropped, std::memory_order_relaxed);
-        SetEvent(m_sendEvt);
+        if (m_sendEvt) SetEvent(m_sendEvt);
 
-        // Preserve the dry input in the output buffer, then crossfade to wet audio.
-        // Blender runs on the APO processing thread and performs no allocation or I/O.
-        if (silent) {
-            memset(outb, 0, (size_t)frames * ch * sizeof(float));
-        } else if (inb != outb) {
-            memcpy(outb, inb, (size_t)frames * ch * sizeof(float));
+        m_blender.Process(work, frames, ch, m_recvRing, true, mono);
+        if (!mb_audio::Encode(work, out->pBuffer, frames, m_inputFormat)) {
+            ++m_invalidCalls;
+            out->u32BufferFlags = BUFFER_SILENT;
+            std::memset(out->pBuffer, 0, static_cast<size_t>(frames) * m_inputFormat.blockAlign);
+            return;
         }
-        m_blender.Process(outb, frames, ch, m_recvRing, true, tmp);
         out->u32BufferFlags = (silent && !m_blender.touchedWet()) ? BUFFER_SILENT : BUFFER_VALID;
     }
 
@@ -1211,7 +1229,8 @@ private:
     mb::SpscRing m_sendRing{1u << 16}, m_recvRing{1u << 16};
     mb::Blender m_blender;
     uint64_t m_jitter = 0, m_hi = 0;
-    std::vector<float> m_scratch, m_rs;
+    std::vector<float> m_scratch, m_rs, m_floatScratch;
+    mb_audio::Format m_inputFormat{};
     mb::LinearResampler m_resampler;
     uint32_t m_resamplerInputRate = 0;
     std::atomic<uint32_t> m_resampleCapacityHits{0}, m_nonLocalPackets{0};
