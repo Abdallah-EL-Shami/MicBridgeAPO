@@ -969,10 +969,23 @@ private:
         // Keep the target and high-water mark within the fixed SPSC ring capacity.
         m_jitter = std::min<uint64_t>(requestedJitter, m_recvRing.capacity() / 2);
         m_hi = std::min<uint64_t>(m_jitter + m_rate / 10, m_recvRing.capacity() - 1);
-        m_scratch.assign(16384, 0.f);
-        // A 4096-byte stereo/mono payload contains at most 1024 mono frames.
-        // The largest supported rate ratio is 384 kHz / 8 kHz = 48:1.
-        m_rs.assign(65536, 0.f);
+        try {
+            // Allocate all processing scratch on the LockForProcess control path.
+            // APOProcess must never allocate, and allocation failure must not
+            // escape a COM callback or leave Winsock initialized.
+            m_scratch.assign(16384, 0.f);
+            // A 4096-byte stereo/mono payload contains at most 1024 mono frames.
+            // The largest supported rate ratio is 384 kHz / 8 kHz = 48:1.
+            m_rs.assign(65536, 0.f);
+        } catch (...) {
+            Log("Bridge startup failed: scratch allocation threw; keeping pass-through");
+            m_scratch.clear();
+            m_rs.clear();
+            WSACleanup();
+            m_wsa = false;
+            m_latencyHns.store(0, std::memory_order_release);
+            return;
+        }
         m_resampler.Reset();
         m_resamplerInputRate = 0;
         m_sendRing.reset();
