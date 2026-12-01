@@ -26,6 +26,68 @@ if(MICBRIDGE_BUILD_APO)
     )
     target_compile_options(MicBridgeAPO PRIVATE /W4 /permissive- /EHsc)
     target_link_libraries(MicBridgeAPO PRIVATE ws2_32 ole32 iphlpapi)
+
+    # Optional proof that the WDK CBaseAudioProcessingObject implementation
+    # is installed and linkable. The header alone is insufficient.
+    set(_mb_kit_roots
+        "$ENV{WindowsSdkDir}"
+        "$ENV{WDKContentRoot}"
+        "$ENV{ProgramFiles(x86)}/Windows Kits/10"
+    )
+    set(_mb_baseapo_include_dirs)
+    set(_mb_baseapo_library_dirs)
+    foreach(_root IN LISTS _mb_kit_roots)
+        if(_root AND EXISTS "${_root}")
+            file(GLOB _include_versions LIST_DIRECTORIES TRUE "${_root}/Include/*")
+            foreach(_version_dir IN LISTS _include_versions)
+                list(APPEND _mb_baseapo_include_dirs "${_version_dir}/um")
+            endforeach()
+            file(GLOB _library_versions LIST_DIRECTORIES TRUE "${_root}/Lib/*")
+            foreach(_version_dir IN LISTS _library_versions)
+                list(APPEND _mb_baseapo_library_dirs "${_version_dir}/um/x64")
+            endforeach()
+        endif()
+    endforeach()
+    find_path(MICBRIDGE_BASEAPO_INCLUDE_DIR
+        NAMES baseaudioprocessingobject.h
+        PATHS ${_mb_baseapo_include_dirs}
+        NO_DEFAULT_PATH
+    )
+    find_library(MICBRIDGE_BASEAPO_LIBRARY
+        NAMES AudioBaseProcessingObjectV140
+        PATHS ${_mb_baseapo_library_dirs}
+        NO_DEFAULT_PATH
+    )
+    find_library(MICBRIDGE_AUDIOMEDIATYPECRT_LIBRARY
+        NAMES audiomediatypecrt
+        PATHS ${_mb_baseapo_library_dirs}
+        NO_DEFAULT_PATH
+    )
+    find_library(MICBRIDGE_AUDIOENG_LIBRARY
+        NAMES AudioEng
+        PATHS ${_mb_baseapo_library_dirs}
+        NO_DEFAULT_PATH
+    )
+    if(MICBRIDGE_BASEAPO_INCLUDE_DIR AND MICBRIDGE_BASEAPO_LIBRARY
+       AND MICBRIDGE_AUDIOMEDIATYPECRT_LIBRARY AND MICBRIDGE_AUDIOENG_LIBRARY)
+        add_executable(micbridge_cbase_link_probe tests/cbase_link_probe.cpp)
+        target_include_directories(micbridge_cbase_link_probe PRIVATE
+            ${MICBRIDGE_BASEAPO_INCLUDE_DIR})
+        target_compile_options(micbridge_cbase_link_probe PRIVATE /W4 /permissive- /EHsc)
+        target_compile_definitions(micbridge_cbase_link_probe PRIVATE
+            UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+        target_link_libraries(micbridge_cbase_link_probe PRIVATE
+            ${MICBRIDGE_BASEAPO_LIBRARY}
+            ${MICBRIDGE_AUDIOMEDIATYPECRT_LIBRARY}
+            ${MICBRIDGE_AUDIOENG_LIBRARY}
+            ole32 oleaut32 advapi32 user32 uuid)
+        add_test(NAME micbridge_cbase_constructor_destructor_link
+            COMMAND micbridge_cbase_link_probe)
+        message(STATUS "CBaseAudioProcessingObject link probe ENABLED")
+    else()
+        message(STATUS
+            "CBaseAudioProcessingObject link probe SKIPPED: WDK header/library set not found; production APO inheritance remains unchanged")
+    endif()
 endif()
 
 if(WIN32)
