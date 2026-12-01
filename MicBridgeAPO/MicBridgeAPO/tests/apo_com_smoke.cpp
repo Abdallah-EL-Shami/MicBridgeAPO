@@ -4,6 +4,7 @@
 #include <objbase.h>
 #include <audioenginebaseapo.h>
 #include <audiomediatype.h>
+#include "../src/audio_sample_converter.h"
 
 #include <atomic>
 #include <cstdio>
@@ -300,14 +301,14 @@ int wmain(int argc, wchar_t** argv) {
     CHECK_HR(validApo->IsOutputFormatSupported(floatType, floatType, &supported));
     CHECK_TRUE(supported == floatType);
     supported->Release();
-    supported = reinterpret_cast<IAudioMediaType*>(static_cast<ULONG_PTR>(1));
-    HRESULT rejectedPcm = validApo->IsInputFormatSupported(nullptr, pcmType, &supported);
-    CHECK_TRUE(rejectedPcm == APOERR_FORMAT_NOT_SUPPORTED);
-    CHECK_TRUE(supported == nullptr);
-    supported = reinterpret_cast<IAudioMediaType*>(static_cast<ULONG_PTR>(1));
-    HRESULT rejectedOutputPcm = validApo->IsOutputFormatSupported(nullptr, pcmType, &supported);
-    CHECK_TRUE(rejectedOutputPcm == APOERR_FORMAT_NOT_SUPPORTED);
-    CHECK_TRUE(supported == nullptr);
+    supported = nullptr;
+    CHECK_HR(validApo->IsInputFormatSupported(nullptr, pcmType, &supported));
+    CHECK_TRUE(supported == pcmType);
+    supported->Release();
+    supported = nullptr;
+    CHECK_HR(validApo->IsOutputFormatSupported(nullptr, pcmType, &supported));
+    CHECK_TRUE(supported == pcmType);
+    supported->Release();
     CHECK_TRUE(validApo->IsInputFormatSupported(nullptr, nullptr, &supported) == E_POINTER);
     CHECK_TRUE(validApo->IsOutputFormatSupported(nullptr, floatType, nullptr) == E_POINTER);
 
@@ -342,6 +343,59 @@ int wmain(int argc, wchar_t** argv) {
     supported = reinterpret_cast<IAudioMediaType*>(static_cast<ULONG_PTR>(1));
     CHECK_TRUE(validApo->IsInputFormatSupported(extensibleOtherMask, extensibleStereo, &supported) == APOERR_FORMAT_NOT_SUPPORTED);
     CHECK_TRUE(supported == nullptr);
+    // The APO accepts valid signed PCM containers and preserves exact format negotiation.
+    auto* pcm24Packed = new TestAudioMediaType(24, WAVE_FORMAT_PCM);
+    supported = nullptr;
+    CHECK_HR(validApo->IsInputFormatSupported(nullptr, pcm24Packed, &supported));
+    CHECK_TRUE(supported == pcm24Packed);
+    supported->Release();
+    pcm24Packed->Release();
+
+    // Exercise sample conversion independently of COM: signed endpoints,
+    // packed 24-bit sign extension, and 24 valid bits MSB-aligned in 32 bits.
+    mb_audio::Format fmt16{};
+    WAVEFORMATEX wf16{};
+    wf16.wFormatTag=WAVE_FORMAT_PCM; wf16.nChannels=1; wf16.nSamplesPerSec=48000;
+    wf16.wBitsPerSample=16; wf16.nBlockAlign=2; wf16.nAvgBytesPerSec=96000;
+    CHECK_TRUE(mb_audio::Describe(&wf16,fmt16));
+    const uint8_t pcm16[]={0x00,0x80,0xff,0x7f,0x00,0x00};
+    float decoded16[3]{};
+    CHECK_TRUE(mb_audio::Decode(pcm16,decoded16,3,fmt16));
+    CHECK_TRUE(decoded16[0] == -1.0f && decoded16[1] > 0.9999f && decoded16[2] == 0.0f);
+    uint8_t encoded16[6]{};
+    CHECK_TRUE(mb_audio::Encode(decoded16,encoded16,3,fmt16));
+    CHECK_TRUE(std::memcmp(pcm16,encoded16,sizeof(pcm16))==0);
+
+    mb_audio::Format fmt24{};
+    WAVEFORMATEX wf24{};
+    wf24.wFormatTag=WAVE_FORMAT_PCM; wf24.nChannels=1; wf24.nSamplesPerSec=48000;
+    wf24.wBitsPerSample=24; wf24.nBlockAlign=3; wf24.nAvgBytesPerSec=144000;
+    CHECK_TRUE(mb_audio::Describe(&wf24,fmt24));
+    const uint8_t pcm24[]={0x00,0x00,0x80,0xff,0xff,0x7f};
+    float decoded24[2]{};
+    CHECK_TRUE(mb_audio::Decode(pcm24,decoded24,2,fmt24));
+    CHECK_TRUE(decoded24[0] == -1.0f && decoded24[1] > 0.99999f);
+    uint8_t encoded24[6]{};
+    CHECK_TRUE(mb_audio::Encode(decoded24,encoded24,2,fmt24));
+    CHECK_TRUE(std::memcmp(pcm24,encoded24,sizeof(pcm24))==0);
+
+    WAVEFORMATEXTENSIBLE wf24in32{};
+    wf24in32.Format.wFormatTag=WAVE_FORMAT_EXTENSIBLE;
+    wf24in32.Format.nChannels=1; wf24in32.Format.nSamplesPerSec=48000;
+    wf24in32.Format.wBitsPerSample=32; wf24in32.Format.nBlockAlign=4;
+    wf24in32.Format.nAvgBytesPerSec=192000; wf24in32.Format.cbSize=22;
+    wf24in32.Samples.wValidBitsPerSample=24;
+    wf24in32.SubFormat=kPcmSubFormat;
+    mb_audio::Format fmt24in32{};
+    CHECK_TRUE(mb_audio::Describe(&wf24in32.Format,fmt24in32));
+    const uint8_t aligned24[]={0x00,0x00,0x80,0x00,0xff,0xff,0x7f,0x00};
+    float decoded24in32[2]{};
+    CHECK_TRUE(mb_audio::Decode(aligned24,decoded24in32,2,fmt24in32));
+    CHECK_TRUE(decoded24in32[0] == -1.0f && decoded24in32[1] > 0.99999f);
+    uint8_t encoded24in32[8]{};
+    CHECK_TRUE(mb_audio::Encode(decoded24in32,encoded24in32,2,fmt24in32));
+    CHECK_TRUE(std::memcmp(aligned24,encoded24in32,sizeof(aligned24))==0);
+
     extensibleOtherMask->Release();
     extensiblePcm->Release();
     extensibleBadValidBits->Release();
