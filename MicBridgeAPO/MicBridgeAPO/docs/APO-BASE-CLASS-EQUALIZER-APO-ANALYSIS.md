@@ -98,3 +98,21 @@ References:
 A separate CMake target, `micbridge_cbase_link_probe`, has been added. When the Windows kit/WDK installation exposes the base header and all three libraries, it compiles and links a minimal derived class whose constructor and destructor force resolution of the base implementation. It does not alter the production APO class. If the WDK files are absent, CMake reports that the probe was skipped; this is not counted as proof of availability.
 
 **Current production decision:** `MicBridgeAPO` still does not inherit from `CBaseAudioProcessingObject`. Do not perform that refactor until the probe is observed passing in the actual build environment and the base class's default format/connection validation is reconciled with MicBridge's PCM 16/24-bit, float, channel-mask, sample-rate, aggregation, and `IAudioSystemEffects2` requirements. The probe is a dependency check, not an activation test.
+
+
+## Production integration completed and verified
+
+The dependency probe passed in Windows CI, so the production class was then migrated on the research branch:
+
+- `MicBridgeAPO` now derives from `CBaseAudioProcessingObject` and `IAudioSystemEffects2`; it no longer directly lists the three APO base interfaces.
+- The constructor supplies the existing static `RegProps()` to the base class.
+- The existing custom `Initialize` validation remains authoritative and sets the base's protected `m_bIsInitialized` state only after successful validation. This follows the pattern used by Microsoft's SYSVAD APO samples that provide their own initialization logic.
+- `LockForProcess` retains MicBridge's strict 1-in/1-out, matching-layout and frame-bound checks, then calls `CBaseAudioProcessingObject::LockForProcess`. If later scratch allocation fails, the base lock is unwound immediately.
+- `UnlockForProcess` stops the bridge and releases MicBridge scratch state, then calls the base unlock method.
+- `ValidateDefaultAPOFormat` overrides the base's default Float32-only policy. It admits PCM 16/24/32-bit containers (including 24-valid-bits-in-32-bit containers) and IEEE Float32, validates 1–8 channels, channel-mask population, and MicBridge's supported sample-rate range. The custom media-format negotiation remains in place.
+- The production DLL now links the verified WDK libraries. CMake fails clearly if the required WDK header or libraries are missing; it no longer silently skips this dependency.
+- The COM smoke test now supplies the required `APO_CONNECTION_DESCRIPTOR_SIGNATURE` and complete uncompressed format metadata, so the base class receives realistic connection descriptors.
+
+**Verification:** GitHub Actions build 2099 completed successfully on commit `1e4c0a0f64e56ec60cf5881066c98910f1e11427`. The CBase constructor/destructor link probe, APO COM smoke test (including PCM16/PCM24 44.1/48/96 kHz lifecycle coverage), and APO real-time static contract test passed; the complete workflow concluded `success`.
+
+This verifies compile/link and the tested APO lifecycle contracts. It does **not** prove that Windows has inserted the APO into a real capture endpoint graph on the user's machine. That still requires target-machine activation evidence and audio-engine logs.
