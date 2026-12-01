@@ -125,6 +125,7 @@ namespace MicBridge {
 
 $script:selectedIds = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
 $script:availableIds = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+$script:activeIds = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
 $script:deviceCards = @()
 $script:normalFont = New-Object Drawing.Font('Segoe UI', 9)
 $script:smallFont = New-Object Drawing.Font('Segoe UI', 8)
@@ -251,6 +252,8 @@ function Refresh-Devices {
         foreach ($device in $devices) { [void]$newAvailable.Add([string]$device.Id) }
         foreach ($oldId in @($script:selectedIds)) { if (-not $newAvailable.Contains($oldId)) { [void]$script:selectedIds.Remove($oldId) } }
         $script:availableIds = $newAvailable
+        $script:activeIds = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+        foreach ($activeDevice in @($devices | Where-Object { [uint32]$_.State -eq 1 })) { [void]$script:activeIds.Add([string]$activeDevice.Id) }
         foreach ($device in $devices) {
             $card = New-Object Windows.Forms.Panel
             $card.Size = New-Object Drawing.Size(600,76)
@@ -268,7 +271,7 @@ function Refresh-Devices {
                 if ($sender.Checked) { [void]$script:selectedIds.Add([string]$sender.Tag) }
                 else { [void]$script:selectedIds.Remove([string]$sender.Tag) }
                 $countLabel.Text = ('تم تحديد {0} جهاز' -f $script:selectedIds.Count)
-                $apply.Enabled = ($script:selectedIds.Count -eq 1 -and @($devices | Where-Object { $script:selectedIds.Contains([string]$_.Id) -and [uint32]$_.State -eq 1 }).Count -eq 1)
+                $apply.Enabled = ($script:selectedIds.Count -eq 1 -and $script:activeIds.Contains([string]$sender.Tag))
                 if ($script:selectedIds.Count -gt 1) { $notice.Text = 'اختر جهازاً واحداً فقط في هذه النسخة.' }
                 elseif ($script:selectedIds.Count -eq 0) { $notice.Text = 'لم يتم تحديد جهاز؛ يمكنك ترك الحالة دون اختيار.' }
                 else { $notice.Text = 'تم تحديد جهاز واحد. لم يبدأ أي تغيير بعد.' }
@@ -320,7 +323,7 @@ function Refresh-Devices {
         $countLabel.Text = 'فشل اكتشاف الأجهزة'
     } finally {
         $refresh.Enabled = $true
-        $selectedActiveCount = @($devices | Where-Object { $script:selectedIds.Contains([string]$_.Id) -and [uint32]$_.State -eq 1 }).Count
+        $selectedActiveCount = @($script:selectedIds | Where-Object { $script:activeIds.Contains($_) }).Count
         $apply.Enabled = ($enumerationSucceeded -and $script:selectedIds.Count -eq 1 -and $selectedActiveCount -eq 1)
     }
 }
