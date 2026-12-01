@@ -568,7 +568,7 @@ public:
             StringFromGUID2(base->clsid, initClsid, ARRAYSIZE(initClsid));
             Log("APO instance=%ld Initialize payload header cbSize=%u clsid=%ls",
                 m_instanceId, base->cbSize, initClsid);
-            if (base->cbSize < sizeof(APOInitBaseStruct) || base->cbSize > cbDataSize ||
+            if (base->cbSize < sizeof(APOInitBaseStruct) || base->cbSize != cbDataSize ||
                 !IsEqualCLSID(base->clsid, CLSID_MicBridgeAPO)) {
                 Log("APO instance=%ld Initialize REJECT reason=invalid base header cbSize=%u payload=%u clsidMatch=%d",
                     m_instanceId, base->cbSize, cbDataSize, IsEqualCLSID(base->clsid, CLSID_MicBridgeAPO));
@@ -580,6 +580,7 @@ public:
             // layout changes pointer members before pDeviceCollection.
             const bool isSystemEffectsV1 = cbDataSize == sizeof(APOInitSystemEffects);
             const bool isSystemEffectsV2 = cbDataSize == sizeof(APOInitSystemEffects2);
+            m_bridgeActivationAllowed = isSystemEffectsV1 || isSystemEffectsV2;
             if (isSystemEffectsV1 || isSystemEffectsV2) {
                 IMMDeviceCollection* deviceCollection = isSystemEffectsV2
                     ? reinterpret_cast<const APOInitSystemEffects2*>(pbyData)->pDeviceCollection
@@ -743,12 +744,14 @@ public:
         const char* outputReason = Float32FailureReason(ppOut[0]->pFormat);
         const bool rateMismatch = iw && ow && iw->nSamplesPerSec != ow->nSamplesPerSec;
         const bool channelMismatch = iw && ow && iw->nChannels != ow->nChannels;
+        const char* layoutMismatchReason = LayoutMismatchReason(ppIn[0]->pFormat, ppOut[0]->pFormat);
         const bool invalidFrames = fi == 0 || fi > 16384 || fo < fi || fo > 16384;
         if (!iw || !ow || inputReason || outputReason || rateMismatch || channelMismatch ||
-            (iw && (iw->nChannels == 0 || iw->nChannels > 8)) || invalidFrames) {
-            Log("APO instance=%ld LockForProcess REJECT inputReason=%s outputReason=%s rateMismatch=%d channelMismatch=%d invalidFrames=%d in=%u/%u/%u out=%u/%u/%u",
+            layoutMismatchReason || (iw && (iw->nChannels == 0 || iw->nChannels > 8)) || invalidFrames) {
+            Log("APO instance=%ld LockForProcess REJECT inputReason=%s outputReason=%s rateMismatch=%d channelMismatch=%d layoutMismatch=%s invalidFrames=%d in=%u/%u/%u out=%u/%u/%u",
                 m_instanceId, inputReason ? inputReason : "none",
-                outputReason ? outputReason : "none", rateMismatch, channelMismatch, invalidFrames,
+                outputReason ? outputReason : "none", rateMismatch, channelMismatch,
+                layoutMismatchReason ? layoutMismatchReason : "none", invalidFrames,
                 iw ? iw->nSamplesPerSec : 0, iw ? iw->nChannels : 0, fi,
                 ow ? ow->nSamplesPerSec : 0, ow ? ow->nChannels : 0, fo);
             return APOERR_FORMAT_NOT_SUPPORTED;
@@ -756,9 +759,10 @@ public:
         m_rate=iw->nSamplesPerSec; m_ch=iw->nChannels; m_maxFrames=fi; m_locked=true;
         Log("APO instance=%ld LockForProcess ACCEPT rate=%u ch=%u bits=%u frames=%u discoveryOnly=%d",
             m_instanceId, m_rate, m_ch, iw->wBitsPerSample, m_maxFrames, m_discoveryOnly);
-        if (m_discoveryOnly) {
-            Log("APO instance=%ld LockForProcess bridge startup skipped: discovery-only instance",
-                m_instanceId);
+        if (m_discoveryOnly || !m_bridgeActivationAllowed) {
+            Log("APO instance=%ld LockForProcess bridge startup skipped: %s",
+                m_instanceId, m_discoveryOnly ? "discovery-only instance" :
+                    "unrecognized initialization payload; fail-closed");
         } else {
             StartBridge();
         }
@@ -1193,6 +1197,7 @@ private:
     bool m_hasSystemEffectsContext = false;
     bool m_hasEndpointId = false;
     bool m_discoveryOnly = false;
+    bool m_bridgeActivationAllowed = false;
     wchar_t m_endpointId[512] = {};
     GUID m_audioProcessingMode{};
     Config m_cfg{};
