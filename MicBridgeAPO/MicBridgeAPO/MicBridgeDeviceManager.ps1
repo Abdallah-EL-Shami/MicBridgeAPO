@@ -243,8 +243,10 @@ function Refresh-Devices {
     $script:deviceCards = @()
     $notice.Text = 'جارٍ تعداد أجهزة الالتقاط النشطة…'
     $form.Refresh()
+    $enumerationSucceeded = $false
     try {
         $devices = @([MicBridge.DeviceDiscovery]::GetActiveCaptureEndpoints())
+        $enumerationSucceeded = $true
         $newAvailable = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
         foreach ($device in $devices) { [void]$newAvailable.Add([string]$device.Id) }
         foreach ($oldId in @($script:selectedIds)) { if (-not $newAvailable.Contains($oldId)) { [void]$script:selectedIds.Remove($oldId) } }
@@ -305,7 +307,7 @@ function Refresh-Devices {
         $countLabel.Text = 'فشل اكتشاف الأجهزة'
     } finally {
         $refresh.Enabled = $true
-        $apply.Enabled = ($script:selectedIds.Count -eq 1)
+        $apply.Enabled = ($enumerationSucceeded -and $script:selectedIds.Count -eq 1)
     }
 }
 $refresh.Add_Click({ Refresh-Devices })
