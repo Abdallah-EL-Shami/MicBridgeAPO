@@ -618,27 +618,93 @@ $verificationTimer.Add_Tick({
         }
     }
 })
-$refresh.Add_Click({ Refresh-Devices })
-$statusButton.Add_Click({ Show-StatusWindow })
-$apply.Add_Click({
-    if ($script:selectedIds.Count -gt 1) {
-        [Windows.Forms.MessageBox]::Show('يمكن اختيار جهاز واحد فقط في هذه النسخة.','MicBridge') | Out-Null
-        return
-    }
-    if ($verificationTimer.Enabled) { return }
-    $requestedId = ''
-    if ($script:selectedIds.Count -eq 1) { $requestedId = @($script:selectedIds)[0] }
-    Write-UiLog -Stage 'DeviceVerification.Request' -Outcome 'ENTER' -Detail ('endpointId="{0}" selectedCount={1}' -f ([string]$requestedId -replace '"','\"'),$script:selectedIds.Count)
+function Start-EndpointVerification {
+    if ($script:selectedIds.Count -ne 1 -or $verificationTimer.Enabled) { return }
+    $requestedId = [string]@($script:selectedIds)[0]
+    Write-UiLog -Stage 'DeviceVerification.Request' -Outcome 'ENTER' -Detail ('endpointId="{0}" selectedCount=1' -f ($requestedId -replace '"','\"'))
     $refresh.Enabled = $false
     $apply.Enabled = $false
+    $apply.Visible = $false
     foreach ($card in $script:deviceCards) { $card.CheckBox.Enabled = $false }
     $progress.Visible = $true
-    $notice.Text = 'جارٍ إعادة فحص الجهاز والتحقق من Endpoint ID وحالته…'
+    $notice.Text = 'جارٍ التحميل والتحقق من هوية الميكروفون وحالته…'
     $script:lastVerificationResult = [pscustomobject]@{ Status='Verifying'; EndpointId=$requestedId; Name=''; Detail='جارٍ التحقق من هوية الجهاز ونشاطه.' }
     Update-StatusWindow
     $form.Refresh()
+    [Windows.Forms.MessageBox]::Show(("جارٍ تحميل بيانات الجهاز والتحقق من Endpoint ID وحالته." + [Environment]::NewLine + $requestedId),'جارٍ التحميل والتحقق',[Windows.Forms.MessageBoxButtons]::OK,[Windows.Forms.MessageBoxIcon]::Information) | Out-Null
     [MicBridge.EndpointVerification]::Begin($requestedId)
     $verificationTimer.Start()
+}
+$refresh.Add_Click({ Refresh-Devices })
+$statusButton.Add_Click({ Show-StatusWindow })
+$apply.Add_Click({
+    if ($null -eq $script:lastVerificationResult -or [string]$script:lastVerificationResult.Status -ne 'Verified' -or $script:selectedIds.Count -ne 1) {
+        [Windows.Forms.MessageBox]::Show('يجب إكمال التحقق بنجاح قبل تطبيق المعالجة.','MicBridge') | Out-Null
+        return
+    }
+    $requestedId = [string]@($script:selectedIds)[0]
+    if (-not [string]::Equals($requestedId,[string]$script:lastVerificationResult.EndpointId,[StringComparison]::OrdinalIgnoreCase)) {
+        [Windows.Forms.MessageBox]::Show('تغير الجهاز المحدد بعد التحقق. أعد اختيار الجهاز.','MicBridge') | Out-Null
+        return
+    }
+    $installer = Join-Path $PSScriptRoot 'install.ps1'
+    $expectedThumbprint = '29BAC42BFC53F2586559A9B95D1FEEB658E8891A'
+    $expectedCertSha256 = 'CF4104CA62A9A1384DE546B41B82E5C336462764AEA30488815922105EF7D369'
+    try {
+        Write-UiLog -Stage 'Apply.Preflight' -Outcome 'ENTER' -Detail ('endpointId="{0}" installer="{1}"' -f $requestedId,$installer)
+        if (-not (Test-Path -LiteralPath $installer -PathType Leaf)) { throw "ملف المثبّت غير موجود: $installer" }
+        $signature = Get-AuthenticodeSignature -FilePath $installer
+        if ($signature.Status -notin @([Management.Automation.SignatureStatus]::Valid,[Management.Automation.SignatureStatus]::NotTrusted) -or
+            $null -eq $signature.SignerCertificate -or
+            $signature.SignerCertificate.Thumbprint -ne $expectedThumbprint -or
+            $signature.SignerCertificate.GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256) -ne $expectedCertSha256) {
+            throw "توقيع المثبّت أو بصمة الناشر غير صحيحة؛ تم منع التطبيق. Status=$($signature.Status)"
+        }
+        $confirmation = [Windows.Forms.MessageBox]::Show(
+            ("سيتم ربط MicBridge APO فعلياً بالجهاز التالي:" + [Environment]::NewLine + [string]$script:lastVerificationResult.Name +
+             [Environment]::NewLine + [Environment]::NewLine + "Endpoint ID:" + [Environment]::NewLine + $requestedId +
+             [Environment]::NewLine + [Environment]::NewLine + "قد تتوقف خدمة Windows Audio مؤقتاً ويعاد تشغيلها لإتمام الربط. هل توافق على المتابعة؟"),
+            'تأكيد تطبيق المعالجة',
+            [Windows.Forms.MessageBoxButtons]::YesNo,
+            [Windows.Forms.MessageBoxIcon]::Warning)
+        if ($confirmation -ne [Windows.Forms.DialogResult]::Yes) {
+            Write-UiLog -Stage 'Apply.UserConsent' -Outcome 'DECLINED' -Detail ('endpointId="{0}"' -f $requestedId)
+            return
+        }
+        $publisherConfirmation = [Windows.Forms.MessageBox]::Show(
+            ("تم التحقق من توقيع المثبّت وبصمة الناشر:" + [Environment]::NewLine + $expectedThumbprint +
+             [Environment]::NewLine + [Environment]::NewLine + "هل تؤكد أنك راجعت الناشر وتوافق على تشغيل المثبّت بصلاحيات المسؤول؟"),
+            'تأكيد الناشر والصلاحيات',
+            [Windows.Forms.MessageBoxButtons]::YesNo,
+            [Windows.Forms.MessageBoxIcon]::Warning)
+        if ($publisherConfirmation -ne [Windows.Forms.DialogResult]::Yes) {
+            Write-UiLog -Stage 'Apply.PublisherConsent' -Outcome 'DECLINED' -Detail ('endpointId="{0}"' -f $requestedId)
+            return
+        }
+        $apply.Enabled = $false
+        $refresh.Enabled = $false
+        $notice.Text = 'جارٍ تطبيق ربط EFX وتفعيل APO…'
+        $progress.Visible = $true
+        Write-UiLog -Stage 'Apply.LaunchInstaller' -Outcome 'ENTER' -Detail ('endpointId="{0}"' -f $requestedId)
+        $arguments = '-NoProfile -ExecutionPolicy AllSigned -File "{0}" -EndpointId "{1}" -PublisherSignatureVerified' -f $installer,$requestedId
+        $process = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -Verb RunAs -ArgumentList $arguments -Wait -PassThru -ErrorAction Stop
+        if ($process.ExitCode -ne 0) {
+            Write-UiLog -Stage 'Apply.Installer' -Outcome 'FAIL' -Detail ('endpointId="{0}" exitCode={1}' -f $requestedId,$process.ExitCode)
+            throw "انتهى المثبّت برمز خطأ $($process.ExitCode). راجع Install.log وRecovery.log."
+        }
+        Write-UiLog -Stage 'Apply.Installer' -Outcome 'SUCCESS' -Detail ('endpointId="{0}" exitCode=0' -f $requestedId)
+        $notice.Text = 'اكتمل تنفيذ المثبّت. يلزم التحقق من حالة محرك الصوت لإثبات التشغيل.'
+        [Windows.Forms.MessageBox]::Show("اكتمل مسار التثبيت وربط EFX بحسب نتيجة المثبّت." + [Environment]::NewLine + "هذا لا يثبت وحده أن APOProcess بدأ فعلياً؛ راجع السجلات ولوحة الحالة.",'اكتمل تطبيق المثبّت',[Windows.Forms.MessageBoxButtons]::OK,[Windows.Forms.MessageBoxIcon]::Information) | Out-Null
+    } catch {
+        Write-UiLog -Stage 'Apply.Exception' -Outcome 'FAIL' -Detail ('endpointId="{0}" HRESULT=0x{1:X8} message="{2}"' -f $requestedId,$_.Exception.HResult,($_.Exception.Message -replace '"','\"'))
+        $notice.Text = 'فشل تطبيق المعالجة: ' + $_.Exception.Message
+        [Windows.Forms.MessageBox]::Show($_.Exception.Message,'فشل تطبيق المعالجة',[Windows.Forms.MessageBoxButtons]::OK,[Windows.Forms.MessageBoxIcon]::Error) | Out-Null
+    } finally {
+        $progress.Visible = $false
+        $refresh.Enabled = $true
+        foreach ($card in $script:deviceCards) { $card.CheckBox.Enabled = $true }
+        $apply.Enabled = ($null -ne $script:lastVerificationResult -and [string]$script:lastVerificationResult.Status -eq 'Verified')
+    }
 })
 $form.Add_Shown({ Refresh-Devices; Show-StatusWindow })
 $form.Add_FormClosed({ $verificationTimer.Stop() })
