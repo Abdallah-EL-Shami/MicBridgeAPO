@@ -5,10 +5,10 @@ $source = [System.IO.File]::ReadAllText((Resolve-Path $sourcePath))
 $signature = 'STDMETHOD_\(void,\s*APOProcess\)\s*\(UINT32\s+nIn'
 $match = [regex]::Match($source, $signature)
 if (-not $match.Success) { throw 'APOProcess signature was not found.' }
-$endMarker = "`n    }`n`nprivate:"
-$end = $source.IndexOf($endMarker, $match.Index, [System.StringComparison]::Ordinal)
-if ($end -lt 0) { throw 'Could not isolate the APOProcess body safely.' }
-$body = $source.Substring($match.Index, $end - $match.Index + 6)
+$tail = $source.Substring($match.Index)
+$endMatch = [regex]::Match($tail, '`r?`n[ `t]*}[ `t]*`r?`n[ `t]*private\s*:')
+if (-not $endMatch.Success) { throw 'Could not isolate the APOProcess body safely.' }
+$body = $tail.Substring(0, $endMatch.Index + $endMatch.Length)
 $forbidden = @(
     @{ Name = 'file/diagnostic logging'; Pattern = '\bLog\s*\(' },
     @{ Name = 'kernel event signaling'; Pattern = '\bSetEvent\s*\(' },
