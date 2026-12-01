@@ -651,7 +651,7 @@ public:
         if (pOut) LogMediaType("IsInputFormatSupported current-output", pOut, S_OK);
         const char* inputReason = AudioFormatFailureReason(pReq);
         const char* outputReason = pOut ? AudioFormatFailureReason(pOut) : nullptr;
-        const char* layoutReason = pOut ? LayoutMismatchReason(pOut, pReq) : nullptr;
+        const char* layoutReason = pOut && !SameAudioFormat(pOut, pReq) ? "input/output sample formats differ" : nullptr;
         if (inputReason || outputReason || layoutReason) {
             Log("APO instance=%ld IsInputFormatSupported REJECT inputReason=%s outputReason=%s layoutReason=%s",
                 m_instanceId, inputReason ? inputReason : "none",
@@ -676,7 +676,7 @@ public:
         if (pIn) LogMediaType("IsOutputFormatSupported current-input", pIn, S_OK);
         const char* outputReason = AudioFormatFailureReason(pReq);
         const char* inputReason = pIn ? AudioFormatFailureReason(pIn) : nullptr;
-        const char* layoutReason = pIn ? LayoutMismatchReason(pIn, pReq) : nullptr;
+        const char* layoutReason = pIn && !SameAudioFormat(pIn, pReq) ? "input/output sample formats differ" : nullptr;
         if (outputReason || inputReason || layoutReason) {
             Log("APO instance=%ld IsOutputFormatSupported REJECT outputReason=%s inputReason=%s layoutReason=%s",
                 m_instanceId, outputReason ? outputReason : "none",
