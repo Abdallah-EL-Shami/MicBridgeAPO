@@ -547,7 +547,26 @@ int wmain(int argc, wchar_t** argv) {
     outputDescriptor.u32MaxFrameCount = 480;
     APO_CONNECTION_DESCRIPTOR* inputDescriptors[] = { &inputDescriptor };
     APO_CONNECTION_DESCRIPTOR* outputDescriptors[] = { &outputDescriptor };
-    CHECK_HR(validConfig->LockForProcess(1, inputDescriptors, 1, outputDescriptors));
+    const HRESULT initialLockHr = validConfig->LockForProcess(1, inputDescriptors, 1, outputDescriptors);
+    if (FAILED(initialLockHr)) {
+        wchar_t diagnosticLogPath[MAX_PATH] = {};
+        swprintf_s(diagnosticLogPath, L"%s\\MicBridge.log", dataDir);
+        HANDLE diagnosticLog = CreateFileW(diagnosticLogPath, GENERIC_READ,
+            FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+            FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (diagnosticLog != INVALID_HANDLE_VALUE) {
+            char diagnosticText[32768] = {};
+            DWORD diagnosticBytes = 0;
+            if (ReadFile(diagnosticLog, diagnosticText, sizeof(diagnosticText) - 1,
+                         &diagnosticBytes, nullptr) && diagnosticBytes) {
+                std::printf("MicBridge diagnostic log before first LockForProcess failure:\\n%.*s\\n",
+                    static_cast<int>(diagnosticBytes), diagnosticText);
+            }
+            CloseHandle(diagnosticLog);
+        }
+        std::printf("FAIL initial LockForProcess -> 0x%08X\\n", (unsigned)initialLockHr);
+        return 1;
+    }
 
     // BUFFER_INVALID must not be dereferenced or copied to the output. The
     // backing address is valid, but the property state says it is unusable.
