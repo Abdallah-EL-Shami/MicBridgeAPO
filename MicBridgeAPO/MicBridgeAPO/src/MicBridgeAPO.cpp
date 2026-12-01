@@ -795,7 +795,19 @@ public:
         if (nIn < 1 || nOut < 1 || !ppIn || !ppOut || !ppIn[0] || !ppOut[0]) { ++m_invalidCalls; return; }
         APO_CONNECTION_PROPERTY* in = ppIn[0];
         APO_CONNECTION_PROPERTY* out = ppOut[0];
-        if (!in || !out || !in->pBuffer || !out->pBuffer) { ++m_invalidCalls; return; }
+        if (!in || !out) { ++m_invalidCalls; return; }
+
+        // BUFFER_INVALID is not silence and its sample memory must not be read.
+        // Match the SYSVAD APO contract: leave the output connection untouched.
+        if (in->u32BufferFlags == BUFFER_INVALID) {
+            ++m_invalidCalls;
+            return;
+        }
+        if (in->u32BufferFlags != BUFFER_VALID && in->u32BufferFlags != BUFFER_SILENT) {
+            ++m_invalidCalls;
+            return;
+        }
+        if (!in->pBuffer || !out->pBuffer) { ++m_invalidCalls; return; }
         const UINT32 frames = in->u32ValidFrameCount;
         m_processFrames += frames;
         const uint32_t ch = m_ch;
