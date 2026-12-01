@@ -181,6 +181,7 @@ Set-RoundedCorners $btn 12
 
 function Refresh-Ui {
     $enabled = Get-Enabled
+    if ($enabled) { $btn.Text = 'إيقاف المعالجة وتمرير الصوت الأصلي' } else { $btn.Text = 'تشغيل المعالجة' }
     $h = Read-Status
     $fresh = $false
     if ($h.ContainsKey('ts')) {
