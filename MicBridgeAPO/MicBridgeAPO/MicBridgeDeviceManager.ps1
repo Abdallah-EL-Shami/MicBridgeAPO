@@ -1,0 +1,308 @@
+# MicBridge Capture Device Manager - read-only discovery prototype
+# Windows PowerShell 5.1; discovery and selection do not modify the system.
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+[Windows.Forms.Application]::EnableVisualStyles()
+
+if (-not ('MicBridge.DeviceDiscovery' -as [type])) {
+    $source = @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+
+namespace MicBridge {
+    public sealed class CaptureEndpoint {
+        public string Id { get; set; }
+        public string Name { get; set; }
+        public uint State { get; set; }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct PropertyKey { public Guid fmtid; public uint pid; }
+
+    [StructLayout(LayoutKind.Explicit)]
+    internal struct PropVariant {
+        [FieldOffset(0)] public ushort vt;
+        [FieldOffset(8)] public IntPtr pointer;
+    }
+
+    [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"),
+     InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    internal interface IMMDeviceEnumerator {
+        [PreserveSig] int EnumAudioEndpoints(int dataFlow, uint stateMask, out IMMDeviceCollection devices);
+        [PreserveSig] int GetDefaultAudioEndpoint(int dataFlow, uint role, out IMMDevice device);
+        [PreserveSig] int GetDevice([MarshalAs(UnmanagedType.LPWStr)] string id, out IMMDevice device);
+        [PreserveSig] int RegisterEndpointNotificationCallback(IntPtr client);
+        [PreserveSig] int UnregisterEndpointNotificationCallback(IntPtr client);
+    }
+
+    [ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-C0A0B0A0B0A0"),
+     InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    internal interface IMMDeviceCollection {
+        [PreserveSig] int GetCount(out uint count);
+        [PreserveSig] int Item(uint index, out IMMDevice device);
+    }
+
+    [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"),
+     InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    internal interface IMMDevice {
+        [PreserveSig] int Activate(ref Guid iid, int clsCtx, IntPtr activationParams, out IntPtr instance);
+        [PreserveSig] int OpenPropertyStore(uint access, out IPropertyStore properties);
+        [PreserveSig] int GetId(out IntPtr id);
+        [PreserveSig] int GetState(out uint state);
+    }
+
+    [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"),
+     InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    internal interface IPropertyStore {
+        [PreserveSig] int GetCount(out uint count);
+        [PreserveSig] int GetAt(uint index, out PropertyKey key);
+        [PreserveSig] int GetValue(ref PropertyKey key, out PropVariant value);
+        [PreserveSig] int SetValue(ref PropertyKey key, ref PropVariant value);
+        [PreserveSig] int Commit();
+    }
+
+    public static class DeviceDiscovery {
+        private static readonly Guid EnumeratorClsid = new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E");
+        private static readonly Guid FriendlyNameFormat = new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0");
+        private const int VT_LPWSTR = 31;
+        private const int VT_BSTR = 8;
+
+        public static CaptureEndpoint[] GetActiveCaptureEndpoints() {
+            object instance = Activator.CreateInstance(Type.GetTypeFromCLSID(EnumeratorClsid));
+            IMMDeviceEnumerator enumerator = (IMMDeviceEnumerator)instance;
+            IMMDeviceCollection collection = null;
+            var results = new List<CaptureEndpoint>();
+            try {
+                Marshal.ThrowExceptionForHR(enumerator.EnumAudioEndpoints(1, 1, out collection));
+                uint count;
+                Marshal.ThrowExceptionForHR(collection.GetCount(out count));
+                for (uint i = 0; i < count; i++) {
+                    IMMDevice device = null;
+                    IPropertyStore store = null;
+                    IntPtr idPtr = IntPtr.Zero;
+                    try {
+                        Marshal.ThrowExceptionForHR(collection.Item(i, out device));
+                        uint state;
+                        Marshal.ThrowExceptionForHR(device.GetState(out state));
+                        Marshal.ThrowExceptionForHR(device.GetId(out idPtr));
+                        string id = Marshal.PtrToStringUni(idPtr);
+                        string name = id;
+                        try {
+                            Marshal.ThrowExceptionForHR(device.OpenPropertyStore(0, out store));
+                            var key = new PropertyKey { fmtid = FriendlyNameFormat, pid = 14 };
+                            PropVariant value;
+                            Marshal.ThrowExceptionForHR(store.GetValue(ref key, out value));
+                            try {
+                                if (value.vt == VT_LPWSTR && value.pointer != IntPtr.Zero)
+                                    name = Marshal.PtrToStringUni(value.pointer);
+                                else if (value.vt == VT_BSTR && value.pointer != IntPtr.Zero)
+                                    name = Marshal.PtrToStringBSTR(value.pointer);
+                            } finally { PropVariantClear(ref value); }
+                        } catch { }
+                        results.Add(new CaptureEndpoint { Id = id, Name = name, State = state });
+                    } finally {
+                        if (idPtr != IntPtr.Zero) Marshal.FreeCoTaskMem(idPtr);
+                        if (store != null) Marshal.ReleaseComObject(store);
+                        if (device != null) Marshal.ReleaseComObject(device);
+                    }
+                }
+                return results.ToArray();
+            } finally {
+                if (collection != null) Marshal.ReleaseComObject(collection);
+                if (enumerator != null) Marshal.ReleaseComObject(enumerator);
+            }
+        }
+
+        [DllImport("ole32.dll")]
+        private static extern int PropVariantClear(ref PropVariant value);
+    }
+}
+'@
+    Add-Type -TypeDefinition $source -Language CSharp
+}
+
+$script:selectedIds = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+$script:deviceCards = @()
+$script:normalFont = New-Object Drawing.Font('Segoe UI', 9)
+$script:smallFont = New-Object Drawing.Font('Segoe UI', 8)
+$script:headFont = New-Object Drawing.Font('Segoe UI Semibold', 10)
+
+$form = New-Object Windows.Forms.Form
+$form.Text = 'MicBridge · مدير الأجهزة'
+$form.Size = New-Object Drawing.Size(690, 690)
+$form.MinimumSize = New-Object Drawing.Size(690, 560)
+$form.StartPosition = 'CenterScreen'
+$form.BackColor = [Drawing.Color]::FromArgb(244,247,251)
+$form.Font = $script:normalFont
+$form.RightToLeft = 'Yes'
+$form.RightToLeftLayout = $true
+
+function New-RoundedRegion($control, [int]$radius) {
+    $handler = {
+        param($sender, $args)
+        if ($sender.Width -lt 2 -or $sender.Height -lt 2) { return }
+        $p = New-Object Drawing.Drawing2D.GraphicsPath
+        $d = [Math]::Min($radius * 2, [Math]::Min($sender.Width,$sender.Height))
+        $r = @(
+            (New-Object Drawing.Rectangle(0,0,$d,$d)),
+            (New-Object Drawing.Rectangle(($sender.Width-$d),0,$d,$d)),
+            (New-Object Drawing.Rectangle(($sender.Width-$d),($sender.Height-$d),$d,$d)),
+            (New-Object Drawing.Rectangle(0,($sender.Height-$d),$d,$d))
+        )
+        $p.AddArc($r[0],180,90); $p.AddArc($r[1],270,90)
+        $p.AddArc($r[2],0,90); $p.AddArc($r[3],90,90); $p.CloseFigure()
+        if ($sender.Region) { $sender.Region.Dispose() }
+        $sender.Region = New-Object Drawing.Region($p); $p.Dispose()
+    }.GetNewClosure()
+    $control.Add_Resize($handler)
+    & $handler $control $null
+}
+$header = New-Object Windows.Forms.Panel
+$header.Location = New-Object Drawing.Point(18,16)
+$header.Size = New-Object Drawing.Size(638,88)
+$header.BackColor = [Drawing.Color]::White
+New-RoundedRegion $header 18
+$form.Controls.Add($header)
+
+$title = New-Object Windows.Forms.Label
+$title.Location = New-Object Drawing.Point(18,12)
+$title.Size = New-Object Drawing.Size(590,30)
+$title.Text = 'اختر أجهزة الميكروفون'
+$title.Font = New-Object Drawing.Font('Segoe UI Semibold',13)
+$title.ForeColor = [Drawing.Color]::FromArgb(30,43,61)
+$title.TextAlign = 'MiddleRight'
+$header.Controls.Add($title)
+
+$subtitle = New-Object Windows.Forms.Label
+$subtitle.Location = New-Object Drawing.Point(18,45)
+$subtitle.Size = New-Object Drawing.Size(590,24)
+$subtitle.Text = 'حدد الجهاز يدوياً؛ لا يتم اختيار أي جهاز تلقائياً.'
+$subtitle.ForeColor = [Drawing.Color]::FromArgb(105,119,137)
+$subtitle.TextAlign = 'MiddleRight'
+$header.Controls.Add($subtitle)
+
+$refresh = New-Object Windows.Forms.Button
+$refresh.Text = 'تحديث القائمة'
+$refresh.Location = New-Object Drawing.Point(18,124)
+$refresh.Size = New-Object Drawing.Size(125,36)
+$refresh.FlatStyle = 'Flat'
+$refresh.FlatAppearance.BorderSize = 0
+$refresh.BackColor = [Drawing.Color]::FromArgb(229,237,247)
+$refresh.ForeColor = [Drawing.Color]::FromArgb(35,78,125)
+$refresh.Cursor = 'Hand'
+New-RoundedRegion $refresh 10
+$form.Controls.Add($refresh)
+
+$countLabel = New-Object Windows.Forms.Label
+$countLabel.Location = New-Object Drawing.Point(165,126)
+$countLabel.Size = New-Object Drawing.Size(490,32)
+$countLabel.TextAlign = 'MiddleRight'
+$countLabel.ForeColor = [Drawing.Color]::FromArgb(90,105,124)
+$form.Controls.Add($countLabel)
+
+$list = New-Object Windows.Forms.FlowLayoutPanel
+$list.Location = New-Object Drawing.Point(18,170)
+$list.Size = New-Object Drawing.Size(638,385)
+$list.Anchor = 'Top,Bottom,Left,Right'
+$list.AutoScroll = $true
+$list.WrapContents = $false
+$list.FlowDirection = 'TopDown'
+$list.BackColor = [Drawing.Color]::FromArgb(244,247,251)
+$form.Controls.Add($list)
+
+$notice = New-Object Windows.Forms.Label
+$notice.Location = New-Object Drawing.Point(18,566)
+$notice.Size = New-Object Drawing.Size(638,34)
+$notice.Anchor = 'Bottom,Left,Right'
+$notice.Text = 'الاكتشاف والاختيار للعرض فقط؛ لم تُنفذ أي تغييرات على إعدادات الصوت.'
+$notice.ForeColor = [Drawing.Color]::FromArgb(100,112,129)
+$notice.TextAlign = 'MiddleRight'
+$form.Controls.Add($notice)
+
+$apply = New-Object Windows.Forms.Button
+$apply.Text = 'تطبيق الاختيار'
+$apply.Location = New-Object Drawing.Point(18,610)
+$apply.Size = New-Object Drawing.Size(638,42)
+$apply.Anchor = 'Bottom,Left,Right'
+$apply.Enabled = $false
+$apply.FlatStyle = 'Flat'
+$apply.FlatAppearance.BorderSize = 0
+$apply.BackColor = [Drawing.Color]::FromArgb(35,105,180)
+$apply.ForeColor = [Drawing.Color]::White
+$apply.Font = New-Object Drawing.Font('Segoe UI Semibold',10)
+New-RoundedRegion $apply 12
+$form.Controls.Add($apply)
+
+function Refresh-Devices {
+    $refresh.Enabled = $false
+    $apply.Enabled = $false
+    $list.Controls.Clear()
+    $script:deviceCards = @()
+    $notice.Text = 'جارٍ تعداد أجهزة الالتقاط النشطة…'
+    $form.Refresh()
+    try {
+        $devices = @([MicBridge.DeviceDiscovery]::GetActiveCaptureEndpoints())
+        foreach ($device in $devices) {
+            $card = New-Object Windows.Forms.Panel
+            $card.Size = New-Object Drawing.Size(600,76)
+            $card.Margin = New-Object Windows.Forms.Padding(5,5,5,3)
+            $card.BackColor = [Drawing.Color]::White
+            New-RoundedRegion $card 14
+
+            $check = New-Object Windows.Forms.CheckBox
+            $check.Location = New-Object Drawing.Point(555,18)
+            $check.Size = New-Object Drawing.Size(30,34)
+            $check.Checked = $false
+            $check.Tag = $device.Id
+            $check.Add_CheckedChanged({
+                param($sender,$args)
+                if ($sender.Checked) { [void]$script:selectedIds.Add([string]$sender.Tag) }
+                else { [void]$script:selectedIds.Remove([string]$sender.Tag) }
+                $countLabel.Text = ('تم تحديد {0} جهاز' -f $script:selectedIds.Count)
+                $apply.Enabled = $false
+            })
+            $card.Controls.Add($check)
+
+            $name = New-Object Windows.Forms.Label
+            $name.Location = New-Object Drawing.Point(18,10)
+            $name.Size = New-Object Drawing.Size(520,27)
+            $name.Text = [string]$device.Name
+            $name.Font = $script:headFont
+            $name.ForeColor = [Drawing.Color]::FromArgb(35,48,66)
+            $name.TextAlign = 'MiddleRight'
+            $card.Controls.Add($name)
+
+            $identity = New-Object Windows.Forms.Label
+            $identity.Location = New-Object Drawing.Point(18,39)
+            $identity.Size = New-Object Drawing.Size(520,25)
+            $identity.Text = [string]$device.Id
+            $identity.Font = $script:smallFont
+            $identity.ForeColor = [Drawing.Color]::FromArgb(119,131,147)
+            $identity.TextAlign = 'MiddleRight'
+            $identity.AutoEllipsis = $true
+            $tip = New-Object Windows.Forms.ToolTip
+            $tip.SetToolTip($identity,[string]$device.Id)
+            $card.Controls.Add($identity)
+
+            $list.Controls.Add($card)
+            $script:deviceCards += [pscustomobject]@{ Id=$device.Id; CheckBox=$check }
+        }
+        $countLabel.Text = ('تم العثور على {0} جهاز التقاط نشط' -f $devices.Count)
+        if ($devices.Count -eq 0) { $notice.Text = 'لم يتم العثور على أجهزة التقاط نشطة.' }
+        else { $notice.Text = 'اختر الجهاز يدوياً. لا توجد اختيارات افتراضية.' }
+    } catch {
+        $notice.Text = 'تعذر تعداد الأجهزة: ' + $_.Exception.Message
+        $countLabel.Text = 'فشل اكتشاف الأجهزة'
+    } finally {
+        $refresh.Enabled = $true
+        $apply.Enabled = $false
+    }
+}
+$refresh.Add_Click({ Refresh-Devices })
+$apply.Add_Click({
+    [Windows.Forms.MessageBox]::Show('تطبيق الربط غير متاح في هذه النسخة؛ لم يتم تغيير أي إعداد.','MicBridge',[Windows.Forms.MessageBoxButtons]::OK,[Windows.Forms.MessageBoxIcon]::Information) | Out-Null
+})
+$form.Add_Shown({ Refresh-Devices })
+[void]$form.ShowDialog()
