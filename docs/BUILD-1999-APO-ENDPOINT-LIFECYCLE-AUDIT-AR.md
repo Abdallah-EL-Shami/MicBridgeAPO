@@ -168,3 +168,28 @@ Commit نقطة الانطلاق: `6c7065d06c22aac0c781e16128b1a4834b70c530`
 - لم ننفذ بعد MMDevice endpoint picker أو baseline/transaction الشامل الموصوف في وثيقة اختيار الجهاز.
 - لا تغيير على ReaStream IDs أو خوارزمية الإرسال/الاستقبال أو إعدادات Cantabile.
 - لا تثبيت ولا كتابة Registry ولا إعادة تشغيل خدمة الصوت.
+
+
+## تحديث تنفيذ تفاوض صيغ الصوت — 2026-12-01
+
+### ما تغير في المصدر
+
+- أزيل قيد Float32-only من قبول صيغ Windows. أصبح التحقق يقبل PCM signed integer بعمق 16 و24 و32 بت، وIEEE Float32، سواء بصيغة WAVEFORMATEX القياسية أو WAVEFORMATEXTENSIBLE عندما يكون SubFormat صحيحاً.
+- في WAVEFORMATEXTENSIBLE يتم التحقق من valid bits وchannel mask وعدد القنوات وblock alignment وaverage bytes/sec. تدعم طبقة التحويل 24 valid bits داخل حاوية 32-bit مع محاذاة valid bits إلى البتات العليا، بالإضافة إلى 24-bit packed.
+- أضيفت طبقة تحويل بلا تخصيصات داخل مسار المعالجة: فك عينات Windows إلى Float32 interleaved، تمرير Float32 إلى مسار ReaStream الحالي، ثم إعادة ترميز الناتج إلى نفس صيغة Windows التي تم التفاوض عليها.
+- حافظنا عمداً على APO_FLAG_INPLACE وMUST_MATCH وعلى تطابق صيغة الدخل والخرج؛ لذلك لا ندّعي أن APO يقبل input/output media types مختلفين. هذا يمنع تغيير عقد Audio Engine قبل دراسة مسار non-in-place منفصل.
+- التخصيص الوحيد لمصفوفة Float32 interleaved يحدث في LockForProcess، وليس APOProcess. عند عدم نشاط الجسر يبقى المرور المباشر كما هو، مع نسخ bytes دون إعادة quantization متى كان buffer منفصلاً.
+- ReaStream ما زال Float32 وبنفس البروتوكول ومعرّفي الإرسال والاستقبال الحاليين. لا تغيير في Cantabile أو إعدادات المستخدم.
+- PCM integer output يقتصر على مدى الصيغة ويقرب إلى أقرب قيمة صحيحة؛ لا يوجد TPDF dither في هذا التعديل. بالتالي يحدث quantization الطبيعي عند إعادة إخراج PCM integer، ولا نصف ذلك بأنه lossless.
+
+### الاختبارات المضافة
+
+- تفاوض COM يقبل PCM16 وPCM24 packed بالإضافة إلى Float32.
+- اختبارات تحويل PCM16 تشمل minimum/maximum/zero round-trip.
+- اختبارات تحويل PCM24 packed تشمل sign extension وround-trip.
+- اختبارات WAVEFORMATEXTENSIBLE ذات 24 valid bits داخل 32-bit container تشمل sign handling وround-trip.
+- هذه اختبارات Windows APO COM smoke؛ لا تثبت بعد سلوك Audio Engine الحي أو جميع تنسيقات الأجهزة الفعلية.
+
+### حدود التحقق
+
+لم نسجل نجاح Build أو CTest أو workflow حتى تظهر نتائج GitHub Actions النهائية على commit التنفيذ. كما لم يتم تثبيت DLL أو تعديل Registry أو إعادة تشغيل خدمة الصوت على جهاز المستخدم.
