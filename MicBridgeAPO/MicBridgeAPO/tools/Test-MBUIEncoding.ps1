@@ -61,6 +61,19 @@ if ($parseErrors.Count -gt 0) { throw "Windows PowerShell 5.1 parser rejected no
     if ($managerText -notmatch 'EnumAudioEndpoints' -or $managerText -notmatch 'GetCaptureEndpoints') {
         throw 'Device manager does not use the Windows MMDevice capture endpoint enumeration contract.'
     }
+    if ($managerText -notmatch 'EnumAudioEndpoints\(1,\s*0xF' -or $managerText -notmatch '\$script:activeIds') {
+        throw 'Device manager does not enumerate all capture endpoint states or validate active selection.'
+    }
+    $managerAst = [System.Management.Automation.Language.Parser]::ParseFile($managerPath,[ref]$managerTokens,[ref]$managerErrors)
+    $sourceAssignment = @($managerAst.FindAll({
+        param($node)
+        $node -is [System.Management.Automation.Language.AssignmentStatementAst] -and
+        $node.Left -is [System.Management.Automation.Language.VariableExpressionAst] -and
+        $node.Left.VariablePath.UserPath -eq 'source' -and
+        $node.Right -is [System.Management.Automation.Language.StringConstantExpressionAst]
+    },$true))
+    if ($sourceAssignment.Count -ne 1) { throw 'Expected exactly one embedded MMDevice C# source block.' }
+    Add-Type -TypeDefinition $sourceAssignment[0].Right.Value -Language CSharp -ErrorAction Stop
     if ($managerText -notmatch '\$script:selectedIds\.Contains' -or $managerText -notmatch 'CheckBox') {
         throw 'Device manager does not retain explicit per-endpoint checkbox selection.'
     }
