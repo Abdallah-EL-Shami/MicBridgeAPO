@@ -402,7 +402,7 @@ int wmain(int argc, wchar_t** argv) {
     wf24in32.SubFormat=kPcmSubFormat;
     mb_audio::Format fmt24in32{};
     CHECK_TRUE(mb_audio::Describe(&wf24in32.Format,fmt24in32));
-    const uint8_t aligned24[]={0x00,0x00,0x80,0x00,0xff,0xff,0x7f,0x00};
+    const uint8_t aligned24[]={0x00,0x00,0x00,0x80,0x00,0xff,0xff,0x7f};
     float decoded24in32[2]{};
     CHECK_TRUE(mb_audio::Decode(aligned24,decoded24in32,2,fmt24in32));
     CHECK_TRUE(decoded24in32[0] == -1.0f && decoded24in32[1] > 0.99999f);
