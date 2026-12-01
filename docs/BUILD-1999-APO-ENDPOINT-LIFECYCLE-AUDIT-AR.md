@@ -187,9 +187,10 @@ Commit نقطة الانطلاق: `6c7065d06c22aac0c781e16128b1a4834b70c530`
 - تفاوض COM يقبل PCM16 وPCM24 packed بالإضافة إلى Float32.
 - اختبارات تحويل PCM16 تشمل minimum/maximum/zero round-trip.
 - اختبارات تحويل PCM24 packed تشمل sign extension وround-trip.
+- أضيفت أيضاً اختبارات حدود PCM32 signed، مع اختبار 24 valid bits داخل 32-bit container.
 - اختبارات WAVEFORMATEXTENSIBLE ذات 24 valid bits داخل 32-bit container تشمل sign handling وround-trip.
 - هذه اختبارات Windows APO COM smoke؛ لا تثبت بعد سلوك Audio Engine الحي أو جميع تنسيقات الأجهزة الفعلية.
 
 ### حدود التحقق
 
-لم نسجل نجاح Build أو CTest أو workflow حتى تظهر نتائج GitHub Actions النهائية على commit التنفيذ. كما لم يتم تثبيت DLL أو تعديل Registry أو إعادة تشغيل خدمة الصوت على جهاز المستخدم.
+ظهر Build ناجح على commit `976d6d8efca9199eef1ba43be5d940b5cf442510`، لكن اختبار APO COM smoke كشف خطأً في متجه اختبار 24-in-32 (كانت bytes لا تمثل قيمة MSB-aligned الصحيحة). صُحح المتجه في commit `7ae17a9b448c3be80d0d35c4f6f9593da6b8c72`، وبدأ workflow رقم `2026` للتحقق من التصحيح. لا نسجل نجاح CTest أو workflow الكامل قبل انتهاء هذا التشغيل. كما لم يتم تثبيت DLL أو تعديل Registry أو إعادة تشغيل خدمة الصوت على جهاز المستخدم.
