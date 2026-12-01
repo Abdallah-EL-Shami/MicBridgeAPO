@@ -25,6 +25,7 @@
 #include <objbase.h>
 #include <winreg.h>
 #include <mmreg.h>
+#include <mmdeviceapi.h>
 #include <audioenginebaseapo.h>
 
 #include <algorithm>
@@ -552,8 +553,10 @@ public:
             Log("APO instance=%ld Initialize REJECT reason=already initialized", m_instanceId);
             return APOERR_ALREADY_INITIALIZED;
         }
-        // A zero-length payload is explicitly valid. If data is supplied, require
-        // the documented APOInitBaseStruct prefix and verify its size and CLSID.
+        // A zero-length payload remains accepted for legacy COM/unit tests. When
+        // Windows supplies system-effects context, use its device collection to
+        // identify the endpoint that owns this APO instance. Never enumerate or
+        // select endpoints from inside the APO.
         if (cbDataSize != 0) {
             if (cbDataSize < sizeof(APOInitBaseStruct)) {
                 Log("APO instance=%ld Initialize REJECT reason=payload too small cbDataSize=%u", m_instanceId, cbDataSize);
@@ -570,9 +573,68 @@ public:
                     m_instanceId, base->cbSize, cbDataSize, IsEqualCLSID(base->clsid, CLSID_MicBridgeAPO));
                 return E_INVALIDARG;
             }
+
+            if (base->cbSize >= sizeof(APOInitSystemEffects) &&
+                cbDataSize >= sizeof(APOInitSystemEffects)) {
+                const auto* systemInit = reinterpret_cast<const APOInitSystemEffects*>(pbyData);
+                m_hasSystemEffectsContext = true;
+                if (!systemInit->pDeviceCollection) {
+                    Log("APO instance=%ld Initialize system-effects context has null device collection",
+                        m_instanceId);
+                } else {
+                    UINT deviceCount = 0;
+                    const HRESULT countHr = systemInit->pDeviceCollection->GetCount(&deviceCount);
+                    Log("APO instance=%ld Initialize device collection GetCount hr=0x%08X count=%u",
+                        m_instanceId, (unsigned)countHr, SUCCEEDED(countHr) ? deviceCount : 0);
+                    if (SUCCEEDED(countHr) && deviceCount != 0) {
+                        IMMDevice* endpoint = nullptr;
+                        const HRESULT itemHr = systemInit->pDeviceCollection->Item(deviceCount - 1, &endpoint);
+                        Log("APO instance=%ld Initialize endpoint collection Item index=%u hr=0x%08X",
+                            m_instanceId, deviceCount - 1, (unsigned)itemHr);
+                        if (SUCCEEDED(itemHr) && endpoint) {
+                            LPWSTR endpointId = nullptr;
+                            const HRESULT idHr = endpoint->GetId(&endpointId);
+                            if (SUCCEEDED(idHr) && endpointId && endpointId[0]) {
+                                const HRESULT copyHr = StringCchCopyW(
+                                    m_endpointId, ARRAYSIZE(m_endpointId), endpointId);
+                                m_hasEndpointId = SUCCEEDED(copyHr);
+                                Log("APO instance=%ld Initialize endpoint GetId hr=0x%08X copyHr=0x%08X endpointId=%ls",
+                                    m_instanceId, (unsigned)idHr, (unsigned)copyHr,
+                                    m_hasEndpointId ? m_endpointId : L"<too long>");
+                            } else {
+                                Log("APO instance=%ld Initialize endpoint GetId hr=0x%08X returned=%ls",
+                                    m_instanceId, (unsigned)idHr,
+                                    endpointId ? endpointId : L"<null>");
+                            }
+                            if (endpointId) CoTaskMemFree(endpointId);
+                            endpoint->Release();
+                        } else if (endpoint) {
+                            endpoint->Release();
+                        }
+                    }
+                }
+
+                if (base->cbSize >= sizeof(APOInitSystemEffects2) &&
+                    cbDataSize >= sizeof(APOInitSystemEffects2)) {
+                    const auto* systemInit2 = reinterpret_cast<const APOInitSystemEffects2*>(pbyData);
+                    m_audioProcessingMode = systemInit2->AudioProcessingMode;
+                    m_discoveryOnly = systemInit2->InitializeForDiscoveryOnly != FALSE;
+                    wchar_t modeText[40] = {};
+                    StringFromGUID2(m_audioProcessingMode, modeText, ARRAYSIZE(modeText));
+                    Log("APO instance=%ld Initialize system-effects v2 mode=%ls discoveryOnly=%d endpointIdAvailable=%d",
+                        m_instanceId, modeText, m_discoveryOnly, m_hasEndpointId);
+                } else {
+                    Log("APO instance=%ld Initialize system-effects v1 context endpointIdAvailable=%d",
+                        m_instanceId, m_hasEndpointId);
+                }
+            } else {
+                Log("APO instance=%ld Initialize base-only payload; endpoint context unavailable cbSize=%u payload=%u",
+                    m_instanceId, base->cbSize, cbDataSize);
+            }
         }
         m_initialized = true;
-        Log("APO instance=%ld Initialize SUCCEEDED cbDataSize=%u", m_instanceId, cbDataSize);
+        Log("APO instance=%ld Initialize SUCCEEDED cbDataSize=%u endpointIdAvailable=%d discoveryOnly=%d",
+            m_instanceId, cbDataSize, m_hasEndpointId, m_discoveryOnly);
         return S_OK;
     }
     STDMETHOD(IsInputFormatSupported)(IAudioMediaType* pOut, IAudioMediaType* pReq,
@@ -1117,6 +1179,11 @@ private:
     NonDelegatingUnknown m_nonDelegatingUnknown;
     bool m_initialized = false;
     bool m_locked = false;
+    bool m_hasSystemEffectsContext = false;
+    bool m_hasEndpointId = false;
+    bool m_discoveryOnly = false;
+    wchar_t m_endpointId[512] = {};
+    GUID m_audioProcessingMode{};
     Config m_cfg{};
     uint32_t m_rate = 48000, m_ch = 1, m_maxFrames = 0;
     std::atomic<bool> m_active{false}, m_stop{false}, m_userEnabled{true};
