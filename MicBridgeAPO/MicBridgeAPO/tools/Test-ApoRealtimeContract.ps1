@@ -6,7 +6,7 @@ $signature = 'STDMETHOD_\(void,\s*APOProcess\)\s*\(UINT32\s+nIn'
 $match = [regex]::Match($source, $signature)
 if (-not $match.Success) { throw 'APOProcess signature was not found.' }
 $tail = $source.Substring($match.Index)
-$endMatch = [regex]::Match($tail, '`r?`n[ `t]*}[ `t]*`r?`n[ `t]*private\s*:')
+$endMatch = [regex]::Match($tail, '\\r?\\n[ \\t]*}[ \\t]*\\r?\\n[ \\t]*private\\s*:')
 if (-not $endMatch.Success) { throw 'Could not isolate the APOProcess body safely.' }
 $body = $tail.Substring(0, $endMatch.Index + $endMatch.Length)
 $forbidden = @(
