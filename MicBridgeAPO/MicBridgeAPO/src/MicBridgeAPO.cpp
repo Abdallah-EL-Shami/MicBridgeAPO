@@ -786,6 +786,18 @@ public:
                 ow ? ow->nSamplesPerSec : 0, ow ? ow->nChannels : 0, fo);
             return APOERR_FORMAT_NOT_SUPPORTED;
         }
+        UNCOMPRESSEDAUDIOFORMAT baseInputFormat{};
+        UNCOMPRESSEDAUDIOFORMAT baseOutputFormat{};
+        const HRESULT baseInputFormatHr = ppIn[0]->pFormat->GetUncompressedAudioFormat(&baseInputFormat);
+        const HRESULT baseOutputFormatHr = ppOut[0]->pFormat->GetUncompressedAudioFormat(&baseOutputFormat);
+        Log("APO instance=%ld CBase preflight inputHr=0x%08X outputHr=0x%08X inputGuid=%08lX channels=%lu bytes=%lu valid=%lu rate=%.3f mask=0x%08lX outputGuid=%08lX channels=%lu bytes=%lu valid=%lu rate=%.3f mask=0x%08lX",
+            m_instanceId, (unsigned)baseInputFormatHr, (unsigned)baseOutputFormatHr,
+            baseInputFormat.guidFormatType.Data1, baseInputFormat.dwSamplesPerFrame,
+            baseInputFormat.dwBytesPerSampleContainer, baseInputFormat.dwValidBitsPerSample,
+            baseInputFormat.fFramesPerSecond, baseInputFormat.dwChannelMask,
+            baseOutputFormat.guidFormatType.Data1, baseOutputFormat.dwSamplesPerFrame,
+            baseOutputFormat.dwBytesPerSampleContainer, baseOutputFormat.dwValidBitsPerSample,
+            baseOutputFormat.fFramesPerSecond, baseOutputFormat.dwChannelMask);
         const HRESULT baseLockHr = CBaseAudioProcessingObject::LockForProcess(nIn, ppIn, nOut, ppOut);
         if (FAILED(baseLockHr)) {
             Log("APO instance=%ld LockForProcess base-class validation failed hr=0x%08X",
@@ -957,9 +969,16 @@ private:
         static const GUID kFloatFormat =
             {0x00000003, 0x0000, 0x0010, {0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71}};
 
+        wchar_t formatGuid[40] = {};
+        StringFromGUID2(audioFormat.guidFormatType, formatGuid, ARRAYSIZE(formatGuid));
+        Log("APO instance=%ld CBase format policy input=%d guid=%ls channels=%lu bytes=%lu valid=%lu rate=%.3f mask=0x%08lX",
+            m_instanceId, isInput, formatGuid, audioFormat.dwSamplesPerFrame,
+            audioFormat.dwBytesPerSampleContainer, audioFormat.dwValidBitsPerSample,
+            audioFormat.fFramesPerSecond, audioFormat.dwChannelMask);
         if (audioFormat.dwSamplesPerFrame == 0 || audioFormat.dwSamplesPerFrame > 8 ||
             !(audioFormat.fFramesPerSecond >= static_cast<FLOAT32>(mb::kMinRate) &&
               audioFormat.fFramesPerSecond <= static_cast<FLOAT32>(mb::kMaxRate))) {
+            Log("APO instance=%ld CBase format policy rejected dimensions/rate", m_instanceId);
             return APOERR_FORMAT_NOT_SUPPORTED;
         }
 
