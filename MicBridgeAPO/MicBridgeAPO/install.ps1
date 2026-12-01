@@ -1,6 +1,7 @@
 ﻿# تثبيت MicBridge APO على المايك المحدد بالاسم.
 param(
     [string]$DeviceName = 'AT2040USB',
+    [string]$EndpointId = '',
     [string]$DllSource  = (Join-Path $PSScriptRoot 'MicBridgeAPO.dll'),
     [switch]$PublisherSignatureVerified
 )
@@ -64,7 +65,7 @@ if ($expectedPackageDll.Count -ne 1 -or
 # رفع الصلاحيات تلقائيًا
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $isAdmin) {
-    $a = "-NoProfile -ExecutionPolicy AllSigned -File `"$PSCommandPath`" -DeviceName `"$DeviceName`" -DllSource `"$DllSource`" -PublisherSignatureVerified"
+    $a = "-NoProfile -ExecutionPolicy AllSigned -File `"$PSCommandPath`" -DeviceName `"$DeviceName`" -EndpointId `"$EndpointId`" -DllSource `"$DllSource`" -PublisherSignatureVerified"
     $elevatedProcess = $null
     try {
         $elevatedProcess = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -Verb RunAs -ArgumentList $a -Wait -PassThru -ErrorAction Stop
@@ -123,7 +124,7 @@ function Write-EarlyInstallLog([string]$Level,[string]$Message) {
 Write-Host "سجل التثبيت: $installLog"
 Write-Host "سجل الاستعادة: $recoveryLog"
 Write-Host "سجل فحص الترقية: $upgradeLog"
-Write-EarlyInstallLog 'INFO' "Installer process started. DeviceName='$DeviceName'; DllSource='$DllSource'."
+Write-EarlyInstallLog 'INFO' "Installer process started. DeviceName='$DeviceName'; EndpointId='$EndpointId'; DllSource='$DllSource'."
 $clsid      = '{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}'
 $iidApo     = '{FD7F2B29-24D0-4B5C-B177-592C39F9CA10}'
 $fxValue    = '{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},7'   # PKEY_FX_EndpointEffectClsid
@@ -326,7 +327,7 @@ function Write-InstallLog([string]$Level, [string]$Message) {
         try { Add-Content -LiteralPath (Join-Path $env:TEMP 'MicBridgeAPO-Install.log') -Value $line -Encoding UTF8 -ErrorAction Stop } catch {}
     }
 }
-Write-InstallLog 'INFO' "Installer started with administrative privileges. DeviceName='$DeviceName'; DllSource='$DllSource'."
+Write-InstallLog 'INFO' "Installer started with administrative privileges. DeviceName='$DeviceName'; EndpointId='$EndpointId'; DllSource='$DllSource'."
 $capSub     = 'SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture'
 $capRoot    = "HKLM:\$capSub"
 
@@ -413,32 +414,49 @@ function Get-MBTransactionFxRegistrySnapshot($tx) {
 try {
 if (-not (Test-Path $DllSource)) { throw "لم أجد $DllSource . ضع MicBridgeAPO.dll بجانب هذا السكربت." }
 
-# ---- 1) إيجاد المايك بالاسم
+# ---- 1) Resolve the selected capture endpoint. EndpointId takes precedence over names.
 $found = @()
-foreach ($k in Get-ChildItem $capRoot) {
-    $state = (Get-ItemProperty -LiteralPath $k.PSPath -Name DeviceState -ErrorAction SilentlyContinue).DeviceState
-    if ($state -ne 1) { continue }
-    $props = Get-ItemProperty -LiteralPath "$($k.PSPath)\Properties" -ErrorAction SilentlyContinue
-    if (-not $props) { continue }
-    $names = $props.PSObject.Properties | Where-Object { $_.Name -notlike 'PS*' -and $_.Value -is [string] }
-    if ($names | Where-Object { $_.Value -like "*$DeviceName*" }) {
-        $found += [pscustomobject]@{ Id = $k.PSChildName; Names = (($names | Select-Object -First 3 | ForEach-Object Value) -join ' | ') }
+if (-not [string]::IsNullOrWhiteSpace($EndpointId)) {
+    $separator = $EndpointId.LastIndexOf('#')
+    if ($separator -lt 0 -or $separator -ge ($EndpointId.Length - 1)) {
+        throw "EndpointId is not a recognized MMDevice endpoint identifier. No installation changes were started. EndpointId='$EndpointId'."
     }
+    $registryEndpointId = $EndpointId.Substring($separator + 1)
+    Write-InstallLog 'INFO' "Resolving exact EndpointId='$EndpointId' to MMDevices registry identity '$registryEndpointId'."
+    foreach ($k in Get-ChildItem -LiteralPath $capRoot -ErrorAction Stop) {
+        if (-not [string]::Equals([string]$k.PSChildName,$registryEndpointId,[StringComparison]::OrdinalIgnoreCase)) { continue }
+        $state = (Get-ItemProperty -LiteralPath $k.PSPath -Name DeviceState -ErrorAction SilentlyContinue).DeviceState
+        if ($state -ne 1) { continue }
+        $props = Get-ItemProperty -LiteralPath "$($k.PSPath)\Properties" -ErrorAction SilentlyContinue
+        $names = @()
+        if ($props) { $names = @($props.PSObject.Properties | Where-Object { $_.Name -notlike 'PS*' -and $_.Value -is [string] } | Select-Object -First 3 | ForEach-Object Value) }
+        $found += [pscustomobject]@{ Id = $k.PSChildName; Names = ($names -join ' | ') }
+    }
+    if ($found.Count -ne 1) {
+        Write-InstallLog 'ERROR' "Exact endpoint resolution failed before mutation. EndpointId='$EndpointId'; registryIdentity='$registryEndpointId'; matches=$($found.Count)."
+        throw "The selected EndpointId did not resolve to exactly one active MMDevices capture registry key. No installation changes were started."
+    }
+} else {
+    foreach ($k in Get-ChildItem -LiteralPath $capRoot -ErrorAction Stop) {
+        $state = (Get-ItemProperty -LiteralPath $k.PSPath -Name DeviceState -ErrorAction SilentlyContinue).DeviceState
+        if ($state -ne 1) { continue }
+        $props = Get-ItemProperty -LiteralPath "$($k.PSPath)\Properties" -ErrorAction SilentlyContinue
+        if (-not $props) { continue }
+        $names = $props.PSObject.Properties | Where-Object { $_.Name -notlike 'PS*' -and $_.Value -is [string] }
+        if ($names | Where-Object { $_.Value -like "*$DeviceName*" }) {
+            $found += [pscustomobject]@{ Id = $k.PSChildName; Names = (($names | Select-Object -First 3 | ForEach-Object Value) -join ' | ') }
+        }
+    }
+    if ($found.Count -eq 0) {
+        Write-InstallLog 'WARN' "Device discovery stopped before installation changes. RequestedDevice='$DeviceName'."
+        Write-Host "لم يتم العثور على الميكروفون المطلوب: $DeviceName" -ForegroundColor Yellow
+        Write-Host "لم تبدأ تغييرات التثبيت؛ سجل التشخيص: $installLog"
+        exit 3
+    }
+    if ($found.Count -gt 1) { $found | Format-Table | Out-String | Write-Host; throw "أكثر من جهاز يطابق الاسم. اكتب اسمًا أدق عبر -DeviceName" }
 }
-if ($found.Count -eq 0) {
-    $deviceNotFoundMessage = "لم يتم العثور على ميكروفون نشط يطابق الاسم '$DeviceName'."
-    Write-InstallLog 'WARN' "Device discovery stopped before installation changes. RequestedDevice='$DeviceName'."
-    Write-Host ""
-    Write-Host "لم يتم العثور على الميكروفون المطلوب." -ForegroundColor Yellow
-    Write-Host "اسم الميكروفون: $DeviceName"
-    Write-Host "يرجى توصيل الميكروفون، ثم التأكد من ظهوره وتمكينه ضمن Settings > System > Sound > Input (Recording)."
-    Write-Host "بعد ذلك أعد تشغيل المثبّت."
-    Write-Host "لم تبدأ تغييرات التثبيت؛ أُوقف الفحص قبل إنشاء معاملة التثبيت أو تعديل إعدادات Registry."
-    Write-Host "سجل التشخيص: $installLog" -ForegroundColor Yellow
-    exit 3
-}
-if ($found.Count -gt 1) { $found | Format-Table | Out-String | Write-Host; throw "أكثر من جهاز يطابق الاسم. اكتب اسمًا أدق عبر -DeviceName" }
 $dev = $found[0]
+Write-InstallLog 'INFO' "Selected capture endpoint resolved. RegistryDeviceId='$($dev.Id)'; EndpointId='$EndpointId'; Name='$($dev.Names)'."
 
 # A baseline file alone is not proof of a completed install. It is classified
 # only after the read-only live-state audit and receipt inventory below.
@@ -868,7 +886,21 @@ Set-ItemProperty $apo APOInterface0 $iidApo
 # MicBridge never changes DisableProtectedAudioDG. Older releases captured it from an incorrect path.
 Write-InstallLog 'INFO' 'Windows AudioDG protection setting left unchanged.'
 
-# ---- 7) ربط الـ APO بالمايك (مع أخذ ملكية المفتاح مؤقتًا؛ تُعاد عند الإزالة)
+# ---- 7) Revalidate the exact endpoint immediately before the first endpoint Registry mutation.
+$preWriteKey = Join-Path $capRoot $dev.Id
+$preWriteState = (Get-ItemProperty -LiteralPath $preWriteKey -Name DeviceState -ErrorAction SilentlyContinue).DeviceState
+if ($preWriteState -ne 1) {
+    Write-InstallLog 'ERROR' "Endpoint pre-write revalidation failed: endpoint is no longer active. RegistryDeviceId='$($dev.Id)'; EndpointId='$EndpointId'; state='$preWriteState'."
+    throw 'The selected microphone is no longer active. Endpoint Registry was not modified.'
+}
+if (-not [string]::IsNullOrWhiteSpace($EndpointId)) {
+    $expectedRegistryId = $EndpointId.Substring($EndpointId.LastIndexOf('#') + 1)
+    if (-not [string]::Equals([string]$dev.Id,$expectedRegistryId,[StringComparison]::OrdinalIgnoreCase)) {
+        throw 'Endpoint identity changed before EFX binding. Endpoint Registry was not modified.'
+    }
+}
+Write-InstallLog 'INFO' "Endpoint pre-write revalidation succeeded. RegistryDeviceId='$($dev.Id)'; EndpointId='$EndpointId'; DeviceState=$preWriteState."
+# ---- 7) Bind APO to the selected microphone (transaction and rollback remain active).
 [TokenPriv]::Enable('SeTakeOwnershipPrivilege') | Out-Null
 [TokenPriv]::Enable('SeRestorePrivilege') | Out-Null
 function Grant-Key([string]$sub) {
