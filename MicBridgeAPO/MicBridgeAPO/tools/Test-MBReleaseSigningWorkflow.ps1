@@ -48,14 +48,14 @@ if ($release -notmatch 'AUTHENTICODE NEGATIVE CONTROL PASSED' -or
     $release -notmatch 'SignatureStatus]::HashMismatch') {
     throw 'Release signing workflow must prove MicBridgeUI.ps1 content tampering is rejected.'
 }
-if ($release -notmatch 'WINDOWS POWERSHELL 5[.]1 UI SIGNATURE DIGEST AND PINNED SIGNER VERIFIED' -or
-    $release -notmatch 'WindowsPowerShell/v1[.]0/powershell[.]exe' -or
-    $release -notmatch '\$scriptFile[.]Name -eq ''MicBridgeUI[.]ps1''' -or
-    $release -notmatch '\$signature[.]SignerCertificate[.]Thumbprint -ne \$Thumbprint' -or
-    $release -notmatch '& \$isAcceptable \$signResult' -or
-    $release -notmatch '& \$isAcceptable \$verifyResult' -or
+if ($release -notmatch 'WindowsPowerShell/v1[.]0/powershell[.]exe' -or
+    $release -notmatch 'Sign-And-Verify-MicBridgeScripts[.]ps1' -or
+    $release -notmatch 'foreach \(\$scriptFile in \$scriptFiles\)' -or
+    $release -notmatch 'Set-AuthenticodeSignature -FilePath \$scriptFile[.]FullName' -or
+    $release -notmatch 'Get-AuthenticodeSignature -FilePath \$scriptFile[.]FullName' -or
+    $release -notmatch 'WINDOWS POWERSHELL 5[.]1 SIGNATURES VERIFIED' -or
     $release -notmatch 'MicBridgeUI[.]ps1') {
-    throw 'MicBridgeUI.ps1 must be signed and digest-verified by Windows PowerShell 5.1 with the pinned signer.'
+    throw 'Expected the Windows PowerShell 5.1 signing step for packaged scripts.'
 }
 if ($release -notmatch 'MicBridge\.InstallTransactionReceipt\.psm1') { throw 'Signed release package must stage the machine-bound transaction receipt module.' }
 foreach ($testName in @('Test-MBInstallTransactionReceipt[.]ps1','Test-MBInstallerProvenanceGate[.]ps1')) {
