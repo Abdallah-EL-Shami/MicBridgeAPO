@@ -58,7 +58,7 @@ if ($parseErrors.Count -gt 0) { throw "Windows PowerShell 5.1 parser rejected no
     foreach ($forbiddenMutation in @('Set-ItemProperty','New-ItemProperty','Remove-ItemProperty','reg.exe')) {
         if ($managerText -match [regex]::Escape($forbiddenMutation)) { throw "Read-only device manager contains a registry mutation command: $forbiddenMutation" }
     }
-    if ($managerText -notmatch 'EnumAudioEndpoints' -or $managerText -notmatch 'GetActiveCaptureEndpoints') {
+    if ($managerText -notmatch 'EnumAudioEndpoints' -or $managerText -notmatch 'GetCaptureEndpoints') {
         throw 'Device manager does not use the Windows MMDevice capture endpoint enumeration contract.'
     }
     if ($managerText -notmatch '\$script:selectedIds\.Contains' -or $managerText -notmatch 'CheckBox') {
