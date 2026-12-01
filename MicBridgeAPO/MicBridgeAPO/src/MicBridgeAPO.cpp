@@ -27,6 +27,7 @@
 #include <mmreg.h>
 #include <mmdeviceapi.h>
 #include <audioenginebaseapo.h>
+#include <strsafe.h>
 
 #include <algorithm>
 #include <atomic>
@@ -574,21 +575,27 @@ public:
                 return E_INVALIDARG;
             }
 
-            if (base->cbSize >= sizeof(APOInitSystemEffects) &&
-                cbDataSize >= sizeof(APOInitSystemEffects)) {
-                const auto* systemInit = reinterpret_cast<const APOInitSystemEffects*>(pbyData);
+            // Match known Windows payload sizes exactly. In particular, do not
+            // interpret a newer system-effects structure as v2: Windows 11's v3
+            // layout changes pointer members before pDeviceCollection.
+            const bool isSystemEffectsV1 = cbDataSize == sizeof(APOInitSystemEffects);
+            const bool isSystemEffectsV2 = cbDataSize == sizeof(APOInitSystemEffects2);
+            if (isSystemEffectsV1 || isSystemEffectsV2) {
+                IMMDeviceCollection* deviceCollection = isSystemEffectsV2
+                    ? reinterpret_cast<const APOInitSystemEffects2*>(pbyData)->pDeviceCollection
+                    : reinterpret_cast<const APOInitSystemEffects*>(pbyData)->pDeviceCollection;
                 m_hasSystemEffectsContext = true;
-                if (!systemInit->pDeviceCollection) {
+                if (!deviceCollection) {
                     Log("APO instance=%ld Initialize system-effects context has null device collection",
                         m_instanceId);
                 } else {
                     UINT deviceCount = 0;
-                    const HRESULT countHr = systemInit->pDeviceCollection->GetCount(&deviceCount);
+                    const HRESULT countHr = deviceCollection->GetCount(&deviceCount);
                     Log("APO instance=%ld Initialize device collection GetCount hr=0x%08X count=%u",
                         m_instanceId, (unsigned)countHr, SUCCEEDED(countHr) ? deviceCount : 0);
                     if (SUCCEEDED(countHr) && deviceCount != 0) {
                         IMMDevice* endpoint = nullptr;
-                        const HRESULT itemHr = systemInit->pDeviceCollection->Item(deviceCount - 1, &endpoint);
+                        const HRESULT itemHr = deviceCollection->Item(deviceCount - 1, &endpoint);
                         Log("APO instance=%ld Initialize endpoint collection Item index=%u hr=0x%08X",
                             m_instanceId, deviceCount - 1, (unsigned)itemHr);
                         if (SUCCEEDED(itemHr) && endpoint) {
@@ -614,8 +621,7 @@ public:
                     }
                 }
 
-                if (base->cbSize >= sizeof(APOInitSystemEffects2) &&
-                    cbDataSize >= sizeof(APOInitSystemEffects2)) {
+                if (isSystemEffectsV2) {
                     const auto* systemInit2 = reinterpret_cast<const APOInitSystemEffects2*>(pbyData);
                     m_audioProcessingMode = systemInit2->AudioProcessingMode;
                     m_discoveryOnly = systemInit2->InitializeForDiscoveryOnly != FALSE;
@@ -628,7 +634,7 @@ public:
                         m_instanceId, m_hasEndpointId);
                 }
             } else {
-                Log("APO instance=%ld Initialize base-only payload; endpoint context unavailable cbSize=%u payload=%u",
+                Log("APO instance=%ld Initialize base-only or unrecognized payload; endpoint context unavailable cbSize=%u payload=%u",
                     m_instanceId, base->cbSize, cbDataSize);
             }
         }
