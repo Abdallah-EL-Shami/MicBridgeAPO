@@ -39,7 +39,7 @@ if ($release -match '(?i)Cert:\\\\CurrentUser\\\\Root|Import-Certificate|rootCer
 }
 if ($release -notmatch 'SignatureStatus]::UnknownError' -or
     $release -notmatch 'SignatureStatus]::Valid' -or
-    $release -notmatch 'StatusMessage\] -match' -or
+    $release -notmatch 'StatusMessage -match' -or
     $release -notmatch 'terminated in a root certificate which is not trusted by the trust provider' -or
     $release -notmatch 'SignerCertificate[.]Thumbprint -ne \$Thumbprint' -or
     $release -notmatch 'HashMismatch') {
