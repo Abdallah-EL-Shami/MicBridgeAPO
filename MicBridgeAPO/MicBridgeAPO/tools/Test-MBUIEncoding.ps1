@@ -64,7 +64,10 @@ if ($parseErrors.Count -gt 0) { throw "Windows PowerShell 5.1 parser rejected no
     if ($managerText -notmatch 'EnumAudioEndpoints\(1,\s*0xF' -or $managerText -notmatch '\$script:activeIds') {
         throw 'Device manager does not enumerate all capture endpoint states or validate active selection.'
     }
-    $managerAst = [System.Management.Automation.Language.Parser]::ParseFile($managerPath,[ref]$managerTokens,[ref]$managerErrors)
+    $deviceTokens = $null
+    $deviceParseErrors = $null
+    $managerAst = [System.Management.Automation.Language.Parser]::ParseFile($managerPath,[ref]$deviceTokens,[ref]$deviceParseErrors)
+    if ($deviceParseErrors.Count -gt 0) { throw "PowerShell parser rejected source before MMDevice interop compilation: $($deviceParseErrors[0].Message)" }
     $sourceAssignment = @($managerAst.FindAll({
         param($node)
         $node -is [System.Management.Automation.Language.AssignmentStatementAst] -and
