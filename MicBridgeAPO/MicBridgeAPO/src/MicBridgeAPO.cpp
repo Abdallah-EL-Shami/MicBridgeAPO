@@ -754,9 +754,14 @@ public:
             return APOERR_FORMAT_NOT_SUPPORTED;
         }
         m_rate=iw->nSamplesPerSec; m_ch=iw->nChannels; m_maxFrames=fi; m_locked=true;
-        Log("APO instance=%ld LockForProcess ACCEPT rate=%u ch=%u bits=%u frames=%u",
-            m_instanceId, m_rate, m_ch, iw->wBitsPerSample, m_maxFrames);
-        StartBridge();
+        Log("APO instance=%ld LockForProcess ACCEPT rate=%u ch=%u bits=%u frames=%u discoveryOnly=%d",
+            m_instanceId, m_rate, m_ch, iw->wBitsPerSample, m_maxFrames, m_discoveryOnly);
+        if (m_discoveryOnly) {
+            Log("APO instance=%ld LockForProcess bridge startup skipped: discovery-only instance",
+                m_instanceId);
+        } else {
+            StartBridge();
+        }
         Log("APO instance=%ld LockForProcess COMPLETE result=S_OK", m_instanceId);
         return S_OK;
     }
