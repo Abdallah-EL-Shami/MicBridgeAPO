@@ -69,13 +69,13 @@ namespace MicBridge {
         private const int VT_LPWSTR = 31;
         private const int VT_BSTR = 8;
 
-        public static CaptureEndpoint[] GetActiveCaptureEndpoints() {
+        public static CaptureEndpoint[] GetCaptureEndpoints() {
             object instance = Activator.CreateInstance(Type.GetTypeFromCLSID(EnumeratorClsid));
             IMMDeviceEnumerator enumerator = (IMMDeviceEnumerator)instance;
             IMMDeviceCollection collection = null;
             var results = new List<CaptureEndpoint>();
             try {
-                Marshal.ThrowExceptionForHR(enumerator.EnumAudioEndpoints(1, 1, out collection));
+                Marshal.ThrowExceptionForHR(enumerator.EnumAudioEndpoints(1, 0xF, out collection));
                 uint count;
                 Marshal.ThrowExceptionForHR(collection.GetCount(out count));
                 for (uint i = 0; i < count; i++) {
@@ -245,7 +245,7 @@ function Refresh-Devices {
     $form.Refresh()
     $enumerationSucceeded = $false
     try {
-        $devices = @([MicBridge.DeviceDiscovery]::GetActiveCaptureEndpoints())
+        $devices = @([MicBridge.DeviceDiscovery]::GetCaptureEndpoints())
         $enumerationSucceeded = $true
         $newAvailable = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
         foreach ($device in $devices) { [void]$newAvailable.Add([string]$device.Id) }
@@ -268,7 +268,7 @@ function Refresh-Devices {
                 if ($sender.Checked) { [void]$script:selectedIds.Add([string]$sender.Tag) }
                 else { [void]$script:selectedIds.Remove([string]$sender.Tag) }
                 $countLabel.Text = ('تم تحديد {0} جهاز' -f $script:selectedIds.Count)
-                $apply.Enabled = ($script:selectedIds.Count -eq 1)
+                $apply.Enabled = ($script:selectedIds.Count -eq 1 -and @($devices | Where-Object { $script:selectedIds.Contains([string]$_.Id) -and [uint32]$_.State -eq 1 }).Count -eq 1)
                 if ($script:selectedIds.Count -gt 1) { $notice.Text = 'اختر جهازاً واحداً فقط في هذه النسخة.' }
                 elseif ($script:selectedIds.Count -eq 0) { $notice.Text = 'لم يتم تحديد جهاز؛ يمكنك ترك الحالة دون اختيار.' }
                 else { $notice.Text = 'تم تحديد جهاز واحد. لم يبدأ أي تغيير بعد.' }
@@ -286,12 +286,25 @@ function Refresh-Devices {
 
             $identity = New-Object Windows.Forms.Label
             $identity.Location = New-Object Drawing.Point(18,39)
-            $identity.Size = New-Object Drawing.Size(520,25)
+            $identity.Size = New-Object Drawing.Size(440,25)
             $identity.Text = [string]$device.Id
             $identity.Font = $script:smallFont
             $identity.ForeColor = [Drawing.Color]::FromArgb(119,131,147)
             $identity.TextAlign = 'MiddleRight'
             $identity.AutoEllipsis = $true
+            $deviceState = New-Object Windows.Forms.Label
+            $deviceState.Location = New-Object Drawing.Point(465,39)
+            $deviceState.Size = New-Object Drawing.Size(75,25)
+            $deviceState.TextAlign = 'MiddleRight'
+            switch ([uint32]$device.State) {
+                1 { $deviceState.Text = 'نشط'; $deviceState.ForeColor = [Drawing.Color]::FromArgb(22,120,75) }
+                2 { $deviceState.Text = 'معطل'; $deviceState.ForeColor = [Drawing.Color]::FromArgb(180,110,25) }
+                4 { $deviceState.Text = 'غير موجود'; $deviceState.ForeColor = [Drawing.Color]::FromArgb(150,90,90) }
+                8 { $deviceState.Text = 'غير متصل'; $deviceState.ForeColor = [Drawing.Color]::FromArgb(150,90,90) }
+                default { $deviceState.Text = 'حالة أخرى'; $deviceState.ForeColor = [Drawing.Color]::FromArgb(119,131,147) }
+            }
+            $card.Controls.Add($deviceState)
+
             $tip = New-Object Windows.Forms.ToolTip
             $tip.SetToolTip($identity,[string]$device.Id)
             $card.Controls.Add($identity)
@@ -307,7 +320,8 @@ function Refresh-Devices {
         $countLabel.Text = 'فشل اكتشاف الأجهزة'
     } finally {
         $refresh.Enabled = $true
-        $apply.Enabled = ($enumerationSucceeded -and $script:selectedIds.Count -eq 1)
+        $selectedActiveCount = @($devices | Where-Object { $script:selectedIds.Contains([string]$_.Id) -and [uint32]$_.State -eq 1 }).Count
+        $apply.Enabled = ($enumerationSucceeded -and $script:selectedIds.Count -eq 1 -and $selectedActiveCount -eq 1)
     }
 }
 $refresh.Add_Click({ Refresh-Devices })
