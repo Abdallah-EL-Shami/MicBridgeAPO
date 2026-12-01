@@ -601,6 +601,6 @@ $apply.Add_Click({
     [MicBridge.EndpointVerification]::Begin($requestedId)
     $verificationTimer.Start()
 })
-$form.Add_Shown({ Refresh-Devices })
+$form.Add_Shown({ Refresh-Devices; Show-StatusWindow })
 $form.Add_FormClosed({ $verificationTimer.Stop() })
 [void]$form.ShowDialog()
