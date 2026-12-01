@@ -978,7 +978,9 @@ private:
         if (audioFormat.dwSamplesPerFrame == 0 || audioFormat.dwSamplesPerFrame > 8 ||
             !(audioFormat.fFramesPerSecond >= static_cast<FLOAT32>(mb::kMinRate) &&
               audioFormat.fFramesPerSecond <= static_cast<FLOAT32>(mb::kMaxRate))) {
-            Log("APO instance=%ld CBase format policy rejected dimensions/rate", m_instanceId);
+            Log("APO instance=%ld CBase format policy REJECT reason=channels-or-rate input=%d channels=%lu rate=%.3f minRate=%u maxRate=%u",
+                m_instanceId, isInput, audioFormat.dwSamplesPerFrame, audioFormat.fFramesPerSecond,
+                mb::kMinRate, mb::kMaxRate);
             return APOERR_FORMAT_NOT_SUPPORTED;
         }
 
@@ -989,13 +991,21 @@ private:
                 (bytes == 2 && bits == 16) ||
                 (bytes == 3 && bits == 24) ||
                 (bytes == 4 && (bits == 24 || bits == 32));
-            if (!supportedPcm) return APOERR_FORMAT_NOT_SUPPORTED;
+            if (!supportedPcm) {
+                Log("APO instance=%ld CBase format policy REJECT reason=unsupported-PCM-container input=%d bytes=%lu validBits=%lu",
+                    m_instanceId, isInput, bytes, bits);
+                return APOERR_FORMAT_NOT_SUPPORTED;
+            }
         } else if (IsEqualGUID(audioFormat.guidFormatType, kFloatFormat)) {
             if (audioFormat.dwBytesPerSampleContainer != 4 ||
                 audioFormat.dwValidBitsPerSample != 32) {
+                Log("APO instance=%ld CBase format policy REJECT reason=unsupported-Float32-layout input=%d bytes=%lu validBits=%lu",
+                    m_instanceId, isInput, audioFormat.dwBytesPerSampleContainer, audioFormat.dwValidBitsPerSample);
                 return APOERR_FORMAT_NOT_SUPPORTED;
             }
         } else {
+            Log("APO instance=%ld CBase format policy REJECT reason=unsupported-format-GUID input=%d guid=%ls",
+                m_instanceId, isInput, formatGuid);
             return APOERR_FORMAT_NOT_SUPPORTED;
         }
 
@@ -1006,9 +1016,16 @@ private:
                 channelsInMask += (mask & 1u);
                 mask >>= 1;
             }
-            if (channelsInMask != audioFormat.dwSamplesPerFrame)
+            if (channelsInMask != audioFormat.dwSamplesPerFrame) {
+                Log("APO instance=%ld CBase format policy REJECT reason=channel-mask-population input=%d mask=0x%08lX maskChannels=%u channels=%lu",
+                    m_instanceId, isInput, audioFormat.dwChannelMask, channelsInMask, audioFormat.dwSamplesPerFrame);
                 return APOERR_FORMAT_NOT_SUPPORTED;
+            }
         }
+        Log("APO instance=%ld CBase format policy ACCEPT input=%d guid=%ls channels=%lu bytes=%lu validBits=%lu rate=%.3f mask=0x%08lX",
+            m_instanceId, isInput, formatGuid, audioFormat.dwSamplesPerFrame,
+            audioFormat.dwBytesPerSampleContainer, audioFormat.dwValidBitsPerSample,
+            audioFormat.fFramesPerSecond, audioFormat.dwChannelMask);
         return S_OK;
     }
 
