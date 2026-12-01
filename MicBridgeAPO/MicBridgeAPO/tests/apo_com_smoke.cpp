@@ -246,6 +246,45 @@ int wmain(int argc, wchar_t** argv) {
     good.clsid = CLSID_MicBridgeAPO;
     CHECK_HR(validApo->Initialize(sizeof(good), reinterpret_cast<BYTE*>(&good)));
 
+    // Exercise the documented Windows system-effects initialization payloads.
+    // A null device collection is logged but remains non-fatal in this first
+    // diagnostic pass; live Audio Engine tests will verify real endpoint data.
+    APOInitSystemEffects systemEffectsV1{};
+    systemEffectsV1.APOInit.cbSize = sizeof(systemEffectsV1);
+    systemEffectsV1.APOInit.clsid = CLSID_MicBridgeAPO;
+    IAudioProcessingObject* v1Apo = nullptr;
+    CHECK_HR(factory->CreateInstance(nullptr, __uuidof(IAudioProcessingObject),
+                                     reinterpret_cast<void**>(&v1Apo)));
+    CHECK_HR(v1Apo->Initialize(sizeof(systemEffectsV1),
+                               reinterpret_cast<BYTE*>(&systemEffectsV1)));
+    v1Apo->Release();
+
+    APOInitSystemEffects2 systemEffectsV2{};
+    systemEffectsV2.APOInit.cbSize = sizeof(systemEffectsV2);
+    systemEffectsV2.APOInit.clsid = CLSID_MicBridgeAPO;
+    systemEffectsV2.AudioProcessingMode = GUID_NULL;
+    systemEffectsV2.InitializeForDiscoveryOnly = TRUE;
+    IAudioProcessingObject* v2Apo = nullptr;
+    CHECK_HR(factory->CreateInstance(nullptr, __uuidof(IAudioProcessingObject),
+                                     reinterpret_cast<void**>(&v2Apo)));
+    CHECK_HR(v2Apo->Initialize(sizeof(systemEffectsV2),
+                               reinterpret_cast<BYTE*>(&systemEffectsV2)));
+    v2Apo->Release();
+
+    // Unknown larger payloads must not be miscast as APOInitSystemEffects2.
+    struct ExtendedInitPayload {
+        APOInitBaseStruct base;
+        BYTE extension[sizeof(APOInitSystemEffects2)];
+    } extendedPayload{};
+    extendedPayload.base.cbSize = sizeof(extendedPayload);
+    extendedPayload.base.clsid = CLSID_MicBridgeAPO;
+    IAudioProcessingObject* extendedApo = nullptr;
+    CHECK_HR(factory->CreateInstance(nullptr, __uuidof(IAudioProcessingObject),
+                                     reinterpret_cast<void**>(&extendedApo)));
+    CHECK_HR(extendedApo->Initialize(sizeof(extendedPayload),
+                                     reinterpret_cast<BYTE*>(&extendedPayload)));
+    extendedApo->Release();
+
     // Exercise format negotiation with concrete WAVEFORMATEX descriptors.
     // The media type objects are test doubles; this validates the APO contract,
     // not the Windows Audio Engine's own media-type implementation.
