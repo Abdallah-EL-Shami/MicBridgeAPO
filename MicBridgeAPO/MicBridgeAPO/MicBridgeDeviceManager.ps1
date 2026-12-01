@@ -124,6 +124,7 @@ namespace MicBridge {
 }
 
 $script:selectedIds = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+$script:availableIds = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
 $script:deviceCards = @()
 $script:normalFont = New-Object Drawing.Font('Segoe UI', 9)
 $script:smallFont = New-Object Drawing.Font('Segoe UI', 8)
@@ -244,6 +245,10 @@ function Refresh-Devices {
     $form.Refresh()
     try {
         $devices = @([MicBridge.DeviceDiscovery]::GetActiveCaptureEndpoints())
+        $newAvailable = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+        foreach ($device in $devices) { [void]$newAvailable.Add([string]$device.Id) }
+        foreach ($oldId in @($script:selectedIds)) { if (-not $newAvailable.Contains($oldId)) { [void]$script:selectedIds.Remove($oldId) } }
+        $script:availableIds = $newAvailable
         foreach ($device in $devices) {
             $card = New-Object Windows.Forms.Panel
             $card.Size = New-Object Drawing.Size(600,76)
@@ -254,14 +259,17 @@ function Refresh-Devices {
             $check = New-Object Windows.Forms.CheckBox
             $check.Location = New-Object Drawing.Point(555,18)
             $check.Size = New-Object Drawing.Size(30,34)
-            $check.Checked = $false
+            $check.Checked = $script:selectedIds.Contains([string]$device.Id)
             $check.Tag = $device.Id
             $check.Add_CheckedChanged({
                 param($sender,$args)
                 if ($sender.Checked) { [void]$script:selectedIds.Add([string]$sender.Tag) }
                 else { [void]$script:selectedIds.Remove([string]$sender.Tag) }
                 $countLabel.Text = ('تم تحديد {0} جهاز' -f $script:selectedIds.Count)
-                $apply.Enabled = $false
+                $apply.Enabled = ($script:selectedIds.Count -eq 1)
+                if ($script:selectedIds.Count -gt 1) { $notice.Text = 'اختر جهازاً واحداً فقط في هذه النسخة.' }
+                elseif ($script:selectedIds.Count -eq 0) { $notice.Text = 'لم يتم تحديد جهاز؛ يمكنك ترك الحالة دون اختيار.' }
+                else { $notice.Text = 'تم تحديد جهاز واحد. لم يبدأ أي تغيير بعد.' }
             })
             $card.Controls.Add($check)
 
@@ -289,7 +297,7 @@ function Refresh-Devices {
             $list.Controls.Add($card)
             $script:deviceCards += [pscustomobject]@{ Id=$device.Id; CheckBox=$check }
         }
-        $countLabel.Text = ('تم العثور على {0} جهاز التقاط نشط' -f $devices.Count)
+        $countLabel.Text = ('تم العثور على {0} جهاز التقاط نشط · المحدد: {1}' -f $devices.Count,$script:selectedIds.Count)
         if ($devices.Count -eq 0) { $notice.Text = 'لم يتم العثور على أجهزة التقاط نشطة.' }
         else { $notice.Text = 'اختر الجهاز يدوياً. لا توجد اختيارات افتراضية.' }
     } catch {
@@ -297,12 +305,16 @@ function Refresh-Devices {
         $countLabel.Text = 'فشل اكتشاف الأجهزة'
     } finally {
         $refresh.Enabled = $true
-        $apply.Enabled = $false
+        $apply.Enabled = ($script:selectedIds.Count -eq 1)
     }
 }
 $refresh.Add_Click({ Refresh-Devices })
 $apply.Add_Click({
-    [Windows.Forms.MessageBox]::Show('تطبيق الربط غير متاح في هذه النسخة؛ لم يتم تغيير أي إعداد.','MicBridge',[Windows.Forms.MessageBoxButtons]::OK,[Windows.Forms.MessageBoxIcon]::Information) | Out-Null
+    if ($script:selectedIds.Count -ne 1) {
+        [Windows.Forms.MessageBox]::Show('اختر جهازاً واحداً فقط.','MicBridge') | Out-Null
+        return
+    }
+    [Windows.Forms.MessageBox]::Show('تم حفظ اختيارك لهذه الجلسة فقط. تطبيق الربط الفعلي سيُفعّل بعد اكتمال مسار Endpoint ID ومعاملة الاستعادة؛ لم يتم تغيير إعدادات Windows.','MicBridge',[Windows.Forms.MessageBoxButtons]::OK,[Windows.Forms.MessageBoxIcon]::Information) | Out-Null
 })
 $form.Add_Shown({ Refresh-Devices })
 [void]$form.ShowDialog()
