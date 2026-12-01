@@ -96,7 +96,35 @@ public:
     STDMETHOD(GetUncompressedAudioFormat)(UNCOMPRESSEDAUDIOFORMAT* value) override {
         if (!value) return E_POINTER;
         ZeroMemory(value, sizeof(*value));
-        return E_NOTIMPL;
+        const WAVEFORMATEX* wave = GetAudioFormat();
+        if (!wave || wave->nChannels == 0 || wave->nSamplesPerSec == 0 ||
+            wave->wBitsPerSample == 0 || (wave->wBitsPerSample % 8) != 0) {
+            return E_INVALIDARG;
+        }
+
+        static const GUID kPcm =
+            {0x00000001, 0x0000, 0x0010, {0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71}};
+        static const GUID kFloat =
+            {0x00000003, 0x0000, 0x0010, {0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71}};
+
+        value->dwSamplesPerFrame = wave->nChannels;
+        value->dwBytesPerSampleContainer = wave->wBitsPerSample / 8;
+        value->dwValidBitsPerSample = wave->wBitsPerSample;
+        value->fFramesPerSecond = static_cast<FLOAT>(wave->nSamplesPerSec);
+        if (wave->wFormatTag == WAVE_FORMAT_EXTENSIBLE) {
+            if (wave->cbSize < 22) return E_INVALIDARG;
+            const auto* extensible = reinterpret_cast<const WAVEFORMATEXTENSIBLE*>(wave);
+            value->guidFormatType = extensible->SubFormat;
+            value->dwValidBitsPerSample = extensible->Samples.wValidBitsPerSample;
+            value->dwChannelMask = extensible->dwChannelMask;
+        } else if (wave->wFormatTag == WAVE_FORMAT_PCM) {
+            value->guidFormatType = kPcm;
+        } else if (wave->wFormatTag == WAVE_FORMAT_IEEE_FLOAT) {
+            value->guidFormatType = kFloat;
+        } else {
+            return E_INVALIDARG;
+        }
+        return S_OK;
     }
     STDMETHOD(IsCompressedFormat)(BOOL* value) override {
         if (!value) return E_POINTER;
