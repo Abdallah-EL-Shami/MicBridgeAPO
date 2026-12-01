@@ -27,8 +27,8 @@ if(MICBRIDGE_BUILD_APO)
     target_compile_options(MicBridgeAPO PRIVATE /W4 /permissive- /EHsc)
     target_link_libraries(MicBridgeAPO PRIVATE ws2_32 ole32 iphlpapi)
 
-    # Optional proof that the WDK CBaseAudioProcessingObject implementation
-    # is installed and linkable. The header alone is insufficient.
+    # Resolve the required WDK CBaseAudioProcessingObject implementation.
+    # The header alone is insufficient; production links the implementation below.
     get_filename_component(_mb_program_files_x86
         "$ENV{ProgramFiles}/../Program Files (x86)/Windows Kits/10" ABSOLUTE)
     set(_mb_kit_roots
