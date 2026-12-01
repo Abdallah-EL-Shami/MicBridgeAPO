@@ -79,7 +79,7 @@ inline float DecodeOne(const uint8_t* p,const Format& f) noexcept {
     raw &= mask;
     int64_t signedValue;
     const uint64_t sign=uint64_t(1)<<(f.validBits-1);
-    signedValue=(raw&sign)?int64_t(uint64_t(raw)-(uint64_t(1)<<f.validBits)):int64_t(raw);
+    signedValue=(raw&sign)?(static_cast<int64_t>(raw)-(int64_t(1)<<f.validBits)):static_cast<int64_t>(raw);
     return static_cast<float>(static_cast<double>(signedValue)/static_cast<double>(sign));
 }
 inline void EncodeOne(float sample,uint8_t* p,const Format& f) noexcept {
