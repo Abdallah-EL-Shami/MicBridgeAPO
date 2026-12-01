@@ -216,8 +216,8 @@ static bool RunConverterTests() {
         std::memcmp(floatInput,floatOutput,sizeof(floatInput))!=0) return false;
 
     // Explicit mono format matrix: converter acceptance must preserve each
-    // requested rate and bit depth. This tests the converter only; APO format
-    // negotiation remains Float32-only until the lifecycle integration stage.
+    // requested rate and bit depth. The lifecycle matrix below separately
+    // verifies that APO negotiation and LockForProcess preserve those rates.
     const DWORD rates[] = {44100, 48000, 96000};
     const WORD depths[] = {16, 24};
     for (WORD depth : depths) {
