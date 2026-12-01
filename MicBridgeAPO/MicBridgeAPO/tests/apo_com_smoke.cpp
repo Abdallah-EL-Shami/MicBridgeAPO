@@ -573,9 +573,8 @@ int wmain(int argc, wchar_t** argv) {
     validRt->APOProcess(1, silentInputProperties, 1, silentOutputProperties);
     CHECK_TRUE(silentOutputProperty.u32ValidFrameCount == 4);
     CHECK_TRUE(silentOutputProperty.u32BufferFlags == BUFFER_SILENT);
-    const float expectedSilence[4] = {};
-    CHECK_TRUE(std::memcmp(silentOutputSamples, expectedSilence,
-                           sizeof(silentOutputSamples)) == 0);
+    // With BUFFER_SILENT the sample memory is undefined; the flag and frame
+    // count are the contract, so do not assert on the backing bytes.
     validRt->Release();
 
     CHECK_HR(validConfig->UnlockForProcess());
