@@ -750,10 +750,7 @@ public:
     // IAudioProcessingObjectRT
     STDMETHOD_(void, APOProcess)(UINT32 nIn, APO_CONNECTION_PROPERTY** ppIn, UINT32 nOut,
                                  APO_CONNECTION_PROPERTY** ppOut) override {
-        const uint64_t processCall = ++m_processCalls;
-        if (processCall == 1) {
-            Log("APO instance=%ld APOProcess FIRST_CALL in=%u out=%u", m_instanceId, nIn, nOut);
-        }
+        ++m_processCalls;
         if (nIn < 1 || nOut < 1 || !ppIn || !ppOut || !ppIn[0] || !ppOut[0]) { ++m_invalidCalls; return; }
         APO_CONNECTION_PROPERTY* in = ppIn[0];
         APO_CONNECTION_PROPERTY* out = ppOut[0];
