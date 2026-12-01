@@ -631,9 +631,9 @@ function Start-EndpointVerification {
     $script:lastVerificationResult = [pscustomobject]@{ Status='Verifying'; EndpointId=$requestedId; Name=''; Detail='جارٍ التحقق من هوية الجهاز ونشاطه.' }
     Update-StatusWindow
     $form.Refresh()
-    [Windows.Forms.MessageBox]::Show(("جارٍ تحميل بيانات الجهاز والتحقق من Endpoint ID وحالته." + [Environment]::NewLine + $requestedId),'جارٍ التحميل والتحقق',[Windows.Forms.MessageBoxButtons]::OK,[Windows.Forms.MessageBoxIcon]::Information) | Out-Null
     [MicBridge.EndpointVerification]::Begin($requestedId)
     $verificationTimer.Start()
+    [Windows.Forms.MessageBox]::Show(("جارٍ تحميل بيانات الجهاز والتحقق من Endpoint ID وحالته." + [Environment]::NewLine + $requestedId),'جارٍ التحميل والتحقق',[Windows.Forms.MessageBoxButtons]::OK,[Windows.Forms.MessageBoxIcon]::Information) | Out-Null
 }
 $refresh.Add_Click({ Refresh-Devices })
 $statusButton.Add_Click({ Show-StatusWindow })
