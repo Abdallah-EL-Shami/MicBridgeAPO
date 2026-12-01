@@ -346,7 +346,7 @@ static const APO_REG_PROPERTIES* RegProps() {
     return &p;
 }
 
-// ---------------------------------------------------------------- فحص الصيغة (float32 فقط)
+// ---------------------------------------------------------------- تشخيص Float32 للسجل فقط؛ التفاوض الفعلي يستخدم AudioFormatFailureReason.
 static const char* Float32FailureReason(IAudioMediaType* t) {
     if (!t) return "media type is null";
     const WAVEFORMATEX* w = t->GetAudioFormat();
