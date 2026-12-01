@@ -64,14 +64,18 @@ if ($parseErrors.Count -gt 0) { throw "Windows PowerShell 5.1 parser rejected no
     if ($managerText -notmatch 'EnumAudioEndpoints\(1,\s*0xF' -or $managerText -notmatch '\$script:activeIds') {
         throw 'Device manager does not enumerate all capture endpoint states or validate active selection.'
     }
-    $sourceMatch = [regex]::Match($managerText,"(?s)\$source\s*=\s*@'\s*(.*?)\s*'@")
-    if (-not $sourceMatch.Success -or [string]::IsNullOrWhiteSpace($sourceMatch.Groups[1].Value)) {
-        throw 'Expected exactly one non-empty embedded MMDevice C# here-string.'
+    $sourceMarker = '$source = @' + [char]39
+    $sourceStart = $managerText.IndexOf($sourceMarker,[StringComparison]::Ordinal)
+    if ($sourceStart -lt 0) { throw 'Embedded MMDevice C# source declaration was not found.' }
+    $sourceContentStart = $sourceStart + $sourceMarker.Length
+    $sourceEnd = $managerText.IndexOf(([char]39 + '@'),$sourceContentStart,[StringComparison]::Ordinal)
+    if ($sourceEnd -lt 0) { throw 'Embedded MMDevice C# here-string terminator was not found.' }
+    if ($managerText.IndexOf($sourceMarker,$sourceContentStart,[StringComparison]::Ordinal) -ge 0) {
+        throw 'More than one embedded MMDevice C# source declaration was found.'
     }
-    if ([regex]::Matches($managerText,"(?m)^\s*\$source\s*=\s*@'").Count -ne 1) {
-        throw 'Expected exactly one embedded MMDevice C# source declaration.'
-    }
-    Add-Type -TypeDefinition $sourceMatch.Groups[1].Value -Language CSharp -ErrorAction Stop
+    $embeddedSource = $managerText.Substring($sourceContentStart,$sourceEnd-$sourceContentStart).Trim()
+    if ([string]::IsNullOrWhiteSpace($embeddedSource)) { throw 'Embedded MMDevice C# source is empty.' }
+    Add-Type -TypeDefinition $embeddedSource -Language CSharp -ErrorAction Stop
     if ($managerText -notmatch '\$script:selectedIds\.Contains' -or $managerText -notmatch 'CheckBox') {
         throw 'Device manager does not retain explicit per-endpoint checkbox selection.'
     }
@@ -84,7 +88,8 @@ if ($parseErrors.Count -gt 0) { throw "Windows PowerShell 5.1 parser rejected no
     if ($managerNormalized -cne $managerText) { throw 'Device manager UTF-16LE round-trip changed its text.' }
     $managerTokens = $null
     $managerErrors = $null
-    [System.Management.Automation.Language.Parser]::ParseFile($managerTemp,[ref]$managerTokens,[ref]$managerErrors) | Out-Null
+    $null = [System.Management.Automation.Language.Parser]::ParseFile($managerTemp,[ref]$managerTokens,[ref]$managerErrors)
+    if ($null -eq $managerErrors) { throw 'Current PowerShell parser did not return an error collection.' }
     if ($managerErrors.Count -gt 0) { throw "Current PowerShell parser rejected device manager: $($managerErrors[0].Message)" }
     & $legacyPowerShell -NoProfile -ExecutionPolicy Bypass -File $validator -Path $managerTemp
     if ($LASTEXITCODE -ne 0) { throw "Windows PowerShell 5.1 parser rejected device manager; exit code $LASTEXITCODE." }
