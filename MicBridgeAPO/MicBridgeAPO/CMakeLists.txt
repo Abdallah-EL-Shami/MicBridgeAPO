@@ -29,10 +29,12 @@ if(MICBRIDGE_BUILD_APO)
 
     # Optional proof that the WDK CBaseAudioProcessingObject implementation
     # is installed and linkable. The header alone is insufficient.
+    get_filename_component(_mb_program_files_x86
+        "$ENV{ProgramFiles}/../Program Files (x86)/Windows Kits/10" ABSOLUTE)
     set(_mb_kit_roots
         "$ENV{WindowsSdkDir}"
         "$ENV{WDKContentRoot}"
-        "$ENV{ProgramFiles(x86)}/Windows Kits/10"
+        "${_mb_program_files_x86}"
     )
     set(_mb_baseapo_include_dirs)
     set(_mb_baseapo_library_dirs)
