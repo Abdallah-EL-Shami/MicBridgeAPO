@@ -536,6 +536,46 @@ int wmain(int argc, wchar_t** argv) {
     CHECK_TRUE(invalidOutputProperty.u32BufferFlags == BUFFER_SILENT);
     CHECK_TRUE(std::memcmp(invalidOutputSamples, invalidOutputBefore,
                            sizeof(invalidOutputSamples)) == 0);
+
+    // BUFFER_VALID must pass through unchanged when the bridge is disabled.
+    float validInputSamples[4] = { -0.9f, -0.1f, 0.3f, 0.95f };
+    float validOutputSamples[4] = {};
+    APO_CONNECTION_PROPERTY validInputProperty{};
+    validInputProperty.pBuffer = reinterpret_cast<UINT_PTR>(validInputSamples);
+    validInputProperty.u32ValidFrameCount = 4;
+    validInputProperty.u32BufferFlags = BUFFER_VALID;
+    APO_CONNECTION_PROPERTY validOutputProperty{};
+    validOutputProperty.pBuffer = reinterpret_cast<UINT_PTR>(validOutputSamples);
+    validOutputProperty.u32ValidFrameCount = 0;
+    validOutputProperty.u32BufferFlags = BUFFER_INVALID;
+    APO_CONNECTION_PROPERTY* validInputProperties[] = { &validInputProperty };
+    APO_CONNECTION_PROPERTY* validOutputProperties[] = { &validOutputProperty };
+    validRt->APOProcess(1, validInputProperties, 1, validOutputProperties);
+    CHECK_TRUE(validOutputProperty.u32ValidFrameCount == 4);
+    CHECK_TRUE(validOutputProperty.u32BufferFlags == BUFFER_VALID);
+    CHECK_TRUE(std::memcmp(validInputSamples, validOutputSamples,
+                           sizeof(validInputSamples)) == 0);
+
+    // BUFFER_SILENT must produce a silent output without reading/copying
+    // uninitialized input samples.
+    float silentInputSamples[4] = { 1.0f, -1.0f, 0.5f, -0.5f };
+    float silentOutputSamples[4] = { 0.25f, 0.25f, 0.25f, 0.25f };
+    APO_CONNECTION_PROPERTY silentInputProperty{};
+    silentInputProperty.pBuffer = reinterpret_cast<UINT_PTR>(silentInputSamples);
+    silentInputProperty.u32ValidFrameCount = 4;
+    silentInputProperty.u32BufferFlags = BUFFER_SILENT;
+    APO_CONNECTION_PROPERTY silentOutputProperty{};
+    silentOutputProperty.pBuffer = reinterpret_cast<UINT_PTR>(silentOutputSamples);
+    silentOutputProperty.u32ValidFrameCount = 0;
+    silentOutputProperty.u32BufferFlags = BUFFER_INVALID;
+    APO_CONNECTION_PROPERTY* silentInputProperties[] = { &silentInputProperty };
+    APO_CONNECTION_PROPERTY* silentOutputProperties[] = { &silentOutputProperty };
+    validRt->APOProcess(1, silentInputProperties, 1, silentOutputProperties);
+    CHECK_TRUE(silentOutputProperty.u32ValidFrameCount == 4);
+    CHECK_TRUE(silentOutputProperty.u32BufferFlags == BUFFER_SILENT);
+    const float expectedSilence[4] = {};
+    CHECK_TRUE(std::memcmp(silentOutputSamples, expectedSilence,
+                           sizeof(silentOutputSamples)) == 0);
     validRt->Release();
 
     CHECK_HR(validConfig->UnlockForProcess());
