@@ -815,7 +815,7 @@ public:
         if (!mb_audio::Encode(work, outputBuffer, frames, m_inputFormat)) {
             ++m_invalidCalls;
             out->u32BufferFlags = BUFFER_SILENT;
-            std::memset(out->pBuffer, 0, static_cast<size_t>(frames) * m_inputFormat.blockAlign);
+            std::memset(outputBuffer, 0, static_cast<size_t>(frames) * m_inputFormat.blockAlign);
             return;
         }
         out->u32BufferFlags = (silent && !m_blender.touchedWet()) ? BUFFER_SILENT : BUFFER_VALID;
