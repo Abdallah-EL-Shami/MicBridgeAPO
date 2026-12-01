@@ -352,6 +352,16 @@ static const char* AudioFormatFailureReason(IAudioMediaType* t) {
     return mb_audio::Describe(t->GetAudioFormat(), format) ? nullptr :
         "unsupported or malformed PCM/IEEE_FLOAT format";
 }
+static bool SameAudioFormat(IAudioMediaType* a, IAudioMediaType* b) {
+    if (!a || !b) return false;
+    mb_audio::Format x{}, y{};
+    if (!mb_audio::Describe(a->GetAudioFormat(), x) ||
+        !mb_audio::Describe(b->GetAudioFormat(), y)) return false;
+    return x.kind == y.kind && x.channels == y.channels &&
+        x.containerBits == y.containerBits && x.validBits == y.validBits &&
+        x.blockAlign == y.blockAlign && x.sampleRate == y.sampleRate &&
+        x.channelMask == y.channelMask;
+}
 static void LogMediaType(const char* stage, IAudioMediaType* type, HRESULT hr) {
     const WAVEFORMATEX* wf = type ? type->GetAudioFormat() : nullptr;
     if (!wf) { Log("%s hr=0x%08X format=null", stage, (unsigned)hr); return; }
