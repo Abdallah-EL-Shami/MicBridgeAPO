@@ -963,7 +963,7 @@ private:
     // accepts native PCM16/PCM24/PCM32 as well as IEEE Float32, so override
     // only its format policy while retaining the base lifecycle validation.
     HRESULT ValidateDefaultAPOFormat(UNCOMPRESSEDAUDIOFORMAT& audioFormat,
-                                     bool /*isInput*/) override {
+                                     bool isInput) override {
         static const GUID kPcmFormat =
             {0x00000001, 0x0000, 0x0010, {0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71}};
         static const GUID kFloatFormat =
