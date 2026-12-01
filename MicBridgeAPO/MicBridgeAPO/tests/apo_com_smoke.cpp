@@ -586,8 +586,6 @@ int wmain(int argc, wchar_t** argv) {
     CHECK_TRUE(silentOutputProperty.u32BufferFlags == BUFFER_SILENT);
     // With BUFFER_SILENT the sample memory is undefined; the flag and frame
     // count are the contract, so do not assert on the backing bytes.
-    validRt->Release();
-
     CHECK_HR(validConfig->UnlockForProcess());
 
     // Exercise a complete PCM16 LockForProcess -> APOProcess -> Unlock cycle.
@@ -619,6 +617,82 @@ int wmain(int argc, wchar_t** argv) {
     CHECK_TRUE(pcmOutputProperty.u32BufferFlags == BUFFER_VALID);
     CHECK_TRUE(std::memcmp(pcmInputSamples, pcmOutputSamples, sizeof(pcmInputSamples)) == 0);
     CHECK_HR(validConfig->UnlockForProcess());
+
+    // Exercise packed PCM24 at the three target capture rates.
+    const DWORD targetRates[] = { 44100, 48000, 96000 };
+    const uint8_t packed24Input[] = {
+        0x00, 0x00, 0x80,  // -8388608
+        0xff, 0xff, 0xff,  // -1
+        0x00, 0x00, 0x00,  // 0
+        0xff, 0xff, 0x7f   // +8388607
+    };
+    for (DWORD rate : targetRates) {
+        auto* pcm24Type = new TestAudioMediaType(24, WAVE_FORMAT_PCM, 1, rate);
+        APO_CONNECTION_DESCRIPTOR pcm24InDesc{};
+        pcm24InDesc.pFormat = pcm24Type;
+        pcm24InDesc.u32MaxFrameCount = 480;
+        APO_CONNECTION_DESCRIPTOR pcm24OutDesc{};
+        pcm24OutDesc.pFormat = pcm24Type;
+        pcm24OutDesc.u32MaxFrameCount = 480;
+        APO_CONNECTION_DESCRIPTOR* pcm24InDescs[] = { &pcm24InDesc };
+        APO_CONNECTION_DESCRIPTOR* pcm24OutDescs[] = { &pcm24OutDesc };
+        CHECK_HR(validConfig->LockForProcess(1, pcm24InDescs, 1, pcm24OutDescs));
+        uint8_t packed24Output[sizeof(packed24Input)]{};
+        APO_CONNECTION_PROPERTY pcm24InProperty{};
+        pcm24InProperty.pBuffer = reinterpret_cast<UINT_PTR>(const_cast<uint8_t*>(packed24Input));
+        pcm24InProperty.u32ValidFrameCount = 4;
+        pcm24InProperty.u32BufferFlags = BUFFER_VALID;
+        APO_CONNECTION_PROPERTY pcm24OutProperty{};
+        pcm24OutProperty.pBuffer = reinterpret_cast<UINT_PTR>(packed24Output);
+        pcm24OutProperty.u32ValidFrameCount = 0;
+        pcm24OutProperty.u32BufferFlags = BUFFER_INVALID;
+        APO_CONNECTION_PROPERTY* pcm24InProperties[] = { &pcm24InProperty };
+        APO_CONNECTION_PROPERTY* pcm24OutProperties[] = { &pcm24OutProperty };
+        validRt->APOProcess(1, pcm24InProperties, 1, pcm24OutProperties);
+        CHECK_TRUE(pcm24OutProperty.u32ValidFrameCount == 4);
+        CHECK_TRUE(pcm24OutProperty.u32BufferFlags == BUFFER_VALID);
+        CHECK_TRUE(std::memcmp(packed24Input, packed24Output, sizeof(packed24Input)) == 0);
+        CHECK_HR(validConfig->UnlockForProcess());
+        pcm24Type->Release();
+    }
+
+    // Exercise 24 valid bits MSB-aligned in a 32-bit WAVEFORMATEXTENSIBLE
+    // container; this must not be confused with packed three-byte PCM24.
+    auto* pcm24In32Type = new TestAudioMediaType(1, 48000, SPEAKER_FRONT_CENTER,
+                                                  24, kPcmSubFormat);
+    APO_CONNECTION_DESCRIPTOR pcm24In32Desc{};
+    pcm24In32Desc.pFormat = pcm24In32Type;
+    pcm24In32Desc.u32MaxFrameCount = 480;
+    APO_CONNECTION_DESCRIPTOR pcm24Out32Desc{};
+    pcm24Out32Desc.pFormat = pcm24In32Type;
+    pcm24Out32Desc.u32MaxFrameCount = 480;
+    APO_CONNECTION_DESCRIPTOR* pcm24In32Descs[] = { &pcm24In32Desc };
+    APO_CONNECTION_DESCRIPTOR* pcm24Out32Descs[] = { &pcm24Out32Desc };
+    CHECK_HR(validConfig->LockForProcess(1, pcm24In32Descs, 1, pcm24Out32Descs));
+    const uint32_t pcm24In32Samples[] = {
+        0x80000000u, 0xffffff00u, 0x00000000u, 0x7fffff00u
+    };
+    uint32_t pcm24Out32Samples[4]{};
+    APO_CONNECTION_PROPERTY pcm24In32Property{};
+    pcm24In32Property.pBuffer = reinterpret_cast<UINT_PTR>(
+        const_cast<uint32_t*>(pcm24In32Samples));
+    pcm24In32Property.u32ValidFrameCount = 4;
+    pcm24In32Property.u32BufferFlags = BUFFER_VALID;
+    APO_CONNECTION_PROPERTY pcm24Out32Property{};
+    pcm24Out32Property.pBuffer = reinterpret_cast<UINT_PTR>(pcm24Out32Samples);
+    pcm24Out32Property.u32ValidFrameCount = 0;
+    pcm24Out32Property.u32BufferFlags = BUFFER_INVALID;
+    APO_CONNECTION_PROPERTY* pcm24In32Properties[] = { &pcm24In32Property };
+    APO_CONNECTION_PROPERTY* pcm24Out32Properties[] = { &pcm24Out32Property };
+    validRt->APOProcess(1, pcm24In32Properties, 1, pcm24Out32Properties);
+    CHECK_TRUE(pcm24Out32Property.u32ValidFrameCount == 4);
+    CHECK_TRUE(pcm24Out32Property.u32BufferFlags == BUFFER_VALID);
+    CHECK_TRUE(std::memcmp(pcm24In32Samples, pcm24Out32Samples,
+                           sizeof(pcm24In32Samples)) == 0);
+    CHECK_HR(validConfig->UnlockForProcess());
+    pcm24In32Type->Release();
+
+    validRt->Release();
     validConfig->Release();
 
     SetEnvironmentVariableW(L"ProgramData",
