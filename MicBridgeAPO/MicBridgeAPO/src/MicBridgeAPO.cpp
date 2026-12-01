@@ -755,6 +755,8 @@ public:
         APO_CONNECTION_PROPERTY* in = ppIn[0];
         APO_CONNECTION_PROPERTY* out = ppOut[0];
         if (!in || !out || !in->pBuffer || !out->pBuffer) { ++m_invalidCalls; return; }
+        const void* inputBuffer = reinterpret_cast<const void*>(in->pBuffer);
+        void* outputBuffer = reinterpret_cast<void*>(out->pBuffer);
         const UINT32 frames = in->u32ValidFrameCount;
         m_processFrames += frames;
         const uint32_t ch = m_ch;
@@ -775,20 +777,20 @@ public:
         const size_t sampleCount = static_cast<size_t>(frames) * ch;
         if (silent) {
             std::fill(work, work + sampleCount, 0.0f);
-        } else if (!mb_audio::Decode(in->pBuffer, work, frames, m_inputFormat)) {
+        } else if (!mb_audio::Decode(inputBuffer, work, frames, m_inputFormat)) {
             ++m_invalidCalls;
-            if (in->pBuffer != out->pBuffer)
-                std::memcpy(out->pBuffer, in->pBuffer, static_cast<size_t>(frames) * m_inputFormat.blockAlign);
+            if (inputBuffer != outputBuffer)
+                std::memcpy(outputBuffer, inputBuffer, static_cast<size_t>(frames) * m_inputFormat.blockAlign);
             return;
         }
 
         if (!m_active.load(std::memory_order_relaxed) ||
             !m_userEnabled.load(std::memory_order_relaxed)) {
             if (silent) {
-                std::memset(out->pBuffer, 0, static_cast<size_t>(frames) * m_inputFormat.blockAlign);
+                std::memset(outputBuffer, 0, static_cast<size_t>(frames) * m_inputFormat.blockAlign);
                 out->u32BufferFlags = BUFFER_SILENT;
-            } else if (in->pBuffer != out->pBuffer) {
-                std::memcpy(out->pBuffer, in->pBuffer, static_cast<size_t>(frames) * m_inputFormat.blockAlign);
+            } else if (inputBuffer != outputBuffer) {
+                std::memcpy(outputBuffer, inputBuffer, static_cast<size_t>(frames) * m_inputFormat.blockAlign);
             }
             return;
         }
@@ -810,7 +812,7 @@ public:
         if (m_sendEvt) SetEvent(m_sendEvt);
 
         m_blender.Process(work, frames, ch, m_recvRing, true, mono);
-        if (!mb_audio::Encode(work, out->pBuffer, frames, m_inputFormat)) {
+        if (!mb_audio::Encode(work, outputBuffer, frames, m_inputFormat)) {
             ++m_invalidCalls;
             out->u32BufferFlags = BUFFER_SILENT;
             std::memset(out->pBuffer, 0, static_cast<size_t>(frames) * m_inputFormat.blockAlign);
