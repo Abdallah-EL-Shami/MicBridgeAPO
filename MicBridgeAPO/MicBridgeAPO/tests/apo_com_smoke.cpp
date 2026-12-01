@@ -414,13 +414,19 @@ int wmain(int argc, wchar_t** argv) {
     CHECK_HR(validApo->IsOutputFormatSupported(floatType, floatType, &supported));
     CHECK_TRUE(supported == floatType);
     supported->Release();
+    supported = nullptr;
+    CHECK_HR(validApo->IsInputFormatSupported(nullptr, pcmType, &supported));
+    CHECK_TRUE(supported == pcmType);
+    supported->Release();
+    supported = nullptr;
+    CHECK_HR(validApo->IsOutputFormatSupported(nullptr, pcmType, &supported));
+    CHECK_TRUE(supported == pcmType);
+    supported->Release();
     supported = reinterpret_cast<IAudioMediaType*>(static_cast<ULONG_PTR>(1));
-    HRESULT rejectedPcm = validApo->IsInputFormatSupported(nullptr, pcmType, &supported);
-    CHECK_TRUE(rejectedPcm == APOERR_FORMAT_NOT_SUPPORTED);
+    CHECK_TRUE(validApo->IsInputFormatSupported(floatType, pcmType, &supported) == APOERR_FORMAT_NOT_SUPPORTED);
     CHECK_TRUE(supported == nullptr);
     supported = reinterpret_cast<IAudioMediaType*>(static_cast<ULONG_PTR>(1));
-    HRESULT rejectedOutputPcm = validApo->IsOutputFormatSupported(nullptr, pcmType, &supported);
-    CHECK_TRUE(rejectedOutputPcm == APOERR_FORMAT_NOT_SUPPORTED);
+    CHECK_TRUE(validApo->IsOutputFormatSupported(floatType, pcmType, &supported) == APOERR_FORMAT_NOT_SUPPORTED);
     CHECK_TRUE(supported == nullptr);
     CHECK_TRUE(validApo->IsInputFormatSupported(nullptr, nullptr, &supported) == E_POINTER);
     CHECK_TRUE(validApo->IsOutputFormatSupported(nullptr, floatType, nullptr) == E_POINTER);
@@ -577,6 +583,36 @@ int wmain(int argc, wchar_t** argv) {
     // count are the contract, so do not assert on the backing bytes.
     validRt->Release();
 
+    CHECK_HR(validConfig->UnlockForProcess());
+
+    // Exercise a complete PCM16 LockForProcess -> APOProcess -> Unlock cycle.
+    // The bridge is disabled, so the APO must decode internally and encode a
+    // bit-identical pass-through result in the negotiated native format.
+    APO_CONNECTION_DESCRIPTOR pcmInputDescriptor{};
+    pcmInputDescriptor.pFormat = pcmType;
+    pcmInputDescriptor.u32MaxFrameCount = 480;
+    APO_CONNECTION_DESCRIPTOR pcmOutputDescriptor{};
+    pcmOutputDescriptor.pFormat = pcmType;
+    pcmOutputDescriptor.u32MaxFrameCount = 480;
+    APO_CONNECTION_DESCRIPTOR* pcmInputDescriptors[] = { &pcmInputDescriptor };
+    APO_CONNECTION_DESCRIPTOR* pcmOutputDescriptors[] = { &pcmOutputDescriptor };
+    CHECK_HR(validConfig->LockForProcess(1, pcmInputDescriptors, 1, pcmOutputDescriptors));
+    int16_t pcmInputSamples[4] = { -32768, -12000, 12345, 32767 };
+    int16_t pcmOutputSamples[4] = {};
+    APO_CONNECTION_PROPERTY pcmInputProperty{};
+    pcmInputProperty.pBuffer = reinterpret_cast<UINT_PTR>(pcmInputSamples);
+    pcmInputProperty.u32ValidFrameCount = 4;
+    pcmInputProperty.u32BufferFlags = BUFFER_VALID;
+    APO_CONNECTION_PROPERTY pcmOutputProperty{};
+    pcmOutputProperty.pBuffer = reinterpret_cast<UINT_PTR>(pcmOutputSamples);
+    pcmOutputProperty.u32ValidFrameCount = 0;
+    pcmOutputProperty.u32BufferFlags = BUFFER_INVALID;
+    APO_CONNECTION_PROPERTY* pcmInputProperties[] = { &pcmInputProperty };
+    APO_CONNECTION_PROPERTY* pcmOutputProperties[] = { &pcmOutputProperty };
+    validRt->APOProcess(1, pcmInputProperties, 1, pcmOutputProperties);
+    CHECK_TRUE(pcmOutputProperty.u32ValidFrameCount == 4);
+    CHECK_TRUE(pcmOutputProperty.u32BufferFlags == BUFFER_VALID);
+    CHECK_TRUE(std::memcmp(pcmInputSamples, pcmOutputSamples, sizeof(pcmInputSamples)) == 0);
     CHECK_HR(validConfig->UnlockForProcess());
     validConfig->Release();
 
