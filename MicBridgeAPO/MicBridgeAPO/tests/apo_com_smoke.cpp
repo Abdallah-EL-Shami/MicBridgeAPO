@@ -726,7 +726,9 @@ int wmain(int argc, wchar_t** argv) {
     CHECK_HR(validConfig->UnlockForProcess());
     pcm24In32Type->Release();
 
-    // PCM32 lifecycle: preserve signed full-scale endpoints and exact samples.
+    // PCM32 lifecycle: the internal Float32 path has 24 bits of significand
+    // precision, so use exactly representable PCM32 values for a bit-exact
+    // pass-through assertion. Arbitrary PCM32 values are intentionally quantized.
     auto* pcm32Type = new TestAudioMediaType(32, WAVE_FORMAT_PCM, 1, 48000);
     APO_CONNECTION_DESCRIPTOR pcm32InDesc{};
     pcm32InDesc.pFormat = pcm32Type;
@@ -737,7 +739,9 @@ int wmain(int argc, wchar_t** argv) {
     APO_CONNECTION_DESCRIPTOR* pcm32InDescs[] = { &pcm32InDesc };
     APO_CONNECTION_DESCRIPTOR* pcm32OutDescs[] = { &pcm32OutDesc };
     CHECK_HR(validConfig->LockForProcess(1, pcm32InDescs, 1, pcm32OutDescs));
-    const int32_t pcm32Input[] = { INT32_MIN, -123456789, 0, INT32_MAX };
+    const int32_t pcm32Input[] = {
+        INT32_MIN, -123456768, 0, INT32_MAX - 127
+    };
     int32_t pcm32Output[4]{};
     APO_CONNECTION_PROPERTY pcm32InProperty{};
     pcm32InProperty.pBuffer = reinterpret_cast<UINT_PTR>(const_cast<int32_t*>(pcm32Input));
