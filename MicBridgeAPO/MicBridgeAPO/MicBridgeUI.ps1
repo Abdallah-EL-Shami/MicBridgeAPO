@@ -138,7 +138,7 @@ $lblIo.Text = 'الإرسال: - | الاستقبال: -'
 
 $qualityCard = New-Card 296 190 260 82
 $lblQualityTitle = New-CardLabel $qualityCard 12 7 224 22 'heading'
-$lblQualityTitle.Text = 'جودة الاتصال'
+$lblQualityTitle.Text = 'جودة الاتصال:'
 $lblQuality = New-CardLabel $qualityCard 12 34 224 30 'value'
 $lblQuality.Text = 'لا توجد جلسة نشطة'
 
@@ -150,7 +150,7 @@ $lblLat.Text = '—'
 
 $cpuCard = New-Card 296 284 260 76
 $lblCpuTitle = New-CardLabel $cpuCard 12 6 224 20 'heading'
-$lblCpuTitle.Text = 'حمل AudioDG'
+$lblCpuTitle.Text = 'AudioDG التقريبي'
 $lblCpu = New-CardLabel $cpuCard 12 29 224 30 'value'
 $lblCpu.Text = '—'
 
