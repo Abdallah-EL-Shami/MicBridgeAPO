@@ -132,3 +132,14 @@ Commit نقطة الانطلاق: `6c7065d06c22aac0c781e16128b1a4834b70c530`
 ### بوابة التحقق المتبقية
 
 لم يُعلن نجاح بناء أو اختبار Windows بعد هذه التغييرات. يجب فحص نتيجة GitHub Actions المرتبطة بآخر commit، وإصلاح أي فشل قبل اعتبار هذه المرحلة مكتملة. وبعد نجاح CI، يلزم اختبار Audio Engine حيّ على الجهاز لإثبات أن Endpoint ID المسجل يطابق AT2040USB، وأن نسخة Streaming تدخل `LockForProcess` ثم `APOProcess`، بينما نسخة DiscoveryOnly لا تبدأ الجسر.
+
+
+### نتيجة تحقق CI الجزئية — 2026-12-01
+
+- Workflow run `46576269402`، Build run رقم `2005`، على commit المصدر `27d982f4be5435615b13825d306aea5be679815f`.
+- `Configure`: نجاح.
+- `Build`: نجاح.
+- `Run Windows APO COM smoke test`: نجاح، ويشمل اختبارات payload الخاصة بـ `APOInitSystemEffects` و`APOInitSystemEffects2` والحجم الأطول غير المعروف.
+- بقية اختبارات workflow كانت لا تزال قيد التنفيذ عند تسجيل هذه الملاحظة؛ لذلك لا نسجل نجاح CI الكامل بعد.
+- حدث فشل بناء سابق على commit `fca380d` بسبب عدم تضمين تصريح `StringCchCopyW`؛ أضيف `strsafe.h` في التعديل اللاحق، وأثبت Build 2005 نجاح التجميع بعد الإصلاح.
+- commit رأس الفرع الحالي `ad9fed784074aabf3276049e423e05108fb08c64` هو تحديث توثيق فقط بعد commit المصدر الذي اجتاز Build واختبار APO COM؛ لا يتضمن تغييرًا إضافيًا في كود APO.
