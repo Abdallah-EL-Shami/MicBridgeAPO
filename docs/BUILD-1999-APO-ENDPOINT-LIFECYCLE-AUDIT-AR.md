@@ -143,3 +143,28 @@ Commit نقطة الانطلاق: `6c7065d06c22aac0c781e16128b1a4834b70c530`
 - بقية اختبارات workflow كانت لا تزال قيد التنفيذ عند تسجيل هذه الملاحظة؛ لذلك لا نسجل نجاح CI الكامل بعد.
 - حدث فشل بناء سابق على commit `fca380d` بسبب عدم تضمين تصريح `StringCchCopyW`؛ أضيف `strsafe.h` في التعديل اللاحق، وأثبت Build 2005 نجاح التجميع بعد الإصلاح.
 - commit رأس الفرع الحالي `ad9fed784074aabf3276049e423e05108fb08c64` هو تحديث توثيق فقط بعد commit المصدر الذي اجتاز Build واختبار APO COM؛ لا يتضمن تغييرًا إضافيًا في كود APO.
+
+
+## مراجعة APO على نمط Equalizer APO 3.0.5 — تحديث 2026-12-01
+
+تمت مراجعة مراحل COM/Audio Processing Object في المصدر الحالي قبل التعديل. الاستفادة هنا من فصل المراحل والتحقق المرحلي، لا نسخ كود Equalizer APO:
+
+1. **Initialize / activation gate:** كان الكود يقبل payload أطول غير معروف ثم يترك مسار الجسر قابلاً للتشغيل عند LockForProcess. أصبح رأس APOInit يشترط الآن أن يساوي `cbSize` حجم البيانات الفعلي، وأضيف علم داخلي يسمح بتشغيل الجسر فقط مع payload نظام مؤثرات معروف الحجم (v1 أو v2). الـpayload غير المعروف يمكن أن يكمل التهيئة التشخيصية، لكنه لا يشغّل عمال UDP؛ يبقى APO في pass-through الآمن.
+2. **Format negotiation:** استمر رفض الصيغ غير Float32، مع فحص layout بين input/output. أضيف فحص layout نفسه في LockForProcess، وليس الاعتماد على أن تفاوض الصيغ السابق كافٍ؛ يسجل الرفض سبب اختلاف معدل العينة/القنوات/عمق البت/BlockAlign/ChannelMask.
+3. **LockForProcess:** يظل تشغيل الجسر بعد قبول الاتصالات والصيغ فقط. DiscoveryOnly لا يشغل الجسر. فشل تهيئة UDP يبقى degraded/pass-through ولا يُحوّل إلى فشل COM غير مفسر.
+4. **UnlockForProcess:** يبقى إيقاف العمال قبل تحرير حالة القفل، مع ملخص عدادات المعالجة. لم يُنقل أي I/O أو تخصيص إلى APOProcess.
+5. **GetEffectsList / COM:** لا تغيير في معنى القائمة الفارغة؛ `S_OK` مع صفر effects ما زال سلوكاً مقصوداً لهذا APO، ولا نعتبره سبب رفض.
+
+### التغييرات المصدرية
+
+- `7c0369928bc5c83c5bda82da883116d9c7dc2c6b` — تشديد التحقق من رأس Initialize وإضافة fail-closed activation gate للـpayload غير المعروف، وإضافة تحقق layout في LockForProcess.
+- `9ba0c040320007afb54fc689ce473f4a1194fa08` — تعديل اختبار COM ليستخدم APOInitSystemEffects v1 بوصفه payload معروفاً في اختبار المسار المقبول.
+- CI check المرتبط بالـcommit أعلاه بدأ، لكنه كان `in_progress` عند كتابة هذا التحديث. لا نسجل نجاح Build/CTest أو بقية workflow قبل ظهور النتيجة النهائية.
+
+### ما لم يُنفذ بعد
+
+- لا يوجد حتى الآن اختبار حي يمرر IMMDeviceCollection حقيقية أو يثبت Endpoint ID الفعلي من Audio Engine.
+- لم نضف دعم APOInitSystemEffects3؛ يجب فحص تعريف SDK المتاح وترتيب حقوله قبل ذلك.
+- لم ننفذ بعد MMDevice endpoint picker أو baseline/transaction الشامل الموصوف في وثيقة اختيار الجهاز.
+- لا تغيير على ReaStream IDs أو خوارزمية الإرسال/الاستقبال أو إعدادات Cantabile.
+- لا تثبيت ولا كتابة Registry ولا إعادة تشغيل خدمة الصوت.
