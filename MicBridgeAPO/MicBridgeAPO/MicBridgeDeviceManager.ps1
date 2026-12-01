@@ -144,7 +144,7 @@ namespace MicBridge {
                     var devices = DeviceDiscovery.GetCaptureEndpoints();
                     if (String.IsNullOrWhiteSpace(endpointId)) {
                         result.Status = "NoSelection";
-                        result.Detail = "لم يتم تحديد جهاز. لم يُنفذ فصل أو تعديل لإعدادات Windows.";
+                        result.Detail = "تم تأكيد عدم اختيار أي جهاز. فصل جميع endpoints واستعادة Baseline غير مفعّل في هذه النسخة؛ لم تُجرَ أي تغييرات على Windows.";
                     } else {
                         var matches = Array.FindAll(devices, d =>
                             String.Equals(d.Id, endpointId, StringComparison.OrdinalIgnoreCase));
