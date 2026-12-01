@@ -50,7 +50,32 @@ if ($parseErrors.Count -gt 0) { throw "Windows PowerShell 5.1 parser rejected no
     & $legacyPowerShell -NoProfile -ExecutionPolicy Bypass -File $validator -Path $tempUi
     if ($LASTEXITCODE -ne 0) { throw "Windows PowerShell 5.1 parser exited with code $LASTEXITCODE." }
 
-    Write-Host 'PASS: MicBridgeUI strict UTF-8 decode, UTF-16LE BOM, exact text round-trip, and PowerShell parsing.'
+    $managerPath = Join-Path $repoRoot 'MicBridgeAPO/MicBridgeAPO/MicBridgeDeviceManager.ps1'
+    if (-not (Test-Path -LiteralPath $managerPath -PathType Leaf)) { throw 'Device manager UI source is missing.' }
+    $managerBytes = [IO.File]::ReadAllBytes($managerPath)
+    $managerText = $strictUtf8.GetString($managerBytes)
+    if ($managerText.Length -gt 0 -and $managerText[0] -eq [char]0xFEFF) { $managerText = $managerText.Substring(1) }
+    foreach ($forbiddenMutation in @('Set-ItemProperty','New-ItemProperty','Remove-ItemProperty','reg.exe')) {
+        if ($managerText -match [regex]::Escape($forbiddenMutation)) { throw "Read-only device manager contains a registry mutation command: $forbiddenMutation" }
+    }
+    if ($managerText -notmatch 'EnumAudioEndpoints' -or $managerText -notmatch 'GetActiveCaptureEndpoints') {
+        throw 'Device manager does not use the Windows MMDevice capture endpoint enumeration contract.'
+    }
+    if ($managerText -notmatch '\$script:selectedIds\.Contains' -or $managerText -notmatch 'CheckBox') {
+        throw 'Device manager does not retain explicit per-endpoint checkbox selection.'
+    }
+    $managerTemp = Join-Path $tempRoot 'MicBridgeDeviceManager.ps1'
+    [IO.File]::WriteAllText($managerTemp,$managerText,$utf16LeBom)
+    $managerNormalized = [IO.File]::ReadAllText($managerTemp,[Text.Encoding]::Unicode)
+    if ($managerNormalized -cne $managerText) { throw 'Device manager UTF-16LE round-trip changed its text.' }
+    $managerTokens = $null
+    $managerErrors = $null
+    [System.Management.Automation.Language.Parser]::ParseFile($managerTemp,[ref]$managerTokens,[ref]$managerErrors) | Out-Null
+    if ($managerErrors.Count -gt 0) { throw "Current PowerShell parser rejected device manager: $($managerErrors[0].Message)" }
+    & $legacyPowerShell -NoProfile -ExecutionPolicy Bypass -File $validator -Path $managerTemp
+    if ($LASTEXITCODE -ne 0) { throw "Windows PowerShell 5.1 parser rejected device manager; exit code $LASTEXITCODE." }
+
+    Write-Host 'PASS: MicBridgeUI and Device Manager strict UTF-8 decode, UTF-16LE round-trip, PowerShell 5.1 parsing, and read-only discovery checks.'
 }
 finally {
     if (Test-Path -LiteralPath $tempRoot) { Remove-Item -LiteralPath $tempRoot -Recurse -Force }
