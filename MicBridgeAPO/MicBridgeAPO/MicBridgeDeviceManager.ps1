@@ -118,6 +118,62 @@ namespace MicBridge {
         [DllImport("ole32.dll")]
         private static extern int PropVariantClear(ref PropVariant value);
     }
+
+    public sealed class EndpointVerificationResult {
+        public string Status { get; set; }
+        public string EndpointId { get; set; }
+        public string Name { get; set; }
+        public string Detail { get; set; }
+    }
+
+    // The worker stays entirely in managed C#; no PowerShell scriptblock is run
+    // on a thread-pool thread. The WinForms UI polls the result on its UI thread.
+    public static class EndpointVerification {
+        private static readonly System.Collections.Concurrent.ConcurrentQueue<EndpointVerificationResult> Results =
+            new System.Collections.Concurrent.ConcurrentQueue<EndpointVerificationResult>();
+
+        public static void Begin(string endpointId) {
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate {
+                var result = new EndpointVerificationResult {
+                    Status = "EnumerationFailed",
+                    EndpointId = endpointId ?? String.Empty,
+                    Name = String.Empty,
+                    Detail = String.Empty
+                };
+                try {
+                    var devices = DeviceDiscovery.GetCaptureEndpoints();
+                    if (String.IsNullOrWhiteSpace(endpointId)) {
+                        result.Status = "NoSelection";
+                        result.Detail = "لم يتم تحديد جهاز. لم يُنفذ فصل أو تعديل لإعدادات Windows.";
+                    } else {
+                        var matches = Array.FindAll(devices, d =>
+                            String.Equals(d.Id, endpointId, StringComparison.OrdinalIgnoreCase));
+                        if (matches.Length != 1) {
+                            result.Status = "MissingOrAmbiguous";
+                            result.Detail = "تعذر العثور على Endpoint ID المحدد بصورة فريدة عند إعادة الفحص.";
+                        } else {
+                            result.Name = matches[0].Name ?? String.Empty;
+                            if (matches[0].State != 1) {
+                                result.Status = "NotActive";
+                                result.Detail = "الجهاز موجود لكنه غير نشط. حالة MMDevice: " + matches[0].State;
+                            } else {
+                                result.Status = "Verified";
+                                result.Detail = "تمت إعادة قراءة Endpoint ID وتأكيد أن الجهاز نشط. لم يبدأ تطبيق APO أو تعديل Registry.";
+                            }
+                        }
+                    }
+                } catch (Exception ex) {
+                    result.Status = "EnumerationFailed";
+                    result.Detail = ex.Message;
+                }
+                Results.Enqueue(result);
+            });
+        }
+
+        public static bool TryTakeResult(out EndpointVerificationResult result) {
+            return Results.TryDequeue(out result);
+        }
+    }
 }
 '@
     Add-Type -TypeDefinition $source -Language CSharp
@@ -327,17 +383,59 @@ function Refresh-Devices {
         $apply.Enabled = ($enumerationSucceeded -and $script:selectedIds.Count -le 1 -and ($script:selectedIds.Count -eq 0 -or $selectedActiveCount -eq 1))
     }
 }
+$progress = New-Object Windows.Forms.ProgressBar
+$progress.Location = New-Object Drawing.Point(18,574)
+$progress.Size = New-Object Drawing.Size(638,12)
+$progress.Anchor = 'Bottom,Left,Right'
+$progress.Style = 'Marquee'
+$progress.MarqueeAnimationSpeed = 28
+$progress.Visible = $false
+$form.Controls.Add($progress)
+
+$verificationTimer = New-Object Windows.Forms.Timer
+$verificationTimer.Interval = 100
+$verificationTimer.Add_Tick({
+    $result = $null
+    if (-not [MicBridge.EndpointVerification]::TryTakeResult([ref]$result)) { return }
+    $verificationTimer.Stop()
+    $progress.Visible = $false
+    $refresh.Enabled = $true
+    foreach ($card in $script:deviceCards) { $card.CheckBox.Enabled = $true }
+    $selectedActiveCount = @($script:selectedIds | Where-Object { $script:activeIds.Contains($_) }).Count
+    $apply.Enabled = ($script:selectedIds.Count -le 1 -and ($script:selectedIds.Count -eq 0 -or $selectedActiveCount -eq 1))
+    switch ([string]$result.Status) {
+        'Verified' {
+            $notice.Text = 'تم التحقق من الجهاز: ' + [string]$result.Name + ' · لم يتم تطبيق الربط بعد.'
+            [Windows.Forms.MessageBox]::Show(([string]$result.Detail + "`r`nEndpoint ID: " + [string]$result.EndpointId),'نتيجة التحقق',[Windows.Forms.MessageBoxButtons]::OK,[Windows.Forms.MessageBoxIcon]::Information) | Out-Null
+        }
+        'NoSelection' {
+            $notice.Text = [string]$result.Detail
+            [Windows.Forms.MessageBox]::Show([string]$result.Detail,'لا يوجد جهاز محدد',[Windows.Forms.MessageBoxButtons]::OK,[Windows.Forms.MessageBoxIcon]::Information) | Out-Null
+        }
+        default {
+            $notice.Text = 'تعذر التحقق: ' + [string]$result.Detail
+            [Windows.Forms.MessageBox]::Show(([string]$result.Detail + "`r`nEndpoint ID: " + [string]$result.EndpointId),'فشل التحقق',[Windows.Forms.MessageBoxButtons]::OK,[Windows.Forms.MessageBoxIcon]::Warning) | Out-Null
+        }
+    }
+})
 $refresh.Add_Click({ Refresh-Devices })
 $apply.Add_Click({
     if ($script:selectedIds.Count -gt 1) {
         [Windows.Forms.MessageBox]::Show('يمكن اختيار جهاز واحد فقط في هذه النسخة.','MicBridge') | Out-Null
         return
     }
-    if ($script:selectedIds.Count -eq 0) {
-        [Windows.Forms.MessageBox]::Show('تم تأكيد عدم اختيار أي جهاز في هذه الجلسة. فصل APO واستعادة إعدادات الجهاز ستُفعّلان عند اكتمال معاملة Endpoint ID؛ لم يتم تغيير إعدادات Windows.','MicBridge',[Windows.Forms.MessageBoxButtons]::OK,[Windows.Forms.MessageBoxIcon]::Information) | Out-Null
-        return
-    }
-    [Windows.Forms.MessageBox]::Show('تم تأكيد اختيار الجهاز لهذه الجلسة فقط. تطبيق الربط الفعلي سيُفعّل بعد اكتمال مسار Endpoint ID ومعاملة الاستعادة؛ لم يتم تغيير إعدادات Windows.','MicBridge',[Windows.Forms.MessageBoxButtons]::OK,[Windows.Forms.MessageBoxIcon]::Information) | Out-Null
+    if ($verificationTimer.Enabled) { return }
+    $requestedId = ''
+    if ($script:selectedIds.Count -eq 1) { $requestedId = @($script:selectedIds)[0] }
+    $refresh.Enabled = $false
+    $apply.Enabled = $false
+    foreach ($card in $script:deviceCards) { $card.CheckBox.Enabled = $false }
+    $progress.Visible = $true
+    $notice.Text = 'جارٍ إعادة فحص الجهاز والتحقق من Endpoint ID وحالته…'
+    $form.Refresh()
+    [MicBridge.EndpointVerification]::Begin($requestedId)
+    $verificationTimer.Start()
 })
 $form.Add_Shown({ Refresh-Devices })
+$form.Add_FormClosed({ $verificationTimer.Stop() })
 [void]$form.ShowDialog()
