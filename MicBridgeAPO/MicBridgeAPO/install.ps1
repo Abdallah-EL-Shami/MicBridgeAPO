@@ -3,7 +3,8 @@ param(
     [string]$DeviceName = 'AT2040USB',
     [string]$EndpointId = '',
     [string]$DllSource  = (Join-Path $PSScriptRoot 'MicBridgeAPO.dll'),
-    [switch]$PublisherSignatureVerified
+    [switch]$PublisherSignatureVerified,
+    [switch]$ApplicationSetupOnly
 )
 $ErrorActionPreference = 'Stop'
 
@@ -66,6 +67,7 @@ if ($expectedPackageDll.Count -ne 1 -or
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $isAdmin) {
     $a = "-NoProfile -ExecutionPolicy AllSigned -File `"$PSCommandPath`" -DeviceName `"$DeviceName`" -EndpointId `"$EndpointId`" -DllSource `"$DllSource`" -PublisherSignatureVerified"
+    if ($ApplicationSetupOnly) { $a += ' -ApplicationSetupOnly' }
     $elevatedProcess = $null
     try {
         $elevatedProcess = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -Verb RunAs -ArgumentList $a -Wait -PassThru -ErrorAction Stop
@@ -73,6 +75,69 @@ if (-not $isAdmin) {
     finally { Close-MBInstallProvenanceLeases -Verification $verifiedPackage }
     if ($null -eq $elevatedProcess) { exit 1 }
     exit ([int]$elevatedProcess.ExitCode)
+}
+
+# UI-only application setup is deliberately completed before installer diagnostics,
+# recovery locks, endpoint discovery, or any APO/Registry transaction is entered.
+if ($ApplicationSetupOnly) {
+    try {
+        $uiFiles = @(
+            @{ RelativePath='MicBridgeUI.ps1'; ShortcutName='MicBridge - الحالة.lnk'; Description='Open MicBridge status window' },
+            @{ RelativePath='MicBridgeDeviceManager.ps1'; ShortcutName='MicBridge - اختيار الأجهزة.lnk'; Description='Open MicBridge capture-device selection' }
+        )
+        $uiRoot = Join-Path $env:ProgramFiles 'MicBridgeAPO-UI'
+        $uiVersionRoot = Join-Path $uiRoot $verifiedPackage.ProductVersion
+        $desktop = [Environment]::GetFolderPath([Environment+SpecialFolder]::CommonDesktopDirectory)
+        if ([string]::IsNullOrWhiteSpace($desktop) -or -not (Test-Path -LiteralPath $desktop -PathType Container)) {
+            throw 'The common desktop directory is unavailable; UI shortcuts were not created.'
+        }
+        if (Test-Path -LiteralPath $uiVersionRoot) {
+            throw "The versioned UI destination already exists; refusing to overwrite existing files: $uiVersionRoot"
+        }
+        [void](New-Item -ItemType Directory -Path $uiVersionRoot -Force:$false -ErrorAction Stop)
+        $createdUiRoot = $true
+        foreach ($uiFile in $uiFiles) {
+            $record = @($verifiedPackage.VerifiedFiles | Where-Object {
+                [string]::Equals([string]$_.RelativePath,[string]$uiFile.RelativePath,[StringComparison]::OrdinalIgnoreCase)
+            })
+            if ($record.Count -ne 1) { throw "The signed manifest does not contain exactly one $($uiFile.RelativePath) entry." }
+            $destination = Join-Path $uiVersionRoot $uiFile.RelativePath
+            Copy-Item -LiteralPath ([string]$record[0].Path) -Destination $destination -ErrorAction Stop
+            $expectedHash = [string](@($verifiedPackage.VerifiedFiles | Where-Object {
+                [string]::Equals([string]$_.RelativePath,[string]$uiFile.RelativePath,[StringComparison]::OrdinalIgnoreCase)
+            })[0].Sha256)
+            $actualHash = (Get-FileHash -LiteralPath $destination -Algorithm SHA256 -ErrorAction Stop).Hash
+            if (-not [string]::Equals($actualHash,$expectedHash,[StringComparison]::OrdinalIgnoreCase)) {
+                throw "Copied UI file failed signed-manifest SHA-256 verification: $($uiFile.RelativePath)"
+            }
+            $copiedSignature = Get-AuthenticodeSignature -FilePath $destination
+            if ($copiedSignature.Status -notin @([Management.Automation.SignatureStatus]::Valid,[Management.Automation.SignatureStatus]::NotTrusted) -or
+                $null -eq $copiedSignature.SignerCertificate -or
+                $copiedSignature.SignerCertificate.Thumbprint -ne $trustedReleaseThumbprint -or
+                $copiedSignature.SignerCertificate.GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256) -ne $trustedReleaseCertificateSha256) {
+                throw "Copied UI script failed pinned publisher verification: $($uiFile.RelativePath)"
+            }
+            $shell = New-Object -ComObject WScript.Shell
+            try {
+                $shortcutPath = Join-Path $desktop $uiFile.ShortcutName
+                $shortcut = $shell.CreateShortcut($shortcutPath)
+                $shortcut.TargetPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+                $shortcut.Arguments = '-NoProfile -ExecutionPolicy AllSigned -WindowStyle Hidden -File "' + $destination + '"'
+                $shortcut.WorkingDirectory = $uiVersionRoot
+                $shortcut.Description = $uiFile.Description
+                $shortcut.Save()
+            }
+            finally {
+                if ($null -ne $shell) { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($shell) }
+            }
+        }
+        Write-Host "MicBridge UI installed and desktop shortcuts created: $uiVersionRoot"
+        Write-Host 'No microphone discovery, APO binding, Registry modification, or Audio service restart was performed.'
+        exit 0
+    }
+    finally {
+        Close-MBInstallProvenanceLeases -Verification $verifiedPackage
+    }
 }
 
 # Establish operation-specific diagnostics before acquiring locks or running preflight.
