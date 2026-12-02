@@ -148,6 +148,11 @@ if ($parseErrors.Count -gt 0) { throw "Windows PowerShell 5.1 parser rejected no
         $engineText -notmatch 'WideCharToMultiByte\(CP_UTF8') {
         throw 'APO runtime status must publish the actual endpoint identity obtained from its system-effects context.'
     }
+    if (-not $engineText.Contains('"ts=%llu\nstate=%s\nendpointId=%s') -or
+        $engineText.Contains('"ts=%llu\\nstate=%s\\nendpointId=%s') -or
+        -not $engineText.Contains("endpointIdUtf8[0] = '\0';")) {
+        throw 'APO status serialization must use real C++ newline escapes and a valid NUL terminator; literal backslash sequences corrupt status parsing.'
+    }
     if ($uiScript -notmatch '\$h\[''endpointId''\]' -or
         $uiScript -notmatch 'الجهاز المرتبط فعلياً') {
         throw 'Status UI must display the engine-reported endpoint identity, never infer it from the selected device.'
