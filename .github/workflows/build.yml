@@ -119,6 +119,9 @@ jobs:
       - name: Test read-only endpoint detach preflight plan (synthetic fixtures only)
         shell: pwsh
         run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBEndpointDetachPlan.ps1
+      - name: Test EndpointDetach recovery journal
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBEndpointDetachJournal.ps1
       - name: Test isolated endpoint registry rollback and crash recovery
         shell: pwsh
         run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBEndpointRegistryRollback.ps1
