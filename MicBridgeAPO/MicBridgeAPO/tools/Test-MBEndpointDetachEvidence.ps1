@@ -13,7 +13,7 @@ try {
     [IO.File]::WriteAllText($compositePath,(ConvertTo-Json $composite -Compress))
     $receipt=[pscustomobject]@{ReceiptIntegrityVerified=$true;MachineBound=$true;BaselineEvidenceSha256=(Get-FileHash $baselinePath -Algorithm SHA256).Hash;CompositeBaselineEvidenceSha256=(Get-FileHash $compositePath -Algorithm SHA256).Hash}
     $result=Test-MBEndpointDetachEvidence -ReceiptVerification $receipt -BaselinePath $baselinePath -CompositeBaselinePath $compositePath -ExpectedDeviceId $device
-    if (-not $result.IsReadOnly -or -not $result.EvidenceIntegrityVerified -or $result.Baseline.DeviceId -ne $device.ToString('D')) { throw 'FAIL: valid evidence was not accepted read-only.' }
+    if (-not $result.IsReadOnly -or -not $result.EvidenceIntegrityVerified -or $result.OwnershipProven -or $result.IsExecutionAuthorized -or $result.Baseline.DeviceId -ne $device.ToString('D')) { throw 'FAIL: valid evidence was not accepted read-only.' }
     $tamper=[IO.File]::ReadAllText($compositePath)+' '
     [IO.File]::WriteAllText($compositePath,$tamper)
     $rejected=$false
