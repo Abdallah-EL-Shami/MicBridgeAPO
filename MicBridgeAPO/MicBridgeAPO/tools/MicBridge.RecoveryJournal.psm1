@@ -41,7 +41,7 @@ function New-MBRecoveryJournal {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$Path,
-        [Parameter(Mandatory)][ValidateSet('InstallRollback','Uninstall')][string]$Operation,
+        [Parameter(Mandatory)][ValidateSet('InstallRollback','Uninstall','EndpointDetach')][string]$Operation,
         [Parameter(Mandatory)][guid]$DeviceId,
         [Parameter(Mandatory)][string[]]$StepIds,
         [guid]$TransactionId = [guid]::Empty
@@ -136,7 +136,7 @@ function Read-MBRecoveryJournal {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$Path,
-        [ValidateSet('InstallRollback','Uninstall')][string]$ExpectedOperation,
+        [ValidateSet('InstallRollback','Uninstall','EndpointDetach')][string]$ExpectedOperation,
         [guid]$ExpectedDeviceId,
         [string[]]$ExpectedStepIds,
         [switch]$NoPreviousFallback
@@ -157,7 +157,7 @@ function Read-MBRecoveryJournal {
         $parsedTransactionId = [guid]::Empty
         $created = [DateTime]::MinValue
         $updated = [DateTime]::MinValue
-        if ($j.SchemaVersion -ne 1 -or $j.Operation -notin @('InstallRollback','Uninstall') -or
+        if ($j.SchemaVersion -ne 1 -or $j.Operation -notin @('InstallRollback','Uninstall','EndpointDetach') -or
             -not [guid]::TryParse([string]$j.DeviceId,[ref]$parsedDeviceId) -or
             -not [guid]::TryParse([string]$j.TransactionId,[ref]$parsedTransactionId) -or
             -not [DateTime]::TryParse([string]$j.CreatedUtc,[ref]$created) -or
@@ -214,7 +214,7 @@ function Invoke-MBRecoveryStep {
         [Parameter(Mandatory)][string]$StepId,
         [Parameter(Mandatory)][scriptblock]$Action,
         [Parameter(Mandatory)][scriptblock]$Verify,
-        [ValidateSet('InstallRollback','Uninstall')][string]$ExpectedOperation,
+        [ValidateSet('InstallRollback','Uninstall','EndpointDetach')][string]$ExpectedOperation,
         [guid]$ExpectedDeviceId,
         [string[]]$ExpectedStepIds,
         [int]$LockTimeoutSeconds = 0
@@ -316,7 +316,7 @@ function Invoke-MBRecoveryPlan {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$Path,
-        [Parameter(Mandatory)][ValidateSet('InstallRollback','Uninstall')][string]$ExpectedOperation,
+        [Parameter(Mandatory)][ValidateSet('InstallRollback','Uninstall','EndpointDetach')][string]$ExpectedOperation,
         [Parameter(Mandatory)][guid]$ExpectedDeviceId,
         [Parameter(Mandatory)][string[]]$ExpectedStepIds,
         [Parameter(Mandatory)][hashtable]$Actions,
