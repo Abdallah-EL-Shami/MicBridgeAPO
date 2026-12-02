@@ -1,3 +1,3 @@
 @echo off
-echo Review INSTALL-TRUST-AR.md and manually verify the publisher before continuing.
-powershell.exe -NoProfile -ExecutionPolicy AllSigned -File "%~dp0install.ps1"
+echo SECURITY BLOCK: MicBridge installation is disabled until the independent native bootstrap launcher is implemented and verified.
+exit /b 78
