@@ -3,7 +3,8 @@ param(
     [string]$DeviceName = 'AT2040USB',
     [string]$EndpointId = '',
     [string]$DllSource  = (Join-Path $PSScriptRoot 'MicBridgeAPO.dll'),
-    [switch]$PublisherSignatureVerified
+    [switch]$PublisherSignatureVerified,
+    [switch]$ApplicationSetupOnly
 )
 $ErrorActionPreference = 'Stop'
 
@@ -53,6 +54,30 @@ if (-not $verifiedPackage.SignatureVerified -or -not $verifiedPackage.ManifestVe
     try { Close-MBInstallProvenanceLeases -Verification $verifiedPackage } catch {}
     throw 'Signed package verification did not return the required integrity evidence; installation was blocked.'
 }
+if ($ApplicationSetupOnly) {
+    # This branch is reachable only after manual publisher confirmation, all
+    # package PowerShell signatures, and the signed manifest/file pins succeed.
+    # UI staging does not acquire the APO transaction lock or bind an endpoint.
+    $setupScript = Join-Path $PSScriptRoot 'setup.ps1'
+    if (-not (Test-Path -LiteralPath $setupScript -PathType Leaf)) {
+        Close-MBInstallProvenanceLeases -Verification $verifiedPackage
+        throw 'Verified application setup script is missing.'
+    }
+    try {
+        $setupArguments = '-NoProfile -ExecutionPolicy AllSigned -File "{0}" -PublisherSignatureVerified' -f $setupScript
+        $setupProcess = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\\WindowsPowerShell\\v1.0\\powershell.exe') -ArgumentList $setupArguments -Wait -PassThru -ErrorAction Stop
+        if ($null -eq $setupProcess -or $setupProcess.ExitCode -ne 0) {
+            $code = if ($null -eq $setupProcess) { 'no process result' } else { [string]$setupProcess.ExitCode }
+            throw "Verified application setup failed: $code."
+        }
+    }
+    finally {
+        Close-MBInstallProvenanceLeases -Verification $verifiedPackage
+    }
+    Write-Host 'Application setup completed. APO binding was not attempted.'
+    exit 0
+}
+
 $expectedPackageDll = @($verifiedPackage.VerifiedFiles | Where-Object {
     [string]::Equals([string]$_.RelativePath,'MicBridgeAPO.dll',[StringComparison]::OrdinalIgnoreCase)
 })
