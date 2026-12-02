@@ -3,20 +3,59 @@
 $ErrorActionPreference = 'Stop'
 
 # UI/discovery diagnostics are deliberately outside the audio real-time callback.
-$script:uiLogPath = Join-Path $env:ProgramData 'MicBridgeAPO\\MicBridge-UI.log'
-function Write-UiLog {
-    param([string]$Stage,[string]$Outcome,[string]$Detail='')
-    $line = '{0} [PID={1}] [TID={2}] stage={3} outcome={4} {5}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss.fff'),$PID,[Threading.Thread]::CurrentThread.ManagedThreadId,$Stage,$Outcome,$Detail
+# Select a writable durable log before showing the UI. ProgramData is preferred;
+# TEMP is an explicit fallback, never a silent loss of diagnostic events.
+$script:uiLogPrimaryPath = Join-Path (Join-Path $env:ProgramData 'MicBridgeAPO') 'MicBridge-UI.log'
+$script:uiLogFallbackPath = Join-Path $env:TEMP 'MicBridgeAPO-MicBridge-UI.log'
+$script:uiLogPath = $null
+function Test-UiLogPath {
+    param([Parameter(Mandatory=$true)][string]$Path)
+    $directory = Split-Path -Parent $Path
+    if (-not (Test-Path -LiteralPath $directory -PathType Container)) {
+        [void](New-Item -ItemType Directory -Path $directory -Force -ErrorAction Stop)
+    }
+    $stream = New-Object IO.FileStream($Path,[IO.FileMode]::Append,[IO.FileAccess]::Write,[IO.FileShare]::ReadWrite)
+    $stream.Dispose()
+}
+try {
+    Test-UiLogPath -Path $script:uiLogPrimaryPath
+    $script:uiLogPath = $script:uiLogPrimaryPath
+} catch {
+    $primaryLogError = $_.Exception.ToString()
     try {
-        $directory = Split-Path -Parent $script:uiLogPath
-        if (-not (Test-Path -LiteralPath $directory)) { [void](New-Item -ItemType Directory -Path $directory -Force -ErrorAction Stop) }
-        Add-Content -LiteralPath $script:uiLogPath -Value $line -Encoding UTF8 -ErrorAction Stop
+        Test-UiLogPath -Path $script:uiLogFallbackPath
+        $script:uiLogPath = $script:uiLogFallbackPath
     } catch {
-        # Keep UI operation available if ProgramData logging is denied; expose the logging failure in the debugger.
-        [Diagnostics.Debug]::WriteLine(('MicBridge UI log write failed: {0}; original={1}' -f $_.Exception.Message,$line))
+        throw "MicBridge Device Manager cannot start because neither diagnostic log is writable. Primary='$script:uiLogPrimaryPath'; PrimaryError='$primaryLogError'; Fallback='$script:uiLogFallbackPath'; FallbackError='$($_.Exception.ToString())'"
     }
 }
-Write-UiLog -Stage 'UI.Startup' -Outcome 'ENTER' -Detail ('script={0}' -f $PSCommandPath)
+$script:uiLogSequence = [long]0
+function Write-UiLog {
+    param([Parameter(Mandatory=$true)][string]$Stage,[Parameter(Mandatory=$true)][string]$Outcome,[string]$Detail='')
+    $sequence = [System.Threading.Interlocked]::Increment([ref]$script:uiLogSequence)
+    $safeStage = ($Stage -replace '[\r\n\t]+',' ').Trim()
+    $safeOutcome = ($Outcome -replace '[\r\n\t]+',' ').Trim()
+    $safeDetail = ($Detail -replace '[\r\n\t]+',' ').Trim()
+    $line = '{0} seq={1} [PID={2}] [TID={3}] stage="{4}" outcome="{5}" detail="{6}"' -f [DateTimeOffset]::Now.ToString('o'),$sequence,$PID,[Threading.Thread]::CurrentThread.ManagedThreadId,($safeStage -replace '"','\"'),($safeOutcome -replace '"','\"'),($safeDetail -replace '"','\"')
+    try {
+        Add-Content -LiteralPath $script:uiLogPath -Value $line -Encoding UTF8 -ErrorAction Stop
+    } catch {
+        $writeError = $_.Exception.ToString()
+        if ([string]::Equals($script:uiLogPath,$script:uiLogPrimaryPath,[StringComparison]::OrdinalIgnoreCase)) {
+            try {
+                Test-UiLogPath -Path $script:uiLogFallbackPath
+                $script:uiLogPath = $script:uiLogFallbackPath
+                Add-Content -LiteralPath $script:uiLogPath -Value ('{0} seq={1} [PID={2}] stage="Logging.Failover" outcome="FALLBACK" detail="Primary log write failed: {3}"' -f [DateTimeOffset]::Now.ToString('o'),$sequence,$PID,($writeError -replace '[\r\n\t]+',' ' -replace '"','\"')) -Encoding UTF8 -ErrorAction Stop
+                Add-Content -LiteralPath $script:uiLogPath -Value $line -Encoding UTF8 -ErrorAction Stop
+            } catch {
+                throw "MicBridge diagnostic logging failed on both destinations. Primary='$script:uiLogPrimaryPath'; Fallback='$script:uiLogFallbackPath'; PrimaryError='$writeError'; FallbackError='$($_.Exception.ToString())'"
+            }
+        } else {
+            throw "MicBridge diagnostic log write failed. Path='$script:uiLogPath'; Error='$writeError'"
+        }
+    }
+}
+Write-UiLog -Stage 'UI.Startup' -Outcome 'ENTER' -Detail ('script={0}; logPath={1}' -f $PSCommandPath,$script:uiLogPath)
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [Windows.Forms.Application]::EnableVisualStyles()
