@@ -152,7 +152,7 @@ function Set-RoundedCorners($control, [int]$radius = 16) {
 }
 function New-Card([int]$x,[int]$y,[int]$w,[int]$h) {
     $p = New-Object Windows.Forms.Panel
-    $p.Location = New-Object Drawing.Point($x,$y)
+    $p.Location = New-Object Drawing.Point($x,($y + 48))
     $p.Size = New-Object Drawing.Size($w,$h)
     $p.BackColor = [Drawing.Color]::FromArgb(22,32,51)
     $p.Padding = New-Object Windows.Forms.Padding(12)
@@ -227,7 +227,7 @@ $lblWarn.ForeColor = [Drawing.Color]::FromArgb(255,184,112)
 $lblWarn.Text = ''
 
 $btn = New-Object Windows.Forms.Button
-$btn.Location = New-Object Drawing.Point(18, 484)
+$btn.Location = New-Object Drawing.Point(18, 532)
 $btn.Size = New-Object Drawing.Size(538, 40)
 $btn.Font = New-Object Drawing.Font('Segoe UI Semibold', 10)
 $btn.FlatStyle = [Windows.Forms.FlatStyle]::Flat
