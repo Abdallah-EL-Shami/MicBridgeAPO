@@ -141,6 +141,17 @@ if ($parseErrors.Count -gt 0) { throw "Windows PowerShell 5.1 parser rejected no
     if ($managerText -notmatch '\$script:selectedIds\.Count\s+-eq\s+0' -or $managerText -notmatch 'عدم اختيار أي جهاز') {
         throw 'Device manager does not provide an explicit empty-selection path for detaching all endpoints.'
     }
+    $enginePath = Join-Path $repoRoot 'MicBridgeAPO/MicBridgeAPO/src/MicBridgeAPO.cpp'
+    $engineText = [IO.File]::ReadAllText($enginePath)
+    if ($engineText -notmatch 'endpointId=%s' -or
+        $engineText -notmatch 'm_hasEndpointId\s*&&\s*m_endpointId\[0\]' -or
+        $engineText -notmatch 'WideCharToMultiByte\(CP_UTF8') {
+        throw 'APO runtime status must publish the actual endpoint identity obtained from its system-effects context.'
+    }
+    if ($uiScript -notmatch '\$h\[''endpointId''\]' -or
+        $uiScript -notmatch 'الجهاز المرتبط فعلياً') {
+        throw 'Status UI must display the engine-reported endpoint identity, never infer it from the selected device.'
+    }
     $managerTemp = Join-Path $tempRoot 'MicBridgeDeviceManager.ps1'
     [IO.File]::WriteAllText($managerTemp,$managerText,$utf16LeBom)
     $managerNormalized = [IO.File]::ReadAllText($managerTemp,[Text.Encoding]::Unicode)
