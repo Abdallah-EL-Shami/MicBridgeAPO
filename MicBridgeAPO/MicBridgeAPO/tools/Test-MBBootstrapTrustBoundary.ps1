@@ -156,9 +156,6 @@ if ($readiness -notmatch '(?im)Bootstrap trust boundary \(not yet closed\)' -or
 
 Write-Host 'PASS: Current bootstrap limitation is explicitly detected and not misrepresented as independently trusted. Static ordering, release-signing contracts, native fail-closed scaffold wiring, and the launcher design/status were also checked.'
 Write-Host 'LIMIT: this test documents a known unresolved bootstrap flaw. It does not establish trust, validate Windows trust-store state, or authorize production installation.'
- -or
-    $batch -notmatch '(?is)independently verified the publisher') {
-    throw 'FAIL: install.bat must require an explicit publisher-confirmation response and invoke only the package-relative AllSigned install.ps1 UI-setup mode.'
 }
 
 $signatureLoopIndex = $installer.IndexOf('foreach ($scriptFile in $packageScripts)',[StringComparison]::Ordinal)
