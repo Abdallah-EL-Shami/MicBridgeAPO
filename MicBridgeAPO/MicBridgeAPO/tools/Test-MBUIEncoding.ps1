@@ -79,24 +79,34 @@ if ($parseErrors.Count -gt 0) { throw "Windows PowerShell 5.1 parser rejected no
     if ($managerText -notmatch '\$script:selectedIds\.Contains' -or $managerText -notmatch 'CheckBox') {
         throw 'Device manager does not retain explicit per-endpoint checkbox selection.'
     }
-    # Dark rounded Windows 10 visual contract: custom borderless chrome,
-    # rounded region, draggable title bar and readable dark-theme foregrounds.
-    if ($uiScript -notmatch "\\$form\\.FormBorderStyle\\s*=\\s*'None'" -or
-        $uiScript -notmatch 'MicBridgeWindowDrag' -or
-        $uiScript -notmatch '\\$form\\.Add_Resize' -or
-        $uiScript -notmatch 'AddArc\\(0,0' -or
-        $uiScript -notmatch 'FromArgb\\(8,14,27\\)' -or
-        $uiScript -notmatch 'FromArgb\\(235,242,255\\)') {
-        throw 'Status UI is missing its dark rounded custom Windows window chrome or readable foreground palette.'
+    # Dark rounded Windows 10 visual contract: use literal checks so
+    # PowerShell does not expand UI variable names while parsing regex strings.
+    $statusVisualMarkers = @(
+        '$form.FormBorderStyle = ''None''',
+        'MicBridgeWindowDrag',
+        '$form.Add_Resize',
+        'AddArc(0,0',
+        'FromArgb(8,14,27)',
+        'FromArgb(235,242,255)'
+    )
+    foreach ($marker in $statusVisualMarkers) {
+        if (-not $uiScript.Contains($marker)) {
+            throw "Status UI is missing required dark rounded window marker: $marker"
+        }
     }
-    if ($managerText -notmatch "\\$form\\.FormBorderStyle\\s*=\\s*'None'" -or
-        $managerText -notmatch 'MicBridgeDeviceWindowDrag' -or
-        $managerText -notmatch '\\$form\\.Add_Resize' -or
-        $managerText -notmatch 'AddArc\\(0,0' -or
-        $managerText -notmatch 'FromArgb\\(8,14,27\\)' -or
-        $managerText -notmatch 'FromArgb\\(235,242,255\\)' -or
-        $managerText -notmatch '\\$title\\.ForeColor\\s*=\\s*\\[Drawing\\.Color\\]::FromArgb\\(235,242,255\\)') {
-        throw 'Device manager is missing dark rounded custom window chrome or readable dark-theme heading contrast.'
+    $deviceVisualMarkers = @(
+        '$form.FormBorderStyle = ''None''',
+        'MicBridgeDeviceWindowDrag',
+        '$form.Add_Resize',
+        'AddArc(0,0',
+        'FromArgb(8,14,27)',
+        'FromArgb(235,242,255)',
+        '$title.ForeColor = [Drawing.Color]::FromArgb(235,242,255)'
+    )
+    foreach ($marker in $deviceVisualMarkers) {
+        if (-not $managerText.Contains($marker)) {
+            throw "Device manager is missing required dark rounded window marker: $marker"
+        }
     }
     if ($managerText -notmatch 'function Show-StatusWindow' -or
         $managerText -notmatch '\$statusButton\.Add_Click\(\{ Show-StatusWindow \}\)' -or
