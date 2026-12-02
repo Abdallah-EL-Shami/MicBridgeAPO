@@ -16,7 +16,17 @@ $ErrorActionPreference = 'Stop'
 $trustedReleaseThumbprint = '29BAC42BFC53F2586559A9B95D1FEEB658E8891A'
 $trustedReleaseCertificateSha256 = 'CF4104CA62A9A1384DE546B41B82E5C336462764AEA30488815922105EF7D369'
 if (-not $PublisherSignatureVerified) {
-    throw 'Bootstrap trust has not been manually confirmed. First inspect install.ps1 with Get-AuthenticodeSignature and compare the signer thumbprint; then rerun with -PublisherSignatureVerified. No elevation or installation was attempted.'
+    Write-Host ''
+    Write-Host 'Independent publisher verification is required before continuing.' -ForegroundColor Yellow
+    Write-Host ('Expected signer SHA-1:   ' + $trustedReleaseThumbprint)
+    Write-Host ('Expected signer SHA-256: ' + $trustedReleaseCertificateSha256)
+    Write-Host 'First compare BOTH values with the independently published INSTALL-TRUST-AR.md instructions.'
+    Write-Host 'Do not confirm if the signature is missing, invalid, or either fingerprint differs.'
+    $publisherConfirmation = Read-Host 'After completing that independent comparison, type VERIFIED to continue'
+    if ($publisherConfirmation -cne 'VERIFIED') {
+        throw 'Bootstrap trust was not manually confirmed. No elevation or installation was attempted.'
+    }
+    $PublisherSignatureVerified = $true
 }
 $packageScripts = @(Get-ChildItem -LiteralPath $PSScriptRoot -File -Recurse -Force -ErrorAction Stop |
     Where-Object { $_.Extension -in @('.ps1','.psm1') })
