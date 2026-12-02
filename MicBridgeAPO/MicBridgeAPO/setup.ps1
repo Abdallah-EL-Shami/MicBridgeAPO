@@ -1,4 +1,5 @@
 # MicBridge application staging only.
+param([switch]$PublisherSignatureVerified)
 # No microphone discovery, endpoint selection, APO registration, Registry edits,
 # or Windows Audio restart occurs in this script.
 $ErrorActionPreference = 'Stop'
@@ -9,6 +10,10 @@ $stageVerification = $null
 $stagingCreated = $false
 $dataDir = Join-Path $env:ProgramData 'MicBridgeAPO'
 $setupLog = Join-Path $dataDir 'Setup.log'
+
+if (-not $PublisherSignatureVerified) {
+    throw 'Bootstrap trust has not been manually confirmed. Inspect the signed install.ps1 publisher fingerprint independently, then rerun setup with -PublisherSignatureVerified.'
+}
 
 function Write-SetupLog([string]$Level,[string]$Message) {
     $line = '{0} [{1}] {2}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss.fff'),$Level,$Message
