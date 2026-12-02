@@ -111,8 +111,17 @@ if ($parseErrors.Count -gt 0) { throw "Windows PowerShell 5.1 parser rejected no
     if ($managerText -notmatch 'function Show-StatusWindow' -or
         $managerText -notmatch '\$statusButton\.Add_Click\(\{ Show-StatusWindow \}\)' -or
         $managerText -notmatch 'MicBridge · حالة الأجهزة' -or
-        $managerText -notmatch '\$form\.Add_Shown\(\{ Refresh-Devices; Show-StatusWindow \}\)') {
-        throw 'Device manager must open the separate status dashboard at startup and keep its explicit reopen action.'
+        $managerText -notmatch '\$form\.Add_Shown\(\{ Refresh-Devices \}\)' -or
+        $managerText -match '\$form\.Add_Shown\(\{[^}]*Show-StatusWindow') {
+        throw 'Device manager must keep the status dashboard independent and open it only through its explicit status button.'
+    }
+    if ($managerText -notmatch '\$script:statusForm\.Show\(\)' -or
+        $managerText -match '\$script:statusForm\.Show\(\$form\)') {
+        throw 'Status dashboard must be an independent top-level window, not owned by the device manager.'
+    }
+    if ($managerText -notmatch 'Show-TransientNotice' -or
+        $managerText -notmatch 'تم التحقق بنجاح') {
+        throw 'Verification feedback must be transient and non-modal.'
     }
     if ($managerText -notmatch 'function Update-StatusWindow' -or
         $managerText -notmatch '\$script:lastVerificationResult = \$result' -or
