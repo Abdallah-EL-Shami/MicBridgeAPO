@@ -124,14 +124,23 @@ namespace MicBridge {
         private static readonly Guid FriendlyNameFormat = new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0");
         private const int VT_LPWSTR = 31;
         private const int VT_BSTR = 8;
+        private const uint DEVICE_STATE_ACTIVE = 0x1;
+        private const uint DEVICE_STATE_ALL = 0xF;
 
+        // The visible device list mirrors active Recording endpoints. Verification
+        // deliberately uses the all-states overload so a disabled endpoint is
+        // distinguished from an endpoint that disappeared.
         public static CaptureEndpoint[] GetCaptureEndpoints() {
+            return GetCaptureEndpoints(DEVICE_STATE_ACTIVE);
+        }
+
+        public static CaptureEndpoint[] GetCaptureEndpoints(uint stateMask) {
             object instance = Activator.CreateInstance(Type.GetTypeFromCLSID(EnumeratorClsid));
             IMMDeviceEnumerator enumerator = (IMMDeviceEnumerator)instance;
             IMMDeviceCollection collection = null;
             var results = new List<CaptureEndpoint>();
             try {
-                Marshal.ThrowExceptionForHR(enumerator.EnumAudioEndpoints(1, 0xF, out collection));
+                Marshal.ThrowExceptionForHR(enumerator.EnumAudioEndpoints(1, stateMask, out collection));
                 uint count;
                 Marshal.ThrowExceptionForHR(collection.GetCount(out count));
                 for (uint i = 0; i < count; i++) {
@@ -203,7 +212,7 @@ namespace MicBridge {
                     Detail = String.Empty
                 };
                 try {
-                    var devices = DeviceDiscovery.GetCaptureEndpoints();
+                    var devices = DeviceDiscovery.GetCaptureEndpoints(0xF);
                     if (String.IsNullOrWhiteSpace(endpointId)) {
                         result.Status = "NoSelection";
                         result.FailureStage = "EndpointVerification.Selection";
@@ -253,6 +262,7 @@ $script:activeIds = New-Object 'System.Collections.Generic.HashSet[string]' ([St
 $script:deviceCards = @()
 $script:cachedDevices = @()
 $script:lastVerificationResult = $null
+$script:lastApplyResult = $null
 $script:statusForm = $null
 $script:statusSummaryLabel = $null
 $script:statusDeviceList = $null
@@ -372,8 +382,10 @@ function Update-StatusWindow {
         $script:statusSummaryLabel.Text = 'التحقق: لم يبدأ بعد  |  حالة APO: لم يتم تطبيقه أو تأكيد تشغيله'
     } elseif ([string]$result.Status -eq 'Verifying') {
         $script:statusSummaryLabel.Text = 'التحقق: جارٍ فحص Endpoint ID  |  حالة APO: لم يتم تطبيقه'
+    } elseif ($null -ne $script:lastApplyResult -and [string]$script:lastApplyResult.Status -eq 'Applied') {
+        $script:statusSummaryLabel.Text = 'التحقق: ناجح  |  ربط APO: تم تأكيده في Registry للجهاز المحدد'
     } elseif ([string]$result.Status -eq 'Verified') {
-        $script:statusSummaryLabel.Text = 'التحقق: هوية الجهاز ونشاطه مؤكّدان فقط  |  حالة APO: لم يتم تطبيقه'
+        $script:statusSummaryLabel.Text = 'التحقق: هوية الجهاز ونشاطه مؤكّدان فقط  |  ربط APO: لم يتم تأكيده بعد'
     } else {
         $script:statusSummaryLabel.Text = ('التحقق: {0}  |  حالة APO: غير مؤكدة' -f [string]$result.Status)
     }
@@ -647,6 +659,7 @@ function Refresh-Devices {
                 # Any selection change invalidates the previous verification. The
                 # Apply action stays hidden until this exact endpoint is re-verified.
                 $script:lastVerificationResult = $null
+                $script:lastApplyResult = $null
                 $apply.Enabled = $false
                 $apply.Visible = $false
                 $countLabel.Text = ('تم تحديد {0} جهاز' -f $script:selectedIds.Count)
@@ -776,6 +789,52 @@ function Start-EndpointVerification {
 }
 $refresh.Add_Click({ Refresh-Devices })
 $statusButton.Add_Click({ Show-StatusWindow })
+function Test-AppliedEndpointBinding([string]$EndpointId) {
+    $separator = $EndpointId.LastIndexOf('#')
+    if ($separator -lt 0 -or $separator -ge ($EndpointId.Length - 1)) {
+        return [pscustomobject]@{ Success=$false; Detail='Endpoint ID format is not recognized.'; RegistryDeviceId='' }
+    }
+
+    $registryDeviceId = $EndpointId.Substring($separator + 1)
+    $captureKey = Join-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture' $registryDeviceId
+    $fxKey = Join-Path $captureKey 'FxProperties'
+    $comClsid = '{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}'
+    $comServerKey = 'HKLM:\SOFTWARE\Classes\CLSID\' + $comClsid + '\InprocServer32'
+    $apoRegistrationKey = 'HKLM:\SOFTWARE\Classes\AudioEngine\AudioProcessingObjects\' + $comClsid
+    $compositeValueName = '{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},15'
+
+    try {
+        $device = Get-ItemProperty -LiteralPath $captureKey -Name DeviceState -ErrorAction Stop
+        if ([uint32]$device.DeviceState -ne 1) {
+            return [pscustomobject]@{ Success=$false; Detail=('Selected endpoint is no longer active (DeviceState={0}).' -f $device.DeviceState); RegistryDeviceId=$registryDeviceId }
+        }
+
+        $fx = Get-ItemProperty -LiteralPath $fxKey -Name $compositeValueName -ErrorAction Stop
+        $fxProperty = $fx.PSObject.Properties[$compositeValueName]
+        $efxChain = @()
+        if ($null -ne $fxProperty) { $efxChain = @($fxProperty.Value | ForEach-Object { [string]$_ }) }
+        if (-not (@($efxChain | Where-Object { [string]::Equals($_,$comClsid,[StringComparison]::OrdinalIgnoreCase) }).Count -eq 1)) {
+            return [pscustomobject]@{ Success=$false; Detail='MicBridge CLSID was not found exactly once in the selected endpoint CompositeFX chain.'; RegistryDeviceId=$registryDeviceId }
+        }
+
+        if (-not (Test-Path -LiteralPath $comServerKey -PathType Container) -or
+            -not (Test-Path -LiteralPath $apoRegistrationKey -PathType Container)) {
+            return [pscustomobject]@{ Success=$false; Detail='Machine-wide MicBridge COM/APO registration is incomplete.'; RegistryDeviceId=$registryDeviceId }
+        }
+        $comServer = Get-Item -LiteralPath $comServerKey -ErrorAction Stop
+        $registeredDll = [string]$comServer.GetValue('')
+        $expectedDll = Join-Path $env:ProgramFiles 'MicBridgeAPO\MicBridgeAPO.dll'
+        if (-not [string]::Equals([IO.Path]::GetFullPath($registeredDll),[IO.Path]::GetFullPath($expectedDll),[StringComparison]::OrdinalIgnoreCase) -or
+            -not (Test-Path -LiteralPath $expectedDll -PathType Leaf)) {
+            return [pscustomobject]@{ Success=$false; Detail=('COM server path does not resolve to the installed MicBridge DLL. Registered={0}' -f $registeredDll); RegistryDeviceId=$registryDeviceId }
+        }
+
+        return [pscustomobject]@{ Success=$true; Detail='Exact endpoint EFX chain, active device state, and COM/APO registration were independently read back.'; RegistryDeviceId=$registryDeviceId }
+    } catch {
+        return [pscustomobject]@{ Success=$false; Detail=('Post-install Registry verification failed: ' + $_.Exception.Message); RegistryDeviceId=$registryDeviceId }
+    }
+}
+
 $apply.Add_Click({
     if ($null -eq $script:lastVerificationResult -or [string]$script:lastVerificationResult.Status -ne 'Verified' -or $script:selectedIds.Count -ne 1) {
         [Windows.Forms.MessageBox]::Show('يجب إكمال التحقق بنجاح قبل تطبيق المعالجة.','MicBridge') | Out-Null
@@ -784,7 +843,7 @@ $apply.Add_Click({
     $requestedId = [string]@($script:selectedIds)[0]
     # Re-enumerate immediately before consent/elevation; the cached list may be stale.
     try {
-        $applyDevices = @([MicBridge.DeviceDiscovery]::GetCaptureEndpoints())
+        $applyDevices = @([MicBridge.DeviceDiscovery]::GetCaptureEndpoints(0xF))
     } catch {
         $script:lastVerificationResult = $null
         $apply.Enabled = $false
@@ -859,7 +918,15 @@ $apply.Add_Click({
             throw "انتهى المثبّت برمز خطأ $($process.ExitCode). راجع Install.log وRecovery.log."
         }
         Write-UiLog -Stage 'Apply.Installer' -Outcome 'SUCCESS' -Detail ('endpointId="{0}" exitCode=0' -f $requestedId)
-        Show-TransientNotice 'اكتمل تنفيذ المثبّت؛ تحقق من حالة محرك الصوت لإثبات التشغيل.'
+        $bindingCheck = Test-AppliedEndpointBinding -EndpointId $requestedId
+        if (-not $bindingCheck.Success) {
+            Write-UiLog -Stage 'Apply.PostInstallVerification' -Outcome 'FAIL' -Detail ('endpointId="{0}" registryDeviceId="{1}" detail="{2}"' -f $requestedId,$bindingCheck.RegistryDeviceId,($bindingCheck.Detail -replace '"','\\"'))
+            throw ('انتهى المثبّت بنجاح، لكن تعذر إثبات ربط APO بالجهاز المحدد: ' + $bindingCheck.Detail)
+        }
+        $script:lastApplyResult = [pscustomobject]@{ Status='Applied'; EndpointId=$requestedId; RegistryDeviceId=$bindingCheck.RegistryDeviceId; Detail=$bindingCheck.Detail }
+        Write-UiLog -Stage 'Apply.PostInstallVerification' -Outcome 'VERIFIED' -Detail ('endpointId="{0}" registryDeviceId="{1}" detail="{2}"' -f $requestedId,$bindingCheck.RegistryDeviceId,($bindingCheck.Detail -replace '"','\\"'))
+        Update-StatusWindow
+        Show-TransientNotice 'تم التثبيت والتحقق من تسجيل APO على الجهاز المحدد. حالة المعالجة الحية تظهر عند استخدام الميكروفون.'
     } catch {
         Write-UiLog -Stage 'Apply.Exception' -Outcome 'FAIL' -Detail ('endpointId="{0}" HRESULT=0x{1:X8} message="{2}"' -f $requestedId,$_.Exception.HResult,($_.Exception.Message -replace '"','\"'))
         Show-TransientNotice ('فشل تطبيق المعالجة: ' + $_.Exception.Message)
