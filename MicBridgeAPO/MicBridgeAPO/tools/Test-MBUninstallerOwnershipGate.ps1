@@ -44,4 +44,24 @@ $receiptGateText = $source.Substring($receiptModuleLoad,[Math]::Max(0,$receiptBe
 foreach ($required in @('$candidateResult.InstalledFilesVerified','$candidateResult.OwnershipProven -or $candidateResult.ComOwnershipProven','$candidateResult.IsExecutionAuthorized','$candidateResult.InstallRoot')) {
     if (-not $receiptGateText.Contains($required)) { throw "FAIL: receipt gate is missing required verification/safety invariant: $required" }
 }
+
+# Package trust must precede elevation, imports, logging, and recovery locks.
+$publisherGate = $source.IndexOf('if (-not $PublisherSignatureVerified)',[StringComparison]::Ordinal)
+$scriptSignature = $source.IndexOf('Get-AuthenticodeSignature -FilePath $scriptFile.FullName',[StringComparison]::Ordinal)
+$manifestImport = $source.IndexOf('Import-Module -Name $provenanceVerifier',[StringComparison]::Ordinal)
+$manifestVerify = $source.IndexOf('Test-MBInstallProvenanceManifest',[StringComparison]::Ordinal)
+$elevation = $source.IndexOf('Start-Process -FilePath',[StringComparison]::Ordinal)
+$logCreation = $source.IndexOf('function Resolve-MBLogPath',[StringComparison]::Ordinal)
+$recoveryImport = $source.IndexOf('Import-Module -Name $recoveryModule',[StringComparison]::Ordinal)
+$operationLock = $source.IndexOf('Enter-MBRecoveryOperationLock',[StringComparison]::Ordinal)
+if ($publisherGate -lt 0 -or $scriptSignature -le $publisherGate -or $manifestImport -le $scriptSignature -or
+    $manifestVerify -le $manifestImport -or $elevation -le $manifestVerify -or
+    $logCreation -le $manifestVerify -or $recoveryImport -le $manifestVerify -or $operationLock -le $recoveryImport) {
+    throw 'FAIL: signed package/publisher verification must precede elevation, log creation, recovery module import, and operation lock acquisition.'
+}
+$preTrust = $source.Substring(0,$manifestVerify)
+if ($preTrust -match '(?im)\\b(Start-Process|New-Item|Add-Content|Enter-MBRecoveryOperationLock)\\b') {
+    throw 'FAIL: uninstaller performs a process launch, file/log creation, or lock acquisition before signed package verification.'
+}
+
 Write-Host 'PASS: uninstaller parses and refuses to proceed before journal or system mutation unless independent ownership evidence is explicitly Proven.'
