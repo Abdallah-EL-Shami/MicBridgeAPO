@@ -26,8 +26,13 @@ if ($launcher -notmatch '(?i)-ExecutionPolicy AllSigned' -or
     $launcher -match '(?i)-ExecutionPolicy Bypass') {
     throw "FAIL: the application setup launcher must require manual publisher confirmation and enter through the package-rooted AllSigned install.ps1 trust gate."
 }
-if ($installer -notmatch '(?s)if \(\$ApplicationSetupOnly\).*?Start-Process -FilePath.*?setup[.]ps1.*?-PublisherSignatureVerified.*?Close-MBInstallProvenanceLeases') {
-    throw 'FAIL: UI-only setup must be delegated only after installer signature/manifest verification and must close pinned package leases.'
+$uiSetupIndex = $installer.IndexOf('if ($ApplicationSetupOnly)',[StringComparison]::Ordinal)
+$uiSetupScriptIndex = $installer.IndexOf("$setupScript = Join-Path $PSScriptRoot 'setup.ps1'",[StringComparison]::Ordinal)
+$uiSetupLaunchIndex = $installer.IndexOf('$setupProcess = Start-Process -FilePath',[StringComparison]::Ordinal)
+$uiSetupLeaseCloseIndex = $installer.IndexOf('Close-MBInstallProvenanceLeases -Verification $verifiedPackage',$uiSetupLaunchIndex)
+if ($uiSetupIndex -le $manifestVerifyIndex -or $uiSetupScriptIndex -le $uiSetupIndex -or
+    $uiSetupLaunchIndex -le $uiSetupScriptIndex -or $uiSetupLeaseCloseIndex -le $uiSetupLaunchIndex) {
+    throw 'FAIL: UI-only setup must branch only after manifest verification, launch the verified setup script, and release pinned package leases afterward.'
 }
 foreach ($required in @(
     'Get-AuthenticodeSignature',
