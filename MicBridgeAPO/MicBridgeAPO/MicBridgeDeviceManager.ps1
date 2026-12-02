@@ -92,7 +92,7 @@ namespace MicBridge {
             IMMDeviceCollection collection = null;
             var results = new List<CaptureEndpoint>();
             try {
-                Marshal.ThrowExceptionForHR(enumerator.EnumAudioEndpoints(1, 0xB, out collection));
+                Marshal.ThrowExceptionForHR(enumerator.EnumAudioEndpoints(1, 0xF, out collection));
                 uint count;
                 Marshal.ThrowExceptionForHR(collection.GetCount(out count));
                 for (uint i = 0; i < count; i++) {
@@ -178,9 +178,15 @@ namespace MicBridge {
                             result.Detail = "تعذر العثور على Endpoint ID المحدد بصورة فريدة عند إعادة الفحص.";
                         } else {
                             result.Name = matches[0].Name ?? String.Empty;
-                            result.Status = "Verified";
-                            result.FailureStage = "EndpointVerification.Complete";
-                            result.Detail = "تمت إعادة قراءة Endpoint ID وتأكيد هويته. حالة الجهاز: " + matches[0].State + ". لم يبدأ تطبيق APO أو تعديل Registry.";
+                            if (matches[0].State != 1) {
+                                result.Status = "NotActive";
+                                result.FailureStage = "EndpointVerification.EndpointState";
+                                result.Detail = "الجهاز موجود لكنه غير نشط. حالة MMDevice: " + matches[0].State;
+                            } else {
+                                result.Status = "Verified";
+                                result.FailureStage = "EndpointVerification.Complete";
+                                result.Detail = "تمت إعادة قراءة Endpoint ID وتأكيد أن الجهاز نشط. لم يبدأ تطبيق APO أو تعديل Registry.";
+                            }
                         }
                     }
                 } catch (Exception ex) {
