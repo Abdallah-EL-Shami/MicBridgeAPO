@@ -8,12 +8,6 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 
-# SECURITY HOLD: package-controlled PowerShell cannot establish its own bootstrap trust.
-# Until the independent native launcher verifies the package and supplies an authenticated
-# process-bound handoff, every direct installer invocation must stop before any package code,
-# elevation, logging, lock, UI setup, registry, COM, service, or audio-device operation.
-throw 'SECURITY BLOCK: MicBridge installation is disabled until the independently trusted native bootstrap launcher and authenticated handoff are implemented and verified.'
-
 # Manual bootstrap trust: the operator must first inspect this entrypoint's
 # Authenticode signer and compare its thumbprint with the independently published pin.
 # The explicit switch records that out-of-band human check; it is not a substitute for it.
