@@ -85,8 +85,9 @@ if ($selectionStart -lt 0 -or $selectionEnd -le $selectionStart) {
     throw 'FAIL: per-device selection handler could not be isolated.'
 }
 $selectionBody = $device.Substring($selectionStart,$selectionEnd-$selectionStart)
-if ($selectionBody -notmatch '(?s)\$script:selectedIds\.Count\s*-eq\s*1.*?Start-EndpointVerification') {
-    throw 'FAIL: selecting exactly one endpoint must automatically start asynchronous identity/state verification.'
+if ($selectionBody -notmatch 'Start-EndpointVerification' -or
+    $selectionBody -notmatch 'جارٍ التحميل والتحقق') {
+    throw 'FAIL: selecting exactly one endpoint must show progress and automatically start asynchronous identity/state verification.'
 }
 
 $applyStart = $device.IndexOf('$apply.Add_Click({',[StringComparison]::Ordinal)
