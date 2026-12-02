@@ -403,7 +403,9 @@ jobs:
           Write-Host "WINDOWS POWERSHELL 5.1 SIGNATURES VERIFIED: count=$($scriptFiles.Count); pinnedSigner=$Thumbprint; normalized=UTF-16LE-BOM"
           '@
             try {
-              [IO.File]::WriteAllText($legacySignerPath,$legacySigner,[Text.UTF8Encoding]::new($false))
+              # Windows PowerShell 5.1 misreads UTF-8 without BOM when the script contains Arabic.
+              # Write the temporary signer as UTF-16LE with BOM so PS 5.1 decodes it deterministically.
+              [IO.File]::WriteAllText($legacySignerPath,$legacySigner,[Text.UnicodeEncoding]::new($false,$true,$true))
               $windowsPowerShell = Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'
               & $windowsPowerShell -NoProfile -ExecutionPolicy Bypass -File $legacySignerPath -PackagePath $package -Thumbprint $thumb
               if ($LASTEXITCODE -ne 0) { throw "Windows PowerShell 5.1 signing and verification exited with code $LASTEXITCODE." }
