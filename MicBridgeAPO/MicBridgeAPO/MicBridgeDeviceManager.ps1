@@ -245,6 +245,21 @@ public static class MicBridgeDeviceWindowDrag {
 '@
 if (-not ('MicBridgeDeviceWindowDrag' -as [type])) { Add-Type -TypeDefinition $script:chromeSource }
 $script:windowRadius = 28
+$form.Add_Paint({
+    $g = $_.Graphics
+    $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $pen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(90,65,145,255),2)
+    $rect = New-Object Drawing.Rectangle(1,1,($form.ClientSize.Width-3),($form.ClientSize.Height-3))
+    $d = [Math]::Min(56,[Math]::Min($rect.Width,$rect.Height))
+    $path = New-Object Drawing.Drawing2D.GraphicsPath
+    $path.AddArc($rect.Left,$rect.Top,$d,$d,180,90)
+    $path.AddArc(($rect.Right-$d),$rect.Top,$d,$d,270,90)
+    $path.AddArc(($rect.Right-$d),($rect.Bottom-$d),$d,$d,0,90)
+    $path.AddArc($rect.Left,($rect.Bottom-$d),$d,$d,90,90)
+    $path.CloseFigure()
+    $g.DrawPath($pen,$path)
+    $path.Dispose(); $pen.Dispose()
+})
 $form.Add_Resize({
     if ($form.Width -lt 2 -or $form.Height -lt 2) { return }
     $path = New-Object Drawing.Drawing2D.GraphicsPath
