@@ -41,6 +41,12 @@ if ($source -notmatch 'm_wetProcessCalls\.fetch_add\(1,\s*std::memory_order_rela
     $source -notmatch 'wetProcessing\s*=\s*wetCalls\s*>\s*m_lastStatusWetProcessCalls') {
     throw 'Runtime processing status must be based on recent wet-frame application, tracked with RT-safe atomic counters.'
 }
+$startBridgeMatch = [regex]::Match($source, '(?s)void\s+StartBridge\s*\(\)\s*\{(.*?)\n\s*\}\s*\n\s*void\s+StopBridge')
+if (-not $startBridgeMatch.Success -or
+    $startBridgeMatch.Groups[1].Value -notmatch 'm_wetProcessCalls\.store\(0,\s*std::memory_order_relaxed\)' -or
+    $startBridgeMatch.Groups[1].Value -notmatch 'm_lastStatusWetProcessCalls\s*=\s*0\s*;') {
+    throw 'Restarting the bridge must reset both the wet-processing counter and its status comparison baseline.'
+}
 foreach ($required in @('m_processCalls', 'm_sendRing.push', 'm_blender.Process')) {
     if (-not $body.Contains($required)) { throw "Expected APOProcess operation is missing: $required" }
 }
