@@ -92,7 +92,7 @@ namespace MicBridge {
             IMMDeviceCollection collection = null;
             var results = new List<CaptureEndpoint>();
             try {
-                Marshal.ThrowExceptionForHR(enumerator.EnumAudioEndpoints(1, 0xF, out collection));
+                Marshal.ThrowExceptionForHR(enumerator.EnumAudioEndpoints(1, 0xB, out collection));
                 uint count;
                 Marshal.ThrowExceptionForHR(collection.GetCount(out count));
                 for (uint i = 0; i < count; i++) {
@@ -178,15 +178,9 @@ namespace MicBridge {
                             result.Detail = "تعذر العثور على Endpoint ID المحدد بصورة فريدة عند إعادة الفحص.";
                         } else {
                             result.Name = matches[0].Name ?? String.Empty;
-                            if (matches[0].State != 1) {
-                                result.Status = "NotActive";
-                                result.FailureStage = "EndpointVerification.EndpointState";
-                                result.Detail = "الجهاز موجود لكنه غير نشط. حالة MMDevice: " + matches[0].State;
-                            } else {
-                                result.Status = "Verified";
-                                result.FailureStage = "EndpointVerification.Complete";
-                                result.Detail = "تمت إعادة قراءة Endpoint ID وتأكيد أن الجهاز نشط. لم يبدأ تطبيق APO أو تعديل Registry.";
-                            }
+                            result.Status = "Verified";
+                            result.FailureStage = "EndpointVerification.Complete";
+                            result.Detail = "تمت إعادة قراءة Endpoint ID وتأكيد هويته. حالة الجهاز: " + matches[0].State + ". لم يبدأ تطبيق APO أو تعديل Registry.";
                         }
                     }
                 } catch (Exception ex) {
@@ -214,9 +208,6 @@ $script:activeIds = New-Object 'System.Collections.Generic.HashSet[string]' ([St
 $script:deviceCards = @()
 $script:cachedDevices = @()
 $script:lastVerificationResult = $null
-$script:statusForm = $null
-$script:statusSummaryLabel = $null
-$script:statusDeviceList = $null
 $script:normalFont = New-Object Drawing.Font('Segoe UI', 9)
 $script:smallFont = New-Object Drawing.Font('Segoe UI', 8)
 $script:headFont = New-Object Drawing.Font('Segoe UI Semibold', 10)
@@ -326,142 +317,6 @@ function New-RoundedRegion($control, [int]$radius) {
     & $handler $control $null
 }
 
-function Update-StatusWindow {
-    if ($null -eq $script:statusForm -or $script:statusForm.IsDisposed -or $null -eq $script:statusSummaryLabel) { return }
-    $result = $script:lastVerificationResult
-    if ($null -eq $result) {
-        $script:statusSummaryLabel.Text = 'التحقق: لم يبدأ بعد  |  حالة APO: لم يتم تطبيقه أو تأكيد تشغيله'
-    } elseif ([string]$result.Status -eq 'Verifying') {
-        $script:statusSummaryLabel.Text = 'التحقق: جارٍ فحص Endpoint ID  |  حالة APO: لم يتم تطبيقه'
-    } elseif ([string]$result.Status -eq 'Verified') {
-        $script:statusSummaryLabel.Text = 'التحقق: هوية الجهاز ونشاطه مؤكّدان فقط  |  حالة APO: لم يتم تطبيقه'
-    } else {
-        $script:statusSummaryLabel.Text = ('التحقق: {0}  |  حالة APO: غير مؤكدة' -f [string]$result.Status)
-    }
-
-    foreach ($oldControl in @($script:statusDeviceList.Controls)) { $oldControl.Dispose() }
-    $script:statusDeviceList.Controls.Clear()
-    foreach ($device in @($script:cachedDevices)) {
-        $card = New-Object Windows.Forms.Panel
-        $card.Size = New-Object Drawing.Size(510,66)
-        $card.Margin = New-Object Windows.Forms.Padding(4,4,4,3)
-        $card.BackColor = [Drawing.Color]::FromArgb(22,32,51)
-        New-RoundedRegion $card 12
-
-        $name = New-Object Windows.Forms.Label
-        $name.Location = New-Object Drawing.Point(12,5)
-        $name.Size = New-Object Drawing.Size(480,25)
-        $name.Text = [string]$device.Name
-        $name.Font = $script:headFont
-        $name.ForeColor = [Drawing.Color]::FromArgb(235,242,255)
-        $name.TextAlign = 'MiddleRight'
-        $card.Controls.Add($name)
-
-        $id = New-Object Windows.Forms.Label
-        $id.Location = New-Object Drawing.Point(12,32)
-        $id.Size = New-Object Drawing.Size(390,22)
-        $id.Text = [string]$device.Id
-        $id.Font = $script:smallFont
-        $id.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
-        $id.TextAlign = 'MiddleRight'
-        $id.AutoEllipsis = $true
-        $card.Controls.Add($id)
-
-        $state = New-Object Windows.Forms.Label
-        $state.Location = New-Object Drawing.Point(405,32)
-        $state.Size = New-Object Drawing.Size(85,22)
-        $state.TextAlign = 'MiddleRight'
-        switch ([uint32]$device.State) {
-            1 { $state.Text = 'نشط'; $state.ForeColor = [Drawing.Color]::FromArgb(65,224,174) }
-            2 { $state.Text = 'معطل'; $state.ForeColor = [Drawing.Color]::FromArgb(255,184,112) }
-            4 { $state.Text = 'غير موجود'; $state.ForeColor = [Drawing.Color]::FromArgb(245,125,135) }
-            8 { $state.Text = 'غير متصل'; $state.ForeColor = [Drawing.Color]::FromArgb(245,125,135) }
-            default { $state.Text = 'حالة أخرى'; $state.ForeColor = [Drawing.Color]::FromArgb(151,169,198) }
-        }
-        $card.Controls.Add($state)
-        $script:statusDeviceList.Controls.Add($card)
-    }
-    if ($script:cachedDevices.Count -eq 0) {
-        $empty = New-Object Windows.Forms.Label
-        $empty.Size = New-Object Drawing.Size(510,42)
-        $empty.Text = 'لا توجد أجهزة في لقطة الاكتشاف الحالية.'
-        $empty.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
-        $empty.TextAlign = 'MiddleCenter'
-        $script:statusDeviceList.Controls.Add($empty)
-    }
-}
-
-function Show-StatusWindow {
-    if ($null -eq $script:statusForm -or $script:statusForm.IsDisposed) {
-        $script:statusForm = New-Object Windows.Forms.Form
-        $script:statusForm.Text = 'MicBridge · حالة الأجهزة'
-        $script:statusForm.Size = New-Object Drawing.Size(600,500)
-        $script:statusForm.MinimumSize = New-Object Drawing.Size(540,420)
-        $script:statusForm.StartPosition = 'CenterParent'
-        $script:statusForm.BackColor = [Drawing.Color]::FromArgb(8,14,27)
-        $script:statusForm.Font = $script:normalFont
-        $script:statusForm.RightToLeft = 'Yes'
-        $script:statusForm.RightToLeftLayout = $true
-
-        $statusHeader = New-Object Windows.Forms.Panel
-        $statusHeader.Location = New-Object Drawing.Point(16,14)
-        $statusHeader.Size = New-Object Drawing.Size(550,76)
-        $statusHeader.Anchor = 'Top,Left,Right'
-        $statusHeader.BackColor = [Drawing.Color]::FromArgb(22,32,51)
-        New-RoundedRegion $statusHeader 16
-        $statusTitle = New-Object Windows.Forms.Label
-        $statusTitle.Location = New-Object Drawing.Point(14,8)
-        $statusTitle.Size = New-Object Drawing.Size(520,28)
-        $statusTitle.Text = 'لوحة حالة أجهزة الالتقاط'
-        $statusTitle.Font = New-Object Drawing.Font('Segoe UI Semibold',12)
-        $statusTitle.ForeColor = [Drawing.Color]::FromArgb(235,242,255)
-        $statusTitle.TextAlign = 'MiddleRight'
-        $statusHeader.Controls.Add($statusTitle)
-        $statusSubtitle = New-Object Windows.Forms.Label
-        $statusSubtitle.Location = New-Object Drawing.Point(14,39)
-        $statusSubtitle.Size = New-Object Drawing.Size(520,24)
-        $statusSubtitle.Text = 'عرض منفصل لحالة الاكتشاف والتحقق، دون تغيير إعدادات Windows.'
-        $statusSubtitle.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
-        $statusSubtitle.TextAlign = 'MiddleRight'
-        $statusHeader.Controls.Add($statusSubtitle)
-        $script:statusForm.Controls.Add($statusHeader)
-
-        $script:statusSummaryLabel = New-Object Windows.Forms.Label
-        $script:statusSummaryLabel.Location = New-Object Drawing.Point(16,104)
-        $script:statusSummaryLabel.Size = New-Object Drawing.Size(550,62)
-        $script:statusSummaryLabel.Anchor = 'Top,Left,Right'
-        $script:statusSummaryLabel.BackColor = [Drawing.Color]::FromArgb(22,32,51)
-        $script:statusSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(110,177,255)
-        $script:statusSummaryLabel.Font = $script:headFont
-        $script:statusSummaryLabel.TextAlign = 'MiddleRight'
-        New-RoundedRegion $script:statusSummaryLabel 12
-        $script:statusForm.Controls.Add($script:statusSummaryLabel)
-
-        $script:statusDeviceList = New-Object Windows.Forms.FlowLayoutPanel
-        $script:statusDeviceList.Location = New-Object Drawing.Point(16,180)
-        $script:statusDeviceList.Size = New-Object Drawing.Size(550,235)
-        $script:statusDeviceList.Anchor = 'Top,Bottom,Left,Right'
-        $script:statusDeviceList.AutoScroll = $true
-        $script:statusDeviceList.WrapContents = $false
-        $script:statusDeviceList.FlowDirection = 'TopDown'
-        $script:statusDeviceList.BackColor = [Drawing.Color]::FromArgb(8,14,27)
-        $script:statusForm.Controls.Add($script:statusDeviceList)
-
-        $statusFooter = New-Object Windows.Forms.Label
-        $statusFooter.Location = New-Object Drawing.Point(16,426)
-        $statusFooter.Size = New-Object Drawing.Size(550,34)
-        $statusFooter.Anchor = 'Bottom,Left,Right'
-        $statusFooter.Text = 'هذه اللوحة لا تثبت تحميل APO أو بدء المعالجة الصوتية الفعلية.'
-        $statusFooter.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
-        $statusFooter.TextAlign = 'MiddleRight'
-        $script:statusForm.Controls.Add($statusFooter)
-        $script:statusForm.Add_FormClosed({ $script:statusForm = $null })
-    }
-    Update-StatusWindow
-    if (-not $script:statusForm.Visible) { $script:statusForm.Show($form) }
-    else { $script:statusForm.Activate() }
-}
-
 $header = New-Object Windows.Forms.Panel
 $header.Location = New-Object Drawing.Point(18,58)
 $header.Size = New-Object Drawing.Size(638,88)
@@ -499,19 +354,6 @@ $refresh.FlatAppearance.MouseOverBackColor = [Drawing.Color]::FromArgb(38,64,104
 New-RoundedRegion $refresh 10
 $form.Controls.Add($refresh)
 
-$statusButton = New-Object Windows.Forms.Button
-$statusButton.Text = 'لوحة الحالة'
-$statusButton.Location = New-Object Drawing.Point(151,166)
-$statusButton.Size = New-Object Drawing.Size(125,36)
-$statusButton.FlatStyle = 'Flat'
-$statusButton.FlatAppearance.BorderSize = 0
-$statusButton.BackColor = [Drawing.Color]::FromArgb(28,48,78)
-$statusButton.ForeColor = [Drawing.Color]::FromArgb(110,177,255)
-$statusButton.Cursor = 'Hand'
-$statusButton.FlatAppearance.MouseOverBackColor = [Drawing.Color]::FromArgb(38,64,104)
-New-RoundedRegion $statusButton 10
-$form.Controls.Add($statusButton)
-
 $countLabel = New-Object Windows.Forms.Label
 $countLabel.Location = New-Object Drawing.Point(290,168)
 $countLabel.Size = New-Object Drawing.Size(365,32)
@@ -539,7 +381,7 @@ $notice.TextAlign = 'MiddleRight'
 $form.Controls.Add($notice)
 
 $apply = New-Object Windows.Forms.Button
-$apply.Text = 'تطبيق الاختيار'
+$apply.Text = 'تطبيق المعالجة على الجهاز'
 $apply.Location = New-Object Drawing.Point(18,644)
 $apply.Size = New-Object Drawing.Size(638,54)
 $apply.Anchor = 'Bottom,Left,Right'
@@ -606,8 +448,7 @@ function Refresh-Devices {
                 if ($script:selectedIds.Count -gt 1) { $notice.Text = 'اختر جهازاً واحداً فقط في هذه النسخة.' }
                 elseif ($script:selectedIds.Count -eq 0) { $notice.Text = 'لم يتم تحديد جهاز؛ يمكنك ترك الحالة دون اختيار.' }
                 else { $notice.Text = 'تم تحديد جهاز واحد. لم يبدأ أي تغيير بعد.' }
-                Update-StatusWindow
-            })
+                        })
             $card.Controls.Add($check)
 
             $name = New-Object Windows.Forms.Label
@@ -662,8 +503,7 @@ function Refresh-Devices {
         # asynchronous Endpoint ID re-check returns Verified.
         $apply.Enabled = $false
         $apply.Visible = $false
-        Update-StatusWindow
-    }
+        }
 }
 $progress = New-Object Windows.Forms.ProgressBar
 $progress.Location = New-Object Drawing.Point(18,620)
@@ -722,7 +562,6 @@ function Start-EndpointVerification {
     [Windows.Forms.MessageBox]::Show(("جارٍ تحميل بيانات الجهاز والتحقق من Endpoint ID وحالته." + [Environment]::NewLine + $requestedId),'جارٍ التحميل والتحقق',[Windows.Forms.MessageBoxButtons]::OK,[Windows.Forms.MessageBoxIcon]::Information) | Out-Null
 }
 $refresh.Add_Click({ Refresh-Devices })
-$statusButton.Add_Click({ Show-StatusWindow })
 $apply.Add_Click({
     if ($null -eq $script:lastVerificationResult -or [string]$script:lastVerificationResult.Status -ne 'Verified' -or $script:selectedIds.Count -ne 1) {
         [Windows.Forms.MessageBox]::Show('يجب إكمال التحقق بنجاح قبل تطبيق المعالجة.','MicBridge') | Out-Null
@@ -746,27 +585,7 @@ $apply.Add_Click({
             $signature.SignerCertificate.GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256) -ne $expectedCertSha256) {
             throw "توقيع المثبّت أو بصمة الناشر غير صحيحة؛ تم منع التطبيق. Status=$($signature.Status)"
         }
-        $confirmation = [Windows.Forms.MessageBox]::Show(
-            ("سيتم ربط MicBridge APO فعلياً بالجهاز التالي:" + [Environment]::NewLine + [string]$script:lastVerificationResult.Name +
-             [Environment]::NewLine + [Environment]::NewLine + "Endpoint ID:" + [Environment]::NewLine + $requestedId +
-             [Environment]::NewLine + [Environment]::NewLine + "قد تتوقف خدمة Windows Audio مؤقتاً ويعاد تشغيلها لإتمام الربط. هل توافق على المتابعة؟"),
-            'تأكيد تطبيق المعالجة',
-            [Windows.Forms.MessageBoxButtons]::YesNo,
-            [Windows.Forms.MessageBoxIcon]::Warning)
-        if ($confirmation -ne [Windows.Forms.DialogResult]::Yes) {
-            Write-UiLog -Stage 'Apply.UserConsent' -Outcome 'DECLINED' -Detail ('endpointId="{0}"' -f $requestedId)
-            return
-        }
-        $publisherConfirmation = [Windows.Forms.MessageBox]::Show(
-            ("تم التحقق من توقيع المثبّت وبصمة الناشر:" + [Environment]::NewLine + $expectedThumbprint +
-             [Environment]::NewLine + [Environment]::NewLine + "هل تؤكد أنك راجعت الناشر وتوافق على تشغيل المثبّت بصلاحيات المسؤول؟"),
-            'تأكيد الناشر والصلاحيات',
-            [Windows.Forms.MessageBoxButtons]::YesNo,
-            [Windows.Forms.MessageBoxIcon]::Warning)
-        if ($publisherConfirmation -ne [Windows.Forms.DialogResult]::Yes) {
-            Write-UiLog -Stage 'Apply.PublisherConsent' -Outcome 'DECLINED' -Detail ('endpointId="{0}"' -f $requestedId)
-            return
-        }
+        # The explicit Apply button is the user's consent; Windows UAC remains the elevation boundary.
         $apply.Enabled = $false
         $refresh.Enabled = $false
         $notice.Text = 'جارٍ تطبيق ربط EFX وتفعيل APO…'
@@ -780,11 +599,12 @@ $apply.Add_Click({
         }
         Write-UiLog -Stage 'Apply.Installer' -Outcome 'SUCCESS' -Detail ('endpointId="{0}" exitCode=0' -f $requestedId)
         $notice.Text = 'اكتمل تنفيذ المثبّت. يلزم التحقق من حالة محرك الصوت لإثبات التشغيل.'
-        [Windows.Forms.MessageBox]::Show("اكتمل مسار التثبيت وربط EFX بحسب نتيجة المثبّت." + [Environment]::NewLine + "هذا لا يثبت وحده أن APOProcess بدأ فعلياً؛ راجع السجلات ولوحة الحالة.",'اكتمل تطبيق المثبّت',[Windows.Forms.MessageBoxButtons]::OK,[Windows.Forms.MessageBoxIcon]::Information) | Out-Null
+        $notice.Text = 'اكتمل تنفيذ المثبّت؛ تحقق من حالة محرك الصوت لإثبات التشغيل.'
+        $noticeTimer.Stop(); $noticeTimer.Start()
     } catch {
         Write-UiLog -Stage 'Apply.Exception' -Outcome 'FAIL' -Detail ('endpointId="{0}" HRESULT=0x{1:X8} message="{2}"' -f $requestedId,$_.Exception.HResult,($_.Exception.Message -replace '"','\"'))
         $notice.Text = 'فشل تطبيق المعالجة: ' + $_.Exception.Message
-        [Windows.Forms.MessageBox]::Show($_.Exception.Message,'فشل تطبيق المعالجة',[Windows.Forms.MessageBoxButtons]::OK,[Windows.Forms.MessageBoxIcon]::Error) | Out-Null
+        $noticeTimer.Stop(); $noticeTimer.Start()
     } finally {
         $progress.Visible = $false
         $refresh.Enabled = $true
@@ -794,6 +614,6 @@ $apply.Add_Click({
             [string]::Equals([string]@($script:selectedIds)[0],[string]$script:lastVerificationResult.EndpointId,[StringComparison]::OrdinalIgnoreCase))
     }
 })
-$form.Add_Shown({ Refresh-Devices; Show-StatusWindow })
+$form.Add_Shown({ Refresh-Devices })
 $form.Add_FormClosed({ $verificationTimer.Stop() })
 [void]$form.ShowDialog()
