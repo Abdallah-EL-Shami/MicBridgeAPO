@@ -241,6 +241,22 @@ $lblWarn = New-CardLabel $warningCard 10 2 510 27
 $lblWarn.ForeColor = [Drawing.Color]::FromArgb(255,184,112)
 $lblWarn.Text = ''
 
+$endpointCard = New-Object Windows.Forms.Panel
+$endpointCard.Location = New-Object Drawing.Point(18,486)
+$endpointCard.Size = New-Object Drawing.Size(538,34)
+$endpointCard.BackColor = [Drawing.Color]::FromArgb(22,32,51)
+Set-RoundedCorners $endpointCard 12
+$form.Controls.Add($endpointCard)
+$lblEndpoint = New-Object Windows.Forms.Label
+$lblEndpoint.Location = New-Object Drawing.Point(10,2)
+$lblEndpoint.Size = New-Object Drawing.Size(510,28)
+$lblEndpoint.Font = $script:mutedFont
+$lblEndpoint.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
+$lblEndpoint.TextAlign = 'MiddleRight'
+$lblEndpoint.AutoEllipsis = $true
+$lblEndpoint.Text = 'الجهاز المرتبط فعلياً: غير متاح من المحرك'
+$endpointCard.Controls.Add($lblEndpoint)
+
 $btn = New-Object Windows.Forms.Button
 $btn.Location = New-Object Drawing.Point(18, 532)
 $btn.Size = New-Object Drawing.Size(538, 40)
@@ -275,8 +291,16 @@ function Refresh-Ui {
         $lblLat.Text = '—'
         $lblCpu.Text = '—'
         $lblFmt.Text = '—'
+        $lblEndpoint.Text = 'الجهاز المرتبط فعلياً: غير متاح — لا توجد بيانات محرك حديثة'
         return
     }
+    $endpointId = [string]$h['endpointId']
+    if ([string]::IsNullOrWhiteSpace($endpointId) -or $endpointId -eq 'UNAVAILABLE') {
+        $lblEndpoint.Text = 'الجهاز المرتبط فعلياً: غير متاح من سياق APO الحالي'
+    } else {
+        $lblEndpoint.Text = 'الجهاز المرتبط فعلياً: ' + $endpointId
+    }
+
     switch ($h['state']) {
         'PROCESSING' { $lblState.Text = 'الحالة: المعالجة تعمل'; $lblState.ForeColor = [Drawing.Color]::FromArgb(65,224,174); $lblStateDetail.Text = 'تم رصد جلسة معالجة نشطة' }
         'FALLBACK'   { $lblState.Text = 'الحالة: تمرير الميكروفون الأصلي'; $lblState.ForeColor = [Drawing.Color]::FromArgb(255,184,112); $lblStateDetail.Text = 'لا تصل بيانات صوت معالجة من Cantabile' }
