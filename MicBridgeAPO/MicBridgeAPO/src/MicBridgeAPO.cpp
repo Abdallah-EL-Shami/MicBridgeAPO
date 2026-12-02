@@ -950,6 +950,7 @@ public:
             memcpy(outb, inb, static_cast<size_t>(frames) * ch * sizeof(float));
         }
         m_blender.Process(outb, frames, ch, m_recvRing, true, tmp);
+        if (m_blender.wetOk()) m_wetProcessCalls.fetch_add(1, std::memory_order_relaxed);
         if (silent && !m_blender.touchedWet()) {
             out->u32BufferFlags = BUFFER_SILENT;
             return;
@@ -1095,6 +1096,7 @@ private:
         m_sendRingDrops = 0;
         m_recvRingDrops = 0;
         m_underruns = 0;
+        m_wetProcessCalls.store(0, std::memory_order_relaxed);
         m_stop = false;
         m_sendStartup.store(0, std::memory_order_release);
         m_recvStartup.store(0, std::memory_order_release);
@@ -1357,8 +1359,11 @@ private:
         const ULONGLONG now = GetTickCount64();
         const ULONGLONG lastRx = m_lastRxTick.load(std::memory_order_acquire);
         const bool receiving = lastRx != 0 && now - lastRx < 1500;
+        const uint64_t wetCalls = m_wetProcessCalls.load(std::memory_order_relaxed);
+        const bool wetProcessing = wetCalls > m_lastStatusWetProcessCalls;
+        m_lastStatusWetProcessCalls = wetCalls;
         const char* state = !configured ? "DISABLED" :
-            (!userEnabled ? "BYPASS" : (!active || !receiving ? "FALLBACK" : "PROCESSING"));
+            (!userEnabled ? "BYPASS" : (!active || !receiving || !wetProcessing ? "FALLBACK" : "PROCESSING"));
         FILETIME ft{};
         GetSystemTimeAsFileTime(&ft);
         ULARGE_INTEGER stamp{};
@@ -1375,8 +1380,8 @@ private:
         }
         char body[2048] = {};
         const int length = sprintf_s(body, sizeof(body),
-            "ts=%llu\nstate=%s\nendpointId=%s\nbufMs=%.2f\nblockMs=%.2f\nrate=%u\nch=%u\ntx=%u\nrx=%u\nunderruns=%u\nbind=%d\n",
-            (unsigned long long)stamp.QuadPart, state, endpointIdUtf8,
+            "ts=%llu\nstate=%s\nendpointId=%s\nwet=%d\nbufMs=%.2f\nblockMs=%.2f\nrate=%u\nch=%u\ntx=%u\nrx=%u\nunderruns=%u\nbind=%d\n",
+            (unsigned long long)stamp.QuadPart, state, endpointIdUtf8, wetProcessing ? 1 : 0,
             m_rate ? (double)m_jitter * 1000.0 / m_rate : 0.0,
             m_rate ? (double)m_maxFrames * 1000.0 / m_rate : 0.0,
             m_rate, m_ch, m_pktTx.load(std::memory_order_relaxed),
@@ -1429,6 +1434,8 @@ private:
     std::atomic<uint64_t> m_sendRingDrops{0}, m_recvRingDrops{0};
     HANDLE m_sendEvt = nullptr, m_thSend = nullptr, m_thRecv = nullptr;
     std::atomic<uint32_t> m_pktRx{0}, m_pktTx{0}, m_underruns{0}, m_badPackets{0}, m_idMismatches{0}, m_sendErrors{0};
+    std::atomic<uint64_t> m_wetProcessCalls{0};
+    uint64_t m_lastStatusWetProcessCalls = 0;
     std::atomic<uint64_t> m_processCalls{0}, m_processFrames{0}, m_silentCalls{0}, m_invalidCalls{0};
 };
 
