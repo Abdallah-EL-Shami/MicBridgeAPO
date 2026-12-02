@@ -13,13 +13,34 @@ foreach ($path in @($installerPath,$buildWorkflowPath,$releaseWorkflowPath,$life
 $installer = Get-Content -LiteralPath $installerPath -Raw
 $build = Get-Content -LiteralPath $buildWorkflowPath -Raw
 $launcherPath = Join-Path $repoRoot 'MicBridgeAPO/MicBridgeAPO/install.bat'
-if (-not (Test-Path -LiteralPath $launcherPath -PathType Leaf)) { throw 'Installer launcher is missing.' }
+$setupPath = Join-Path $repoRoot 'MicBridgeAPO/MicBridgeAPO/setup.ps1'
+if (-not (Test-Path -LiteralPath $launcherPath -PathType Leaf) -or
+    -not (Test-Path -LiteralPath $setupPath -PathType Leaf)) { throw 'Application setup launcher or setup script is missing.' }
 $launcher = Get-Content -LiteralPath $launcherPath -Raw
+$setup = Get-Content -LiteralPath $setupPath -Raw
 if ($launcher -notmatch '(?i)-ExecutionPolicy AllSigned' -or
-    $launcher -notmatch '(?i)install[.]ps1' -or
-    $launcher -notmatch '(?i)%~dp0install[.]ps1' -or
+    $launcher -notmatch '(?i)setup[.]ps1' -or
+    $launcher -notmatch '(?i)%~dp0setup[.]ps1' -or
     $launcher -match '(?i)-ExecutionPolicy Bypass') {
-    throw "FAIL: the optional batch launcher must use AllSigned, a package-rooted installer path, and must never bypass PowerShell policy."
+    throw "FAIL: the application setup launcher must use AllSigned, a package-rooted setup path, and must never bypass PowerShell policy."
+}
+foreach ($required in @(
+    'Get-AuthenticodeSignature',
+    '29BAC42BFC53F2586559A9B95D1FEEB658E8891A',
+    'CF4104CA62A9A1384DE546B41B82E5C336462764AEA30488815922105EF7D369',
+    'Test-MBInstallProvenanceManifest',
+    'PackageFilesPinnedForUse',
+    'MicBridge - الحالة.lnk',
+    'MicBridge - اختيار الأجهزة.lnk',
+    'MicBridgeUI.ps1',
+    'MicBridgeDeviceManager.ps1',
+    'MicrophoneRequired=''false''',
+    'APOBinding=''not attempted'''
+)) {
+    if (-not $setup.Contains($required)) { throw "FAIL: standalone UI setup trust/shortcut invariant is missing: $required" }
+}
+if ($setup -match '(?i)PublisherSignatureVerified|ExecutionPolicy Bypass|Set-ItemProperty|New-ItemProperty|Restart-Service') {
+    throw 'FAIL: standalone UI setup must not request a manual trust bypass or mutate endpoint/Audio service configuration.'
 }
 $release = Get-Content -LiteralPath $releaseWorkflowPath -Raw
 
