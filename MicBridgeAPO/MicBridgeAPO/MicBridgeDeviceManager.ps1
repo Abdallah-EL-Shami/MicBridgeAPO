@@ -131,7 +131,7 @@ namespace MicBridge {
         // deliberately uses the all-states overload so a disabled endpoint is
         // distinguished from an endpoint that disappeared.
         public static CaptureEndpoint[] GetCaptureEndpoints() {
-            return GetCaptureEndpoints(DEVICE_STATE_ACTIVE);
+            return GetCaptureEndpoints(DEVICE_STATE_ALL);
         }
 
         public static CaptureEndpoint[] GetCaptureEndpoints(uint stateMask) {
@@ -140,7 +140,11 @@ namespace MicBridge {
             IMMDeviceCollection collection = null;
             var results = new List<CaptureEndpoint>();
             try {
-                Marshal.ThrowExceptionForHR(enumerator.EnumAudioEndpoints(1, stateMask, out collection));
+                if (stateMask == DEVICE_STATE_ALL) {
+                    Marshal.ThrowExceptionForHR(enumerator.EnumAudioEndpoints(1, 0xF, out collection));
+                } else {
+                    Marshal.ThrowExceptionForHR(enumerator.EnumAudioEndpoints(1, stateMask, out collection));
+                }
                 uint count;
                 Marshal.ThrowExceptionForHR(collection.GetCount(out count));
                 for (uint i = 0; i < count; i++) {
@@ -640,7 +644,7 @@ function Refresh-Devices {
         $script:availableIds = $newAvailable
         $script:activeIds = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
         foreach ($activeDevice in @($devices | Where-Object { [uint32]$_.State -eq 1 })) { [void]$script:activeIds.Add([string]$activeDevice.Id) }
-        foreach ($device in $devices) {
+        foreach ($device in @($devices | Where-Object { [uint32]$_.State -eq 1 })) {
             $card = New-Object Windows.Forms.Panel
             $card.Size = New-Object Drawing.Size(600,76)
             $card.Margin = New-Object Windows.Forms.Padding(5,5,5,3)
