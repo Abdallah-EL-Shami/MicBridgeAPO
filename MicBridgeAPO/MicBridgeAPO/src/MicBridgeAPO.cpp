@@ -615,11 +615,14 @@ public:
                     const HRESULT countHr = deviceCollection->GetCount(&deviceCount);
                     Log("APO instance=%ld Initialize device collection GetCount hr=0x%08X count=%u",
                         m_instanceId, (unsigned)countHr, SUCCEEDED(countHr) ? deviceCount : 0);
-                    if (SUCCEEDED(countHr) && deviceCount != 0) {
+                    if (SUCCEEDED(countHr) && deviceCount == 1) {
+                        // Publish an endpoint only when the Windows-supplied context
+                        // identifies exactly one device. Never guess by taking the last
+                        // member of a multi-device collection.
                         IMMDevice* endpoint = nullptr;
-                        const HRESULT itemHr = deviceCollection->Item(deviceCount - 1, &endpoint);
-                        Log("APO instance=%ld Initialize endpoint collection Item index=%u hr=0x%08X",
-                            m_instanceId, deviceCount - 1, (unsigned)itemHr);
+                        const HRESULT itemHr = deviceCollection->Item(0, &endpoint);
+                        Log("APO instance=%ld Initialize single-endpoint collection Item index=0 hr=0x%08X",
+                            m_instanceId, (unsigned)itemHr);
                         if (SUCCEEDED(itemHr) && endpoint) {
                             LPWSTR endpointId = nullptr;
                             const HRESULT idHr = endpoint->GetId(&endpointId);
@@ -640,6 +643,9 @@ public:
                         } else if (endpoint) {
                             endpoint->Release();
                         }
+                    } else if (SUCCEEDED(countHr)) {
+                        Log("APO instance=%ld Initialize endpoint identity unavailable: device collection count=%u (expected exactly one)",
+                            m_instanceId, deviceCount);
                     }
                 }
 
