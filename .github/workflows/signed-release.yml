@@ -401,7 +401,7 @@ jobs:
             if (Test-Path -LiteralPath $tamperPath) { Remove-Item -LiteralPath $tamperPath -Force }
           }
           Write-Host "WINDOWS POWERSHELL 5.1 SIGNATURES VERIFIED: count=$($scriptFiles.Count); pinnedSigner=$Thumbprint; normalized=UTF-16LE-BOM"
-'@
+          '@
             try {
               [IO.File]::WriteAllText($legacySignerPath,$legacySigner,[Text.UTF8Encoding]::new($false))
               $windowsPowerShell = Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'
