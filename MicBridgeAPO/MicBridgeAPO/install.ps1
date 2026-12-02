@@ -62,7 +62,7 @@ if ($ApplicationSetupOnly) {
     if (-not $isSetupAdmin) {
         Close-MBInstallProvenanceLeases -Verification $verifiedPackage
         $setupEntryArguments = '-NoProfile -ExecutionPolicy AllSigned -File "{0}" -PublisherSignatureVerified -ApplicationSetupOnly' -f $PSCommandPath
-        $setupEntry = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\\WindowsPowerShell\\v1.0\\powershell.exe') -Verb RunAs -ArgumentList $setupEntryArguments -Wait -PassThru -ErrorAction Stop
+        $setupEntry = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -Verb RunAs -ArgumentList $setupEntryArguments -Wait -PassThru -ErrorAction Stop
         if ($null -eq $setupEntry -or $setupEntry.ExitCode -ne 0) {
             $code = if ($null -eq $setupEntry) { 'no process result' } else { [string]$setupEntry.ExitCode }
             throw "Elevated verified application setup failed: $code."
@@ -76,7 +76,7 @@ if ($ApplicationSetupOnly) {
     }
     try {
         $setupArguments = '-NoProfile -ExecutionPolicy AllSigned -File "{0}" -PublisherSignatureVerified' -f $setupScript
-        $setupProcess = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\\WindowsPowerShell\\v1.0\\powershell.exe') -ArgumentList $setupArguments -Wait -PassThru -ErrorAction Stop
+        $setupProcess = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -ArgumentList $setupArguments -Wait -PassThru -ErrorAction Stop
         if ($null -eq $setupProcess -or $setupProcess.ExitCode -ne 0) {
             $code = if ($null -eq $setupProcess) { 'no process result' } else { [string]$setupProcess.ExitCode }
             throw "Verified application setup failed: $code."
