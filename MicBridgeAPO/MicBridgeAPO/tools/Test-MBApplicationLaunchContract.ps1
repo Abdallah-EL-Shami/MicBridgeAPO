@@ -79,6 +79,28 @@ if ($device -notmatch '(?s)\$apply\.Visible\s*=\s*\(\[string\]\$result\.Status\s
     throw 'FAIL: Apply must become visible and enabled only after the asynchronous verification result is Verified.'
 }
 
+$selectionStart = $device.IndexOf('$check.Add_CheckedChanged({',[StringComparison]::Ordinal)
+$selectionEnd = $device.IndexOf('$card.Controls.Add($check)',$selectionStart,[StringComparison]::Ordinal)
+if ($selectionStart -lt 0 -or $selectionEnd -le $selectionStart) {
+    throw 'FAIL: per-device selection handler could not be isolated.'
+}
+$selectionBody = $device.Substring($selectionStart,$selectionEnd-$selectionStart)
+if ($selectionBody -notmatch '(?s)\$script:selectedIds\.Count\s*-eq\s*1.*?Start-EndpointVerification') {
+    throw 'FAIL: selecting exactly one endpoint must automatically start asynchronous identity/state verification.'
+}
+
+$applyStart = $device.IndexOf('$apply.Add_Click({',[StringComparison]::Ordinal)
+$applyEnd = $device.IndexOf('$form.Add_Shown',$applyStart,[StringComparison]::Ordinal)
+if ($applyStart -lt 0 -or $applyEnd -le $applyStart) {
+    throw 'FAIL: Apply handler could not be isolated.'
+}
+$applyBody = $device.Substring($applyStart,$applyEnd-$applyStart)
+if ($applyBody -notmatch '\[MicBridge\.DeviceDiscovery\]::GetCaptureEndpoints\(' -or
+    $applyBody -notmatch '\$applyMatches\[0\]\.State\s*-ne\s*1' -or
+    $applyBody -notmatch 'لم يتم تشغيل المثبّت') {
+    throw 'FAIL: Apply must freshly enumerate the selected endpoint and fail closed unless its current MMDevice state is ACTIVE.'
+}
+
 
 $signedWorkflowPath = Join-Path $repoRoot '.github/workflows/signed-release.yml'
 $signedWorkflow = [IO.File]::ReadAllText($signedWorkflowPath)
