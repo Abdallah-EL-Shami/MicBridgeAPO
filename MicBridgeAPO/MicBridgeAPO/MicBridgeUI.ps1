@@ -69,6 +69,21 @@ $form.RightToLeft = 'Yes'
 $form.RightToLeftLayout = $true
 $form.BackColor = [Drawing.Color]::FromArgb(8,14,27)
 $form.Font = $script:uiFont
+$form.Add_Paint({
+    $g = $_.Graphics
+    $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $pen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(105,55,135,245),2)
+    $rect = New-Object Drawing.Rectangle(1,1,($form.ClientSize.Width-3),($form.ClientSize.Height-3))
+    $d = [Math]::Min(56,[Math]::Min($rect.Width,$rect.Height))
+    $path = New-Object Drawing.Drawing2D.GraphicsPath
+    $path.AddArc($rect.Left,$rect.Top,$d,$d,180,90)
+    $path.AddArc(($rect.Right-$d),$rect.Top,$d,$d,270,90)
+    $path.AddArc(($rect.Right-$d),($rect.Bottom-$d),$d,$d,0,90)
+    $path.AddArc($rect.Left,($rect.Bottom-$d),$d,$d,90,90)
+    $path.CloseFigure()
+    $g.DrawPath($pen,$path)
+    $path.Dispose(); $pen.Dispose()
+})
 
 # Custom rounded dark window chrome; compatible with Windows 10 / PowerShell 5.1.
 $form.Region = $null
@@ -185,7 +200,7 @@ $lblSubtitle.Text = 'مراقبة الاتصال والمعالجة الصوتي
 $stateCard = New-Card 18 102 538 76
 $lblState = New-CardLabel $stateCard 14 8 490 30 'value'
 $lblState.Text = 'الحالة: جارٍ قراءة حالة الصوت'
-$lblState.ForeColor = [Drawing.Color]::FromArgb(75,85,99)
+$lblState.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
 $lblStateDetail = New-CardLabel $stateCard 14 39 490 22 'muted'
 $lblStateDetail.Text = 'يتم تحديث البيانات تلقائياً'
 
@@ -236,7 +251,11 @@ $btn.BackColor = [Drawing.Color]::FromArgb(20,112,238)
 $btn.ForeColor = [Drawing.Color]::White
 $btn.Cursor = [Windows.Forms.Cursors]::Hand
 $form.Controls.Add($btn)
-Set-RoundedCorners $btn 12
+Set-RoundedCorners $btn 18
+$btn.FlatAppearance.MouseOverBackColor = [Drawing.Color]::FromArgb(38,135,255)
+$btn.FlatAppearance.MouseDownBackColor = [Drawing.Color]::FromArgb(12,91,205)
+$btn.Add_MouseEnter({ $btn.BackColor = [Drawing.Color]::FromArgb(38,135,255) })
+$btn.Add_MouseLeave({ $btn.BackColor = [Drawing.Color]::FromArgb(20,112,238) })
 
 function Refresh-Ui {
     $enabled = Get-Enabled
@@ -259,9 +278,9 @@ function Refresh-Ui {
         return
     }
     switch ($h['state']) {
-        'PROCESSING' { $lblState.Text = 'الحالة: المعالجة تعمل'; $lblState.ForeColor = [Drawing.Color]::FromArgb(22,120,75); $lblStateDetail.Text = 'تم رصد جلسة معالجة نشطة' }
-        'FALLBACK'   { $lblState.Text = 'الحالة: تمرير الميكروفون الأصلي'; $lblState.ForeColor = [Drawing.Color]::FromArgb(190,105,20); $lblStateDetail.Text = 'لا تصل بيانات صوت معالجة من Cantabile' }
-        'BYPASS'     { $lblState.Text = 'الحالة: تمرير الميكروفون الأصلي'; $lblState.ForeColor = [Drawing.Color]::FromArgb(90,100,115); $lblStateDetail.Text = 'تم إيقاف المعالجة من واجهة MicBridge' }
+        'PROCESSING' { $lblState.Text = 'الحالة: المعالجة تعمل'; $lblState.ForeColor = [Drawing.Color]::FromArgb(65,224,174); $lblStateDetail.Text = 'تم رصد جلسة معالجة نشطة' }
+        'FALLBACK'   { $lblState.Text = 'الحالة: تمرير الميكروفون الأصلي'; $lblState.ForeColor = [Drawing.Color]::FromArgb(255,184,112); $lblStateDetail.Text = 'لا تصل بيانات صوت معالجة من Cantabile' }
+        'BYPASS'     { $lblState.Text = 'الحالة: تمرير الميكروفون الأصلي'; $lblState.ForeColor = [Drawing.Color]::FromArgb(151,169,198); $lblStateDetail.Text = 'تم إيقاف المعالجة من واجهة MicBridge' }
         'DISABLED'   { $lblState.Text = 'الحالة: المعالجة معطلة'; $lblState.ForeColor = [Drawing.Color]::FromArgb(90,100,115); $lblStateDetail.Text = 'راجع إعدادات التشغيل' }
         default      { $lblState.Text = 'الحالة: ' + $h['state']; $lblState.ForeColor = [Drawing.Color]::FromArgb(75,85,99); $lblStateDetail.Text = 'حالة المحرك الصوتي' }
     }
