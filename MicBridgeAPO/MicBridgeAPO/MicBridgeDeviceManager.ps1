@@ -458,7 +458,7 @@ function Show-StatusWindow {
         $script:statusForm.Add_FormClosed({ $script:statusForm = $null })
     }
     Update-StatusWindow
-    if (-not $script:statusForm.Visible) { $script:statusForm.Show($form) }
+    if (-not $script:statusForm.Visible) { $script:statusForm.Show() }
     else { $script:statusForm.Activate() }
 }
 
@@ -537,6 +537,15 @@ $notice.Text = 'الاكتشاف والاختيار للعرض فقط؛ لم ت�
 $notice.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
 $notice.TextAlign = 'MiddleRight'
 $form.Controls.Add($notice)
+
+$noticeTimer = New-Object Windows.Forms.Timer
+$noticeTimer.Interval = 4500
+$noticeTimer.Add_Tick({ $noticeTimer.Stop(); $notice.Text = 'الاكتشاف والاختيار للعرض فقط؛ لم تُنفذ أي تغييرات على إعدادات الصوت.' })
+function Show-TransientNotice([string]$message) {
+    $notice.Text = $message
+    $noticeTimer.Stop()
+    $noticeTimer.Start()
+}
 
 $apply = New-Object Windows.Forms.Button
 $apply.Text = 'تطبيق الاختيار'
@@ -692,15 +701,15 @@ $verificationTimer.Add_Tick({
     switch ([string]$result.Status) {
         'Verified' {
             $notice.Text = 'تم التحقق من الجهاز: ' + [string]$result.Name + ' · لم يتم تطبيق الربط بعد.'
-            [Windows.Forms.MessageBox]::Show(([string]$result.Detail + "`r`nEndpoint ID: " + [string]$result.EndpointId),'نتيجة التحقق',[Windows.Forms.MessageBoxButtons]::OK,[Windows.Forms.MessageBoxIcon]::Information) | Out-Null
+            Show-TransientNotice ('تم التحقق بنجاح: ' + [string]$result.Name + ' · لم يتم تطبيق المعالجة بعد.')
         }
         'NoSelection' {
             $notice.Text = [string]$result.Detail
-            [Windows.Forms.MessageBox]::Show([string]$result.Detail,'لا يوجد جهاز محدد',[Windows.Forms.MessageBoxButtons]::OK,[Windows.Forms.MessageBoxIcon]::Information) | Out-Null
+            Show-TransientNotice ([string]$result.Detail)
         }
         default {
             $notice.Text = 'تعذر التحقق: ' + [string]$result.Detail
-            [Windows.Forms.MessageBox]::Show(([string]$result.Detail + "`r`nEndpoint ID: " + [string]$result.EndpointId),'فشل التحقق',[Windows.Forms.MessageBoxButtons]::OK,[Windows.Forms.MessageBoxIcon]::Warning) | Out-Null
+            Show-TransientNotice ('تعذر التحقق: ' + [string]$result.Detail)
         }
     }
 })
@@ -719,7 +728,7 @@ function Start-EndpointVerification {
     $form.Refresh()
     [MicBridge.EndpointVerification]::Begin($requestedId)
     $verificationTimer.Start()
-    [Windows.Forms.MessageBox]::Show(("جارٍ تحميل بيانات الجهاز والتحقق من Endpoint ID وحالته." + [Environment]::NewLine + $requestedId),'جارٍ التحميل والتحقق',[Windows.Forms.MessageBoxButtons]::OK,[Windows.Forms.MessageBoxIcon]::Information) | Out-Null
+    # Progress and result are shown in the Device Manager itself; no modal dialog blocks verification.
 }
 $refresh.Add_Click({ Refresh-Devices })
 $statusButton.Add_Click({ Show-StatusWindow })
@@ -729,6 +738,13 @@ $apply.Add_Click({
         return
     }
     $requestedId = [string]@($script:selectedIds)[0]
+    if (-not $script:activeIds.Contains($requestedId)) {
+        $script:lastVerificationResult = $null
+        $apply.Enabled = $false
+        $apply.Visible = $false
+        Show-TransientNotice 'الجهاز لم يعد نشطاً. حدّث القائمة وأعد التحقق قبل تطبيق المعالجة.'
+        return
+    }
     if (-not [string]::Equals($requestedId,[string]$script:lastVerificationResult.EndpointId,[StringComparison]::OrdinalIgnoreCase)) {
         [Windows.Forms.MessageBox]::Show('تغير الجهاز المحدد بعد التحقق. أعد اختيار الجهاز.','MicBridge') | Out-Null
         return
@@ -779,12 +795,10 @@ $apply.Add_Click({
             throw "انتهى المثبّت برمز خطأ $($process.ExitCode). راجع Install.log وRecovery.log."
         }
         Write-UiLog -Stage 'Apply.Installer' -Outcome 'SUCCESS' -Detail ('endpointId="{0}" exitCode=0' -f $requestedId)
-        $notice.Text = 'اكتمل تنفيذ المثبّت. يلزم التحقق من حالة محرك الصوت لإثبات التشغيل.'
-        [Windows.Forms.MessageBox]::Show("اكتمل مسار التثبيت وربط EFX بحسب نتيجة المثبّت." + [Environment]::NewLine + "هذا لا يثبت وحده أن APOProcess بدأ فعلياً؛ راجع السجلات ولوحة الحالة.",'اكتمل تطبيق المثبّت',[Windows.Forms.MessageBoxButtons]::OK,[Windows.Forms.MessageBoxIcon]::Information) | Out-Null
+        Show-TransientNotice 'اكتمل تنفيذ المثبّت؛ تحقق من حالة محرك الصوت لإثبات التشغيل.'
     } catch {
         Write-UiLog -Stage 'Apply.Exception' -Outcome 'FAIL' -Detail ('endpointId="{0}" HRESULT=0x{1:X8} message="{2}"' -f $requestedId,$_.Exception.HResult,($_.Exception.Message -replace '"','\"'))
-        $notice.Text = 'فشل تطبيق المعالجة: ' + $_.Exception.Message
-        [Windows.Forms.MessageBox]::Show($_.Exception.Message,'فشل تطبيق المعالجة',[Windows.Forms.MessageBoxButtons]::OK,[Windows.Forms.MessageBoxIcon]::Error) | Out-Null
+        Show-TransientNotice ('فشل تطبيق المعالجة: ' + $_.Exception.Message)
     } finally {
         $progress.Visible = $false
         $refresh.Enabled = $true
@@ -794,6 +808,6 @@ $apply.Add_Click({
             [string]::Equals([string]@($script:selectedIds)[0],[string]$script:lastVerificationResult.EndpointId,[StringComparison]::OrdinalIgnoreCase))
     }
 })
-$form.Add_Shown({ Refresh-Devices; Show-StatusWindow })
-$form.Add_FormClosed({ $verificationTimer.Stop() })
+$form.Add_Shown({ Refresh-Devices })
+$form.Add_FormClosed({ $verificationTimer.Stop(); $noticeTimer.Stop() })
 [void]$form.ShowDialog()
