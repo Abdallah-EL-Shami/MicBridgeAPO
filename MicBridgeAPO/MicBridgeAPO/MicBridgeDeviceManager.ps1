@@ -414,7 +414,7 @@ function Show-StatusWindow {
         $statusTitle.Size = New-Object Drawing.Size(520,28)
         $statusTitle.Text = 'لوحة حالة أجهزة الالتقاط'
         $statusTitle.Font = New-Object Drawing.Font('Segoe UI Semibold',12)
-        $statusTitle.ForeColor = [Drawing.Color]::FromArgb(30,43,61)
+        $statusTitle.ForeColor = [Drawing.Color]::FromArgb(235,242,255)
         $statusTitle.TextAlign = 'MiddleRight'
         $statusHeader.Controls.Add($statusTitle)
         $statusSubtitle = New-Object Windows.Forms.Label
@@ -474,7 +474,7 @@ $title.Location = New-Object Drawing.Point(18,12)
 $title.Size = New-Object Drawing.Size(590,30)
 $title.Text = 'اختر أجهزة الميكروفون'
 $title.Font = New-Object Drawing.Font('Segoe UI Semibold',13)
-$title.ForeColor = [Drawing.Color]::FromArgb(30,43,61)
+$title.ForeColor = [Drawing.Color]::FromArgb(235,242,255)
 $title.TextAlign = 'MiddleRight'
 $header.Controls.Add($title)
 
@@ -495,6 +495,7 @@ $refresh.FlatAppearance.BorderSize = 0
 $refresh.BackColor = [Drawing.Color]::FromArgb(28,48,78)
 $refresh.ForeColor = [Drawing.Color]::FromArgb(110,177,255)
 $refresh.Cursor = 'Hand'
+$refresh.FlatAppearance.MouseOverBackColor = [Drawing.Color]::FromArgb(38,64,104)
 New-RoundedRegion $refresh 10
 $form.Controls.Add($refresh)
 
@@ -507,6 +508,7 @@ $statusButton.FlatAppearance.BorderSize = 0
 $statusButton.BackColor = [Drawing.Color]::FromArgb(28,48,78)
 $statusButton.ForeColor = [Drawing.Color]::FromArgb(110,177,255)
 $statusButton.Cursor = 'Hand'
+$statusButton.FlatAppearance.MouseOverBackColor = [Drawing.Color]::FromArgb(38,64,104)
 New-RoundedRegion $statusButton 10
 $form.Controls.Add($statusButton)
 
@@ -514,7 +516,7 @@ $countLabel = New-Object Windows.Forms.Label
 $countLabel.Location = New-Object Drawing.Point(290,168)
 $countLabel.Size = New-Object Drawing.Size(365,32)
 $countLabel.TextAlign = 'MiddleRight'
-$countLabel.ForeColor = [Drawing.Color]::FromArgb(90,105,124)
+$countLabel.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
 $form.Controls.Add($countLabel)
 
 $list = New-Object Windows.Forms.FlowLayoutPanel
@@ -545,7 +547,9 @@ $apply.Enabled = $false
 $apply.FlatStyle = 'Flat'
 $apply.FlatAppearance.BorderSize = 0
 $apply.BackColor = [Drawing.Color]::FromArgb(20,112,238)
-$apply.ForeColor = [Drawing.Color]::FromArgb(22,32,51)
+$apply.ForeColor = [Drawing.Color]::White
+$apply.FlatAppearance.MouseOverBackColor = [Drawing.Color]::FromArgb(38,135,255)
+$apply.FlatAppearance.MouseDownBackColor = [Drawing.Color]::FromArgb(12,91,205)
 $apply.Font = New-Object Drawing.Font('Segoe UI Semibold',10)
 New-RoundedRegion $apply 12
 $form.Controls.Add($apply)
