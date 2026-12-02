@@ -223,13 +223,72 @@ $script:headFont = New-Object Drawing.Font('Segoe UI Semibold', 10)
 
 $form = New-Object Windows.Forms.Form
 $form.Text = 'MicBridge · مدير الأجهزة'
-$form.Size = New-Object Drawing.Size(690, 690)
-$form.MinimumSize = New-Object Drawing.Size(690, 560)
+$form.Size = New-Object Drawing.Size(690, 730)
+$form.MinimumSize = New-Object Drawing.Size(690, 650)
 $form.StartPosition = 'CenterScreen'
-$form.BackColor = [Drawing.Color]::FromArgb(244,247,251)
+$form.BackColor = [Drawing.Color]::FromArgb(8,14,27)
 $form.Font = $script:normalFont
 $form.RightToLeft = 'Yes'
 $form.RightToLeftLayout = $true
+$form.FormBorderStyle = 'None'
+$form.MaximizeBox = $false
+
+# Shared custom rounded window chrome for Windows 10 and Windows PowerShell 5.1.
+$script:chromeSource = @'
+using System;
+using System.Runtime.InteropServices;
+public static class MicBridgeDeviceWindowDrag {
+    [DllImport("user32.dll")] public static extern bool ReleaseCapture();
+    [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+    public static void BeginDrag(IntPtr handle) { ReleaseCapture(); SendMessage(handle, 0x00A1, new IntPtr(2), IntPtr.Zero); }
+}
+'@
+if (-not ('MicBridgeDeviceWindowDrag' -as [type])) { Add-Type -TypeDefinition $script:chromeSource }
+$script:windowRadius = 28
+$form.Add_Resize({
+    if ($form.Width -lt 2 -or $form.Height -lt 2) { return }
+    $path = New-Object Drawing.Drawing2D.GraphicsPath
+    $d = [Math]::Min($script:windowRadius * 2,[Math]::Min($form.Width,$form.Height))
+    $path.AddArc(0,0,$d,$d,180,90)
+    $path.AddArc(($form.Width-$d),0,$d,$d,270,90)
+    $path.AddArc(($form.Width-$d),($form.Height-$d),$d,$d,0,90)
+    $path.AddArc(0,($form.Height-$d),$d,$d,90,90)
+    $path.CloseFigure()
+    if ($form.Region) { $form.Region.Dispose() }
+    $form.Region = New-Object Drawing.Region($path)
+    $path.Dispose()
+})
+$titleBar = New-Object Windows.Forms.Panel
+$titleBar.Location = New-Object Drawing.Point(0,0)
+$titleBar.Size = New-Object Drawing.Size(690,48)
+$titleBar.BackColor = [Drawing.Color]::FromArgb(10,18,34)
+$form.Controls.Add($titleBar)
+$titleText = New-Object Windows.Forms.Label
+$titleText.Text = '◉  MicBridge APO'
+$titleText.Location = New-Object Drawing.Point(18,7)
+$titleText.Size = New-Object Drawing.Size(520,34)
+$titleText.Font = New-Object Drawing.Font('Segoe UI Semibold',11)
+$titleText.ForeColor = [Drawing.Color]::FromArgb(235,243,255)
+$titleText.TextAlign = 'MiddleLeft'
+$titleBar.Controls.Add($titleText)
+$minButton = New-Object Windows.Forms.Button
+$minButton.Text = '—'; $minButton.Size = New-Object Drawing.Size(42,32)
+$minButton.Location = New-Object Drawing.Point(590,8)
+$minButton.FlatStyle = 'Flat'; $minButton.FlatAppearance.BorderSize = 0
+$minButton.BackColor = [Drawing.Color]::FromArgb(10,18,34)
+$minButton.ForeColor = [Drawing.Color]::FromArgb(170,190,220)
+$minButton.Add_Click({ $form.WindowState = 'Minimized' })
+$titleBar.Controls.Add($minButton)
+$closeButton = New-Object Windows.Forms.Button
+$closeButton.Text = '×'; $closeButton.Size = New-Object Drawing.Size(42,32)
+$closeButton.Location = New-Object Drawing.Point(636,8)
+$closeButton.FlatStyle = 'Flat'; $closeButton.FlatAppearance.BorderSize = 0
+$closeButton.BackColor = [Drawing.Color]::FromArgb(10,18,34)
+$closeButton.ForeColor = [Drawing.Color]::FromArgb(190,205,230)
+$closeButton.Add_Click({ $form.Close() })
+$titleBar.Controls.Add($closeButton)
+$titleBar.Add_MouseDown({ if ($_.Button -eq [Windows.Forms.MouseButtons]::Left) { [MicBridgeDeviceWindowDrag]::BeginDrag($form.Handle) } })
+$titleText.Add_MouseDown({ if ($_.Button -eq [Windows.Forms.MouseButtons]::Left) { [MicBridgeDeviceWindowDrag]::BeginDrag($form.Handle) } })
 
 function New-RoundedRegion($control, [int]$radius) {
     $handler = {
@@ -271,7 +330,7 @@ function Update-StatusWindow {
         $card = New-Object Windows.Forms.Panel
         $card.Size = New-Object Drawing.Size(510,66)
         $card.Margin = New-Object Windows.Forms.Padding(4,4,4,3)
-        $card.BackColor = [Drawing.Color]::White
+        $card.BackColor = [Drawing.Color]::FromArgb(22,32,51)
         New-RoundedRegion $card 12
 
         $name = New-Object Windows.Forms.Label
@@ -279,7 +338,7 @@ function Update-StatusWindow {
         $name.Size = New-Object Drawing.Size(480,25)
         $name.Text = [string]$device.Name
         $name.Font = $script:headFont
-        $name.ForeColor = [Drawing.Color]::FromArgb(35,48,66)
+        $name.ForeColor = [Drawing.Color]::FromArgb(235,242,255)
         $name.TextAlign = 'MiddleRight'
         $card.Controls.Add($name)
 
@@ -288,7 +347,7 @@ function Update-StatusWindow {
         $id.Size = New-Object Drawing.Size(390,22)
         $id.Text = [string]$device.Id
         $id.Font = $script:smallFont
-        $id.ForeColor = [Drawing.Color]::FromArgb(119,131,147)
+        $id.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
         $id.TextAlign = 'MiddleRight'
         $id.AutoEllipsis = $true
         $card.Controls.Add($id)
@@ -298,11 +357,11 @@ function Update-StatusWindow {
         $state.Size = New-Object Drawing.Size(85,22)
         $state.TextAlign = 'MiddleRight'
         switch ([uint32]$device.State) {
-            1 { $state.Text = 'نشط'; $state.ForeColor = [Drawing.Color]::FromArgb(22,120,75) }
-            2 { $state.Text = 'معطل'; $state.ForeColor = [Drawing.Color]::FromArgb(180,110,25) }
-            4 { $state.Text = 'غير موجود'; $state.ForeColor = [Drawing.Color]::FromArgb(150,90,90) }
-            8 { $state.Text = 'غير متصل'; $state.ForeColor = [Drawing.Color]::FromArgb(150,90,90) }
-            default { $state.Text = 'حالة أخرى'; $state.ForeColor = [Drawing.Color]::FromArgb(119,131,147) }
+            1 { $state.Text = 'نشط'; $state.ForeColor = [Drawing.Color]::FromArgb(65,224,174) }
+            2 { $state.Text = 'معطل'; $state.ForeColor = [Drawing.Color]::FromArgb(255,184,112) }
+            4 { $state.Text = 'غير موجود'; $state.ForeColor = [Drawing.Color]::FromArgb(245,125,135) }
+            8 { $state.Text = 'غير متصل'; $state.ForeColor = [Drawing.Color]::FromArgb(245,125,135) }
+            default { $state.Text = 'حالة أخرى'; $state.ForeColor = [Drawing.Color]::FromArgb(151,169,198) }
         }
         $card.Controls.Add($state)
         $script:statusDeviceList.Controls.Add($card)
@@ -311,7 +370,7 @@ function Update-StatusWindow {
         $empty = New-Object Windows.Forms.Label
         $empty.Size = New-Object Drawing.Size(510,42)
         $empty.Text = 'لا توجد أجهزة في لقطة الاكتشاف الحالية.'
-        $empty.ForeColor = [Drawing.Color]::FromArgb(105,119,137)
+        $empty.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
         $empty.TextAlign = 'MiddleCenter'
         $script:statusDeviceList.Controls.Add($empty)
     }
@@ -324,7 +383,7 @@ function Show-StatusWindow {
         $script:statusForm.Size = New-Object Drawing.Size(600,500)
         $script:statusForm.MinimumSize = New-Object Drawing.Size(540,420)
         $script:statusForm.StartPosition = 'CenterParent'
-        $script:statusForm.BackColor = [Drawing.Color]::FromArgb(244,247,251)
+        $script:statusForm.BackColor = [Drawing.Color]::FromArgb(8,14,27)
         $script:statusForm.Font = $script:normalFont
         $script:statusForm.RightToLeft = 'Yes'
         $script:statusForm.RightToLeftLayout = $true
@@ -333,7 +392,7 @@ function Show-StatusWindow {
         $statusHeader.Location = New-Object Drawing.Point(16,14)
         $statusHeader.Size = New-Object Drawing.Size(550,76)
         $statusHeader.Anchor = 'Top,Left,Right'
-        $statusHeader.BackColor = [Drawing.Color]::White
+        $statusHeader.BackColor = [Drawing.Color]::FromArgb(22,32,51)
         New-RoundedRegion $statusHeader 16
         $statusTitle = New-Object Windows.Forms.Label
         $statusTitle.Location = New-Object Drawing.Point(14,8)
@@ -347,7 +406,7 @@ function Show-StatusWindow {
         $statusSubtitle.Location = New-Object Drawing.Point(14,39)
         $statusSubtitle.Size = New-Object Drawing.Size(520,24)
         $statusSubtitle.Text = 'عرض منفصل لحالة الاكتشاف والتحقق، دون تغيير إعدادات Windows.'
-        $statusSubtitle.ForeColor = [Drawing.Color]::FromArgb(105,119,137)
+        $statusSubtitle.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
         $statusSubtitle.TextAlign = 'MiddleRight'
         $statusHeader.Controls.Add($statusSubtitle)
         $script:statusForm.Controls.Add($statusHeader)
@@ -356,8 +415,8 @@ function Show-StatusWindow {
         $script:statusSummaryLabel.Location = New-Object Drawing.Point(16,104)
         $script:statusSummaryLabel.Size = New-Object Drawing.Size(550,62)
         $script:statusSummaryLabel.Anchor = 'Top,Left,Right'
-        $script:statusSummaryLabel.BackColor = [Drawing.Color]::White
-        $script:statusSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(35,78,125)
+        $script:statusSummaryLabel.BackColor = [Drawing.Color]::FromArgb(22,32,51)
+        $script:statusSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(110,177,255)
         $script:statusSummaryLabel.Font = $script:headFont
         $script:statusSummaryLabel.TextAlign = 'MiddleRight'
         New-RoundedRegion $script:statusSummaryLabel 12
@@ -370,7 +429,7 @@ function Show-StatusWindow {
         $script:statusDeviceList.AutoScroll = $true
         $script:statusDeviceList.WrapContents = $false
         $script:statusDeviceList.FlowDirection = 'TopDown'
-        $script:statusDeviceList.BackColor = [Drawing.Color]::FromArgb(244,247,251)
+        $script:statusDeviceList.BackColor = [Drawing.Color]::FromArgb(8,14,27)
         $script:statusForm.Controls.Add($script:statusDeviceList)
 
         $statusFooter = New-Object Windows.Forms.Label
@@ -378,7 +437,7 @@ function Show-StatusWindow {
         $statusFooter.Size = New-Object Drawing.Size(550,34)
         $statusFooter.Anchor = 'Bottom,Left,Right'
         $statusFooter.Text = 'هذه اللوحة لا تثبت تحميل APO أو بدء المعالجة الصوتية الفعلية.'
-        $statusFooter.ForeColor = [Drawing.Color]::FromArgb(100,112,129)
+        $statusFooter.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
         $statusFooter.TextAlign = 'MiddleRight'
         $script:statusForm.Controls.Add($statusFooter)
         $script:statusForm.Add_FormClosed({ $script:statusForm = $null })
@@ -389,9 +448,9 @@ function Show-StatusWindow {
 }
 
 $header = New-Object Windows.Forms.Panel
-$header.Location = New-Object Drawing.Point(18,16)
+$header.Location = New-Object Drawing.Point(18,58)
 $header.Size = New-Object Drawing.Size(638,88)
-$header.BackColor = [Drawing.Color]::White
+$header.BackColor = [Drawing.Color]::FromArgb(22,32,51)
 New-RoundedRegion $header 18
 $form.Controls.Add($header)
 
@@ -408,70 +467,70 @@ $subtitle = New-Object Windows.Forms.Label
 $subtitle.Location = New-Object Drawing.Point(18,45)
 $subtitle.Size = New-Object Drawing.Size(590,24)
 $subtitle.Text = 'حدد الجهاز يدوياً؛ لا يتم اختيار أي جهاز تلقائياً.'
-$subtitle.ForeColor = [Drawing.Color]::FromArgb(105,119,137)
+$subtitle.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
 $subtitle.TextAlign = 'MiddleRight'
 $header.Controls.Add($subtitle)
 
 $refresh = New-Object Windows.Forms.Button
 $refresh.Text = 'تحديث القائمة'
-$refresh.Location = New-Object Drawing.Point(18,124)
+$refresh.Location = New-Object Drawing.Point(18,166)
 $refresh.Size = New-Object Drawing.Size(125,36)
 $refresh.FlatStyle = 'Flat'
 $refresh.FlatAppearance.BorderSize = 0
-$refresh.BackColor = [Drawing.Color]::FromArgb(229,237,247)
-$refresh.ForeColor = [Drawing.Color]::FromArgb(35,78,125)
+$refresh.BackColor = [Drawing.Color]::FromArgb(28,48,78)
+$refresh.ForeColor = [Drawing.Color]::FromArgb(110,177,255)
 $refresh.Cursor = 'Hand'
 New-RoundedRegion $refresh 10
 $form.Controls.Add($refresh)
 
 $statusButton = New-Object Windows.Forms.Button
 $statusButton.Text = 'لوحة الحالة'
-$statusButton.Location = New-Object Drawing.Point(151,124)
+$statusButton.Location = New-Object Drawing.Point(151,166)
 $statusButton.Size = New-Object Drawing.Size(125,36)
 $statusButton.FlatStyle = 'Flat'
 $statusButton.FlatAppearance.BorderSize = 0
-$statusButton.BackColor = [Drawing.Color]::FromArgb(229,237,247)
-$statusButton.ForeColor = [Drawing.Color]::FromArgb(35,78,125)
+$statusButton.BackColor = [Drawing.Color]::FromArgb(28,48,78)
+$statusButton.ForeColor = [Drawing.Color]::FromArgb(110,177,255)
 $statusButton.Cursor = 'Hand'
 New-RoundedRegion $statusButton 10
 $form.Controls.Add($statusButton)
 
 $countLabel = New-Object Windows.Forms.Label
-$countLabel.Location = New-Object Drawing.Point(290,126)
+$countLabel.Location = New-Object Drawing.Point(290,168)
 $countLabel.Size = New-Object Drawing.Size(365,32)
 $countLabel.TextAlign = 'MiddleRight'
 $countLabel.ForeColor = [Drawing.Color]::FromArgb(90,105,124)
 $form.Controls.Add($countLabel)
 
 $list = New-Object Windows.Forms.FlowLayoutPanel
-$list.Location = New-Object Drawing.Point(18,170)
-$list.Size = New-Object Drawing.Size(638,385)
+$list.Location = New-Object Drawing.Point(18,212)
+$list.Size = New-Object Drawing.Size(638,360)
 $list.Anchor = 'Top,Bottom,Left,Right'
 $list.AutoScroll = $true
 $list.WrapContents = $false
 $list.FlowDirection = 'TopDown'
-$list.BackColor = [Drawing.Color]::FromArgb(244,247,251)
+$list.BackColor = [Drawing.Color]::FromArgb(8,14,27)
 $form.Controls.Add($list)
 
 $notice = New-Object Windows.Forms.Label
-$notice.Location = New-Object Drawing.Point(18,566)
+$notice.Location = New-Object Drawing.Point(18,580)
 $notice.Size = New-Object Drawing.Size(638,34)
 $notice.Anchor = 'Bottom,Left,Right'
 $notice.Text = 'الاكتشاف والاختيار للعرض فقط؛ لم تُنفذ أي تغييرات على إعدادات الصوت.'
-$notice.ForeColor = [Drawing.Color]::FromArgb(100,112,129)
+$notice.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
 $notice.TextAlign = 'MiddleRight'
 $form.Controls.Add($notice)
 
 $apply = New-Object Windows.Forms.Button
 $apply.Text = 'تطبيق الاختيار'
-$apply.Location = New-Object Drawing.Point(18,610)
-$apply.Size = New-Object Drawing.Size(638,42)
+$apply.Location = New-Object Drawing.Point(18,644)
+$apply.Size = New-Object Drawing.Size(638,54)
 $apply.Anchor = 'Bottom,Left,Right'
 $apply.Enabled = $false
 $apply.FlatStyle = 'Flat'
 $apply.FlatAppearance.BorderSize = 0
-$apply.BackColor = [Drawing.Color]::FromArgb(35,105,180)
-$apply.ForeColor = [Drawing.Color]::White
+$apply.BackColor = [Drawing.Color]::FromArgb(20,112,238)
+$apply.ForeColor = [Drawing.Color]::FromArgb(22,32,51)
 $apply.Font = New-Object Drawing.Font('Segoe UI Semibold',10)
 New-RoundedRegion $apply 12
 $form.Controls.Add($apply)
@@ -506,7 +565,7 @@ function Refresh-Devices {
             $card = New-Object Windows.Forms.Panel
             $card.Size = New-Object Drawing.Size(600,76)
             $card.Margin = New-Object Windows.Forms.Padding(5,5,5,3)
-            $card.BackColor = [Drawing.Color]::White
+            $card.BackColor = [Drawing.Color]::FromArgb(22,32,51)
             New-RoundedRegion $card 14
 
             $check = New-Object Windows.Forms.CheckBox
@@ -537,7 +596,7 @@ function Refresh-Devices {
             $name.Size = New-Object Drawing.Size(520,27)
             $name.Text = [string]$device.Name
             $name.Font = $script:headFont
-            $name.ForeColor = [Drawing.Color]::FromArgb(35,48,66)
+            $name.ForeColor = [Drawing.Color]::FromArgb(235,242,255)
             $name.TextAlign = 'MiddleRight'
             $card.Controls.Add($name)
 
@@ -546,7 +605,7 @@ function Refresh-Devices {
             $identity.Size = New-Object Drawing.Size(440,25)
             $identity.Text = [string]$device.Id
             $identity.Font = $script:smallFont
-            $identity.ForeColor = [Drawing.Color]::FromArgb(119,131,147)
+            $identity.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
             $identity.TextAlign = 'MiddleRight'
             $identity.AutoEllipsis = $true
             $deviceState = New-Object Windows.Forms.Label
@@ -554,11 +613,11 @@ function Refresh-Devices {
             $deviceState.Size = New-Object Drawing.Size(75,25)
             $deviceState.TextAlign = 'MiddleRight'
             switch ([uint32]$device.State) {
-                1 { $deviceState.Text = 'نشط'; $deviceState.ForeColor = [Drawing.Color]::FromArgb(22,120,75) }
-                2 { $deviceState.Text = 'معطل'; $deviceState.ForeColor = [Drawing.Color]::FromArgb(180,110,25) }
-                4 { $deviceState.Text = 'غير موجود'; $deviceState.ForeColor = [Drawing.Color]::FromArgb(150,90,90) }
-                8 { $deviceState.Text = 'غير متصل'; $deviceState.ForeColor = [Drawing.Color]::FromArgb(150,90,90) }
-                default { $deviceState.Text = 'حالة أخرى'; $deviceState.ForeColor = [Drawing.Color]::FromArgb(119,131,147) }
+                1 { $deviceState.Text = 'نشط'; $deviceState.ForeColor = [Drawing.Color]::FromArgb(65,224,174) }
+                2 { $deviceState.Text = 'معطل'; $deviceState.ForeColor = [Drawing.Color]::FromArgb(255,184,112) }
+                4 { $deviceState.Text = 'غير موجود'; $deviceState.ForeColor = [Drawing.Color]::FromArgb(245,125,135) }
+                8 { $deviceState.Text = 'غير متصل'; $deviceState.ForeColor = [Drawing.Color]::FromArgb(245,125,135) }
+                default { $deviceState.Text = 'حالة أخرى'; $deviceState.ForeColor = [Drawing.Color]::FromArgb(151,169,198) }
             }
             $card.Controls.Add($deviceState)
 
@@ -588,7 +647,7 @@ function Refresh-Devices {
     }
 }
 $progress = New-Object Windows.Forms.ProgressBar
-$progress.Location = New-Object Drawing.Point(18,574)
+$progress.Location = New-Object Drawing.Point(18,620)
 $progress.Size = New-Object Drawing.Size(638,12)
 $progress.Anchor = 'Bottom,Left,Right'
 $progress.Style = 'Marquee'
