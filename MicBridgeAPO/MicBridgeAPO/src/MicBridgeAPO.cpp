@@ -1097,6 +1097,9 @@ private:
         m_recvRingDrops = 0;
         m_underruns = 0;
         m_wetProcessCalls.store(0, std::memory_order_relaxed);
+        // Reset the status comparison baseline with the wet-call counter so a
+        // restarted bridge can report wet processing immediately on this APO instance.
+        m_lastStatusWetProcessCalls = 0;
         m_stop = false;
         m_sendStartup.store(0, std::memory_order_release);
         m_recvStartup.store(0, std::memory_order_release);
