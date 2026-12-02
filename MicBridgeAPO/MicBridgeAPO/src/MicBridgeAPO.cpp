@@ -1366,8 +1366,11 @@ private:
         const ULONGLONG lastRx = m_lastRxTick.load(std::memory_order_acquire);
         const bool receiving = lastRx != 0 && now - lastRx < 1500;
         const uint64_t wetCalls = m_wetProcessCalls.load(std::memory_order_relaxed);
+        const uint64_t processCalls = m_processCalls.load(std::memory_order_relaxed);
+        const uint64_t processFrames = m_processFrames.load(std::memory_order_relaxed);
         const bool wetProcessing = wetCalls > m_lastStatusWetProcessCalls;
         m_lastStatusWetProcessCalls = wetCalls;
+        const ULONGLONG rxAgeMs = lastRx == 0 ? ULLONG_MAX : now - lastRx;
         const char* state = !configured ? "DISABLED" :
             (!userEnabled ? "BYPASS" : (!active || !receiving || !wetProcessing ? "FALLBACK" : "PROCESSING"));
         FILETIME ft{};
@@ -1386,13 +1389,18 @@ private:
         }
         char body[2048] = {};
         const int length = sprintf_s(body, sizeof(body),
-            "ts=%llu\nstate=%s\nendpointId=%s\nwet=%d\nbufMs=%.2f\nblockMs=%.2f\nrate=%u\nch=%u\ntx=%u\nrx=%u\nunderruns=%u\nbind=%d\n",
+            "ts=%llu\nstate=%s\nendpointId=%s\nwet=%d\nbufMs=%.2f\nblockMs=%.2f\nrate=%u\nch=%u\ntx=%u\nrx=%u\nunderruns=%u\nbind=%d\nprocessCalls=%llu\nprocessFrames=%llu\nrxAgeMs=%llu\nsendErrors=%u\ninvalidCalls=%llu\nsendDrops=%llu\nreceiveDrops=%llu\n",
             (unsigned long long)stamp.QuadPart, state, endpointIdUtf8, wetProcessing ? 1 : 0,
             m_rate ? (double)m_jitter * 1000.0 / m_rate : 0.0,
             m_rate ? (double)m_maxFrames * 1000.0 / m_rate : 0.0,
             m_rate, m_ch, m_pktTx.load(std::memory_order_relaxed),
             m_pktRx.load(std::memory_order_relaxed), m_blender.underruns(),
-            m_recvStartup.load(std::memory_order_acquire) == 1 ? 1 : 0);
+            m_recvStartup.load(std::memory_order_acquire) == 1 ? 1 : 0,
+            (unsigned long long)processCalls, (unsigned long long)processFrames,
+            (unsigned long long)rxAgeMs, m_sendErrors.load(std::memory_order_relaxed),
+            (unsigned long long)m_invalidCalls.load(std::memory_order_relaxed),
+            (unsigned long long)m_sendRingDrops.load(std::memory_order_relaxed),
+            (unsigned long long)m_recvRingDrops.load(std::memory_order_relaxed));
         if (length <= 0) return;
         HANDLE file = CreateFileW(tempPath, GENERIC_WRITE, FILE_SHARE_READ, nullptr,
                                   CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY, nullptr);
