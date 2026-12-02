@@ -68,3 +68,20 @@ if ($device -notmatch '(?s)Status\s*-ne\s*''Verified''') {
 Write-Host 'PASS: both independent UI launchers are package-relative and AllSigned.'
 Write-Host 'PASS: status UI has no endpoint-discovery dependency.'
 Write-Host 'PASS: device manager opens even when discovery fails or returns no endpoints; apply remains verification-gated.'
+
+$installerPath = Join-Path $packageRoot 'install.ps1'
+$installer = [IO.File]::ReadAllText($installerPath)
+$uiModeIndex = $installer.IndexOf('if ($ApplicationSetupOnly)',[StringComparison]::Ordinal)
+$manifestIndex = $installer.IndexOf('Test-MBInstallProvenanceManifest',[StringComparison]::Ordinal)
+$elevationIndex = $installer.IndexOf('Start-Process -FilePath',[StringComparison]::Ordinal)
+$uiCopyIndex = $installer.IndexOf('Copy-Item -LiteralPath ([string]$record[0].Path)',[StringComparison]::Ordinal)
+$shortcutIndex = $installer.IndexOf('$shell.CreateShortcut($shortcutPath)',[StringComparison]::Ordinal)
+$uiExitIndex = $installer.IndexOf('No microphone discovery, APO binding', $uiModeIndex, [StringComparison]::Ordinal)
+$lockIndex = $installer.IndexOf('Enter-MBRecoveryOperationLock',[StringComparison]::Ordinal)
+foreach ($required in @('ApplicationSetupOnly','MicBridgeAPO-UI','MicBridge - الحالة.lnk','MicBridge - اختيار الأجهزة.lnk','Get-FileHash -LiteralPath $destination','Close-MBInstallProvenanceLeases -Verification $verifiedPackage')) {
+    if (-not $installer.Contains($required)) { throw "FAIL: UI-only installation contract is missing: $required" }
+}
+if ($manifestIndex -lt 0 -or $elevationIndex -le $manifestIndex -or $uiModeIndex -le $elevationIndex -or
+    $uiCopyIndex -le $uiModeIndex -or $shortcutIndex -le $uiCopyIndex -or $uiExitIndex -le $shortcutIndex -or $lockIndex -le $uiExitIndex) {
+    throw 'FAIL: UI-only setup must verify the signed package, elevate, copy/hash-check UI files and create shortcuts before exiting without entering the APO recovery lock.'
+}
