@@ -116,6 +116,9 @@ jobs:
       - name: Test isolated metadata, shortcut and ProgramData ACL rollback
         shell: pwsh
         run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBInstallMetadataRollback.ps1
+      - name: Test read-only endpoint detach evidence integrity (temp-only fixtures)
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBEndpointDetachEvidence.ps1
       - name: Test read-only endpoint detach preflight plan (synthetic fixtures only)
         shell: pwsh
         run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBEndpointDetachPlan.ps1
@@ -182,6 +185,10 @@ jobs:
           if (-not (Test-Path -LiteralPath $rollbackValidator -PathType Leaf)) { throw "Required rollback validator missing: $rollbackValidator" }
           Copy-Item -LiteralPath $rollbackValidator -Destination $toolsPackage
           if (-not (Test-Path -LiteralPath (Join-Path $toolsPackage 'MicBridge.InstallRollbackValidation.psm1') -PathType Leaf)) { throw 'Rollback validator was not staged in the required tools directory.' }
+          $detachEvidenceModule = Join-Path $source 'tools/MicBridge.EndpointDetachEvidence.psm1'
+          if (-not (Test-Path -LiteralPath $detachEvidenceModule -PathType Leaf)) { throw "Required endpoint detach evidence module missing: $detachEvidenceModule" }
+          Copy-Item -LiteralPath $detachEvidenceModule -Destination $toolsPackage
+          if (-not (Test-Path -LiteralPath (Join-Path $toolsPackage 'MicBridge.EndpointDetachEvidence.psm1') -PathType Leaf)) { throw 'Endpoint detach evidence module was not staged in the required tools directory.' }
           $detachPlanModule = Join-Path $source 'tools/MicBridge.EndpointDetachPlan.psm1'
           if (-not (Test-Path -LiteralPath $detachPlanModule -PathType Leaf)) { throw "Required endpoint detach preflight module missing: $detachPlanModule" }
           Copy-Item -LiteralPath $detachPlanModule -Destination $toolsPackage
