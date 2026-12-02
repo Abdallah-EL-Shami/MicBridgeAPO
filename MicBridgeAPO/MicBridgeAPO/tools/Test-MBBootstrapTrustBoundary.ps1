@@ -45,7 +45,10 @@ $revocationDesign = [IO.File]::ReadAllText($launcherDesignPath)
 $signatureTest = [IO.File]::ReadAllText($signatureTestPath)
 $launcherTest = [IO.File]::ReadAllText($launcherTestPath)
 
-if ($batch -notmatch '(?im)^\s*powershell\.exe\s+-NoProfile\s+-ExecutionPolicy\s+AllSigned\s+-File\s+"%~dp0install\.ps1"\s+-PublisherSignatureVerified\s+-ApplicationSetupOnly\s*
+if ($batch -notmatch '(?im)^\s*powershell\.exe\s+-NoProfile\s+-ExecutionPolicy\s+AllSigned\s+-File\s+"%~dp0install\.ps1"\s+-PublisherSignatureVerified\s+-ApplicationSetupOnly\s*$' -or
+    $batch -notmatch '(?is)independently verified the publisher') {
+    throw 'FAIL: install.bat must require explicit publisher confirmation and invoke only the package-relative AllSigned install.ps1 UI-setup mode.'
+}
 
 $signatureLoopIndex = $installer.IndexOf('foreach ($scriptFile in $packageScripts)',[StringComparison]::Ordinal)
 $signatureCallIndex = $installer.IndexOf('Get-AuthenticodeSignature -FilePath $scriptFile.FullName',[StringComparison]::Ordinal)
