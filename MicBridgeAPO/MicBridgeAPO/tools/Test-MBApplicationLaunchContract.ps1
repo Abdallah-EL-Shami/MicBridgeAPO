@@ -66,6 +66,12 @@ if ($device -notmatch '(?s)\$apply\.Enabled\s*=\s*\$false') {
 if ($device -notmatch '(?s)Status\s*-ne\s*''Verified''') {
     throw 'FAIL: applying processing must remain gated on successful endpoint verification.'
 }
+if ($device -notmatch '(?s)\$script:lastVerificationResult\s*=\s*\$null.*?\$apply\.Enabled\s*=\s*\$false.*?\$apply\.Visible\s*=\s*\$false') {
+    throw 'FAIL: changing device selection must invalidate prior verification and hide/disable Apply.'
+}
+if ($device -notmatch '(?s)\$apply\.Visible\s*=\s*\(\[string\]\$result\.Status\s*-eq\s*''Verified''\).*?\$apply\.Enabled\s*=\s*\(\[string\]\$result\.Status\s*-eq\s*''Verified''') {
+    throw 'FAIL: Apply must become visible and enabled only after the asynchronous verification result is Verified.'
+}
 
 
 $signedWorkflowPath = Join-Path $repoRoot '.github/workflows/signed-release.yml'
@@ -106,5 +112,5 @@ if ($manifestIndex -lt 0 -or $elevationIndex -le $manifestIndex -or $uiModeIndex
 }
 Write-Host 'PASS: both independent UI launchers are package-relative and AllSigned.'
 Write-Host 'PASS: status UI has no endpoint-discovery dependency.'
-Write-Host 'PASS: device manager opens even when discovery fails or returns no endpoints; apply remains verification-gated.'
+Write-Host 'PASS: device manager opens even when discovery fails or returns no endpoints; Apply is hidden and disabled until the selected endpoint is verified.'
 Write-Host 'PASS: UI-only setup preserves and re-verifies the complete signed package required by the Apply action.'
