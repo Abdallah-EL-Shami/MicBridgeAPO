@@ -57,7 +57,18 @@ if (-not $verifiedPackage.SignatureVerified -or -not $verifiedPackage.ManifestVe
 if ($ApplicationSetupOnly) {
     # This branch is reachable only after manual publisher confirmation, all
     # package PowerShell signatures, and the signed manifest/file pins succeed.
-    # UI staging does not acquire the APO transaction lock or bind an endpoint.
+    # Elevate this same verified entrypoint before staging under Program Files.
+    $isSetupAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    if (-not $isSetupAdmin) {
+        Close-MBInstallProvenanceLeases -Verification $verifiedPackage
+        $setupEntryArguments = '-NoProfile -ExecutionPolicy AllSigned -File "{0}" -PublisherSignatureVerified -ApplicationSetupOnly' -f $PSCommandPath
+        $setupEntry = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\\WindowsPowerShell\\v1.0\\powershell.exe') -Verb RunAs -ArgumentList $setupEntryArguments -Wait -PassThru -ErrorAction Stop
+        if ($null -eq $setupEntry -or $setupEntry.ExitCode -ne 0) {
+            $code = if ($null -eq $setupEntry) { 'no process result' } else { [string]$setupEntry.ExitCode }
+            throw "Elevated verified application setup failed: $code."
+        }
+        exit 0
+    }
     $setupScript = Join-Path $PSScriptRoot 'setup.ps1'
     if (-not (Test-Path -LiteralPath $setupScript -PathType Leaf)) {
         Close-MBInstallProvenanceLeases -Verification $verifiedPackage
