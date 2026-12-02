@@ -1368,14 +1368,14 @@ private:
         if (m_hasEndpointId && m_endpointId[0]) {
             const int converted = WideCharToMultiByte(CP_UTF8, 0, m_endpointId, -1,
                 endpointIdUtf8, (int)sizeof(endpointIdUtf8), nullptr, nullptr);
-            if (converted <= 0) endpointIdUtf8[0] = '\\0';
+            if (converted <= 0) endpointIdUtf8[0] = '\0';
         }
         if (!endpointIdUtf8[0]) {
             strcpy_s(endpointIdUtf8, "UNAVAILABLE");
         }
         char body[2048] = {};
         const int length = sprintf_s(body, sizeof(body),
-            "ts=%llu\\nstate=%s\\nendpointId=%s\\nbufMs=%.2f\\nblockMs=%.2f\\nrate=%u\\nch=%u\\ntx=%u\\nrx=%u\\nunderruns=%u\\nbind=%d\\n",
+            "ts=%llu\nstate=%s\nendpointId=%s\nbufMs=%.2f\nblockMs=%.2f\nrate=%u\nch=%u\ntx=%u\nrx=%u\nunderruns=%u\nbind=%d\n",
             (unsigned long long)stamp.QuadPart, state, endpointIdUtf8,
             m_rate ? (double)m_jitter * 1000.0 / m_rate : 0.0,
             m_rate ? (double)m_maxFrames * 1000.0 / m_rate : 0.0,
