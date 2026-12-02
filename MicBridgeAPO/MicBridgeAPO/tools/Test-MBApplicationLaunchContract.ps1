@@ -48,8 +48,14 @@ if ($ui -match '(?i)GetCaptureEndpoints|IMMDeviceEnumerator|MicBridgeDeviceManag
 if ($ui -notmatch '(?s)Refresh-Ui\s*\r?\n\[void\]\$form\.ShowDialog\(\)') {
     throw 'FAIL: status UI must initialize and display its independent form.'
 }
-if ($device -notmatch '(?s)\$form\.Add_Shown\(\{\s*Refresh-Devices;\s*Show-StatusWindow\s*\}\)') {
-    throw 'FAIL: device manager must display its form and status window on startup, independent of successful discovery.'
+if ($device -notmatch '(?s)\$form\.Add_Shown\(\{\s*Refresh-Devices\s*\}\)' -or
+    $device -match '(?s)\$form\.Add_Shown\(\{[^}]*Show-StatusWindow') {
+    throw 'FAIL: device manager must start independently; status is opened only on explicit request.'
+}
+if ($device -notmatch '(?s)\$statusButton\.Add_Click\(\{\s*Show-StatusWindow\s*\}\)' -or
+    $device -notmatch '(?s)\$script:statusForm\.Show\(\)' -or
+    $device -match '(?s)\$script:statusForm\.Show\(\$form\)') {
+    throw 'FAIL: status dashboard must remain an independent top-level window available from its dedicated button.'
 }
 $refreshStart = $device.IndexOf('function Refresh-Devices',[StringComparison]::Ordinal)
 $refreshEnd = $device.IndexOf('$progress = New-Object Windows.Forms.ProgressBar',$refreshStart)
