@@ -86,6 +86,9 @@ jobs:
       - name: Test MicBridgeUI UTF-16LE packaging and Windows PowerShell 5.1 parsing
         shell: pwsh
         run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBUIEncoding.ps1
+      - name: Test independent MicBridge UI launchers and no-device startup contract
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBApplicationLaunchContract.ps1
       - name: Test protected release signing workflow invariants (static)
         shell: pwsh
         run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBReleaseSigningWorkflow.ps1
