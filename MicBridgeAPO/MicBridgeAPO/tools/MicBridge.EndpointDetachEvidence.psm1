@@ -57,6 +57,8 @@ function Test-MBEndpointDetachEvidence {
     [pscustomobject]@{
         IsReadOnly = $true
         EvidenceIntegrityVerified = $true
+        OwnershipProven = $false
+        IsExecutionAuthorized = $false
         EndpointIdentityVerified = $true
         Baseline = $baseline
         CompositeBaseline = $composite
