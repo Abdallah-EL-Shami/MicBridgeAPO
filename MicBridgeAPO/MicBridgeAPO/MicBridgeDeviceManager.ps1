@@ -392,74 +392,16 @@ function Update-StatusWindow {
 }
 
 function Show-StatusWindow {
-    if ($null -eq $script:statusForm -or $script:statusForm.IsDisposed) {
-        $script:statusForm = New-Object Windows.Forms.Form
-        $script:statusForm.Text = 'MicBridge · حالة الأجهزة'
-        $script:statusForm.Size = New-Object Drawing.Size(600,500)
-        $script:statusForm.MinimumSize = New-Object Drawing.Size(540,420)
-        $script:statusForm.StartPosition = 'CenterParent'
-        $script:statusForm.BackColor = [Drawing.Color]::FromArgb(8,14,27)
-        $script:statusForm.Font = $script:normalFont
-        $script:statusForm.RightToLeft = 'Yes'
-        $script:statusForm.RightToLeftLayout = $true
-
-        $statusHeader = New-Object Windows.Forms.Panel
-        $statusHeader.Location = New-Object Drawing.Point(16,14)
-        $statusHeader.Size = New-Object Drawing.Size(550,76)
-        $statusHeader.Anchor = 'Top,Left,Right'
-        $statusHeader.BackColor = [Drawing.Color]::FromArgb(22,32,51)
-        New-RoundedRegion $statusHeader 16
-        $statusTitle = New-Object Windows.Forms.Label
-        $statusTitle.Location = New-Object Drawing.Point(14,8)
-        $statusTitle.Size = New-Object Drawing.Size(520,28)
-        $statusTitle.Text = 'لوحة حالة أجهزة الالتقاط'
-        $statusTitle.Font = New-Object Drawing.Font('Segoe UI Semibold',12)
-        $statusTitle.ForeColor = [Drawing.Color]::FromArgb(235,242,255)
-        $statusTitle.TextAlign = 'MiddleRight'
-        $statusHeader.Controls.Add($statusTitle)
-        $statusSubtitle = New-Object Windows.Forms.Label
-        $statusSubtitle.Location = New-Object Drawing.Point(14,39)
-        $statusSubtitle.Size = New-Object Drawing.Size(520,24)
-        $statusSubtitle.Text = 'عرض منفصل لحالة الاكتشاف والتحقق، دون تغيير إعدادات Windows.'
-        $statusSubtitle.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
-        $statusSubtitle.TextAlign = 'MiddleRight'
-        $statusHeader.Controls.Add($statusSubtitle)
-        $script:statusForm.Controls.Add($statusHeader)
-
-        $script:statusSummaryLabel = New-Object Windows.Forms.Label
-        $script:statusSummaryLabel.Location = New-Object Drawing.Point(16,104)
-        $script:statusSummaryLabel.Size = New-Object Drawing.Size(550,62)
-        $script:statusSummaryLabel.Anchor = 'Top,Left,Right'
-        $script:statusSummaryLabel.BackColor = [Drawing.Color]::FromArgb(22,32,51)
-        $script:statusSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(110,177,255)
-        $script:statusSummaryLabel.Font = $script:headFont
-        $script:statusSummaryLabel.TextAlign = 'MiddleRight'
-        New-RoundedRegion $script:statusSummaryLabel 12
-        $script:statusForm.Controls.Add($script:statusSummaryLabel)
-
-        $script:statusDeviceList = New-Object Windows.Forms.FlowLayoutPanel
-        $script:statusDeviceList.Location = New-Object Drawing.Point(16,180)
-        $script:statusDeviceList.Size = New-Object Drawing.Size(550,235)
-        $script:statusDeviceList.Anchor = 'Top,Bottom,Left,Right'
-        $script:statusDeviceList.AutoScroll = $true
-        $script:statusDeviceList.WrapContents = $false
-        $script:statusDeviceList.FlowDirection = 'TopDown'
-        $script:statusDeviceList.BackColor = [Drawing.Color]::FromArgb(8,14,27)
-        $script:statusForm.Controls.Add($script:statusDeviceList)
-
-        $statusFooter = New-Object Windows.Forms.Label
-        $statusFooter.Location = New-Object Drawing.Point(16,426)
-        $statusFooter.Size = New-Object Drawing.Size(550,34)
-        $statusFooter.Anchor = 'Bottom,Left,Right'
-        $statusFooter.Text = 'هذه اللوحة لا تثبت تحميل APO أو بدء المعالجة الصوتية الفعلية.'
-        $statusFooter.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
-        $statusFooter.TextAlign = 'MiddleRight'
-        $script:statusForm.Controls.Add($statusFooter)
-        $script:statusForm.Add_FormClosed({ $script:statusForm = $null })
+    $statusScript = Join-Path $PSScriptRoot 'MicBridgeUI.ps1'
+    if (-not (Test-Path -LiteralPath $statusScript -PathType Leaf)) {
+        [Windows.Forms.MessageBox]::Show('ملف نافذة الحالة غير موجود: ' + $statusScript,'MicBridge APO') | Out-Null
+        return
     }
-    Update-StatusWindow
-    if (-not $script:statusForm.Visible) { $script:statusForm.Show($form) }
-    else { $script:statusForm.Activate() }
+    try {
+        Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\\WindowsPowerShell\\v1.0\\powershell.exe') -ArgumentList @('-NoProfile','-ExecutionPolicy','AllSigned','-File',('\"' + $statusScript + '\"')) -ErrorAction Stop
+    } catch {
+        [Windows.Forms.MessageBox]::Show('تعذر فتح نافذة الحالة: ' + $_.Exception.Message,'MicBridge APO') | Out-Null
+    }
 }
 
 $header = New-Object Windows.Forms.Panel
@@ -500,7 +442,7 @@ New-RoundedRegion $refresh 10
 $form.Controls.Add($refresh)
 
 $statusButton = New-Object Windows.Forms.Button
-$statusButton.Text = 'لوحة الحالة'
+$statusButton.Text = 'فتح نافذة الحالة'
 $statusButton.Location = New-Object Drawing.Point(151,166)
 $statusButton.Size = New-Object Drawing.Size(125,36)
 $statusButton.FlatStyle = 'Flat'
