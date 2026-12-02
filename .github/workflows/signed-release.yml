@@ -274,133 +274,133 @@ jobs:
             # This avoids cross-engine Authenticode digest differences.
             $legacySignerPath = Join-Path $env:RUNNER_TEMP 'Sign-And-Verify-MicBridgeScripts.ps1'
             $legacySigner = @'
-param([string]$PackagePath,[string]$Thumbprint)
-$ErrorActionPreference = 'Stop'
-Set-StrictMode -Version Latest
-$signingCert = Get-Item -LiteralPath ("Cert:\CurrentUser\My\" + $Thumbprint)
-if ($null -eq $signingCert -or -not $signingCert.HasPrivateKey) { throw 'Pinned signing certificate/private key is unavailable to Windows PowerShell 5.1.' }
-
-$strictUtf8 = [Text.UTF8Encoding]::new($false,$true)
-$strictUtf16Le = [Text.UnicodeEncoding]::new($false,$true,$true)
-$utf16LeBom = [Text.UnicodeEncoding]::new($false,$true,$true)
-
-function Read-MBSigningScriptText {
-  param([byte[]]$Bytes,[string]$Name)
-  if ($Bytes.Length -ge 2 -and $Bytes[0] -eq 0xFF -and $Bytes[1] -eq 0xFE) {
-    if ((($Bytes.Length - 2) % 2) -ne 0) { throw "Malformed UTF-16LE byte count: $Name" }
-    $decodedText = $strictUtf16Le.GetString($Bytes,2,$Bytes.Length - 2)
-    $encodingName = 'UTF-16LE-BOM'
-  }
-  elseif ($Bytes.Length -ge 2 -and $Bytes[0] -eq 0xFE -and $Bytes[1] -eq 0xFF) {
-    throw "UTF-16BE is not a supported packaged script encoding: $Name"
-  }
-  else {
-    $offset = 0
-    if ($Bytes.Length -ge 3 -and $Bytes[0] -eq 0xEF -and $Bytes[1] -eq 0xBB -and $Bytes[2] -eq 0xBF) { $offset = 3 }
-    $decodedText = $strictUtf8.GetString($Bytes,$offset,$Bytes.Length - $offset)
-    $encodingName = if ($offset -eq 3) { 'UTF-8-BOM' } else { 'UTF-8' }
-  }
-  return [pscustomobject]@{ Text=$decodedText; SourceEncoding=$encodingName }
-}
-
-# Exercise the exact decoder used below with Arabic text under every supported encoding.
-$fixtureRoot = Join-Path $env:TEMP ('MicBridgeAPO-encoding-fixtures-' + [guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $fixtureRoot -Force | Out-Null
-try {
-  $arabicFixture = "MicBridge · حالة الأجهزة" + [Environment]::NewLine + "حالة APO: لم يتم تطبيقه أو تأكيد تشغيله" + [Environment]::NewLine
-  $utf8PlainBytes = $strictUtf8.GetBytes($arabicFixture)
-  $utf8BomBytes = [byte[]](@(0xEF,0xBB,0xBF) + $utf8PlainBytes)
-  $utf16LeBytes = [byte[]]($strictUtf16Le.GetPreamble() + $strictUtf16Le.GetBytes($arabicFixture))
-  $fixtures = @(
-    [pscustomobject]@{ Name='fixture-utf8.ps1'; Bytes=$utf8PlainBytes; ExpectedEncoding='UTF-8' },
-    [pscustomobject]@{ Name='fixture-utf8-bom.ps1'; Bytes=$utf8BomBytes; ExpectedEncoding='UTF-8-BOM' },
-    [pscustomobject]@{ Name='fixture-utf16le.ps1'; Bytes=$utf16LeBytes; ExpectedEncoding='UTF-16LE-BOM' }
-  )
-  foreach ($fixture in $fixtures) {
-    $decodedFixture = Read-MBSigningScriptText -Bytes $fixture.Bytes -Name $fixture.Name
-    if ($decodedFixture.SourceEncoding -ne $fixture.ExpectedEncoding -or $decodedFixture.Text -cne $arabicFixture) {
-      throw "Arabic source-encoding fixture decode failed: $($fixture.Name)"
-    }
-    $fixturePath = Join-Path $fixtureRoot $fixture.Name
-    [IO.File]::WriteAllText($fixturePath,$decodedFixture.Text,$utf16LeBom)
-    $normalizedFixture = [IO.File]::ReadAllBytes($fixturePath)
-    if ($normalizedFixture.Length -lt 2 -or $normalizedFixture[0] -ne 0xFF -or $normalizedFixture[1] -ne 0xFE) {
-      throw "Arabic fixture did not normalize to UTF-16LE BOM: $($fixture.Name)"
-    }
-    $fixtureRoundTrip = $strictUtf16Le.GetString($normalizedFixture,2,$normalizedFixture.Length - 2)
-    if ($fixtureRoundTrip -cne $arabicFixture) { throw "Arabic fixture text changed during normalization: $($fixture.Name)" }
-  }
-  $utf16Be = [Text.UnicodeEncoding]::new($true,$true,$true)
-  $utf16BeBytes = [byte[]]($utf16Be.GetPreamble() + $utf16Be.GetBytes($arabicFixture))
-  $rejectedUtf16Be = $false
-  try { $null = Read-MBSigningScriptText -Bytes $utf16BeBytes -Name 'fixture-utf16be.ps1' }
-  catch { if ($_.Exception.Message -like '*UTF-16BE is not a supported*') { $rejectedUtf16Be = $true } else { throw } }
-  if (-not $rejectedUtf16Be) { throw 'UTF-16BE fixture was not explicitly rejected.' }
-  Write-Host 'ARABIC ENCODING FIXTURES PASSED: UTF-8, UTF-8 BOM, UTF-16LE BOM round-trip exactly; UTF-16BE rejected.'
-}
-finally {
-  if (Test-Path -LiteralPath $fixtureRoot) { Remove-Item -LiteralPath $fixtureRoot -Recurse -Force }
-}
-
-$scriptFiles = @(Get-ChildItem -LiteralPath $PackagePath -File -Recurse -Force |
-  Where-Object { $_.Extension -in @('.ps1','.psm1') } | Sort-Object FullName)
-if ($scriptFiles.Count -eq 0) { throw 'No PowerShell scripts were found for Authenticode signing.' }
-
-foreach ($scriptFile in $scriptFiles) {
-  # Detect the actual byte-order mark before decoding. The UI staging step
-  # already emits UTF-16LE+BOM; other repository scripts are UTF-8 (with or
-  # without BOM). Never decode UTF-16 bytes as UTF-8: that corrupts Arabic.
-  $bytes = [IO.File]::ReadAllBytes($scriptFile.FullName)
-  $decoded = Read-MBSigningScriptText -Bytes $bytes -Name $scriptFile.Name
-  $text = $decoded.Text
-  $sourceEncoding = $decoded.SourceEncoding
-
-  # Write a deterministic Windows PowerShell 5.1-friendly representation.
-  # Compare decoded text, not normalized bytes, so line endings and Arabic
-  # characters remain exactly as present in the source text.
-  [IO.File]::WriteAllText($scriptFile.FullName,$text,$utf16LeBom)
-  $normalized = [IO.File]::ReadAllBytes($scriptFile.FullName)
-  if ($normalized.Length -lt 2 -or $normalized[0] -ne 0xFF -or $normalized[1] -ne 0xFE) { throw "UTF-16LE BOM missing: $($scriptFile.Name)" }
-  $roundTrip = $strictUtf16Le.GetString($normalized,2,$normalized.Length - 2)
-  if ($roundTrip -cne $text) { throw "UTF-16LE normalization changed script text (source=$sourceEncoding): $($scriptFile.Name)" }
-  Write-Host ("SCRIPT ENCODING NORMALIZED: file={0}; source={1}; output=UTF-16LE-BOM; textRoundTrip=exact" -f $scriptFile.Name,$sourceEncoding)
-
-  $setResult = Set-AuthenticodeSignature -FilePath $scriptFile.FullName -Certificate $signingCert -HashAlgorithm SHA256 -ErrorAction Stop
-  $verifyResult = Get-AuthenticodeSignature -FilePath $scriptFile.FullName
-  $acceptable = {
-    param($signature)
-    if ($null -eq $signature.SignerCertificate -or $signature.SignerCertificate.Thumbprint -ne $Thumbprint) { return $false }
-    if ($signature.Status -eq [Management.Automation.SignatureStatus]::Valid) { return $true }
-    return (
-      $signature.Status -eq [Management.Automation.SignatureStatus]::UnknownError -and
-      [string]$signature.StatusMessage -match '^A certificate chain processed, but terminated in a root certificate which is not trusted by the trust provider\.?$'
-    )
-  }
-  Write-Host ("WINPS51 AUTHENTICODE: file={0}; set={1}; verify={2}; signer={3}" -f $scriptFile.Name,$setResult.Status,$verifyResult.Status,$verifyResult.SignerCertificate.Thumbprint)
-  if (-not (& $acceptable $setResult) -or -not (& $acceptable $verifyResult)) {
-    throw "Windows PowerShell 5.1 Authenticode verification failed: file=$($scriptFile.FullName); set=$($setResult.Status); verify=$($verifyResult.Status); message=$($verifyResult.StatusMessage)"
-  }
-}
-
-# Negative control: a modified signed script must fail digest verification.
-$tamperPath = Join-Path $env:TEMP 'MicBridgeAPO-authenticode-tamper-test.ps1'
-try {
-  $testScript = $scriptFiles | Where-Object { $_.Name -eq 'MicBridgeDeviceManager.ps1' } | Select-Object -First 1
-  if ($null -eq $testScript) { $testScript = $scriptFiles[0] }
-  $tamperBytes = [IO.File]::ReadAllBytes($testScript.FullName)
-  if ($tamperBytes.Length -lt 2) { throw 'Signed script is unexpectedly too short for tamper testing.' }
-  $tamperBytes[0] = $tamperBytes[0] -bxor 1
-  [IO.File]::WriteAllBytes($tamperPath,$tamperBytes)
-  $tamperResult = Get-AuthenticodeSignature -FilePath $tamperPath
-  if ($tamperResult.Status -ne [Management.Automation.SignatureStatus]::HashMismatch) {
-    throw "Windows PowerShell 5.1 negative control failed: status=$($tamperResult.Status); message=$($tamperResult.StatusMessage)"
-  }
-  Write-Host 'WINDOWS POWERSHELL 5.1 NEGATIVE CONTROL PASSED: modified signed content rejected as HashMismatch.'
-}
-finally {
-  if (Test-Path -LiteralPath $tamperPath) { Remove-Item -LiteralPath $tamperPath -Force }
-}
-Write-Host "WINDOWS POWERSHELL 5.1 SIGNATURES VERIFIED: count=$($scriptFiles.Count); pinnedSigner=$Thumbprint; normalized=UTF-16LE-BOM"
+          param([string]$PackagePath,[string]$Thumbprint)
+          $ErrorActionPreference = 'Stop'
+          Set-StrictMode -Version Latest
+          $signingCert = Get-Item -LiteralPath ("Cert:\CurrentUser\My\" + $Thumbprint)
+          if ($null -eq $signingCert -or -not $signingCert.HasPrivateKey) { throw 'Pinned signing certificate/private key is unavailable to Windows PowerShell 5.1.' }
+          
+          $strictUtf8 = [Text.UTF8Encoding]::new($false,$true)
+          $strictUtf16Le = [Text.UnicodeEncoding]::new($false,$true,$true)
+          $utf16LeBom = [Text.UnicodeEncoding]::new($false,$true,$true)
+          
+          function Read-MBSigningScriptText {
+            param([byte[]]$Bytes,[string]$Name)
+            if ($Bytes.Length -ge 2 -and $Bytes[0] -eq 0xFF -and $Bytes[1] -eq 0xFE) {
+              if ((($Bytes.Length - 2) % 2) -ne 0) { throw "Malformed UTF-16LE byte count: $Name" }
+              $decodedText = $strictUtf16Le.GetString($Bytes,2,$Bytes.Length - 2)
+              $encodingName = 'UTF-16LE-BOM'
+            }
+            elseif ($Bytes.Length -ge 2 -and $Bytes[0] -eq 0xFE -and $Bytes[1] -eq 0xFF) {
+              throw "UTF-16BE is not a supported packaged script encoding: $Name"
+            }
+            else {
+              $offset = 0
+              if ($Bytes.Length -ge 3 -and $Bytes[0] -eq 0xEF -and $Bytes[1] -eq 0xBB -and $Bytes[2] -eq 0xBF) { $offset = 3 }
+              $decodedText = $strictUtf8.GetString($Bytes,$offset,$Bytes.Length - $offset)
+              $encodingName = if ($offset -eq 3) { 'UTF-8-BOM' } else { 'UTF-8' }
+            }
+            return [pscustomobject]@{ Text=$decodedText; SourceEncoding=$encodingName }
+          }
+          
+          # Exercise the exact decoder used below with Arabic text under every supported encoding.
+          $fixtureRoot = Join-Path $env:TEMP ('MicBridgeAPO-encoding-fixtures-' + [guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $fixtureRoot -Force | Out-Null
+          try {
+            $arabicFixture = "MicBridge · حالة الأجهزة" + [Environment]::NewLine + "حالة APO: لم يتم تطبيقه أو تأكيد تشغيله" + [Environment]::NewLine
+            $utf8PlainBytes = $strictUtf8.GetBytes($arabicFixture)
+            $utf8BomBytes = [byte[]](@(0xEF,0xBB,0xBF) + $utf8PlainBytes)
+            $utf16LeBytes = [byte[]]($strictUtf16Le.GetPreamble() + $strictUtf16Le.GetBytes($arabicFixture))
+            $fixtures = @(
+              [pscustomobject]@{ Name='fixture-utf8.ps1'; Bytes=$utf8PlainBytes; ExpectedEncoding='UTF-8' },
+              [pscustomobject]@{ Name='fixture-utf8-bom.ps1'; Bytes=$utf8BomBytes; ExpectedEncoding='UTF-8-BOM' },
+              [pscustomobject]@{ Name='fixture-utf16le.ps1'; Bytes=$utf16LeBytes; ExpectedEncoding='UTF-16LE-BOM' }
+            )
+            foreach ($fixture in $fixtures) {
+              $decodedFixture = Read-MBSigningScriptText -Bytes $fixture.Bytes -Name $fixture.Name
+              if ($decodedFixture.SourceEncoding -ne $fixture.ExpectedEncoding -or $decodedFixture.Text -cne $arabicFixture) {
+                throw "Arabic source-encoding fixture decode failed: $($fixture.Name)"
+              }
+              $fixturePath = Join-Path $fixtureRoot $fixture.Name
+              [IO.File]::WriteAllText($fixturePath,$decodedFixture.Text,$utf16LeBom)
+              $normalizedFixture = [IO.File]::ReadAllBytes($fixturePath)
+              if ($normalizedFixture.Length -lt 2 -or $normalizedFixture[0] -ne 0xFF -or $normalizedFixture[1] -ne 0xFE) {
+                throw "Arabic fixture did not normalize to UTF-16LE BOM: $($fixture.Name)"
+              }
+              $fixtureRoundTrip = $strictUtf16Le.GetString($normalizedFixture,2,$normalizedFixture.Length - 2)
+              if ($fixtureRoundTrip -cne $arabicFixture) { throw "Arabic fixture text changed during normalization: $($fixture.Name)" }
+            }
+            $utf16Be = [Text.UnicodeEncoding]::new($true,$true,$true)
+            $utf16BeBytes = [byte[]]($utf16Be.GetPreamble() + $utf16Be.GetBytes($arabicFixture))
+            $rejectedUtf16Be = $false
+            try { $null = Read-MBSigningScriptText -Bytes $utf16BeBytes -Name 'fixture-utf16be.ps1' }
+            catch { if ($_.Exception.Message -like '*UTF-16BE is not a supported*') { $rejectedUtf16Be = $true } else { throw } }
+            if (-not $rejectedUtf16Be) { throw 'UTF-16BE fixture was not explicitly rejected.' }
+            Write-Host 'ARABIC ENCODING FIXTURES PASSED: UTF-8, UTF-8 BOM, UTF-16LE BOM round-trip exactly; UTF-16BE rejected.'
+          }
+          finally {
+            if (Test-Path -LiteralPath $fixtureRoot) { Remove-Item -LiteralPath $fixtureRoot -Recurse -Force }
+          }
+          
+          $scriptFiles = @(Get-ChildItem -LiteralPath $PackagePath -File -Recurse -Force |
+            Where-Object { $_.Extension -in @('.ps1','.psm1') } | Sort-Object FullName)
+          if ($scriptFiles.Count -eq 0) { throw 'No PowerShell scripts were found for Authenticode signing.' }
+          
+          foreach ($scriptFile in $scriptFiles) {
+            # Detect the actual byte-order mark before decoding. The UI staging step
+            # already emits UTF-16LE+BOM; other repository scripts are UTF-8 (with or
+            # without BOM). Never decode UTF-16 bytes as UTF-8: that corrupts Arabic.
+            $bytes = [IO.File]::ReadAllBytes($scriptFile.FullName)
+            $decoded = Read-MBSigningScriptText -Bytes $bytes -Name $scriptFile.Name
+            $text = $decoded.Text
+            $sourceEncoding = $decoded.SourceEncoding
+          
+            # Write a deterministic Windows PowerShell 5.1-friendly representation.
+            # Compare decoded text, not normalized bytes, so line endings and Arabic
+            # characters remain exactly as present in the source text.
+            [IO.File]::WriteAllText($scriptFile.FullName,$text,$utf16LeBom)
+            $normalized = [IO.File]::ReadAllBytes($scriptFile.FullName)
+            if ($normalized.Length -lt 2 -or $normalized[0] -ne 0xFF -or $normalized[1] -ne 0xFE) { throw "UTF-16LE BOM missing: $($scriptFile.Name)" }
+            $roundTrip = $strictUtf16Le.GetString($normalized,2,$normalized.Length - 2)
+            if ($roundTrip -cne $text) { throw "UTF-16LE normalization changed script text (source=$sourceEncoding): $($scriptFile.Name)" }
+            Write-Host ("SCRIPT ENCODING NORMALIZED: file={0}; source={1}; output=UTF-16LE-BOM; textRoundTrip=exact" -f $scriptFile.Name,$sourceEncoding)
+          
+            $setResult = Set-AuthenticodeSignature -FilePath $scriptFile.FullName -Certificate $signingCert -HashAlgorithm SHA256 -ErrorAction Stop
+            $verifyResult = Get-AuthenticodeSignature -FilePath $scriptFile.FullName
+            $acceptable = {
+              param($signature)
+              if ($null -eq $signature.SignerCertificate -or $signature.SignerCertificate.Thumbprint -ne $Thumbprint) { return $false }
+              if ($signature.Status -eq [Management.Automation.SignatureStatus]::Valid) { return $true }
+              return (
+                $signature.Status -eq [Management.Automation.SignatureStatus]::UnknownError -and
+                [string]$signature.StatusMessage -match '^A certificate chain processed, but terminated in a root certificate which is not trusted by the trust provider\.?$'
+              )
+            }
+            Write-Host ("WINPS51 AUTHENTICODE: file={0}; set={1}; verify={2}; signer={3}" -f $scriptFile.Name,$setResult.Status,$verifyResult.Status,$verifyResult.SignerCertificate.Thumbprint)
+            if (-not (& $acceptable $setResult) -or -not (& $acceptable $verifyResult)) {
+              throw "Windows PowerShell 5.1 Authenticode verification failed: file=$($scriptFile.FullName); set=$($setResult.Status); verify=$($verifyResult.Status); message=$($verifyResult.StatusMessage)"
+            }
+          }
+          
+          # Negative control: a modified signed script must fail digest verification.
+          $tamperPath = Join-Path $env:TEMP 'MicBridgeAPO-authenticode-tamper-test.ps1'
+          try {
+            $testScript = $scriptFiles | Where-Object { $_.Name -eq 'MicBridgeDeviceManager.ps1' } | Select-Object -First 1
+            if ($null -eq $testScript) { $testScript = $scriptFiles[0] }
+            $tamperBytes = [IO.File]::ReadAllBytes($testScript.FullName)
+            if ($tamperBytes.Length -lt 2) { throw 'Signed script is unexpectedly too short for tamper testing.' }
+            $tamperBytes[0] = $tamperBytes[0] -bxor 1
+            [IO.File]::WriteAllBytes($tamperPath,$tamperBytes)
+            $tamperResult = Get-AuthenticodeSignature -FilePath $tamperPath
+            if ($tamperResult.Status -ne [Management.Automation.SignatureStatus]::HashMismatch) {
+              throw "Windows PowerShell 5.1 negative control failed: status=$($tamperResult.Status); message=$($tamperResult.StatusMessage)"
+            }
+            Write-Host 'WINDOWS POWERSHELL 5.1 NEGATIVE CONTROL PASSED: modified signed content rejected as HashMismatch.'
+          }
+          finally {
+            if (Test-Path -LiteralPath $tamperPath) { Remove-Item -LiteralPath $tamperPath -Force }
+          }
+          Write-Host "WINDOWS POWERSHELL 5.1 SIGNATURES VERIFIED: count=$($scriptFiles.Count); pinnedSigner=$Thumbprint; normalized=UTF-16LE-BOM"
 '@
             try {
               [IO.File]::WriteAllText($legacySignerPath,$legacySigner,[Text.UTF8Encoding]::new($false))
