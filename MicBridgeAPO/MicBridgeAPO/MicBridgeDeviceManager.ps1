@@ -572,7 +572,7 @@ function Refresh-Devices {
     $apply.Visible = $false
     $list.Controls.Clear()
     $script:deviceCards = @()
-    $notice.Text = 'جارٍ تعداد أجهزة الالتقاط النشطة…'
+    $notice.Text = 'جارٍ تعداد أجهزة الالتقاط…'
     $form.Refresh()
     $enumerationSucceeded = $false
     try {
@@ -612,9 +612,14 @@ function Refresh-Devices {
                 $apply.Visible = $false
                 $countLabel.Text = ('تم تحديد {0} جهاز' -f $script:selectedIds.Count)
                 Write-UiLog -Stage 'DeviceSelection.Change' -Outcome $(if ($sender.Checked) {'SELECTED'} else {'DESELECTED'}) -Detail ('endpointId="{0}" selectedCount={1}' -f ([string]$sender.Tag -replace '"','\"'),$script:selectedIds.Count)
-                if ($script:selectedIds.Count -gt 1) { $notice.Text = 'اختر جهازاً واحداً فقط في هذه النسخة.' }
-                elseif ($script:selectedIds.Count -eq 0) { $notice.Text = 'لم يتم تحديد جهاز؛ يمكنك ترك الحالة دون اختيار.' }
-                else { $notice.Text = 'تم تحديد جهاز واحد. لم يبدأ أي تغيير بعد.' }
+                if ($script:selectedIds.Count -gt 1) {
+                    $notice.Text = 'اختر جهازاً واحداً فقط في هذه النسخة.'
+                } elseif ($script:selectedIds.Count -eq 0) {
+                    $notice.Text = 'لم يتم تحديد جهاز؛ يمكنك ترك الحالة دون اختيار.'
+                } else {
+                    $notice.Text = 'جارٍ التحميل والتحقق من الجهاز المحدد…'
+                    Start-EndpointVerification
+                }
                 Update-StatusWindow
             })
             $card.Controls.Add($check)
@@ -656,8 +661,8 @@ function Refresh-Devices {
             $list.Controls.Add($card)
             $script:deviceCards += [pscustomobject]@{ Id=$device.Id; CheckBox=$check }
         }
-        $countLabel.Text = ('تم العثور على {0} جهاز التقاط نشط · المحدد: {1}' -f $devices.Count,$script:selectedIds.Count)
-        if ($devices.Count -eq 0) { $notice.Text = 'لم يتم العثور على أجهزة التقاط نشطة.' }
+        $countLabel.Text = ('تم العثور على {0} جهاز التقاط · المحدد: {1}' -f $devices.Count,$script:selectedIds.Count)
+        if ($devices.Count -eq 0) { $notice.Text = 'لم يتم العثور على أجهزة التقاط.' }
         else { $notice.Text = 'اختر الجهاز يدوياً. لا توجد اختيارات افتراضية.' }
     } catch {
         $script:cachedDevices = @()
@@ -738,11 +743,31 @@ $apply.Add_Click({
         return
     }
     $requestedId = [string]@($script:selectedIds)[0]
-    if (-not $script:activeIds.Contains($requestedId)) {
+    # Re-enumerate immediately before consent/elevation; the cached list may be stale.
+    try {
+        $applyDevices = @([MicBridge.DeviceDiscovery]::GetCaptureEndpoints())
+    } catch {
         $script:lastVerificationResult = $null
         $apply.Enabled = $false
         $apply.Visible = $false
-        Show-TransientNotice 'الجهاز لم يعد نشطاً. حدّث القائمة وأعد التحقق قبل تطبيق المعالجة.'
+        Show-TransientNotice ('تعذر إعادة فحص الجهاز قبل التطبيق؛ لم يتم تشغيل المثبّت: ' + $_.Exception.Message)
+        return
+    }
+    $applyMatches = @($applyDevices | Where-Object {
+        [string]::Equals([string]$_.Id,$requestedId,[StringComparison]::OrdinalIgnoreCase)
+    })
+    if ($applyMatches.Count -ne 1) {
+        $script:lastVerificationResult = $null
+        $apply.Enabled = $false
+        $apply.Visible = $false
+        Show-TransientNotice 'لم يعد الجهاز المحدد موجوداً بصورة فريدة؛ لم يتم تشغيل المثبّت.'
+        return
+    }
+    if ([uint32]$applyMatches[0].State -ne 1) {
+        $script:lastVerificationResult = $null
+        $apply.Enabled = $false
+        $apply.Visible = $false
+        Show-TransientNotice 'الجهاز لم يعد نشطاً؛ لم يتم تشغيل المثبّت.'
         return
     }
     if (-not [string]::Equals($requestedId,[string]$script:lastVerificationResult.EndpointId,[StringComparison]::OrdinalIgnoreCase)) {
