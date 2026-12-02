@@ -84,7 +84,7 @@ $uiModeMatch = [regex]::Match($installer,'(?m)^if \(\$ApplicationSetupOnly\) \{\
 $uiModeIndex = if ($uiModeMatch.Success) { $uiModeMatch.Index } else { -1 }
 $manifestIndex = $installer.IndexOf('Test-MBInstallProvenanceManifest',[StringComparison]::Ordinal)
 $elevationIndex = $installer.IndexOf('Start-Process -FilePath',[StringComparison]::Ordinal)
-$uiCopyIndex = $installer.IndexOf('Copy-Item -LiteralPath $uiFile.SourcePath',[StringComparison]::Ordinal)
+$uiCopyIndex = $installer.IndexOf('foreach ($record in @($verifiedPackage.VerifiedFiles))',[StringComparison]::Ordinal)
 $shortcutIndex = $installer.IndexOf('$shell.CreateShortcut($temporaryPath)',[StringComparison]::Ordinal)
 $uiExitIndex = -1
 if ($uiModeIndex -ge 0) {
@@ -94,10 +94,17 @@ $lockIndex = $installer.IndexOf('Enter-MBRecoveryOperationLock',[StringCompariso
 foreach ($required in @('ApplicationSetupOnly','MicBridgeAPO-UI','MicBridge - الحالة.lnk','MicBridge - اختيار الأجهزة.lnk','Get-FileHash -LiteralPath $destination','Close-MBInstallProvenanceLeases -Verification $verifiedPackage','refusing to overwrite it','[IO.File]::Move($temporaryPath,$shortcutPath)','Remove-Item -LiteralPath $uiVersionRoot -Recurse')) {
     if (-not $installer.Contains($required)) { throw "FAIL: UI-only installation contract is missing: $required" }
 }
+foreach ($required in @('install.ps1','MicBridgeAPO.dll','install-manifest.json','install-manifest.p7s','tools/MicBridge.InstallProvenanceManifest.psm1','Copy-Item -LiteralPath ([string]$record.Path)','Test-MBInstallProvenanceManifest -ManifestPath (Join-Path $uiVersionRoot','Close-MBInstallProvenanceLeases -Verification $copiedPackageVerification')) {
+    if (-not $installer.Contains($required)) { throw "FAIL: UI-only package preservation/verification contract is missing: $required" }
+}
+if ($installer -notmatch '(?s)foreach\s*\(\$record\s+in\s+@\(\$verifiedPackage\.VerifiedFiles\)\).*?Copy-Item\s+-LiteralPath\s+\(\[string\]\$record\.Path\).*?Get-FileHash\s+-LiteralPath\s+\$destination') {
+    throw 'FAIL: UI-only setup must copy and hash-check every manifest-listed package file.'
+}
 if ($manifestIndex -lt 0 -or $elevationIndex -le $manifestIndex -or $uiModeIndex -le $elevationIndex -or
     $uiCopyIndex -le $uiModeIndex -or $shortcutIndex -le $uiCopyIndex -or $uiExitIndex -le $shortcutIndex -or $lockIndex -le $uiExitIndex) {
-    throw 'FAIL: UI-only setup must verify the signed package, elevate, copy/hash-check UI files and create shortcuts before exiting without entering the APO recovery lock.'
+    throw 'FAIL: UI-only setup must verify the signed package, elevate, copy/hash-check the complete signed package and create shortcuts before exiting without entering the APO recovery lock.'
 }
 Write-Host 'PASS: both independent UI launchers are package-relative and AllSigned.'
 Write-Host 'PASS: status UI has no endpoint-discovery dependency.'
 Write-Host 'PASS: device manager opens even when discovery fails or returns no endpoints; apply remains verification-gated.'
+Write-Host 'PASS: UI-only setup preserves and re-verifies the complete signed package required by the Apply action.'
