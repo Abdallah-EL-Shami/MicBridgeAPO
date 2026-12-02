@@ -2,9 +2,9 @@ name: signed-release
 # Automatic signing is restricted to version tags; ordinary branch pushes never trigger this workflow.
 # Manual dispatch is retained for controlled recovery.
 on:
-  push:
-    tags:
-      - 'v*'
+  # Tag creation is the sole automatic signing entry point.
+  # This avoids branch-push runs being mistaken for release attempts.
+  create:
   workflow_dispatch:
 permissions:
   contents: read
@@ -283,6 +283,65 @@ if ($null -eq $signingCert -or -not $signingCert.HasPrivateKey) { throw 'Pinned 
 $strictUtf8 = [Text.UTF8Encoding]::new($false,$true)
 $strictUtf16Le = [Text.UnicodeEncoding]::new($false,$true,$true)
 $utf16LeBom = [Text.UnicodeEncoding]::new($false,$true,$true)
+
+function Read-MBSigningScriptText {
+  param([byte[]]$Bytes,[string]$Name)
+  if ($Bytes.Length -ge 2 -and $Bytes[0] -eq 0xFF -and $Bytes[1] -eq 0xFE) {
+    if ((($Bytes.Length - 2) % 2) -ne 0) { throw "Malformed UTF-16LE byte count: $Name" }
+    $decodedText = $strictUtf16Le.GetString($Bytes,2,$Bytes.Length - 2)
+    $encodingName = 'UTF-16LE-BOM'
+  }
+  elseif ($Bytes.Length -ge 2 -and $Bytes[0] -eq 0xFE -and $Bytes[1] -eq 0xFF) {
+    throw "UTF-16BE is not a supported packaged script encoding: $Name"
+  }
+  else {
+    $offset = 0
+    if ($Bytes.Length -ge 3 -and $Bytes[0] -eq 0xEF -and $Bytes[1] -eq 0xBB -and $Bytes[2] -eq 0xBF) { $offset = 3 }
+    $decodedText = $strictUtf8.GetString($Bytes,$offset,$Bytes.Length - $offset)
+    $encodingName = if ($offset -eq 3) { 'UTF-8-BOM' } else { 'UTF-8' }
+  }
+  return [pscustomobject]@{ Text=$decodedText; SourceEncoding=$encodingName }
+}
+
+# Exercise the exact decoder used below with Arabic text under every supported encoding.
+$fixtureRoot = Join-Path $env:TEMP ('MicBridgeAPO-encoding-fixtures-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $fixtureRoot -Force | Out-Null
+try {
+  $arabicFixture = "MicBridge · حالة الأجهزة" + [Environment]::NewLine + "حالة APO: لم يتم تطبيقه أو تأكيد تشغيله" + [Environment]::NewLine
+  $utf8PlainBytes = $strictUtf8.GetBytes($arabicFixture)
+  $utf8BomBytes = [byte[]](@(0xEF,0xBB,0xBF) + $utf8PlainBytes)
+  $utf16LeBytes = [byte[]]($strictUtf16Le.GetPreamble() + $strictUtf16Le.GetBytes($arabicFixture))
+  $fixtures = @(
+    [pscustomobject]@{ Name='fixture-utf8.ps1'; Bytes=$utf8PlainBytes; ExpectedEncoding='UTF-8' },
+    [pscustomobject]@{ Name='fixture-utf8-bom.ps1'; Bytes=$utf8BomBytes; ExpectedEncoding='UTF-8-BOM' },
+    [pscustomobject]@{ Name='fixture-utf16le.ps1'; Bytes=$utf16LeBytes; ExpectedEncoding='UTF-16LE-BOM' }
+  )
+  foreach ($fixture in $fixtures) {
+    $decodedFixture = Read-MBSigningScriptText -Bytes $fixture.Bytes -Name $fixture.Name
+    if ($decodedFixture.SourceEncoding -ne $fixture.ExpectedEncoding -or $decodedFixture.Text -cne $arabicFixture) {
+      throw "Arabic source-encoding fixture decode failed: $($fixture.Name)"
+    }
+    $fixturePath = Join-Path $fixtureRoot $fixture.Name
+    [IO.File]::WriteAllText($fixturePath,$decodedFixture.Text,$utf16LeBom)
+    $normalizedFixture = [IO.File]::ReadAllBytes($fixturePath)
+    if ($normalizedFixture.Length -lt 2 -or $normalizedFixture[0] -ne 0xFF -or $normalizedFixture[1] -ne 0xFE) {
+      throw "Arabic fixture did not normalize to UTF-16LE BOM: $($fixture.Name)"
+    }
+    $fixtureRoundTrip = $strictUtf16Le.GetString($normalizedFixture,2,$normalizedFixture.Length - 2)
+    if ($fixtureRoundTrip -cne $arabicFixture) { throw "Arabic fixture text changed during normalization: $($fixture.Name)" }
+  }
+  $utf16Be = [Text.UnicodeEncoding]::new($true,$true,$true)
+  $utf16BeBytes = [byte[]]($utf16Be.GetPreamble() + $utf16Be.GetBytes($arabicFixture))
+  $rejectedUtf16Be = $false
+  try { $null = Read-MBSigningScriptText -Bytes $utf16BeBytes -Name 'fixture-utf16be.ps1' }
+  catch { if ($_.Exception.Message -like '*UTF-16BE is not a supported*') { $rejectedUtf16Be = $true } else { throw } }
+  if (-not $rejectedUtf16Be) { throw 'UTF-16BE fixture was not explicitly rejected.' }
+  Write-Host 'ARABIC ENCODING FIXTURES PASSED: UTF-8, UTF-8 BOM, UTF-16LE BOM round-trip exactly; UTF-16BE rejected.'
+}
+finally {
+  if (Test-Path -LiteralPath $fixtureRoot) { Remove-Item -LiteralPath $fixtureRoot -Recurse -Force }
+}
+
 $scriptFiles = @(Get-ChildItem -LiteralPath $PackagePath -File -Recurse -Force |
   Where-Object { $_.Extension -in @('.ps1','.psm1') } | Sort-Object FullName)
 if ($scriptFiles.Count -eq 0) { throw 'No PowerShell scripts were found for Authenticode signing.' }
@@ -292,20 +351,9 @@ foreach ($scriptFile in $scriptFiles) {
   # already emits UTF-16LE+BOM; other repository scripts are UTF-8 (with or
   # without BOM). Never decode UTF-16 bytes as UTF-8: that corrupts Arabic.
   $bytes = [IO.File]::ReadAllBytes($scriptFile.FullName)
-  if ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE) {
-    if ((($bytes.Length - 2) % 2) -ne 0) { throw "Malformed UTF-16LE byte count: $($scriptFile.Name)" }
-    $text = $strictUtf16Le.GetString($bytes,2,$bytes.Length - 2)
-    $sourceEncoding = 'UTF-16LE-BOM'
-  }
-  elseif ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFE -and $bytes[1] -eq 0xFF) {
-    throw "UTF-16BE is not a supported packaged script encoding: $($scriptFile.Name)"
-  }
-  else {
-    $utf8Offset = 0
-    if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) { $utf8Offset = 3 }
-    $text = $strictUtf8.GetString($bytes,$utf8Offset,$bytes.Length - $utf8Offset)
-    $sourceEncoding = if ($utf8Offset -eq 3) { 'UTF-8-BOM' } else { 'UTF-8' }
-  }
+  $decoded = Read-MBSigningScriptText -Bytes $bytes -Name $scriptFile.Name
+  $text = $decoded.Text
+  $sourceEncoding = $decoded.SourceEncoding
 
   # Write a deterministic Windows PowerShell 5.1-friendly representation.
   # Compare decoded text, not normalized bytes, so line endings and Arabic
