@@ -59,16 +59,74 @@ $script:valueFont = New-Object Drawing.Font('Segoe UI Semibold', 11)
 
 $form = New-Object Windows.Forms.Form
 $form.Text = "MicBridge v$appVersion"
-$form.Size = New-Object Drawing.Size(590, 570)
-$form.MinimumSize = New-Object Drawing.Size(590, 570)
-$form.MaximumSize = New-Object Drawing.Size(590, 570)
+$form.Size = New-Object Drawing.Size(620, 630)
+$form.MinimumSize = New-Object Drawing.Size(620, 630)
+$form.MaximumSize = New-Object Drawing.Size(620, 630)
 $form.StartPosition = 'CenterScreen'
-$form.FormBorderStyle = 'FixedSingle'
+$form.FormBorderStyle = 'None'
 $form.MaximizeBox = $false
 $form.RightToLeft = 'Yes'
 $form.RightToLeftLayout = $true
-$form.BackColor = [Drawing.Color]::FromArgb(245,247,250)
+$form.BackColor = [Drawing.Color]::FromArgb(8,14,27)
 $form.Font = $script:uiFont
+
+# Custom rounded dark window chrome; compatible with Windows 10 / PowerShell 5.1.
+$form.Region = $null
+$script:chromeSource = @'
+using System;
+using System.Runtime.InteropServices;
+public static class MicBridgeWindowDrag {
+    [DllImport("user32.dll")] public static extern bool ReleaseCapture();
+    [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+    public static void BeginDrag(IntPtr handle) { ReleaseCapture(); SendMessage(handle, 0x00A1, new IntPtr(2), IntPtr.Zero); }
+}
+'@
+if (-not ('MicBridgeWindowDrag' -as [type])) { Add-Type -TypeDefinition $script:chromeSource }
+$script:windowRadius = 28
+$form.Add_Resize({
+    if ($form.Width -lt 2 -or $form.Height -lt 2) { return }
+    $gp = New-Object Drawing.Drawing2D.GraphicsPath
+    $d = [Math]::Min($script:windowRadius * 2, [Math]::Min($form.Width,$form.Height))
+    $gp.AddArc(0,0,$d,$d,180,90)
+    $gp.AddArc(($form.Width-$d),0,$d,$d,270,90)
+    $gp.AddArc(($form.Width-$d),($form.Height-$d),$d,$d,0,90)
+    $gp.AddArc(0,($form.Height-$d),$d,$d,90,90)
+    $gp.CloseFigure()
+    if ($form.Region) { $form.Region.Dispose() }
+    $form.Region = New-Object Drawing.Region($gp)
+    $gp.Dispose()
+})
+$titleBar = New-Object Windows.Forms.Panel
+$titleBar.Location = New-Object Drawing.Point(0,0)
+$titleBar.Size = New-Object Drawing.Size(620,48)
+$titleBar.BackColor = [Drawing.Color]::FromArgb(10,18,34)
+$form.Controls.Add($titleBar)
+$titleText = New-Object Windows.Forms.Label
+$titleText.Text = '◉  MicBridge APO'
+$titleText.Location = New-Object Drawing.Point(18,7)
+$titleText.Size = New-Object Drawing.Size(470,34)
+$titleText.Font = New-Object Drawing.Font('Segoe UI Semibold',11)
+$titleText.ForeColor = [Drawing.Color]::FromArgb(235,243,255)
+$titleText.TextAlign = 'MiddleLeft'
+$titleBar.Controls.Add($titleText)
+$minButton = New-Object Windows.Forms.Button
+$minButton.Text = '—'; $minButton.Size = New-Object Drawing.Size(42,32)
+$minButton.Location = New-Object Drawing.Point(520,8)
+$minButton.FlatStyle = 'Flat'; $minButton.FlatAppearance.BorderSize = 0
+$minButton.BackColor = [Drawing.Color]::FromArgb(10,18,34)
+$minButton.ForeColor = [Drawing.Color]::FromArgb(170,190,220)
+$minButton.Add_Click({ $form.WindowState = 'Minimized' })
+$titleBar.Controls.Add($minButton)
+$closeButton = New-Object Windows.Forms.Button
+$closeButton.Text = '×'; $closeButton.Size = New-Object Drawing.Size(42,32)
+$closeButton.Location = New-Object Drawing.Point(566,8)
+$closeButton.FlatStyle = 'Flat'; $closeButton.FlatAppearance.BorderSize = 0
+$closeButton.BackColor = [Drawing.Color]::FromArgb(10,18,34)
+$closeButton.ForeColor = [Drawing.Color]::FromArgb(190,205,230)
+$closeButton.Add_Click({ $form.Close() })
+$titleBar.Controls.Add($closeButton)
+$titleBar.Add_MouseDown({ if ($_.Button -eq [Windows.Forms.MouseButtons]::Left) { [MicBridgeWindowDrag]::BeginDrag($form.Handle) } })
+$titleText.Add_MouseDown({ if ($_.Button -eq [Windows.Forms.MouseButtons]::Left) { [MicBridgeWindowDrag]::BeginDrag($form.Handle) } })
 
 function Set-RoundedCorners($control, [int]$radius = 16) {
     $handler = {
@@ -96,7 +154,7 @@ function New-Card([int]$x,[int]$y,[int]$w,[int]$h) {
     $p = New-Object Windows.Forms.Panel
     $p.Location = New-Object Drawing.Point($x,$y)
     $p.Size = New-Object Drawing.Size($w,$h)
-    $p.BackColor = [Drawing.Color]::White
+    $p.BackColor = [Drawing.Color]::FromArgb(22,32,51)
     $p.Padding = New-Object Windows.Forms.Padding(12)
     Set-RoundedCorners $p 15
     $form.Controls.Add($p)
@@ -107,10 +165,11 @@ function New-CardLabel($parent,[int]$x,[int]$y,[int]$w,[int]$h,[string]$fontKind
     $l.Location = New-Object Drawing.Point($x,$y)
     $l.Size = New-Object Drawing.Size($w,$h)
     $l.TextAlign = [Drawing.ContentAlignment]::MiddleRight
+    $l.ForeColor = [Drawing.Color]::FromArgb(235,242,255)
     switch ($fontKind) {
         'heading' { $l.Font = $script:headingFont }
         'value' { $l.Font = $script:valueFont }
-        'muted' { $l.Font = $script:mutedFont; $l.ForeColor = [Drawing.Color]::FromArgb(112,122,137) }
+        'muted' { $l.Font = $script:mutedFont; $l.ForeColor = [Drawing.Color]::FromArgb(151,169,198) }
         default { $l.Font = $script:uiFont }
     }
     $parent.Controls.Add($l)
@@ -161,10 +220,10 @@ $lblFmt = New-CardLabel $formatCard 14 22 490 27 'value'
 $lblFmt.Text = '—'
 
 $warningCard = New-Card 18 442 538 34
-$warningCard.BackColor = [Drawing.Color]::FromArgb(255,247,237)
+$warningCard.BackColor = [Drawing.Color]::FromArgb(48,34,29)
 Set-RoundedCorners $warningCard 12
 $lblWarn = New-CardLabel $warningCard 10 2 510 27
-$lblWarn.ForeColor = [Drawing.Color]::FromArgb(154,82,20)
+$lblWarn.ForeColor = [Drawing.Color]::FromArgb(255,184,112)
 $lblWarn.Text = ''
 
 $btn = New-Object Windows.Forms.Button
@@ -173,7 +232,7 @@ $btn.Size = New-Object Drawing.Size(538, 40)
 $btn.Font = New-Object Drawing.Font('Segoe UI Semibold', 10)
 $btn.FlatStyle = [Windows.Forms.FlatStyle]::Flat
 $btn.FlatAppearance.BorderSize = 0
-$btn.BackColor = [Drawing.Color]::FromArgb(35,105,180)
+$btn.BackColor = [Drawing.Color]::FromArgb(20,112,238)
 $btn.ForeColor = [Drawing.Color]::White
 $btn.Cursor = [Windows.Forms.Cursors]::Hand
 $form.Controls.Add($btn)
