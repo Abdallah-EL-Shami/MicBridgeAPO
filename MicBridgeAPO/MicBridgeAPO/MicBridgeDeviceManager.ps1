@@ -603,9 +603,18 @@ function Refresh-Devices {
                 $apply.Visible = $false
                 $countLabel.Text = ('تم تحديد {0} جهاز' -f $script:selectedIds.Count)
                 Write-UiLog -Stage 'DeviceSelection.Change' -Outcome $(if ($sender.Checked) {'SELECTED'} else {'DESELECTED'}) -Detail ('endpointId="{0}" selectedCount={1}' -f ([string]$sender.Tag -replace '"','\"'),$script:selectedIds.Count)
-                if ($script:selectedIds.Count -gt 1) { $notice.Text = 'اختر جهازاً واحداً فقط في هذه النسخة.' }
-                elseif ($script:selectedIds.Count -eq 0) { $notice.Text = 'لم يتم تحديد جهاز؛ يمكنك ترك الحالة دون اختيار.' }
-                else { $notice.Text = 'تم تحديد جهاز واحد. لم يبدأ أي تغيير بعد.' }
+                if ($script:selectedIds.Count -gt 1) {
+                    $notice.Text = 'اختر جهاز التقاط واحداً فقط.'
+                    $script:lastVerificationResult = $null
+                } elseif ($script:selectedIds.Count -eq 0) {
+                    $notice.Text = 'لم يتم تحديد جهاز. لم يتم تغيير إعدادات الصوت.'
+                    $script:lastVerificationResult = $null
+                    Update-StatusWindow
+                    $noticeTimer.Stop()
+                    $noticeTimer.Start()
+                } else {
+                    Start-EndpointVerification
+                }
                 Update-StatusWindow
             })
             $card.Controls.Add($check)
@@ -647,7 +656,7 @@ function Refresh-Devices {
             $list.Controls.Add($card)
             $script:deviceCards += [pscustomobject]@{ Id=$device.Id; CheckBox=$check }
         }
-        $countLabel.Text = ('تم العثور على {0} جهاز التقاط نشط · المحدد: {1}' -f $devices.Count,$script:selectedIds.Count)
+        $countLabel.Text = ('أجهزة الالتقاط: {0} · المحدد: {1}' -f $devices.Count,$script:selectedIds.Count)
         if ($devices.Count -eq 0) { $notice.Text = 'لم يتم العثور على أجهزة التقاط نشطة.' }
         else { $notice.Text = 'اختر الجهاز يدوياً. لا توجد اختيارات افتراضية.' }
     } catch {
@@ -674,6 +683,18 @@ $progress.MarqueeAnimationSpeed = 28
 $progress.Visible = $false
 $form.Controls.Add($progress)
 
+$noticeTimer = New-Object Windows.Forms.Timer
+$noticeTimer.Interval = 3200
+$noticeTimer.Add_Tick({
+    $noticeTimer.Stop()
+    if ($script:lastVerificationResult -and [string]$script:lastVerificationResult.Status -eq 'Verified') {
+        $notice.Text = 'تم التحقق بنجاح. لم يتم تطبيق ربط APO بعد.'
+    } elseif ($script:lastVerificationResult -and [string]$script:lastVerificationResult.Status -ne 'Verifying') {
+        $notice.Text = 'تعذر التحقق. راجع سجل MicBridge-UI.log.'
+    } else {
+        $notice.Text = 'اختر جهازاً واحداً للتحقق منه. لم يتم تطبيق المعالجة.'
+    }
+})
 $verificationTimer = New-Object Windows.Forms.Timer
 $verificationTimer.Interval = 100
 $verificationTimer.Add_Tick({
@@ -691,16 +712,19 @@ $verificationTimer.Add_Tick({
     Update-StatusWindow
     switch ([string]$result.Status) {
         'Verified' {
-            $notice.Text = 'تم التحقق من الجهاز: ' + [string]$result.Name + ' · لم يتم تطبيق الربط بعد.'
-            [Windows.Forms.MessageBox]::Show(([string]$result.Detail + "`r`nEndpoint ID: " + [string]$result.EndpointId),'نتيجة التحقق',[Windows.Forms.MessageBoxButtons]::OK,[Windows.Forms.MessageBoxIcon]::Information) | Out-Null
+            $notice.Text = 'تم التحقق بنجاح: ' + [string]$result.Name + ' · لم يتم تطبيق الربط بعد.'
+            $noticeTimer.Stop()
+            $noticeTimer.Start()
         }
         'NoSelection' {
             $notice.Text = [string]$result.Detail
-            [Windows.Forms.MessageBox]::Show([string]$result.Detail,'لا يوجد جهاز محدد',[Windows.Forms.MessageBoxButtons]::OK,[Windows.Forms.MessageBoxIcon]::Information) | Out-Null
+            $noticeTimer.Stop()
+            $noticeTimer.Start()
         }
         default {
             $notice.Text = 'تعذر التحقق: ' + [string]$result.Detail
-            [Windows.Forms.MessageBox]::Show(([string]$result.Detail + "`r`nEndpoint ID: " + [string]$result.EndpointId),'فشل التحقق',[Windows.Forms.MessageBoxButtons]::OK,[Windows.Forms.MessageBoxIcon]::Warning) | Out-Null
+            $noticeTimer.Stop()
+            $noticeTimer.Start()
         }
     }
 })
@@ -717,9 +741,9 @@ function Start-EndpointVerification {
     $script:lastVerificationResult = [pscustomobject]@{ Status='Verifying'; EndpointId=$requestedId; Name=''; Detail='جارٍ التحقق من هوية الجهاز ونشاطه.' }
     Update-StatusWindow
     $form.Refresh()
+    $noticeTimer.Stop()
     [MicBridge.EndpointVerification]::Begin($requestedId)
     $verificationTimer.Start()
-    [Windows.Forms.MessageBox]::Show(("جارٍ تحميل بيانات الجهاز والتحقق من Endpoint ID وحالته." + [Environment]::NewLine + $requestedId),'جارٍ التحميل والتحقق',[Windows.Forms.MessageBoxButtons]::OK,[Windows.Forms.MessageBoxIcon]::Information) | Out-Null
 }
 $refresh.Add_Click({ Refresh-Devices })
 $statusButton.Add_Click({ Show-StatusWindow })
@@ -794,6 +818,6 @@ $apply.Add_Click({
             [string]::Equals([string]@($script:selectedIds)[0],[string]$script:lastVerificationResult.EndpointId,[StringComparison]::OrdinalIgnoreCase))
     }
 })
-$form.Add_Shown({ Refresh-Devices; Show-StatusWindow })
-$form.Add_FormClosed({ $verificationTimer.Stop() })
+$form.Add_Shown({ Refresh-Devices })
+$form.Add_FormClosed({ $verificationTimer.Stop(); $noticeTimer.Stop() })
 [void]$form.ShowDialog()
