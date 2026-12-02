@@ -662,6 +662,12 @@ if ($receiptFiles.Count -gt 0) {
         -not [string]::Equals([IO.Path]::GetFullPath($activeReceiptCheck.InstallRoot),[IO.Path]::GetFullPath($installDir),[StringComparison]::OrdinalIgnoreCase)) {
         throw 'The active install receipt is invalid, belongs to another install root, or was not created by the pinned release signer. Upgrade blocked.'
     }
+    if ($activeReceiptCheck.ReceiptSchemaVersion -ge 3 -and -not [string]::IsNullOrWhiteSpace([string]$activeReceiptCheck.CompositeBaselineEvidenceSha256)) {
+        $currentCompositeDigest = (Get-FileHash -LiteralPath $compositeBackupFile -Algorithm SHA256 -ErrorAction Stop).Hash
+        if (-not [string]::Equals([string]$activeReceiptCheck.CompositeBaselineEvidenceSha256,$currentCompositeDigest,[StringComparison]::OrdinalIgnoreCase)) {
+            throw 'The active install receipt does not authenticate the current composite EFX baseline; upgrade is blocked.'
+        }
+    }
     $receiptNames = @($activeReceiptCheck.InstalledFiles | ForEach-Object { [string]$_.RelativePath })
     foreach ($requiredInstalledFile in @('MicBridgeAPO.dll','MicBridgeUI.ps1','MicBridgeUI.bat','uninstall.ps1','uninstall.bat')) {
         if ($receiptNames -notcontains $requiredInstalledFile) { throw "Active receipt does not cover required installed file: $requiredInstalledFile" }
@@ -1145,7 +1151,8 @@ foreach ($name in @('MicBridgeAPO.dll','MicBridgeUI.ps1','MicBridgeUI.bat','unin
 $receiptPath = Join-Path $dataDir ('install-transaction-' + [guid]::NewGuid().ToString('N') + '.receipt')
 $manifestSha256 = (Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256 -ErrorAction Stop).Hash
 $baselineSha256 = (Get-FileHash -LiteralPath $backupFile -Algorithm SHA256 -ErrorAction Stop).Hash
-$receiptResult = New-MBInstallTransactionReceipt -ReceiptPath $receiptPath -InstallRoot $installDir -ProductVersion $verifiedPackage.ProductVersion -ReleaseManifestSha256 $manifestSha256 -BaselineEvidenceSha256 $baselineSha256 -SignerThumbprint $verifiedPackage.SignerThumbprint -TransactionId ([guid]::Parse([string]$rollbackJournal.TransactionId)) -ReleaseManifestTransactionId ([guid]::Parse([string]$verifiedPackage.InstallTransactionId)) -InstalledFiles @($receiptFiles.ToArray())
+$compositeBaselineSha256 = (Get-FileHash -LiteralPath $compositeBackupFile -Algorithm SHA256 -ErrorAction Stop).Hash
+$receiptResult = New-MBInstallTransactionReceipt -ReceiptPath $receiptPath -InstallRoot $installDir -ProductVersion $verifiedPackage.ProductVersion -ReleaseManifestSha256 $manifestSha256 -BaselineEvidenceSha256 $baselineSha256 -CompositeBaselineEvidenceSha256 $compositeBaselineSha256 -SignerThumbprint $verifiedPackage.SignerThumbprint -TransactionId ([guid]::Parse([string]$rollbackJournal.TransactionId)) -ReleaseManifestTransactionId ([guid]::Parse([string]$verifiedPackage.InstallTransactionId)) -InstalledFiles @($receiptFiles.ToArray())
 $receiptCheck = Test-MBInstallTransactionReceipt -ReceiptPath $receiptPath -VerifyInstalledFiles
 if (-not $receiptResult.Created -or -not $receiptCheck.ReceiptIntegrityVerified -or
     -not $receiptCheck.InstalledFilesVerified -or $receiptCheck.OwnershipProven -or
