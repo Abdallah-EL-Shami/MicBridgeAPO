@@ -128,7 +128,7 @@ if ($uiModeIndex -ge 0) {
     $uiExitIndex = $installer.IndexOf('No microphone discovery, APO binding', $uiModeIndex, [StringComparison]::Ordinal)
 }
 $lockIndex = $installer.IndexOf('Enter-MBRecoveryOperationLock',[StringComparison]::Ordinal)
-foreach ($required in @('ApplicationSetupOnly',"Join-Path \$env:ProgramFiles 'MicBridgeAPO'","MicBridge - الحالة.lnk","MicBridge - اختيار الأجهزة.lnk",'Get-FileHash -LiteralPath $destination','Close-MBInstallProvenanceLeases -Verification $verifiedPackage','[IO.File]::Move($temporaryPath,$shortcutPath)','MicBridge application and both UIs installed in the same folder')) {
+foreach ($required in @('ApplicationSetupOnly',"Join-Path \$env:ProgramFiles 'MicBridgeAPO',"MicBridge - الحالة.lnk","MicBridge - اختيار الأجهزة.lnk",'Get-FileHash -LiteralPath $destination','Close-MBInstallProvenanceLeases -Verification $verifiedPackage','[IO.File]::Move($temporaryPath,$shortcutPath)','MicBridge application and both UIs installed in the same folder')) {
     if (-not $installer.Contains($required)) { throw "FAIL: same-directory application installation contract is missing: $required" }
 }
 if ($installer -match 'MicBridgeAPO-UI|uiVersionRoot|uiRoot') {
