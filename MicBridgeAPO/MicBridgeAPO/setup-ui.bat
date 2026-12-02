@@ -1,5 +1,3 @@
 @echo off
-setlocal
-echo Starting the signed MicBridge UI-only setup. No APO binding or audio-device changes will be performed.
-powershell.exe -NoProfile -ExecutionPolicy AllSigned -File "%~dp0install.ps1" -ApplicationSetupOnly
-exit /b %ERRORLEVEL%
+echo SECURITY BLOCK: MicBridge UI setup is disabled until the independent native bootstrap launcher is implemented and verified.
+exit /b 78
