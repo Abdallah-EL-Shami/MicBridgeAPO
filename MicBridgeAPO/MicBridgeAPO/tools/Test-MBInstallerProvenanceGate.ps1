@@ -19,10 +19,15 @@ if (-not (Test-Path -LiteralPath $launcherPath -PathType Leaf) -or
 $launcher = Get-Content -LiteralPath $launcherPath -Raw
 $setup = Get-Content -LiteralPath $setupPath -Raw
 if ($launcher -notmatch '(?i)-ExecutionPolicy AllSigned' -or
-    $launcher -notmatch '(?i)setup[.]ps1' -or
-    $launcher -notmatch '(?i)%~dp0setup[.]ps1' -or
+    $launcher -notmatch '(?i)%~dp0install[.]ps1' -or
+    $launcher -notmatch '(?i)-PublisherSignatureVerified' -or
+    $launcher -notmatch '(?i)-ApplicationSetupOnly' -or
+    $launcher -notmatch '(?is)independently verified the publisher' -or
     $launcher -match '(?i)-ExecutionPolicy Bypass') {
-    throw "FAIL: the application setup launcher must use AllSigned, a package-rooted setup path, and must never bypass PowerShell policy."
+    throw "FAIL: the application setup launcher must require manual publisher confirmation and enter through the package-rooted AllSigned install.ps1 trust gate."
+}
+if ($installer -notmatch '(?s)if \(\$ApplicationSetupOnly\).*?Start-Process -FilePath.*?setup[.]ps1.*?-PublisherSignatureVerified.*?Close-MBInstallProvenanceLeases') {
+    throw 'FAIL: UI-only setup must be delegated only after installer signature/manifest verification and must close pinned package leases.'
 }
 foreach ($required in @(
     'Get-AuthenticodeSignature',
@@ -39,8 +44,9 @@ foreach ($required in @(
 )) {
     if (-not $setup.Contains($required)) { throw "FAIL: standalone UI setup trust/shortcut invariant is missing: $required" }
 }
-if ($setup -match '(?i)PublisherSignatureVerified|ExecutionPolicy Bypass|Set-ItemProperty|New-ItemProperty|Restart-Service') {
-    throw 'FAIL: standalone UI setup must not request a manual trust bypass or mutate endpoint/Audio service configuration.'
+if ($setup -notmatch '(?s)param\(\[switch\]\$PublisherSignatureVerified\).*?if \(-not \$PublisherSignatureVerified\)' -or
+    $setup -match '(?i)ExecutionPolicy Bypass|Set-ItemProperty|New-ItemProperty|Restart-Service') {
+    throw 'FAIL: standalone UI setup must require explicit publisher confirmation and must not mutate endpoint/Audio service configuration.'
 }
 $release = Get-Content -LiteralPath $releaseWorkflowPath -Raw
 
