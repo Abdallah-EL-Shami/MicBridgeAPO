@@ -2,12 +2,9 @@ name: signed-release
 # Automatic signing is restricted to version tags; ordinary branch pushes never trigger this workflow.
 # Manual dispatch is retained for controlled recovery.
 on:
-  # Support direct version-tag pushes and releases published through GitHub's UI.
   push:
     tags:
       - 'v*'
-  release:
-    types: [published]
   workflow_dispatch:
 permissions:
   contents: read
