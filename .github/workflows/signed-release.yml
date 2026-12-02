@@ -42,6 +42,26 @@ jobs:
         run: cmake --build build --config Release
       - name: Run Windows APO COM smoke test
         run: ctest --test-dir build -C Release --output-on-failure
+      - name: Enforce production Native Bootstrap release gate
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $launcherPath = 'MicBridgeAPO/MicBridgeAPO/src/MicBridgeBootstrap.cpp'
+          $trustPath = 'MicBridgeAPO/MicBridgeAPO/src/MicBridgeBootstrapTrust.cpp'
+          $designPath = 'docs/BOOTSTRAP-LAUNCHER-SECURITY-DESIGN.md'
+          $launcher = [IO.File]::ReadAllText((Join-Path $PWD $launcherPath))
+          $trust = [IO.File]::ReadAllText((Join-Path $PWD $trustPath))
+          $design = [IO.File]::ReadAllText((Join-Path $PWD $designPath))
+          if ($launcher -match 'verification is not implemented|return 78' -or
+              $launcher -notmatch 'VerifyPinnedAuthenticodeSigner' -or
+              $launcher -notmatch 'VerifyPackageManifestAndPinFiles' -or
+              $launcher -notmatch 'CreateAuthenticatedInstallerHandoff' -or
+              $launcher -notmatch 'CreateProcessW' -or
+              $trust -notmatch 'VerifyPinnedAuthenticodeSigner' -or
+              $design -match 'verifier is not yet called by the launcher|manifest/CMS verification, file pinning, authenticated handoff, and production launch are not implemented') {
+            throw 'Production release blocked: Native Bootstrap must verify the pinned launcher, signed CMS manifest, exact package file set, mutation-resistant file handles, and authenticated installer handoff before process launch.'
+          }
+          Write-Host 'PASS: production Native Bootstrap implementation gate.'
       - name: Check installer registration and rollback safety
         shell: pwsh
         run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-ApoInstallerRegistration.ps1
