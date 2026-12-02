@@ -1,14 +1,74 @@
-﻿# إزالة MicBridge APO وإرجاع كل ما غيّره التثبيت، بما فيه مالك المفتاح وصلاحياته.
-param()
+﻿# إزالة MicBridge APO وإرجاع ما غيّره التثبيت بعد إثبات سلامة الحزمة وملكية الموارد.
+param([switch]$PublisherSignatureVerified)
 $ErrorActionPreference = 'Stop'
 
-$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-if (-not $isAdmin) {
-    Start-Process powershell -Verb RunAs -ArgumentList "-NoProfile -ExecutionPolicy AllSigned -NoExit -File `"$PSCommandPath`""
-    exit
+# Verify every packaged PowerShell entry point/module before importing any package code.
+# This remains a manual out-of-band publisher confirmation, not a native bootstrap handoff.
+$trustedReleaseThumbprint = '29BAC42BFC53F2586559A9B95D1FEEB658E8891A'
+$trustedReleaseCertificateSha256 = 'CF4104CA62A9A1384DE546B41B82E5C336462764AEA30488815922105EF7D369'
+if (-not $PublisherSignatureVerified) {
+    Write-Host ''
+    Write-Host 'Independent publisher verification is required before continuing.' -ForegroundColor Yellow
+    Write-Host ('Expected signer SHA-1:   ' + $trustedReleaseThumbprint)
+    Write-Host ('Expected signer SHA-256: ' + $trustedReleaseCertificateSha256)
+    Write-Host 'Compare BOTH values with the independently published INSTALL-TRUST-AR.md before continuing.'
+    $publisherConfirmation = Read-Host 'After completing that independent comparison, type VERIFIED to continue'
+    if ($publisherConfirmation -cne 'VERIFIED') {
+        throw 'Publisher was not manually verified. No elevation, log creation, lock, or removal was attempted.'
+    }
+    $PublisherSignatureVerified = $true
+}
+$packageScripts = @(Get-ChildItem -LiteralPath $PSScriptRoot -File -Recurse -Force -ErrorAction Stop |
+    Where-Object { $_.Extension -in @('.ps1','.psm1') })
+if ($packageScripts.Count -lt 1) { throw 'No signed PowerShell package files were found.' }
+foreach ($scriptFile in $packageScripts) {
+    if (($scriptFile.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw "PowerShell package file is a reparse point: $($scriptFile.FullName)"
+    }
+    $scriptSignature = Get-AuthenticodeSignature -FilePath $scriptFile.FullName
+    if ($scriptSignature.Status -notin @(
+        [Management.Automation.SignatureStatus]::Valid,
+        [Management.Automation.SignatureStatus]::NotTrusted
+    ) -or $null -eq $scriptSignature.SignerCertificate -or
+        $scriptSignature.SignerCertificate.Thumbprint -ne $trustedReleaseThumbprint -or
+        $scriptSignature.SignerCertificate.GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256) -ne $trustedReleaseCertificateSha256) {
+        throw "PowerShell package signature or pinned publisher verification failed: $($scriptFile.FullName); status=$($scriptSignature.Status)."
+    }
+}
+$manifestPath = Join-Path $PSScriptRoot 'install-manifest.json'
+$manifestSignaturePath = Join-Path $PSScriptRoot 'install-manifest.p7s'
+$provenanceVerifier = Join-Path $PSScriptRoot 'tools\MicBridge.InstallProvenanceManifest.psm1'
+if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf) -or
+    -not (Test-Path -LiteralPath $manifestSignaturePath -PathType Leaf) -or
+    -not (Test-Path -LiteralPath $provenanceVerifier -PathType Leaf)) {
+    throw 'A signed MicBridge release package is required. Manifest, signature, or verifier is missing; no elevation or removal was attempted.'
+}
+Import-Module -Name $provenanceVerifier -Force -ErrorAction Stop
+$verifiedPackage = Test-MBInstallProvenanceManifest -ManifestPath $manifestPath -SignaturePath $manifestSignaturePath -InstallDirectory $PSScriptRoot -TrustedSignerThumbprints @($trustedReleaseThumbprint) -PinFiles
+if (-not $verifiedPackage.SignatureVerified -or -not $verifiedPackage.ManifestVerified -or
+    -not $verifiedPackage.FileProvenanceVerified -or
+    $verifiedPackage.SignerThumbprint -ne $trustedReleaseThumbprint -or
+    $verifiedPackage.IsExecutionAuthorized -or $verifiedPackage.OwnershipProven -or
+    -not $verifiedPackage.PackageFilesPinnedForUse -or $verifiedPackage.RaceSafeForExecution -or
+    -not $PublisherSignatureVerified) {
+    try { Close-MBInstallProvenanceLeases -Verification $verifiedPackage } catch {}
+    throw 'Signed package verification did not return the required integrity evidence; removal was blocked.'
 }
 
-# Prepare the dedicated uninstall log before module loading and lock acquisition.
+# Elevate only after publisher, Authenticode, CMS manifest, and package-file checks pass.
+$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if (-not $isAdmin) {
+    $a = "-NoProfile -ExecutionPolicy AllSigned -File `"$PSCommandPath`" -PublisherSignatureVerified"
+    $elevatedProcess = $null
+    try {
+        $elevatedProcess = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -Verb RunAs -ArgumentList $a -Wait -PassThru -ErrorAction Stop
+    }
+    finally { Close-MBInstallProvenanceLeases -Verification $verifiedPackage }
+    if ($null -eq $elevatedProcess) { exit 1 }
+    exit ([int]$elevatedProcess.ExitCode)
+}
+
+# No log, lock, registry, COM, ACL, service, or file mutation occurs before the trust gate.
 $installDir = Join-Path $env:ProgramFiles 'MicBridgeAPO'
 $dataDir = Join-Path $env:ProgramData 'MicBridgeAPO'
 $uninstallLog = Join-Path $dataDir 'Uninstall.log'
@@ -23,7 +83,7 @@ function Resolve-MBLogPath([string]$PrimaryPath, [string]$FallbackPath) {
         try {
             $fallbackParent = Split-Path -Parent $FallbackPath
             if (-not (Test-Path -LiteralPath $fallbackParent -PathType Container)) { New-Item -ItemType Directory -Force -Path $fallbackParent -ErrorAction Stop | Out-Null }
-            $stream = New-Object IO.FileStream($FallbackPath, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::Read)
+            $stream = New-Object IO.FileStream($FallbackPath, [IO.FileMode]::Append, [IO.FileShare]::Read)
             $stream.Dispose()
             return $FallbackPath
         } catch {
@@ -42,7 +102,7 @@ function Write-UninstallLog([string]$Level,[string]$Message) {
     }
 }
 Write-Host "سجل الإزالة: $uninstallLog"
-Write-UninstallLog 'INFO' 'Uninstaller process started.'
+Write-UninstallLog 'INFO' 'Uninstaller process started after signed-package verification.'
 $recoveryModule = Join-Path $PSScriptRoot 'tools\MicBridge.RecoveryJournal.psm1'
 try {
     Import-Module -Name $recoveryModule -Force -ErrorAction Stop
@@ -50,6 +110,7 @@ try {
     $operationLock = Enter-MBRecoveryOperationLock -Path $operationLockPath -TimeoutSeconds 0
 } catch {
     Write-UninstallLog 'ERROR' "Uninstaller could not initialize its recovery lock/module; no removal or restoration started. $($_.Exception.ToString())"
+    Close-MBInstallProvenanceLeases -Verification $verifiedPackage
     throw
 }
 try {
