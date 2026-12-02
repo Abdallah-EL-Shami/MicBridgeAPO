@@ -60,7 +60,7 @@ if ($publisherGate -lt 0 -or $scriptSignature -le $publisherGate -or $manifestIm
     throw 'FAIL: signed package/publisher verification must precede elevation, log creation, recovery module import, and operation lock acquisition.'
 }
 $preTrust = $source.Substring(0,$manifestVerify)
-if ($preTrust -match '(?im)\\b(Start-Process|New-Item|Add-Content|Enter-MBRecoveryOperationLock)\\b') {
+if ($preTrust -match '(?im)\b(Start-Process|New-Item|Add-Content|Enter-MBRecoveryOperationLock)\b') {
     throw 'FAIL: uninstaller performs a process launch, file/log creation, or lock acquisition before signed package verification.'
 }
 
