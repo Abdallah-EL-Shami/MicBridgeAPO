@@ -6,10 +6,11 @@ $packageRoot = Join-Path $repoRoot 'MicBridgeAPO/MicBridgeAPO'
 $uiPath = Join-Path $packageRoot 'MicBridgeUI.ps1'
 $uiLauncherPath = Join-Path $packageRoot 'MicBridgeUI.bat'
 $uiSetupLauncherPath = Join-Path $packageRoot 'setup-ui.bat'
+$installerLauncherPath = Join-Path $packageRoot 'install.bat'
 $devicePath = Join-Path $packageRoot 'MicBridgeDeviceManager.ps1'
 $deviceLauncherPath = Join-Path $packageRoot 'MicBridgeDeviceManager.bat'
 
-foreach ($path in @($uiPath,$uiLauncherPath,$devicePath,$deviceLauncherPath,$uiSetupLauncherPath)) {
+foreach ($path in @($uiPath,$uiLauncherPath,$devicePath,$deviceLauncherPath,$uiSetupLauncherPath,$installerLauncherPath)) {
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
         throw "FAIL: required independent UI entrypoint is missing: $path"
     }
@@ -20,6 +21,7 @@ $device = [IO.File]::ReadAllText($devicePath)
 $uiLauncher = [IO.File]::ReadAllText($uiLauncherPath)
 $deviceLauncher = [IO.File]::ReadAllText($deviceLauncherPath)
 $uiSetupLauncher = [IO.File]::ReadAllText($uiSetupLauncherPath)
+$installerLauncher = [IO.File]::ReadAllText($installerLauncherPath)
 
 foreach ($item in @(
     @{Name='MicBridgeUI.ps1';Path=$uiPath},
@@ -115,7 +117,7 @@ if ($uiSetupLauncher -notmatch '(?im)^\s*powershell(?:\.exe)?\s+-NoProfile\s+-Ex
 
 $installerPath = Join-Path $packageRoot 'install.ps1'
 $installer = [IO.File]::ReadAllText($installerPath)
-$uiModeMatch = [regex]::Match($installer,'(?m)^if \(\$ApplicationSetupOnly\) \{\r?\n\s*\$createdUiRoot\s*=')
+$uiModeMatch = [regex]::Match($installer,'(?m)^if \(\$ApplicationSetupOnly\) \{\r?\n\s*\$installDir\s*=')
 $uiModeIndex = if ($uiModeMatch.Success) { $uiModeMatch.Index } else { -1 }
 $manifestIndex = $installer.IndexOf('Test-MBInstallProvenanceManifest',[StringComparison]::Ordinal)
 $elevationIndex = $installer.IndexOf('Start-Process -FilePath',[StringComparison]::Ordinal)
@@ -126,14 +128,21 @@ if ($uiModeIndex -ge 0) {
     $uiExitIndex = $installer.IndexOf('No microphone discovery, APO binding', $uiModeIndex, [StringComparison]::Ordinal)
 }
 $lockIndex = $installer.IndexOf('Enter-MBRecoveryOperationLock',[StringComparison]::Ordinal)
-foreach ($required in @('ApplicationSetupOnly','MicBridgeAPO-UI','MicBridge - الحالة.lnk','MicBridge - اختيار الأجهزة.lnk','Get-FileHash -LiteralPath $destination','Close-MBInstallProvenanceLeases -Verification $verifiedPackage','refusing to overwrite it','[IO.File]::Move($temporaryPath,$shortcutPath)','Remove-Item -LiteralPath $uiVersionRoot -Recurse')) {
-    if (-not $installer.Contains($required)) { throw "FAIL: UI-only installation contract is missing: $required" }
+foreach ($required in @('ApplicationSetupOnly',"Join-Path \$env:ProgramFiles 'MicBridgeAPO'","MicBridge - الحالة.lnk","MicBridge - اختيار الأجهزة.lnk",'Get-FileHash -LiteralPath $destination','Close-MBInstallProvenanceLeases -Verification $verifiedPackage','[IO.File]::Move($temporaryPath,$shortcutPath)','MicBridge application and both UIs installed in the same folder')) {
+    if (-not $installer.Contains($required)) { throw "FAIL: same-directory application installation contract is missing: $required" }
 }
-foreach ($required in @('install.ps1','MicBridgeAPO.dll','install-manifest.json','install-manifest.p7s','tools/MicBridge.InstallProvenanceManifest.psm1','Copy-Item -LiteralPath ([string]$record.Path)','Test-MBInstallProvenanceManifest -ManifestPath (Join-Path $uiVersionRoot','Close-MBInstallProvenanceLeases -Verification $copiedPackageVerification')) {
-    if (-not $installer.Contains($required)) { throw "FAIL: UI-only package preservation/verification contract is missing: $required" }
+if ($installer -match 'MicBridgeAPO-UI|uiVersionRoot|uiRoot') {
+    throw 'FAIL: application installer must not create a separate UI installation directory.'
+}
+if ($installerLauncher -notmatch '(?im)^\s*powershell(?:\.exe)?\s+-NoProfile\s+-ExecutionPolicy\s+AllSigned\s+-File\s+"%~dp0install\.ps1"\s+-ApplicationSetupOnly\s*$' -or
+    $installerLauncher -match '(?i)ExecutionPolicy\s+Bypass') {
+    throw 'FAIL: standard install.bat must install the complete application package and both UIs without requiring an endpoint.'
+}
+foreach ($required in @('install.ps1','MicBridgeAPO.dll','MicBridgeUI.ps1','MicBridgeDeviceManager.ps1','install-manifest.json','install-manifest.p7s','tools/MicBridge.InstallProvenanceManifest.psm1','Copy-Item -LiteralPath ([string]$record.Path)','Test-MBInstallProvenanceManifest -ManifestPath (Join-Path $installDir','Close-MBInstallProvenanceLeases -Verification $copiedPackageVerification')) {
+    if (-not $installer.Contains($required)) { throw "FAIL: same-directory package preservation/verification contract is missing: $required" }
 }
 if ($installer -notmatch '(?s)foreach\s*\(\$record\s+in\s+@\(\$verifiedPackage\.VerifiedFiles\)\).*?Copy-Item\s+-LiteralPath\s+\(\[string\]\$record\.Path\).*?Get-FileHash\s+-LiteralPath\s+\$destination') {
-    throw 'FAIL: UI-only setup must copy and hash-check every manifest-listed package file.'
+    throw 'FAIL: setup must copy and hash-check every manifest-listed package file into the application directory.'
 }
 if ($manifestIndex -lt 0 -or $elevationIndex -le $manifestIndex -or $uiModeIndex -le $elevationIndex -or
     $uiCopyIndex -le $uiModeIndex -or $shortcutIndex -le $uiCopyIndex -or $uiExitIndex -le $shortcutIndex -or $lockIndex -le $uiExitIndex) {
@@ -142,4 +151,4 @@ if ($manifestIndex -lt 0 -or $elevationIndex -le $manifestIndex -or $uiModeIndex
 Write-Host 'PASS: both independent UI launchers are package-relative and AllSigned.'
 Write-Host 'PASS: status UI has no endpoint-discovery dependency.'
 Write-Host 'PASS: device manager opens even when discovery fails or returns no endpoints; Apply is hidden and disabled until the selected endpoint is verified.'
-Write-Host 'PASS: UI-only setup preserves and re-verifies the complete signed package required by the Apply action.'
+Write-Host 'PASS: standard setup installs the application and both UIs together under Program Files without microphone discovery or APO binding.'
