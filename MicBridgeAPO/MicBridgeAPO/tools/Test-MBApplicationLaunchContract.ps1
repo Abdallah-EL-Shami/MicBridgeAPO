@@ -4,6 +4,7 @@ Set-StrictMode -Version Latest
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
 $packageRoot = Join-Path $repoRoot 'MicBridgeAPO/MicBridgeAPO'
 $uiPath = Join-Path $packageRoot 'MicBridgeUI.ps1'
+$uiLauncherPath = Join-Path $packageRoot 'MicBridgeUI.bat'
 $uiSetupLauncherPath = Join-Path $packageRoot 'setup-ui.bat'
 $devicePath = Join-Path $packageRoot 'MicBridgeDeviceManager.ps1'
 $deviceLauncherPath = Join-Path $packageRoot 'MicBridgeDeviceManager.bat'
