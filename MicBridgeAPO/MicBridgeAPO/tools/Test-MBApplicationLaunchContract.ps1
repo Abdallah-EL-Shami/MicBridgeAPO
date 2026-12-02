@@ -65,6 +65,38 @@ if ($device -notmatch '(?s)Status\s*-ne\s*''Verified''') {
     throw 'FAIL: applying processing must remain gated on successful endpoint verification.'
 }
 
+$signedWorkflowPath = Join-Path $repoRoot '.github/workflows/signed-release.yml'
+$signedWorkflow = [IO.File]::ReadAllText($signedWorkflowPath)
+if ($signedWorkflow -notmatch "'setup-ui\.bat'") {
+    throw 'FAIL: signed release workflow does not stage the UI-only setup bootstrap.'
+}
+if ($uiSetupLauncher -notmatch '(?im)^\s*powershell(?:\.exe)?\s+-NoProfile\s+-ExecutionPolicy\s+AllSigned\s+-File\s+"%~dp0install\.ps1"\s+-ApplicationSetupOnly\s*
+Write-Host 'PASS: status UI has no endpoint-discovery dependency.'
+Write-Host 'PASS: device manager opens even when discovery fails or returns no endpoints; apply remains verification-gated.'
+
+$installerPath = Join-Path $packageRoot 'install.ps1'
+$installer = [IO.File]::ReadAllText($installerPath)
+$uiModeMatch = [regex]::Match($installer,'(?m)^if \(\$ApplicationSetupOnly\) \{\r?\n\s*\$createdUiRoot\s*=')
+$uiModeIndex = if ($uiModeMatch.Success) { $uiModeMatch.Index } else { -1 }
+$manifestIndex = $installer.IndexOf('Test-MBInstallProvenanceManifest',[StringComparison]::Ordinal)
+$elevationIndex = $installer.IndexOf('Start-Process -FilePath',[StringComparison]::Ordinal)
+$uiCopyIndex = $installer.IndexOf('Copy-Item -LiteralPath $uiFile.SourcePath',[StringComparison]::Ordinal)
+$shortcutIndex = $installer.IndexOf('$shell.CreateShortcut($temporaryPath)',[StringComparison]::Ordinal)
+$uiExitIndex = -1
+if ($uiModeIndex -ge 0) {
+    $uiExitIndex = $installer.IndexOf('No microphone discovery, APO binding', $uiModeIndex, [StringComparison]::Ordinal)
+}
+$lockIndex = $installer.IndexOf('Enter-MBRecoveryOperationLock',[StringComparison]::Ordinal)
+foreach ($required in @('ApplicationSetupOnly','MicBridgeAPO-UI','MicBridge - الحالة.lnk','MicBridge - اختيار الأجهزة.lnk','Get-FileHash -LiteralPath $destination','Close-MBInstallProvenanceLeases -Verification $verifiedPackage','refusing to overwrite it','[IO.File]::Move($temporaryPath,$shortcutPath)','Remove-Item -LiteralPath $uiVersionRoot -Recurse')) {
+    if (-not $installer.Contains($required)) { throw "FAIL: UI-only installation contract is missing: $required" }
+}
+if ($manifestIndex -lt 0 -or $elevationIndex -le $manifestIndex -or $uiModeIndex -le $elevationIndex -or
+    $uiCopyIndex -le $uiModeIndex -or $shortcutIndex -le $uiCopyIndex -or $uiExitIndex -le $shortcutIndex -or $lockIndex -le $uiExitIndex) {
+    throw 'FAIL: UI-only setup must verify the signed package, elevate, copy/hash-check UI files and create shortcuts before exiting without entering the APO recovery lock.'
+}
+) {
+    throw 'FAIL: UI-only bootstrap must call the signed installer in UI-only mode with AllSigned.'
+}
 Write-Host 'PASS: both independent UI launchers are package-relative and AllSigned.'
 Write-Host 'PASS: status UI has no endpoint-discovery dependency.'
 Write-Host 'PASS: device manager opens even when discovery fails or returns no endpoints; apply remains verification-gated.'
