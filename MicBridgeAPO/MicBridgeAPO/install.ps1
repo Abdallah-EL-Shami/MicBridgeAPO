@@ -116,24 +116,54 @@ if ($ApplicationSetupOnly) {
                 [string]::Equals([string]$_.RelativePath,[string]$uiFile.RelativePath,[StringComparison]::OrdinalIgnoreCase)
             })
             if ($record.Count -ne 1) { throw "The signed manifest does not contain exactly one $($uiFile.RelativePath) entry." }
-            $uiFile.SourcePath = [string]$record[0].Path
-            $uiFile.ExpectedHash = [string]$record[0].Sha256
+        }
+        # Keep the complete signed package beside the device manager. Its Apply action
+        # launches install.ps1, which in turn requires the DLL, manifest, signature,
+        # and the full tools module tree. Copying only the two UI scripts breaks Apply.
+        $requiredApplyFiles = @('install.ps1','MicBridgeAPO.dll','install-manifest.json','install-manifest.p7s','tools/MicBridge.InstallProvenanceManifest.psm1')
+        foreach ($requiredPath in $requiredApplyFiles) {
+            if ($requiredPath -in @('install-manifest.json','install-manifest.p7s')) { continue }
+            $requiredRecord = @($verifiedPackage.VerifiedFiles | Where-Object {
+                [string]::Equals([string]$_.RelativePath,$requiredPath,[StringComparison]::OrdinalIgnoreCase)
+            })
+            if ($requiredRecord.Count -ne 1) { throw "The verified package is missing required UI/apply dependency: $requiredPath" }
         }
         [void](New-Item -ItemType Directory -Path $uiVersionRoot -Force:$false -ErrorAction Stop)
         $createdUiRoot = $true
-        foreach ($uiFile in $uiFiles) {
-            $destination = Join-Path $uiVersionRoot $uiFile.RelativePath
-            Copy-Item -LiteralPath $uiFile.SourcePath -Destination $destination -ErrorAction Stop
-            $actualHash = (Get-FileHash -LiteralPath $destination -Algorithm SHA256 -ErrorAction Stop).Hash
-            if (-not [string]::Equals($actualHash,$uiFile.ExpectedHash,[StringComparison]::OrdinalIgnoreCase)) {
-                throw "Copied UI file failed signed-manifest SHA-256 verification: $($uiFile.RelativePath)"
+        foreach ($record in @($verifiedPackage.VerifiedFiles)) {
+            $relativePath = ([string]$record.RelativePath).Replace('/',[IO.Path]::DirectorySeparatorChar)
+            $destination = Join-Path $uiVersionRoot $relativePath
+            $destinationDirectory = Split-Path -Parent $destination
+            if (-not (Test-Path -LiteralPath $destinationDirectory -PathType Container)) {
+                [void](New-Item -ItemType Directory -Path $destinationDirectory -Force -ErrorAction Stop)
             }
-            $copiedSignature = Get-AuthenticodeSignature -FilePath $destination
-            if ($copiedSignature.Status -notin @([Management.Automation.SignatureStatus]::Valid,[Management.Automation.SignatureStatus]::NotTrusted) -or
-                $null -eq $copiedSignature.SignerCertificate -or
-                $copiedSignature.SignerCertificate.Thumbprint -ne $trustedReleaseThumbprint -or
-                $copiedSignature.SignerCertificate.GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256) -ne $trustedReleaseCertificateSha256) {
-                throw "Copied UI script failed pinned publisher verification: $($uiFile.RelativePath)"
+            Copy-Item -LiteralPath ([string]$record.Path) -Destination $destination -ErrorAction Stop
+            $actualHash = (Get-FileHash -LiteralPath $destination -Algorithm SHA256 -ErrorAction Stop).Hash
+            if (-not [string]::Equals($actualHash,[string]$record.Sha256,[StringComparison]::OrdinalIgnoreCase)) {
+                throw "Copied signed-package file failed SHA-256 verification: $relativePath"
+            }
+        }
+        foreach ($metadataName in @('install-manifest.json','install-manifest.p7s')) {
+            $sourceMetadata = Join-Path $PSScriptRoot $metadataName
+            if (-not (Test-Path -LiteralPath $sourceMetadata -PathType Leaf)) { throw "Required signed package metadata is missing: $metadataName" }
+            Copy-Item -LiteralPath $sourceMetadata -Destination (Join-Path $uiVersionRoot $metadataName) -ErrorAction Stop
+        }
+        # Re-verify the copied package as a complete, exact file set before creating
+        # shortcuts. This proves the adjacent installer and every Apply dependency
+        # still match the signed manifest after copying.
+        $copiedPackageVerification = $null
+        try {
+            $copiedPackageVerification = Test-MBInstallProvenanceManifest -ManifestPath (Join-Path $uiVersionRoot 'install-manifest.json') -SignaturePath (Join-Path $uiVersionRoot 'install-manifest.p7s') -InstallDirectory $uiVersionRoot -TrustedSignerThumbprints @($trustedReleaseThumbprint) -PinFiles
+            if (-not $copiedPackageVerification.SignatureVerified -or -not $copiedPackageVerification.ManifestVerified -or
+                -not $copiedPackageVerification.FileProvenanceVerified -or
+                $copiedPackageVerification.SignerThumbprint -ne $trustedReleaseThumbprint -or
+                -not $copiedPackageVerification.PackageFilesPinnedForUse) {
+                throw 'The copied UI/apply package did not pass complete signed-manifest verification.'
+            }
+        }
+        finally {
+            if ($null -ne $copiedPackageVerification) {
+                Close-MBInstallProvenanceLeases -Verification $copiedPackageVerification
             }
         }
         $shell = New-Object -ComObject WScript.Shell
