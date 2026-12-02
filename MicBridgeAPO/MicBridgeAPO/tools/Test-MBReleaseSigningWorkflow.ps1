@@ -11,7 +11,8 @@ $release = Get-Content -LiteralPath $releasePath -Raw
 $build = Get-Content -LiteralPath $buildPath -Raw
 
 $requiredReleasePatterns = [ordered]@{
-    'version-tag creation trigger' = '(?m)^\s*create:\s*
+    'version-tag push trigger' = 'push:\\s*tags:\\s*-\\s*''v\\*'''
+    'published GitHub release trigger' = '(?m)^\\s*release:\\s*$[\\s\\S]{0,80}types:\\s*\\[published\\]'
     'manual dispatch trigger' = '(?m)^\s*workflow_dispatch:\s*$'
     'tag-only job guard' = "github\.ref_type\s*==\s*'tag'.*startsWith\(github\.ref,\s*'refs/tags/v'\)"
     'protected signing environment' = '(?m)^\s*environment:\s*$[\r\n]+\s*name:\s*release-signing\s*$'
@@ -31,6 +32,12 @@ $requiredReleasePatterns = [ordered]@{
     'UTF-16BE rejected explicitly' = 'UTF-16BE is not a supported packaged script encoding'
     'exact text round-trip after normalization' = 'roundTrip\s*-cne\s*\$text'
     'source encoding reported during normalization' = 'source=\$sourceEncoding',
+    'shared strict decoder used for real package scripts and fixtures' = 'Read-MBSigningScriptText'
+    'runtime Arabic encoding fixtures' = 'ARABIC ENCODING FIXTURES PASSED'
+    'UTF-8 fixture coverage' = 'fixture-utf8\.ps1'
+    'UTF-8 BOM fixture coverage' = 'fixture-utf8-bom\.ps1'
+    'UTF-16LE fixture coverage' = 'fixture-utf16le\.ps1'
+    'UTF-16BE fixture rejection' = 'fixture-utf16be\.ps1'
     'shared strict decoder used for real package scripts and fixtures' = 'Read-MBSigningScriptText',
     'runtime Arabic encoding fixtures' = 'ARABIC ENCODING FIXTURES PASSED',
     'UTF-8 fixture coverage' = 'fixture-utf8\.ps1',
