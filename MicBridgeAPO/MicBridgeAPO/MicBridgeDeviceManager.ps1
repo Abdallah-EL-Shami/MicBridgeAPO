@@ -482,6 +482,7 @@ function Refresh-Devices {
     $script:cachedDevices = @()
     $refresh.Enabled = $false
     $apply.Enabled = $false
+    $apply.Visible = $false
     $list.Controls.Clear()
     $script:deviceCards = @()
     $notice.Text = 'جارٍ تعداد أجهزة الالتقاط النشطة…'
@@ -517,8 +518,12 @@ function Refresh-Devices {
                 param($sender,$args)
                 if ($sender.Checked) { [void]$script:selectedIds.Add([string]$sender.Tag) }
                 else { [void]$script:selectedIds.Remove([string]$sender.Tag) }
+                # Any selection change invalidates the previous verification. The
+                # Apply action stays hidden until this exact endpoint is re-verified.
+                $script:lastVerificationResult = $null
+                $apply.Enabled = $false
+                $apply.Visible = $false
                 $countLabel.Text = ('تم تحديد {0} جهاز' -f $script:selectedIds.Count)
-                $apply.Enabled = ($script:selectedIds.Count -le 1 -and ($script:selectedIds.Count -eq 0 -or $script:activeIds.Contains([string]$sender.Tag)))
                 Write-UiLog -Stage 'DeviceSelection.Change' -Outcome $(if ($sender.Checked) {'SELECTED'} else {'DESELECTED'}) -Detail ('endpointId="{0}" selectedCount={1}' -f ([string]$sender.Tag -replace '"','\"'),$script:selectedIds.Count)
                 if ($script:selectedIds.Count -gt 1) { $notice.Text = 'اختر جهازاً واحداً فقط في هذه النسخة.' }
                 elseif ($script:selectedIds.Count -eq 0) { $notice.Text = 'لم يتم تحديد جهاز؛ يمكنك ترك الحالة دون اختيار.' }
@@ -575,8 +580,10 @@ function Refresh-Devices {
         $countLabel.Text = 'فشل اكتشاف الأجهزة'
     } finally {
         $refresh.Enabled = $true
-        $selectedActiveCount = @($script:selectedIds | Where-Object { $script:activeIds.Contains($_) }).Count
-        $apply.Enabled = ($enumerationSucceeded -and $script:selectedIds.Count -le 1 -and ($script:selectedIds.Count -eq 0 -or $selectedActiveCount -eq 1))
+        # Discovery is not verification. Keep Apply unavailable until the
+        # asynchronous Endpoint ID re-check returns Verified.
+        $apply.Enabled = $false
+        $apply.Visible = $false
         Update-StatusWindow
     }
 }
@@ -598,9 +605,10 @@ $verificationTimer.Add_Tick({
     $progress.Visible = $false
     $refresh.Enabled = $true
     foreach ($card in $script:deviceCards) { $card.CheckBox.Enabled = $true }
-    $selectedActiveCount = @($script:selectedIds | Where-Object { $script:activeIds.Contains($_) }).Count
-    $apply.Enabled = ($script:selectedIds.Count -le 1 -and ($script:selectedIds.Count -eq 0 -or $selectedActiveCount -eq 1))
     $script:lastVerificationResult = $result
+    $apply.Visible = ([string]$result.Status -eq 'Verified')
+    $apply.Enabled = ([string]$result.Status -eq 'Verified' -and $script:selectedIds.Count -eq 1 -and
+        [string]::Equals([string]@($script:selectedIds)[0],[string]$result.EndpointId,[StringComparison]::OrdinalIgnoreCase))
     Write-UiLog -Stage ([string]$result.FailureStage) -Outcome ([string]$result.Status) -Detail ('endpointId="{0}" name="{1}" HRESULT=0x{2:X8} detail="{3}"' -f ([string]$result.EndpointId -replace '"','\"'),([string]$result.Name -replace '"','\"'),[int]$result.HResult,([string]$result.Detail -replace '"','\"'))
     Update-StatusWindow
     switch ([string]$result.Status) {
@@ -703,7 +711,9 @@ $apply.Add_Click({
         $progress.Visible = $false
         $refresh.Enabled = $true
         foreach ($card in $script:deviceCards) { $card.CheckBox.Enabled = $true }
-        $apply.Enabled = ($null -ne $script:lastVerificationResult -and [string]$script:lastVerificationResult.Status -eq 'Verified')
+        $apply.Visible = ($null -ne $script:lastVerificationResult -and [string]$script:lastVerificationResult.Status -eq 'Verified')
+        $apply.Enabled = ($apply.Visible -and $script:selectedIds.Count -eq 1 -and
+            [string]::Equals([string]@($script:selectedIds)[0],[string]$script:lastVerificationResult.EndpointId,[StringComparison]::OrdinalIgnoreCase))
     }
 })
 $form.Add_Shown({ Refresh-Devices; Show-StatusWindow })
