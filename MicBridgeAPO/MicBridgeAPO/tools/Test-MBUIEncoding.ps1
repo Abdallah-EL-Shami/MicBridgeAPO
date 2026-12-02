@@ -123,6 +123,12 @@ if ($parseErrors.Count -gt 0) { throw "Windows PowerShell 5.1 parser rejected no
         $managerText -notmatch 'تم التحقق بنجاح') {
         throw 'Verification feedback must be transient and non-modal.'
     }
+    if ($managerText -notmatch '(?s)\$script:selectedIds\.Count\s*-eq\s*1.*?Start-EndpointVerification') {
+        throw 'Selecting exactly one endpoint must automatically start identity/state verification.'
+    }
+    if ($managerText -notmatch '(?s)\[MicBridge\.DeviceDiscovery\]::GetCaptureEndpoints\(\).*?\$applyMatches\[0\]\.State\s*-ne\s*1') {
+        throw 'Apply must freshly enumerate the endpoint and require MMDevice ACTIVE state.'
+    }
     if ($managerText -notmatch 'function Update-StatusWindow' -or
         $managerText -notmatch '\$script:lastVerificationResult = \$result' -or
         $managerText -notmatch 'حالة APO: لم يتم تطبيقه أو تأكيد تشغيله') {
