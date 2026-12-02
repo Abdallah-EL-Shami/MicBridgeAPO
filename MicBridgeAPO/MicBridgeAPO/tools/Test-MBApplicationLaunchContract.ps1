@@ -71,15 +71,16 @@ Write-Host 'PASS: device manager opens even when discovery fails or returns no e
 
 $installerPath = Join-Path $packageRoot 'install.ps1'
 $installer = [IO.File]::ReadAllText($installerPath)
-$uiModeIndex = $installer.IndexOf("if (`$ApplicationSetupOnly) {`r`n    `$createdUiRoot", [StringComparison]::Ordinal)
-if ($uiModeIndex -lt 0) {
-    $uiModeIndex = $installer.IndexOf("if (`$ApplicationSetupOnly) {`n    `$createdUiRoot", [StringComparison]::Ordinal)
-}
+$uiModeMatch = [regex]::Match($installer,'(?m)^if \(\$ApplicationSetupOnly\) \{\r?\n\s*\$createdUiRoot\s*=')
+$uiModeIndex = if ($uiModeMatch.Success) { $uiModeMatch.Index } else { -1 }
 $manifestIndex = $installer.IndexOf('Test-MBInstallProvenanceManifest',[StringComparison]::Ordinal)
 $elevationIndex = $installer.IndexOf('Start-Process -FilePath',[StringComparison]::Ordinal)
 $uiCopyIndex = $installer.IndexOf('Copy-Item -LiteralPath $uiFile.SourcePath',[StringComparison]::Ordinal)
 $shortcutIndex = $installer.IndexOf('$shell.CreateShortcut($temporaryPath)',[StringComparison]::Ordinal)
-$uiExitIndex = $installer.IndexOf('No microphone discovery, APO binding', $uiModeIndex, [StringComparison]::Ordinal)
+$uiExitIndex = -1
+if ($uiModeIndex -ge 0) {
+    $uiExitIndex = $installer.IndexOf('No microphone discovery, APO binding', $uiModeIndex, [StringComparison]::Ordinal)
+}
 $lockIndex = $installer.IndexOf('Enter-MBRecoveryOperationLock',[StringComparison]::Ordinal)
 foreach ($required in @('ApplicationSetupOnly','MicBridgeAPO-UI','MicBridge - الحالة.lnk','MicBridge - اختيار الأجهزة.lnk','Get-FileHash -LiteralPath $destination','Close-MBInstallProvenanceLeases -Verification $verifiedPackage','refusing to overwrite it','[IO.File]::Move($temporaryPath,$shortcutPath)','Remove-Item -LiteralPath $uiVersionRoot -Recurse')) {
     if (-not $installer.Contains($required)) { throw "FAIL: UI-only installation contract is missing: $required" }
