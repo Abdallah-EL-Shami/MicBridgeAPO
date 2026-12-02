@@ -80,6 +80,9 @@ if (-not $isAdmin) {
 # UI-only application setup is deliberately completed before installer diagnostics,
 # recovery locks, endpoint discovery, or any APO/Registry transaction is entered.
 if ($ApplicationSetupOnly) {
+    $createdUiRoot = $false
+    $createdShortcuts = New-Object 'System.Collections.Generic.List[string]'
+    $temporaryShortcuts = New-Object 'System.Collections.Generic.List[string]'
     try {
         $uiFiles = @(
             @{ RelativePath='MicBridgeUI.ps1'; ShortcutName='MicBridge - الحالة.lnk'; Description='Open MicBridge status window' },
@@ -94,20 +97,25 @@ if ($ApplicationSetupOnly) {
         if (Test-Path -LiteralPath $uiVersionRoot) {
             throw "The versioned UI destination already exists; refusing to overwrite existing files: $uiVersionRoot"
         }
-        [void](New-Item -ItemType Directory -Path $uiVersionRoot -Force:$false -ErrorAction Stop)
-        $createdUiRoot = $true
         foreach ($uiFile in $uiFiles) {
+            $shortcutPath = Join-Path $desktop $uiFile.ShortcutName
+            if (Test-Path -LiteralPath $shortcutPath) {
+                throw "A desktop shortcut already exists; refusing to overwrite it: $shortcutPath"
+            }
             $record = @($verifiedPackage.VerifiedFiles | Where-Object {
                 [string]::Equals([string]$_.RelativePath,[string]$uiFile.RelativePath,[StringComparison]::OrdinalIgnoreCase)
             })
             if ($record.Count -ne 1) { throw "The signed manifest does not contain exactly one $($uiFile.RelativePath) entry." }
+            $uiFile.SourcePath = [string]$record[0].Path
+            $uiFile.ExpectedHash = [string]$record[0].Sha256
+        }
+        [void](New-Item -ItemType Directory -Path $uiVersionRoot -Force:$false -ErrorAction Stop)
+        $createdUiRoot = $true
+        foreach ($uiFile in $uiFiles) {
             $destination = Join-Path $uiVersionRoot $uiFile.RelativePath
-            Copy-Item -LiteralPath ([string]$record[0].Path) -Destination $destination -ErrorAction Stop
-            $expectedHash = [string](@($verifiedPackage.VerifiedFiles | Where-Object {
-                [string]::Equals([string]$_.RelativePath,[string]$uiFile.RelativePath,[StringComparison]::OrdinalIgnoreCase)
-            })[0].Sha256)
+            Copy-Item -LiteralPath $uiFile.SourcePath -Destination $destination -ErrorAction Stop
             $actualHash = (Get-FileHash -LiteralPath $destination -Algorithm SHA256 -ErrorAction Stop).Hash
-            if (-not [string]::Equals($actualHash,$expectedHash,[StringComparison]::OrdinalIgnoreCase)) {
+            if (-not [string]::Equals($actualHash,$uiFile.ExpectedHash,[StringComparison]::OrdinalIgnoreCase)) {
                 throw "Copied UI file failed signed-manifest SHA-256 verification: $($uiFile.RelativePath)"
             }
             $copiedSignature = Get-AuthenticodeSignature -FilePath $destination
@@ -117,27 +125,45 @@ if ($ApplicationSetupOnly) {
                 $copiedSignature.SignerCertificate.GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256) -ne $trustedReleaseCertificateSha256) {
                 throw "Copied UI script failed pinned publisher verification: $($uiFile.RelativePath)"
             }
-            $shell = New-Object -ComObject WScript.Shell
-            try {
+        }
+        $shell = New-Object -ComObject WScript.Shell
+        try {
+            foreach ($uiFile in $uiFiles) {
+                $destination = Join-Path $uiVersionRoot $uiFile.RelativePath
                 $shortcutPath = Join-Path $desktop $uiFile.ShortcutName
-                $shortcut = $shell.CreateShortcut($shortcutPath)
+                $temporaryPath = Join-Path $desktop ('.MicBridge-' + [guid]::NewGuid().ToString('N') + '.lnk')
+                [void]$temporaryShortcuts.Add($temporaryPath)
+                $shortcut = $shell.CreateShortcut($temporaryPath)
                 $shortcut.TargetPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
                 $shortcut.Arguments = '-NoProfile -ExecutionPolicy AllSigned -WindowStyle Hidden -File "' + $destination + '"'
                 $shortcut.WorkingDirectory = $uiVersionRoot
                 $shortcut.Description = $uiFile.Description
                 $shortcut.Save()
+                [IO.File]::Move($temporaryPath,$shortcutPath)
+                [void]$createdShortcuts.Add($shortcutPath)
+                [void]$temporaryShortcuts.Remove($temporaryPath)
             }
-            finally {
-                if ($null -ne $shell) { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($shell) }
-            }
+        }
+        finally {
+            if ($null -ne $shell) { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($shell) }
         }
         Write-Host "MicBridge UI installed and desktop shortcuts created: $uiVersionRoot"
         Write-Host 'No microphone discovery, APO binding, Registry modification, or Audio service restart was performed.'
         exit 0
     }
-    finally {
-        Close-MBInstallProvenanceLeases -Verification $verifiedPackage
+    catch {
+        foreach ($shortcutPath in $createdShortcuts) {
+            if (Test-Path -LiteralPath $shortcutPath -PathType Leaf) { Remove-Item -LiteralPath $shortcutPath -Force -ErrorAction SilentlyContinue }
+        }
+        foreach ($temporaryPath in $temporaryShortcuts) {
+            if (Test-Path -LiteralPath $temporaryPath -PathType Leaf) { Remove-Item -LiteralPath $temporaryPath -Force -ErrorAction SilentlyContinue }
+        }
+        if ($createdUiRoot -and (Test-Path -LiteralPath $uiVersionRoot -PathType Container)) {
+            Remove-Item -LiteralPath $uiVersionRoot -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        throw
     }
+    finally { Close-MBInstallProvenanceLeases -Verification $verifiedPackage }
 }
 
 # Establish operation-specific diagnostics before acquiring locks or running preflight.
