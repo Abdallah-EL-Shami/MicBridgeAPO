@@ -36,6 +36,11 @@ foreach ($rule in $forbidden) {
         throw "APOProcess real-time contract violation: $($rule.Name)."
     }
 }
+if ($source -notmatch 'm_wetProcessCalls\.fetch_add\(1,\s*std::memory_order_relaxed\)' -or
+    $source -notmatch 'm_wetProcessCalls\.load\(std::memory_order_relaxed\)' -or
+    $source -notmatch 'wetProcessing\s*=\s*wetCalls\s*>\s*m_lastStatusWetProcessCalls') {
+    throw 'Runtime processing status must be based on recent wet-frame application, tracked with RT-safe atomic counters.'
+}
 foreach ($required in @('m_processCalls', 'm_sendRing.push', 'm_blender.Process')) {
     if (-not $body.Contains($required)) { throw "Expected APOProcess operation is missing: $required" }
 }
