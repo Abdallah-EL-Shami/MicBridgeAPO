@@ -1630,10 +1630,24 @@ $lblSubtitle = New-CardLabel $header 14 38 590 22 'muted'
 $lblSubtitle.Text = 'مراقبة الاتصال والمعالجة الصوتية في الوقت الفعلي'
 
 $stateCard = New-Card 18 102 638 76
-$lblState = New-CardLabel $stateCard 14 8 590 30 'value'
+$stateCard.BackColor = [Drawing.Color]::FromArgb(20,39,49)
+$stateIcon = New-Object Windows.Forms.Panel
+$stateIcon.Location = New-Object Drawing.Point(18,10)
+$stateIcon.Size = New-Object Drawing.Size(56,56)
+$stateIcon.BackColor = [Drawing.Color]::FromArgb(24,75,87)
+Set-RoundedCorners $stateIcon 28
+$stateCard.Controls.Add($stateIcon)
+$stateIconGlyph = New-Object Windows.Forms.Label
+$stateIconGlyph.Dock = [Windows.Forms.DockStyle]::Fill
+$stateIconGlyph.Text = '♫'
+$stateIconGlyph.Font = New-Object Drawing.Font('Segoe UI Symbol',22,[Drawing.FontStyle]::Bold)
+$stateIconGlyph.ForeColor = [Drawing.Color]::FromArgb(103,220,239)
+$stateIconGlyph.TextAlign = [Drawing.ContentAlignment]::MiddleCenter
+$stateIcon.Controls.Add($stateIconGlyph)
+$lblState = New-CardLabel $stateCard 86 8 530 30 'value'
 $lblState.Text = 'الحالة: جارٍ قراءة حالة الصوت'
 $lblState.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
-$lblStateDetail = New-CardLabel $stateCard 14 39 590 22 'muted'
+$lblStateDetail = New-CardLabel $stateCard 86 39 530 22 'muted'
 $lblStateDetail.Text = 'يتم تحديث البيانات تلقائياً'
 
 $ioCard = New-Card 18 190 310 82
@@ -1807,11 +1821,36 @@ function Refresh-Ui {
     }
 
     switch ($h['state']) {
-        'PROCESSING' { $lblState.Text = 'الحالة: المعالجة تعمل'; $lblState.ForeColor = [Drawing.Color]::FromArgb(65,224,174); $lblStateDetail.Text = 'تم رصد جلسة معالجة نشطة' }
-        'FALLBACK'   { $lblState.Text = 'الحالة: تمرير الميكروفون الأصلي'; $lblState.ForeColor = [Drawing.Color]::FromArgb(255,184,112); $lblStateDetail.Text = 'الجسر غير نشط أو لا تصل بيانات ReaStream حديثة أو لم تُرصد معالجة صوتية فعلية' }
-        'BYPASS'     { $lblState.Text = 'الحالة: تمرير الميكروفون الأصلي'; $lblState.ForeColor = [Drawing.Color]::FromArgb(151,169,198); $lblStateDetail.Text = 'تم إيقاف المعالجة من واجهة MicBridge' }
-        'DISABLED'   { $lblState.Text = 'الحالة: المعالجة معطلة'; $lblState.ForeColor = [Drawing.Color]::FromArgb(90,100,115); $lblStateDetail.Text = 'راجع إعدادات التشغيل' }
-        default      { $lblState.Text = 'الحالة: ' + $h['state']; $lblState.ForeColor = [Drawing.Color]::FromArgb(75,85,99); $lblStateDetail.Text = 'حالة المحرك الصوتي' }
+        'PROCESSING' {
+            $stateCard.BackColor = [Drawing.Color]::FromArgb(20,52,48)
+            $stateIcon.BackColor = [Drawing.Color]::FromArgb(25,91,79)
+            $stateIconGlyph.ForeColor = [Drawing.Color]::FromArgb(103,239,190)
+            $lblState.Text = 'الحالة: المعالجة تعمل'; $lblState.ForeColor = [Drawing.Color]::FromArgb(65,224,174); $lblStateDetail.Text = 'تم رصد جلسة معالجة نشطة'
+        }
+        'FALLBACK' {
+            $stateCard.BackColor = [Drawing.Color]::FromArgb(54,43,32)
+            $stateIcon.BackColor = [Drawing.Color]::FromArgb(104,70,35)
+            $stateIconGlyph.ForeColor = [Drawing.Color]::FromArgb(255,184,112)
+            $lblState.Text = 'الحالة: تمرير الميكروفون الأصلي'; $lblState.ForeColor = [Drawing.Color]::FromArgb(255,184,112); $lblStateDetail.Text = 'الجسر غير نشط أو لا تصل بيانات ReaStream حديثة أو لم تُرصد معالجة صوتية فعلية'
+        }
+        'BYPASS' {
+            $stateCard.BackColor = [Drawing.Color]::FromArgb(25,37,57)
+            $stateIcon.BackColor = [Drawing.Color]::FromArgb(34,55,82)
+            $stateIconGlyph.ForeColor = [Drawing.Color]::FromArgb(151,190,230)
+            $lblState.Text = 'الحالة: تمرير الميكروفون الأصلي'; $lblState.ForeColor = [Drawing.Color]::FromArgb(151,169,198); $lblStateDetail.Text = 'تم إيقاف المعالجة من واجهة MicBridge'
+        }
+        'DISABLED' {
+            $stateCard.BackColor = [Drawing.Color]::FromArgb(31,34,42)
+            $stateIcon.BackColor = [Drawing.Color]::FromArgb(53,57,68)
+            $stateIconGlyph.ForeColor = [Drawing.Color]::FromArgb(170,176,190)
+            $lblState.Text = 'الحالة: المعالجة معطلة'; $lblState.ForeColor = [Drawing.Color]::FromArgb(90,100,115); $lblStateDetail.Text = 'راجع إعدادات التشغيل'
+        }
+        default {
+            $stateCard.BackColor = [Drawing.Color]::FromArgb(22,32,51)
+            $stateIcon.BackColor = [Drawing.Color]::FromArgb(34,55,82)
+            $stateIconGlyph.ForeColor = [Drawing.Color]::FromArgb(151,190,230)
+            $lblState.Text = 'الحالة: ' + $h['state']; $lblState.ForeColor = [Drawing.Color]::FromArgb(75,85,99); $lblStateDetail.Text = 'حالة المحرك الصوتي'
+        }
     }
 
     $tx = [long](Num $h 'tx')
