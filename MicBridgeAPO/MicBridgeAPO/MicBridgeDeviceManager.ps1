@@ -1779,7 +1779,7 @@ function Refresh-Ui {
 
     switch ($h['state']) {
         'PROCESSING' { $lblState.Text = 'الحالة: المعالجة تعمل'; $lblState.ForeColor = [Drawing.Color]::FromArgb(65,224,174); $lblStateDetail.Text = 'تم رصد جلسة معالجة نشطة' }
-        'FALLBACK'   { $lblState.Text = 'الحالة: تمرير الميكروفون الأصلي'; $lblState.ForeColor = [Drawing.Color]::FromArgb(255,184,112); $lblStateDetail.Text = 'لا تصل بيانات صوت معالجة من Cantabile' }
+        'FALLBACK'   { $lblState.Text = 'الحالة: تمرير الميكروفون الأصلي'; $lblState.ForeColor = [Drawing.Color]::FromArgb(255,184,112); $lblStateDetail.Text = 'الجسر غير نشط أو لا تصل بيانات ReaStream حديثة أو لم تُرصد معالجة صوتية فعلية' }
         'BYPASS'     { $lblState.Text = 'الحالة: تمرير الميكروفون الأصلي'; $lblState.ForeColor = [Drawing.Color]::FromArgb(151,169,198); $lblStateDetail.Text = 'تم إيقاف المعالجة من واجهة MicBridge' }
         'DISABLED'   { $lblState.Text = 'الحالة: المعالجة معطلة'; $lblState.ForeColor = [Drawing.Color]::FromArgb(90,100,115); $lblStateDetail.Text = 'راجع إعدادات التشغيل' }
         default      { $lblState.Text = 'الحالة: ' + $h['state']; $lblState.ForeColor = [Drawing.Color]::FromArgb(75,85,99); $lblStateDetail.Text = 'حالة المحرك الصوتي' }
