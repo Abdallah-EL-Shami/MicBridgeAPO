@@ -1050,7 +1050,7 @@ function New-Card([int]$x,[int]$y,[int]$w,[int]$h) {
     $p.BackColor = [Drawing.Color]::FromArgb(22,32,51)
     $p.Padding = New-Object Windows.Forms.Padding(12)
     Set-RoundedCorners $p 15
-    $form.Controls.Add($p)
+    $statusTab.Controls.Add($p)
     return $p
 }
 function New-CardLabel($parent,[int]$x,[int]$y,[int]$w,[int]$h,[string]$fontKind = 'normal') {
