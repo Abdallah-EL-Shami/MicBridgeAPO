@@ -531,14 +531,20 @@ $verificationCard.Size = New-Object Drawing.Size(638,52)
 $verificationCard.BackColor = [Drawing.Color]::FromArgb(23,39,57)
 New-RoundedRegion $verificationCard 12
 $deviceTab.Controls.Add($verificationCard)
+$verificationIconCircle = New-Object Windows.Forms.Panel
+$verificationIconCircle.Location = New-Object Drawing.Point(12,7)
+$verificationIconCircle.Size = New-Object Drawing.Size(38,38)
+$verificationIconCircle.BackColor = [Drawing.Color]::FromArgb(37,61,78)
+New-RoundedRegion $verificationIconCircle 19
+$verificationCard.Controls.Add($verificationIconCircle)
 $verificationCardIcon = New-Object Windows.Forms.Label
-$verificationCardIcon.Location = New-Object Drawing.Point(12,7)
+$verificationCardIcon.Location = New-Object Drawing.Point(0,0)
 $verificationCardIcon.Size = New-Object Drawing.Size(38,38)
 $verificationCardIcon.Text = '○'
 $verificationCardIcon.Font = New-Object Drawing.Font('Segoe UI Symbol',20)
 $verificationCardIcon.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
 $verificationCardIcon.TextAlign = 'MiddleCenter'
-$verificationCard.Controls.Add($verificationCardIcon)
+$verificationIconCircle.Controls.Add($verificationCardIcon)
 $verificationCardTitle = New-Object Windows.Forms.Label
 $verificationCardTitle.Location = New-Object Drawing.Point(58,5)
 $verificationCardTitle.Size = New-Object Drawing.Size(560,23)
@@ -562,6 +568,7 @@ function Update-VerificationCard {
     switch ($state) {
         'Verifying' {
             $verificationCard.BackColor = [Drawing.Color]::FromArgb(20,43,70)
+            $verificationIconCircle.BackColor = [Drawing.Color]::FromArgb(35,75,116)
             $verificationCardIcon.Text = '…'
             $verificationCardIcon.ForeColor = [Drawing.Color]::FromArgb(110,177,255)
             $verificationCardTitle.Text = 'جارٍ التحقق من الجهاز'
@@ -574,15 +581,18 @@ function Update-VerificationCard {
                 $verificationCardSubtitle.Text = 'تم تأكيد ربط المعالجة بالجهاز المحدد'
             } else {
                 $verificationCardTitle.Text = 'تم التحقق بنجاح'
-                $verificationCardSubtitle.Text = 'الجهاز جاهز للتطبيق'
+                $verificationCardSubtitle.Text = 'الجهاز قابل للتطبيق'
             }
             $verificationCard.BackColor = [Drawing.Color]::FromArgb(18,54,48)
+            $verificationIconCircle.BackColor = [Drawing.Color]::FromArgb(24,116,86)
             $verificationCardIcon.Text = '✓'
-            $verificationCardIcon.ForeColor = [Drawing.Color]::FromArgb(65,224,174)
-            $verificationCardTitle.ForeColor = [Drawing.Color]::FromArgb(205,255,235)
+            $verificationCardIcon.ForeColor = [Drawing.Color]::FromArgb(235,255,246)
+            $verificationCardTitle.ForeColor = [Drawing.Color]::FromArgb(65,224,174)
+            $verificationCardSubtitle.ForeColor = [Drawing.Color]::FromArgb(245,248,255)
         }
         'Initial' {
             $verificationCard.BackColor = [Drawing.Color]::FromArgb(23,39,57)
+            $verificationIconCircle.BackColor = [Drawing.Color]::FromArgb(37,61,78)
             $verificationCardIcon.Text = '○'
             $verificationCardIcon.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
             $verificationCardTitle.Text = 'لم يتم التحقق بعد'
@@ -591,6 +601,7 @@ function Update-VerificationCard {
         }
         default {
             $verificationCard.BackColor = [Drawing.Color]::FromArgb(62,31,42)
+            $verificationIconCircle.BackColor = [Drawing.Color]::FromArgb(119,45,58)
             $verificationCardIcon.Text = '×'
             $verificationCardIcon.ForeColor = [Drawing.Color]::FromArgb(255,139,150)
             $verificationCardTitle.Text = 'تعذّر التحقق من الجهاز'
