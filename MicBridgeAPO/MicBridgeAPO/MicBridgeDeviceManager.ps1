@@ -564,17 +564,45 @@ New-RoundedRegion $verificationCard 16
 $verificationCard.Add_Paint({
     param($sender,$paintArgs)
     $state = if ($null -eq $script:lastVerificationResult) { 'Initial' } else { [string]$script:lastVerificationResult.Status }
-    $borderColor = switch ($state) {
-        'Verified' { [Drawing.Color]::FromArgb(39,190,139); break }
-        'Verifying' { [Drawing.Color]::FromArgb(65,145,230); break }
-        'Initial' { [Drawing.Color]::FromArgb(55,75,105); break }
-        default { [Drawing.Color]::FromArgb(190,75,91) }
+    switch ($state) {
+        'Verified' {
+            $gradientStart = [Drawing.Color]::FromArgb(20,75,59)
+            $gradientEnd = [Drawing.Color]::FromArgb(13,43,39)
+            $borderColor = [Drawing.Color]::FromArgb(39,190,139)
+        }
+        'Verifying' {
+            $gradientStart = [Drawing.Color]::FromArgb(24,61,91)
+            $gradientEnd = [Drawing.Color]::FromArgb(15,35,61)
+            $borderColor = [Drawing.Color]::FromArgb(65,145,230)
+        }
+        'Initial' {
+            $gradientStart = [Drawing.Color]::FromArgb(27,43,63)
+            $gradientEnd = [Drawing.Color]::FromArgb(17,29,47)
+            $borderColor = [Drawing.Color]::FromArgb(55,75,105)
+        }
+        default {
+            $gradientStart = [Drawing.Color]::FromArgb(82,39,52)
+            $gradientEnd = [Drawing.Color]::FromArgb(45,25,38)
+            $borderColor = [Drawing.Color]::FromArgb(190,75,91)
+        }
     }
+    $g = $paintArgs.Graphics
+    $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $rect = New-Object Drawing.Rectangle(2,2,($sender.Width - 5),($sender.Height - 5))
+    $path = New-Object Drawing.Drawing2D.GraphicsPath
+    $diameter = 28
+    $path.AddArc($rect.Left,$rect.Top,$diameter,$diameter,180,90)
+    $path.AddArc(($rect.Right - $diameter),$rect.Top,$diameter,$diameter,270,90)
+    $path.AddArc(($rect.Right - $diameter),($rect.Bottom - $diameter),$diameter,$diameter,0,90)
+    $path.AddArc($rect.Left,($rect.Bottom - $diameter),$diameter,$diameter,90,90)
+    $path.CloseFigure()
+    $brush = New-Object Drawing.Drawing2D.LinearGradientBrush($rect,$gradientStart,$gradientEnd,[Drawing.Drawing2D.LinearGradientMode]::Vertical)
+    $g.FillPath($brush,$path)
+    $brush.Dispose()
     $pen = New-Object Drawing.Pen($borderColor,1.5)
-    $rect = New-Object Drawing.Rectangle(1,1,($sender.Width - 3),($sender.Height - 3))
-    $paintArgs.Graphics.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
-    $paintArgs.Graphics.DrawRectangle($pen,$rect)
+    $g.DrawPath($pen,$path)
     $pen.Dispose()
+    $path.Dispose()
 })
 $deviceTab.Controls.Add($verificationCard)
 $verificationIconCircle = New-Object Windows.Forms.Panel
