@@ -807,6 +807,31 @@ function Refresh-Devices {
                 $borderPen.Dispose()
             })
 
+            # Custom device icon matching the dark blue / active green card theme.
+            $deviceIcon = New-Object Windows.Forms.Panel
+            $deviceIcon.Name = 'deviceIcon'
+            $deviceIcon.Location = New-Object Drawing.Point(18,20)
+            $deviceIcon.Size = New-Object Drawing.Size(34,34)
+            $deviceIcon.BackColor = [Drawing.Color]::Transparent
+            $deviceIcon.Add_Paint({
+                param($sender,$paintArgs)
+                $isSelected = ($sender.Parent.Tag -eq $true)
+                $accent = if ($isSelected) { [Drawing.Color]::FromArgb(65,224,174) } else { [Drawing.Color]::FromArgb(91,151,210) }
+                $circleBrush = New-Object Drawing.SolidBrush($(if ($isSelected) { [Drawing.Color]::FromArgb(35,91,75) } else { [Drawing.Color]::FromArgb(29,55,86) }))
+                $accentPen = New-Object Drawing.Pen($accent,2.0)
+                $accentPen.StartCap = [Drawing.Drawing2D.LineCap]::Round
+                $accentPen.EndCap = [Drawing.Drawing2D.LineCap]::Round
+                $paintArgs.Graphics.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+                $paintArgs.Graphics.FillEllipse($circleBrush,1,1,31,31)
+                $paintArgs.Graphics.DrawArc($accentPen,11,6,12,17,180,180)
+                $paintArgs.Graphics.DrawLine($accentPen,11,16,11,19)
+                $paintArgs.Graphics.DrawLine($accentPen,23,16,23,19)
+                $paintArgs.Graphics.DrawArc($accentPen,11,12,12,12,0,180)
+                $paintArgs.Graphics.DrawLine($accentPen,17,24,17,27)
+                $accentPen.Dispose(); $circleBrush.Dispose()
+            })
+            $card.Controls.Add($deviceIcon)
+
             $check = New-Object Windows.Forms.CheckBox
             $check.Location = New-Object Drawing.Point(555,18)
             $check.Size = New-Object Drawing.Size(30,34)
@@ -860,8 +885,8 @@ function Refresh-Devices {
             $card.Controls.Add($check)
 
             $name = New-Object Windows.Forms.Label
-            $name.Location = New-Object Drawing.Point(18,10)
-            $name.Size = New-Object Drawing.Size(410,27)
+            $name.Location = New-Object Drawing.Point(62,10)
+            $name.Size = New-Object Drawing.Size(350,27)
             $name.Text = [string]$device.Name
             $name.Font = $script:headFont
             $name.ForeColor = [Drawing.Color]::FromArgb(235,242,255)
@@ -869,8 +894,8 @@ function Refresh-Devices {
             $card.Controls.Add($name)
 
             $identity = New-Object Windows.Forms.Label
-            $identity.Location = New-Object Drawing.Point(18,39)
-            $identity.Size = New-Object Drawing.Size(400,25)
+            $identity.Location = New-Object Drawing.Point(62,39)
+            $identity.Size = New-Object Drawing.Size(350,25)
             $identity.Text = [string]$device.Id
             $identity.Font = $script:smallFont
             $identity.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
