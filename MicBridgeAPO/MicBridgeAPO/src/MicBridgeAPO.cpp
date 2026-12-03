@@ -823,6 +823,7 @@ public:
         }
         m_audioFormat = negotiatedFormat;
         m_rate=iw->nSamplesPerSec; m_ch=iw->nChannels; m_maxFrames=fi; m_locked=true;
+        m_apoReady.store(true, std::memory_order_release);
         Log("APO instance=%ld LockForProcess ACCEPT rate=%u ch=%u bits=%u frames=%u discoveryOnly=%d",
             m_instanceId, m_rate, m_ch, iw->wBitsPerSample, m_maxFrames, m_discoveryOnly);
         if (m_discoveryOnly || !m_bridgeActivationAllowed) {
@@ -841,6 +842,8 @@ public:
             Log("APO instance=%ld UnlockForProcess no-op reason=not locked", m_instanceId);
             return S_OK;
         }
+        m_apoReady.store(false, std::memory_order_release);
+        m_lastInputTick.store(0, std::memory_order_release);
         StopBridge();
         m_floatInput.clear();
         m_floatOutput.clear();
@@ -905,6 +908,7 @@ public:
             out->u32BufferFlags = BUFFER_INVALID;
             return;
         }
+        m_lastInputTick.store(GetTickCount64(), std::memory_order_release);
 
         out->u32ValidFrameCount = frames;
         out->u32BufferFlags = in->u32BufferFlags;
@@ -1373,6 +1377,11 @@ private:
         const uint64_t wetCalls = m_wetProcessCalls.load(std::memory_order_relaxed);
         const uint64_t processCalls = m_processCalls.load(std::memory_order_relaxed);
         const uint64_t processFrames = m_processFrames.load(std::memory_order_relaxed);
+        const bool apoReady = m_apoReady.load(std::memory_order_acquire);
+        const ULONGLONG lastInput = m_lastInputTick.load(std::memory_order_acquire);
+        const bool inputReady = apoReady && lastInput != 0 && now - lastInput < 1500;
+        const bool sendReady = active && m_sendStartup.load(std::memory_order_acquire) == 1;
+        const bool connected = configured && userEnabled && apoReady && inputReady && sendReady;
         const bool wetProcessing = wetCalls > m_lastStatusWetProcessCalls;
         m_lastStatusWetProcessCalls = wetCalls;
         const ULONGLONG rxAgeMs = lastRx == 0 ? ULLONG_MAX : now - lastRx;
@@ -1394,7 +1403,7 @@ private:
         }
         char body[2048] = {};
         const int length = sprintf_s(body, sizeof(body),
-            "ts=%llu\nstate=%s\nendpointId=%s\nwet=%d\nbufMs=%.2f\nblockMs=%.2f\nrate=%u\nch=%u\ntx=%u\nrx=%u\nunderruns=%u\nbind=%d\nprocessCalls=%llu\nprocessFrames=%llu\nrxAgeMs=%llu\nsendErrors=%u\ninvalidCalls=%llu\nsendDrops=%llu\nreceiveDrops=%llu\n",
+            "ts=%llu\nstate=%s\nendpointId=%s\nwet=%d\nbufMs=%.2f\nblockMs=%.2f\nrate=%u\nch=%u\ntx=%u\nrx=%u\nunderruns=%u\nbind=%d\nprocessCalls=%llu\nprocessFrames=%llu\nrxAgeMs=%llu\nsendErrors=%u\ninvalidCalls=%llu\nsendDrops=%llu\nreceiveDrops=%llu\napoReady=%d\ninputReady=%d\nsendReady=%d\nconnected=%d\n",
             (unsigned long long)stamp.QuadPart, state, endpointIdUtf8, wetProcessing ? 1 : 0,
             m_rate ? (double)m_jitter * 1000.0 / m_rate : 0.0,
             m_rate ? (double)m_maxFrames * 1000.0 / m_rate : 0.0,
@@ -1405,7 +1414,8 @@ private:
             (unsigned long long)rxAgeMs, m_sendErrors.load(std::memory_order_relaxed),
             (unsigned long long)m_invalidCalls.load(std::memory_order_relaxed),
             (unsigned long long)m_sendRingDrops.load(std::memory_order_relaxed),
-            (unsigned long long)m_recvRingDrops.load(std::memory_order_relaxed));
+            (unsigned long long)m_recvRingDrops.load(std::memory_order_relaxed),
+            apoReady ? 1 : 0, inputReady ? 1 : 0, sendReady ? 1 : 0, connected ? 1 : 0);
         if (length <= 0) return;
         HANDLE file = CreateFileW(tempPath, GENERIC_WRITE, FILE_SHARE_READ, nullptr,
                                   CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY, nullptr);
@@ -1435,8 +1445,8 @@ private:
     GUID m_audioProcessingMode{};
     Config m_cfg{};
     uint32_t m_rate = 48000, m_ch = 1, m_maxFrames = 0;
-    std::atomic<bool> m_active{false}, m_stop{false}, m_userEnabled{true};
-    std::atomic<ULONGLONG> m_lastRxTick{0};
+    std::atomic<bool> m_active{false}, m_stop{false}, m_userEnabled{true}, m_apoReady{false};
+    std::atomic<ULONGLONG> m_lastRxTick{0}, m_lastInputTick{0};
     std::atomic<HNSTIME> m_latencyHns{0};
     std::atomic<bool> m_resetProcessRequested{false}, m_resetRecvRequested{false};
     std::atomic<int> m_sendStartup{0}, m_recvStartup{0}; // 0=pending, 1=ready, -1=failed
