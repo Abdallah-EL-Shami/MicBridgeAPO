@@ -1809,30 +1809,30 @@ $lblStateDetail.Text = 'يتم تحديث البيانات تلقائياً'
 $ioCard = New-Card 18 190 310 82
 $ioIcon = Add-StatusIcon $ioCard 14 27 26 'transfer' ([Drawing.Color]::FromArgb(78,190,255))
 $lblIoTitle = New-CardLabel $ioCard 48 7 250 22 'heading'
-$lblIoTitle.Text = 'نقل الصوت'
+$lblIoTitle.Text = 'إرسال الميكروفون (TX)'
 $lblIo = New-CardLabel $ioCard 48 34 250 30 'value'
-$lblIo.Text = 'الإرسال: - | الاستقبال: -'
+$lblIo.Text = 'بانتظار بيانات الإرسال'
 
 $qualityCard = New-Card 346 190 310 82
-$qualityIcon = Add-StatusIcon $qualityCard 14 27 26 'signal' ([Drawing.Color]::FromArgb(75,220,160))
+$qualityIcon = Add-StatusIcon $qualityCard 14 27 26 'transfer' ([Drawing.Color]::FromArgb(78,190,255))
 $lblQualityTitle = New-CardLabel $qualityCard 48 7 250 22 'heading'
-$lblQualityTitle.Text = 'جودة الاتصال:'
+$lblQualityTitle.Text = 'استقبال ReaStream (RX)'
 $lblQuality = New-CardLabel $qualityCard 48 34 250 30 'value'
-$lblQuality.Text = 'لا توجد جلسة نشطة'
+$lblQuality.Text = 'بانتظار بيانات الاستقبال'
 
-$latCard = New-Card 18 284 310 76
-$latIcon = Add-StatusIcon $latCard 14 27 26 'clock' ([Drawing.Color]::FromArgb(100,180,245))
-$lblLatTitle = New-CardLabel $latCard 48 6 250 20 'heading'
-$lblLatTitle.Text = 'التأخير الإضافي'
-$lblLat = New-CardLabel $latCard 48 29 250 30 'value'
-$lblLat.Text = '—'
+$latCard = New-Card 18 284 310 82
+$latIcon = Add-StatusIcon $latCard 14 27 26 'headset' ([Drawing.Color]::FromArgb(100,180,245))
+$lblLatTitle = New-CardLabel $latCard 48 7 250 22 'heading'
+$lblLatTitle.Text = 'مرور الصوت عبر APO'
+$lblLat = New-CardLabel $latCard 48 34 250 30 'value'
+$lblLat.Text = 'بانتظار حالة المحرك'
 
-$cpuCard = New-Card 346 284 310 76
-$cpuIcon = Add-StatusIcon $cpuCard 14 27 26 'cpu' ([Drawing.Color]::FromArgb(105,190,255))
-$lblCpuTitle = New-CardLabel $cpuCard 48 6 250 20 'heading'
-$lblCpuTitle.Text = 'AudioDG التقريبي'
-$lblCpu = New-CardLabel $cpuCard 48 29 250 30 'value'
-$lblCpu.Text = '—'
+$cpuCard = New-Card 346 284 310 82
+$cpuIcon = Add-StatusIcon $cpuCard 14 27 26 'signal' ([Drawing.Color]::FromArgb(105,190,255))
+$lblCpuTitle = New-CardLabel $cpuCard 48 7 250 22 'heading'
+$lblCpuTitle.Text = 'جودة الاتصال'
+$lblCpu = New-CardLabel $cpuCard 48 34 250 30 'value'
+$lblCpu.Text = 'لا توجد جلسة نشطة'
 
 $formatCard = New-Card 18 372 638 58
 $formatIcon = Add-StatusIcon $formatCard 16 17 26 'wave' ([Drawing.Color]::FromArgb(78,190,255))
@@ -2003,10 +2003,10 @@ function Refresh-Ui {
             $lblStateDetail.Text = if ($enabled) { 'المعالجة مفعلة؛ بانتظار تدفق صوت من تطبيق يستخدم الميكروفون' } else { 'المعالجة متوقفة بأمرك؛ يمر الصوت الأصلي' }
             Update-EndpointCard ([string]$h['endpointId']) $false
         }
-        $lblIo.Text = 'الإرسال: — | الاستقبال: —'
-        $lblQuality.Text = 'لا توجد جلسة نشطة'
-        $lblLat.Text = '—'
-        $lblCpu.Text = '—'
+        $lblIo.Text = 'بانتظار بيانات الإرسال'
+        $lblQuality.Text = 'بانتظار بيانات الاستقبال'
+        $lblLat.Text = 'بانتظار حالة المحرك'
+        $lblCpu.Text = 'لا توجد جلسة نشطة'
         $lblFmt.Text = '—'
         return
     }
@@ -2020,10 +2020,10 @@ function Refresh-Ui {
         } else {
             Update-EndpointCard $endpointId $false
         }
-        $lblIo.Text = 'الإرسال: — | الاستقبال: —'
-        $lblQuality.Text = 'بيانات الحالة قديمة'
-        $lblLat.Text = '—'
-        $lblCpu.Text = '—'
+        $lblIo.Text = 'بيانات TX قديمة'
+        $lblQuality.Text = 'بيانات RX قديمة'
+        $lblLat.Text = 'بيانات APO قديمة'
+        $lblCpu.Text = 'بيانات الجودة قديمة'
         $lblFmt.Text = '—'
         return
     }
@@ -2077,9 +2077,15 @@ function Refresh-Ui {
     $receiveOk = ($rx -gt 0) -and ($rxAgeMs -ge 0) -and ($rxAgeMs -lt 1500)
     $script:waveActive = ($h['state'] -eq 'PROCESSING' -and $sendOk -and $receiveOk)
     $stateCard.Invalidate()
-    $sendText = if ($sendOk) { 'يعمل' } else { 'لا توجد بيانات' }
-    $receiveText = if ($receiveOk) { 'يعمل' } else { 'لا تصل بيانات' }
-    $lblIo.Text = "الإرسال: $sendText | الاستقبال: $receiveText"
+    $lblIo.Text = if ($sendOk) { ('{0:N0} حزمة مرسلة' -f $tx) } else { 'لا توجد حزم TX حديثة' }
+    $lblQuality.Text = if ($receiveOk) { ('{0:N0} حزمة مستقبلة' -f $rx) } else { 'لا توجد حزم RX حديثة' }
+    if ($h['state'] -eq 'PROCESSING') {
+        $lblLat.Text = 'نشط'
+        $lblLat.ForeColor = [Drawing.Color]::FromArgb(65,224,174)
+    } else {
+        $lblLat.Text = 'غير نشط'
+        $lblLat.ForeColor = [Drawing.Color]::FromArgb(255,184,112)
+    }
 
     $underruns = [long](Num $h 'underruns')
     if ($null -eq $script:lastUnderruns -or $underruns -lt $script:lastUnderruns) {
@@ -2109,22 +2115,16 @@ function Refresh-Ui {
     $recentUnderrun = ($null -ne $script:lastUnderrunAt) -and (($now - $script:lastUnderrunAt).TotalSeconds -lt 5.0)
     $recentTransportIssue = ($null -ne $script:lastTransportIssueAt) -and (($now - $script:lastTransportIssueAt).TotalSeconds -lt 5.0)
     if ($h['state'] -eq 'PROCESSING' -and $sendOk -and $receiveOk -and -not $recentUnderrun -and -not $recentTransportIssue) {
-        $lblQuality.Text = 'جيدة'; $lblQuality.ForeColor = [Drawing.Color]::FromArgb(22,120,75)
+        $lblCpu.Text = 'جيدة'; $lblCpu.ForeColor = [Drawing.Color]::FromArgb(65,224,174)
     } elseif ($h['state'] -eq 'PROCESSING' -and (-not $sendOk -or -not $receiveOk)) {
-        $lblQuality.Text = 'الاتصال غير مكتمل'; $lblQuality.ForeColor = [Drawing.Color]::FromArgb(190,105,20)
+        $lblCpu.Text = 'الاتصال غير مكتمل'; $lblCpu.ForeColor = [Drawing.Color]::FromArgb(255,184,112)
     } elseif ($h['state'] -eq 'PROCESSING') {
-        $lblQuality.Text = 'متقطعة'; $lblQuality.ForeColor = [Drawing.Color]::FromArgb(190,105,20)
+        $lblCpu.Text = 'متقطعة'; $lblCpu.ForeColor = [Drawing.Color]::FromArgb(255,184,112)
     } else {
-        $lblQuality.Text = 'غير مستقرة'; $lblQuality.ForeColor = [Drawing.Color]::FromArgb(190,105,20)
+        $lblCpu.Text = 'غير مستقرة'; $lblCpu.ForeColor = [Drawing.Color]::FromArgb(255,184,112)
     }
 
-    if ($h.ContainsKey('bufMs') -and $h.ContainsKey('blockMs')) {
-        $lat = (Num $h 'bufMs') + (Num $h 'blockMs')
-        if ($lat -gt 0) { $lblLat.Text = ('{0:N0} ms' -f $lat) } else { $lblLat.Text = '—' }
-    } else { $lblLat.Text = '—' }
-    Update-AudioDgCpu
-    if ($null -ne $script:cpuPercent) { $lblCpu.Text = ('{0:N1}%' -f $script:cpuPercent) }
-    else { $lblCpu.Text = 'غير متاح' }
+    
     $rate = Num $h 'rate'
     $channels = Num $h 'ch'
     if ($rate -gt 0 -and $channels -gt 0) { $lblFmt.Text = ('{0:N0} Hz  ·  {1:N0} قناة' -f $rate, $channels) }
