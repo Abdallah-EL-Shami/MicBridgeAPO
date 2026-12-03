@@ -1636,6 +1636,65 @@ function New-CardLabel($parent,[int]$x,[int]$y,[int]$w,[int]$h,[string]$fontKind
     return $l
 }
 
+function Add-StatusIcon($parent,[int]$x,[int]$y,[int]$size,[string]$kind,[Drawing.Color]$accent) {
+    $icon = New-Object Windows.Forms.Panel
+    $icon.Location = New-Object Drawing.Point($x,$y)
+    $icon.Size = New-Object Drawing.Size($size,$size)
+    $icon.BackColor = [Drawing.Color]::Transparent
+    $icon.Tag = @{ Kind=$kind; Accent=$accent }
+    $icon.Add_Paint({
+        param($sender,$paintArgs)
+        $g = $paintArgs.Graphics
+        $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+        $meta = $sender.Tag
+        $c = $meta.Accent
+        $p = New-Object Drawing.Pen($c,2.0)
+        $p.StartCap = [Drawing.Drawing2D.LineCap]::Round
+        $p.EndCap = [Drawing.Drawing2D.LineCap]::Round
+        $b = New-Object Drawing.SolidBrush($c)
+        switch ($meta.Kind) {
+            'transfer' {
+                $g.DrawLine($p,8,17,8,5); $g.DrawLine($p,4,9,8,5); $g.DrawLine($p,12,9,8,5)
+                $g.DrawLine($p,18,5,18,17); $g.DrawLine($p,14,13,18,17); $g.DrawLine($p,22,13,18,17)
+            }
+            'signal' {
+                $g.FillRectangle($b,3,16,4,5); $g.FillRectangle($b,9,12,4,9)
+                $g.FillRectangle($b,15,8,4,13); $g.FillRectangle($b,21,3,4,18)
+            }
+            'clock' {
+                $g.DrawEllipse($p,3,3,20,20); $g.DrawLine($p,13,7,13,13); $g.DrawLine($p,13,13,18,16)
+            }
+            'cpu' {
+                $g.DrawRectangle($p,6,6,14,14); $g.DrawLine($p,10,2,10,6); $g.DrawLine($p,16,2,16,6)
+                $g.DrawLine($p,10,20,10,24); $g.DrawLine($p,16,20,16,24)
+                $g.DrawLine($p,2,10,6,10); $g.DrawLine($p,2,16,6,16); $g.DrawLine($p,20,10,24,10); $g.DrawLine($p,20,16,24,16)
+            }
+            'wave' {
+                $pts = [Drawing.Point[]]@(
+                    (New-Object Drawing.Point(2,13)),(New-Object Drawing.Point(6,13)),
+                    (New-Object Drawing.Point(9,6)),(New-Object Drawing.Point(12,20)),
+                    (New-Object Drawing.Point(16,8)),(New-Object Drawing.Point(19,13)),
+                    (New-Object Drawing.Point(24,13))
+                )
+                $g.DrawLines($p,$pts)
+            }
+            'info' {
+                $g.DrawEllipse($p,3,3,20,20); $g.FillEllipse($b,12,7,2.5,2.5); $g.DrawLine($p,13,11,13,18)
+            }
+            'headset' {
+                $g.DrawArc($p,4,3,18,19,180,180); $g.DrawRoundedRectangle($p,3,12,5,8,2)
+                $g.DrawRoundedRectangle($p,18,12,5,8,2)
+            }
+            'check' {
+                $g.DrawEllipse($p,2,2,22,22); $g.DrawLines($p,[Drawing.Point[]]@((New-Object Drawing.Point(7,13)),(New-Object Drawing.Point(11,17)),(New-Object Drawing.Point(19,8))))
+            }
+        }
+        $p.Dispose(); $b.Dispose()
+    })
+    $parent.Controls.Add($icon)
+    return $icon
+}
+
 $header = New-Card 18 16 638 74
 $lblTitle = New-CardLabel $header 14 8 590 28 'heading'
 $lblTitle.Text = 'حالة MicBridge'
@@ -1686,39 +1745,45 @@ $lblStateDetail = New-CardLabel $stateCard 86 39 530 22 'muted'
 $lblStateDetail.Text = 'يتم تحديث البيانات تلقائياً'
 
 $ioCard = New-Card 18 190 310 82
-$lblIoTitle = New-CardLabel $ioCard 12 7 286 22 'heading'
+$ioIcon = Add-StatusIcon $ioCard 14 27 26 'transfer' ([Drawing.Color]::FromArgb(78,190,255))
+$lblIoTitle = New-CardLabel $ioCard 48 7 250 22 'heading'
 $lblIoTitle.Text = 'نقل الصوت'
-$lblIo = New-CardLabel $ioCard 12 34 286 30 'value'
+$lblIo = New-CardLabel $ioCard 48 34 250 30 'value'
 $lblIo.Text = 'الإرسال: - | الاستقبال: -'
 
 $qualityCard = New-Card 346 190 310 82
-$lblQualityTitle = New-CardLabel $qualityCard 12 7 286 22 'heading'
+$qualityIcon = Add-StatusIcon $qualityCard 14 27 26 'signal' ([Drawing.Color]::FromArgb(75,220,160))
+$lblQualityTitle = New-CardLabel $qualityCard 48 7 250 22 'heading'
 $lblQualityTitle.Text = 'جودة الاتصال:'
-$lblQuality = New-CardLabel $qualityCard 12 34 286 30 'value'
+$lblQuality = New-CardLabel $qualityCard 48 34 250 30 'value'
 $lblQuality.Text = 'لا توجد جلسة نشطة'
 
 $latCard = New-Card 18 284 310 76
-$lblLatTitle = New-CardLabel $latCard 12 6 286 20 'heading'
+$latIcon = Add-StatusIcon $latCard 14 27 26 'clock' ([Drawing.Color]::FromArgb(100,180,245))
+$lblLatTitle = New-CardLabel $latCard 48 6 250 20 'heading'
 $lblLatTitle.Text = 'التأخير الإضافي'
-$lblLat = New-CardLabel $latCard 12 29 286 30 'value'
+$lblLat = New-CardLabel $latCard 48 29 250 30 'value'
 $lblLat.Text = '—'
 
 $cpuCard = New-Card 346 284 310 76
-$lblCpuTitle = New-CardLabel $cpuCard 12 6 286 20 'heading'
+$cpuIcon = Add-StatusIcon $cpuCard 14 27 26 'cpu' ([Drawing.Color]::FromArgb(105,190,255))
+$lblCpuTitle = New-CardLabel $cpuCard 48 6 250 20 'heading'
 $lblCpuTitle.Text = 'AudioDG التقريبي'
-$lblCpu = New-CardLabel $cpuCard 12 29 286 30 'value'
+$lblCpu = New-CardLabel $cpuCard 48 29 250 30 'value'
 $lblCpu.Text = '—'
 
 $formatCard = New-Card 18 372 638 58
-$lblFmtTitle = New-CardLabel $formatCard 14 4 590 18 'muted'
+$formatIcon = Add-StatusIcon $formatCard 16 17 26 'wave' ([Drawing.Color]::FromArgb(78,190,255))
+$lblFmtTitle = New-CardLabel $formatCard 52 4 550 18 'muted'
 $lblFmtTitle.Text = 'تنسيق الصوت'
-$lblFmt = New-CardLabel $formatCard 14 22 590 27 'value'
+$lblFmt = New-CardLabel $formatCard 52 22 550 27 'value'
 $lblFmt.Text = '—'
 
 $warningCard = New-Card 18 442 638 34
 $warningCard.BackColor = [Drawing.Color]::FromArgb(48,34,29)
 Set-RoundedCorners $warningCard 12
-$lblWarn = New-CardLabel $warningCard 10 2 610 27
+$warnIcon = Add-StatusIcon $warningCard 12 5 24 'info' ([Drawing.Color]::FromArgb(255,184,112))
+$lblWarn = New-CardLabel $warningCard 44 2 570 27
 $lblWarn.ForeColor = [Drawing.Color]::FromArgb(255,184,112)
 $lblWarn.Text = ''
 
@@ -1729,8 +1794,9 @@ $endpointCard.BackColor = [Drawing.Color]::FromArgb(22,32,51)
 Set-RoundedCorners $endpointCard 12
 $statusTab.Controls.Add($endpointCard)
 $lblEndpoint = New-Object Windows.Forms.Label
-$lblEndpoint.Location = New-Object Drawing.Point(10,2)
-$lblEndpoint.Size = New-Object Drawing.Size(610,28)
+$endpointIcon = Add-StatusIcon $endpointCard 12 5 24 'headset' ([Drawing.Color]::FromArgb(125,190,255))
+$lblEndpoint.Location = New-Object Drawing.Point(46,2)
+$lblEndpoint.Size = New-Object Drawing.Size(570,28)
 $lblEndpoint.Font = $script:mutedFont
 $lblEndpoint.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
 $lblEndpoint.TextAlign = 'MiddleRight'
@@ -1745,8 +1811,9 @@ $verificationCard.BackColor = [Drawing.Color]::FromArgb(22,32,51)
 Set-RoundedCorners $verificationCard 12
 $statusTab.Controls.Add($verificationCard)
 $script:verificationSummaryLabel = New-Object Windows.Forms.Label
-$script:verificationSummaryLabel.Location = New-Object Drawing.Point(10,2)
-$script:verificationSummaryLabel.Size = New-Object Drawing.Size(610,25)
+$verificationIcon = Add-StatusIcon $verificationCard 12 15 26 'check' ([Drawing.Color]::FromArgb(75,220,160))
+$script:verificationSummaryLabel.Location = New-Object Drawing.Point(48,2)
+$script:verificationSummaryLabel.Size = New-Object Drawing.Size(568,25)
 $script:verificationSummaryLabel.Font = $script:mutedFont
 $script:verificationSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
 $script:verificationSummaryLabel.TextAlign = 'MiddleRight'
@@ -1754,8 +1821,8 @@ $script:verificationSummaryLabel.AutoEllipsis = $true
 $script:verificationSummaryLabel.Text = 'التحقق من الجهاز: لم يبدأ بعد'
 $verificationCard.Controls.Add($script:verificationSummaryLabel)
 $script:apoStatusSummaryLabel = New-Object Windows.Forms.Label
-$script:apoStatusSummaryLabel.Location = New-Object Drawing.Point(10,29)
-$script:apoStatusSummaryLabel.Size = New-Object Drawing.Size(610,25)
+$script:apoStatusSummaryLabel.Location = New-Object Drawing.Point(48,29)
+$script:apoStatusSummaryLabel.Size = New-Object Drawing.Size(568,25)
 $script:apoStatusSummaryLabel.Font = $script:mutedFont
 $script:apoStatusSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(255,184,112)
 $script:apoStatusSummaryLabel.TextAlign = 'MiddleRight'
@@ -1770,8 +1837,9 @@ $footerCard.BackColor = [Drawing.Color]::FromArgb(18,27,44)
 Set-RoundedCorners $footerCard 8
 $statusTab.Controls.Add($footerCard)
 $lblLastUpdate = New-Object Windows.Forms.Label
-$lblLastUpdate.Location = New-Object Drawing.Point(8,1)
-$lblLastUpdate.Size = New-Object Drawing.Size(620,22)
+$footerIcon = Add-StatusIcon $footerCard 10 0 22 'clock' ([Drawing.Color]::FromArgb(125,190,255))
+$lblLastUpdate.Location = New-Object Drawing.Point(40,1)
+$lblLastUpdate.Size = New-Object Drawing.Size(580,22)
 $lblLastUpdate.Font = $script:mutedFont
 $lblLastUpdate.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
 $lblLastUpdate.TextAlign = 'MiddleRight'
@@ -1789,6 +1857,19 @@ $btn.ForeColor = [Drawing.Color]::White
 $btn.Cursor = [Windows.Forms.Cursors]::Hand
 $statusTab.Controls.Add($btn)
 Set-RoundedCorners $btn 18
+$btn.Add_Paint({
+    param($sender,$paintArgs)
+    $g = $paintArgs.Graphics
+    $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $p = New-Object Drawing.Pen([Drawing.Color]::White,2.2)
+    $p.StartCap = [Drawing.Drawing2D.LineCap]::Round; $p.EndCap = [Drawing.Drawing2D.LineCap]::Round
+    if (Get-Enabled) {
+        $g.DrawLine($p,28,13,28,27); $g.DrawLine($p,36,13,36,27)
+    } else {
+        $g.FillPolygon([Drawing.Brushes]::White,[Drawing.Point[]]@((New-Object Drawing.Point(27,11)),(New-Object Drawing.Point(27,29)),(New-Object Drawing.Point(40,20))))
+    }
+    $p.Dispose()
+})
 $btn.FlatAppearance.MouseOverBackColor = [Drawing.Color]::FromArgb(38,135,255)
 $btn.FlatAppearance.MouseDownBackColor = [Drawing.Color]::FromArgb(12,91,205)
 $btn.Add_MouseEnter({ $btn.BackColor = [Drawing.Color]::FromArgb(38,135,255) })
