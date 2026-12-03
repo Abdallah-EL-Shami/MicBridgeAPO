@@ -81,9 +81,9 @@ if ($parseErrors.Count -gt 0) { throw "Windows PowerShell 5.1 parser rejected no
     }
     # Dark rounded Windows 10 visual contract: use literal checks so
     # PowerShell does not expand UI variable names while parsing regex strings.
-    if ($uiScript -notmatch "\$appVersion\s*=\s*'[^']+'" -or
-        $uiScript -notmatch "MicBridgeDeviceManager[.]ps1" -or
-        $uiScript -notmatch "&\s*\$manager") {
+    if ($uiScript -notmatch '\$appVersion\s*=\s*''[^'']+''' -or
+        $uiScript -notmatch 'MicBridgeDeviceManager[.]ps1' -or
+        $uiScript -notmatch '&\s*\$manager') {
         throw 'Legacy UI entry point must retain one version marker and launch the unified Device Manager.'
     }
     $deviceVisualMarkers = @(
@@ -101,8 +101,8 @@ if ($parseErrors.Count -gt 0) { throw "Windows PowerShell 5.1 parser rejected no
         }
     }
     if ($managerText -notmatch '\$tabs\s*=\s*New-Object Windows[.]Forms[.]TabControl' -or
-        $managerText -notmatch "\$statusTab[.]Text\s*=\s*'الحالة'" -or
-        $managerText -notmatch "\$deviceTab[.]Text\s*=\s*'اختيار الأجهزة'") {
+        $managerText -notmatch '\$statusTab[.]Text\s*=\s*''الحالة''' -or
+        $managerText -notmatch '\$deviceTab[.]Text\s*=\s*''اختيار الأجهزة''') {
         throw 'Unified device manager must expose the live status and device selection as two tabs in one form.'
     }
     if ($managerText -notmatch '\$form[.]Add_Shown\(\{ Refresh-Devices \}\)') {
