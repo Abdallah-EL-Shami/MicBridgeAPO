@@ -391,6 +391,7 @@ $script:deviceCards = @()
 $script:cachedDevices = @()
 $script:lastVerificationResult = $null
 $script:lastApplyResult = $null
+$script:verificationRequestedEndpointId = $null
 $script:verificationSummaryLabel = $null
 $script:normalFont = New-Object Drawing.Font('Segoe UI', 9)
 $script:smallFont = New-Object Drawing.Font('Segoe UI', 8)
@@ -1243,7 +1244,14 @@ $verificationTimer.Interval = 100
 $verificationTimer.Add_Tick({
     $result = $null
     if (-not [MicBridge.EndpointVerification]::TryTakeResult([ref]$result)) { return }
+    $expectedEndpointId = [string]$script:verificationRequestedEndpointId
+    if ([string]::IsNullOrWhiteSpace($expectedEndpointId) -or
+        -not [string]::Equals($expectedEndpointId,[string]$result.EndpointId,[StringComparison]::OrdinalIgnoreCase)) {
+        Write-UiLog -Stage 'DeviceVerification.Result' -Outcome 'STALE_DISCARDED' -Detail ('Discarded verification result for unexpected endpointId="{0}"; expected="{1}".' -f ([string]$result.EndpointId -replace '"','\\"'),($expectedEndpointId -replace '"','\\"'))
+        return
+    }
     $verificationTimer.Stop()
+    $script:verificationRequestedEndpointId = $null
     $progress.Visible = $false
     $refresh.Enabled = $true
     foreach ($card in $script:deviceCards) { $card.CheckBox.Enabled = $true }
@@ -1279,6 +1287,7 @@ function Start-EndpointVerification {
     foreach ($card in $script:deviceCards) { $card.CheckBox.Enabled = $false }
     $progress.Visible = $true
     $notice.Text = 'جارٍ التحميل والتحقق من هوية الميكروفون وحالته…'
+    $script:verificationRequestedEndpointId = $requestedId
     $script:lastVerificationResult = [pscustomobject]@{ Status='Verifying'; EndpointId=$requestedId; Name=''; Detail='جارٍ التحقق من هوية الجهاز ونشاطه.' }
     Update-VerificationCard
     Update-StatusWindow
