@@ -1833,6 +1833,10 @@ $lblCpuTitle = New-CardLabel $cpuCard 48 7 250 22 'heading'
 $lblCpuTitle.Text = 'جودة الاتصال:'
 $lblCpu = New-CardLabel $cpuCard 48 34 250 30 'value'
 $lblCpu.Text = 'لا توجد جلسة نشطة'
+$script:cpuToolTip = New-Object Windows.Forms.ToolTip
+$script:cpuToolTip.AutoPopDelay = 12000
+$script:cpuToolTip.InitialDelay = 500
+$script:cpuToolTip.ReshowDelay = 150
 
 $formatCard = New-Card 18 372 638 58
 $formatIcon = Add-StatusIcon $formatCard 16 17 26 'wave' ([Drawing.Color]::FromArgb(78,190,255))
@@ -1974,6 +1978,9 @@ $btn.Add_MouseLeave({ $btn.BackColor = [Drawing.Color]::FromArgb(20,112,238) })
 function Refresh-Ui {
     $script:waveActive = $false
     $stateCard.Invalidate()
+    Update-AudioDgCpu
+    $cpuEstimateText = if ($null -ne $script:cpuPercent) { ('AudioDG التقريبي: {0:N1}%' -f $script:cpuPercent) } else { 'AudioDG التقريبي: غير متاح حالياً' }
+    $script:cpuToolTip.SetToolTip($cpuCard,$cpuEstimateText)
     $enabled = Get-Enabled
     if ($enabled) { $btn.Text = 'إيقاف المعالجة وتمرير الصوت الأصلي' } else { $btn.Text = 'تشغيل المعالجة' }
     $h = Read-Status
