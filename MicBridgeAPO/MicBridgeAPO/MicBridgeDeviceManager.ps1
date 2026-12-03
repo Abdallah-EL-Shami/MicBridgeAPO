@@ -1773,21 +1773,24 @@ $stateIcon.Add_Paint({
     param($sender,$paintArgs)
     $g = $paintArgs.Graphics
     $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
-    # The microphone and its rings reflect full audio-path activity only.
+    # The rings glow green while active; the microphone remains cyan.
+    # When the full audio path is inactive, both become neutral gray.
     if ($script:waveActive) {
-        $accent = [Drawing.Color]::FromArgb(65,239,190)
+        $ringAccent = [Drawing.Color]::FromArgb(65,239,190)
+        $micAccent = [Drawing.Color]::FromArgb(78,190,255)
         $glow = [Drawing.Color]::FromArgb(48,65,239,190)
     } else {
-        $accent = [Drawing.Color]::FromArgb(145,155,168)
+        $ringAccent = [Drawing.Color]::FromArgb(145,155,168)
+        $micAccent = [Drawing.Color]::FromArgb(145,155,168)
         $glow = [Drawing.Color]::FromArgb(0,145,155,168)
     }
     $glowPen = New-Object Drawing.Pen($glow,4.0)
-    $ringPen = New-Object Drawing.Pen($accent,1.6)
-    $ringPen2 = New-Object Drawing.Pen([Drawing.Color]::FromArgb(150,$accent.R,$accent.G,$accent.B),0.8)
+    $ringPen = New-Object Drawing.Pen($ringAccent,1.6)
+    $ringPen2 = New-Object Drawing.Pen([Drawing.Color]::FromArgb(150,$ringAccent.R,$ringAccent.G,$ringAccent.B),0.8)
     $g.DrawEllipse($glowPen,2,2,52,52)
     $g.DrawEllipse($ringPen,6,6,44,44)
     $g.DrawEllipse($ringPen2,1,1,54,54)
-    $micPen = New-Object Drawing.Pen($accent,3.2)
+    $micPen = New-Object Drawing.Pen($micAccent,3.2)
     $micPen.StartCap = [Drawing.Drawing2D.LineCap]::Round
     $micPen.EndCap = [Drawing.Drawing2D.LineCap]::Round
     $g.DrawArc($micPen,21,10,14,22,180,180)
