@@ -1800,11 +1800,27 @@ $stateIcon.Add_Paint({
     $glowPen.Dispose(); $ringPen.Dispose(); $ringPen2.Dispose(); $micPen.Dispose()
 }) 
 $stateCard.Controls.Add($stateIcon)
-$lblState = New-CardLabel $stateCard 86 8 530 30 'value'
+$lblState = New-CardLabel $stateCard 86 8 390 30 'value'
 $lblState.Text = 'الحالة: جارٍ قراءة حالة الصوت'
 $lblState.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
-$lblStateDetail = New-CardLabel $stateCard 86 39 530 22 'muted'
+$lblStateDetail = New-CardLabel $stateCard 86 39 390 22 'muted'
 $lblStateDetail.Text = 'يتم تحديث البيانات تلقائياً'
+$connectedBadge = New-Object Windows.Forms.Panel
+$connectedBadge.Location = New-Object Drawing.Point(500,12)
+$connectedBadge.Size = New-Object Drawing.Size(112,26)
+$connectedBadge.BackColor = [Drawing.Color]::FromArgb(25,82,68)
+Set-RoundedCorners $connectedBadge 12
+$connectedBadge.Visible = $false
+$connectedIcon = Add-StatusIcon $connectedBadge 6 2 22 'check' ([Drawing.Color]::FromArgb(75,230,170))
+$connectedLabel = New-Object Windows.Forms.Label
+$connectedLabel.Location = New-Object Drawing.Point(31,1)
+$connectedLabel.Size = New-Object Drawing.Size(73,24)
+$connectedLabel.Font = $script:headingFont
+$connectedLabel.ForeColor = [Drawing.Color]::FromArgb(105,240,185)
+$connectedLabel.TextAlign = 'MiddleCenter'
+$connectedLabel.Text = 'متصل'
+$connectedBadge.Controls.Add($connectedLabel)
+$stateCard.Controls.Add($connectedBadge)
 
 $ioCard = New-Card 18 190 310 82
 $ioIcon = Add-StatusIcon $ioCard 14 27 26 'transfer' ([Drawing.Color]::FromArgb(78,190,255))
@@ -1976,6 +1992,7 @@ $btn.Add_MouseEnter({ $btn.BackColor = [Drawing.Color]::FromArgb(38,135,255) })
 $btn.Add_MouseLeave({ $btn.BackColor = [Drawing.Color]::FromArgb(20,112,238) })
 
 function Refresh-Ui {
+    $connectedBadge.Visible = $false
     $script:waveActive = $false
     $stateCard.Invalidate()
     Update-AudioDgCpu
@@ -2083,6 +2100,12 @@ function Refresh-Ui {
     $rxAgeMs = if ($h.ContainsKey('rxAgeMs')) { [double](Num $h 'rxAgeMs') } else { [double]::PositiveInfinity }
     $receiveOk = ($rx -gt 0) -and ($rxAgeMs -ge 0) -and ($rxAgeMs -lt 1500)
     $script:waveActive = ($h['state'] -eq 'PROCESSING' -and $sendOk -and $receiveOk)
+    $connectedBadge.Visible = [bool]$script:waveActive
+    if ($script:waveActive) {
+        $lblStateDetail.Text = 'الصوت يمر عبر مسار المعالجة الحالي'
+    } elseif ($h['state'] -eq 'PROCESSING') {
+        $lblStateDetail.Text = 'المعالجة تعمل؛ بانتظار اكتمال تدفق الإرسال والاستقبال'
+    }
     $stateCard.Invalidate()
     $lblIo.Text = if ($sendOk) { ('{0:N0} حزمة مرسلة' -f $tx) } else { 'لا توجد حزم TX حديثة' }
     $lblQuality.Text = if ($receiveOk) { ('{0:N0} حزمة مستقبلة' -f $rx) } else { 'لا توجد حزم RX حديثة' }
