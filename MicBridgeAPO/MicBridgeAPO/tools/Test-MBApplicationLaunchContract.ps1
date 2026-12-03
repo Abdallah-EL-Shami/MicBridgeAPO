@@ -115,7 +115,7 @@ if ($uiSetupLauncher -notmatch '(?im)^\s*powershell(?:\.exe)?\s+-NoProfile\s+-Ex
 
 $installerPath = Join-Path $packageRoot 'install.ps1'
 $installer = [IO.File]::ReadAllText($installerPath)
-$uiModeMatch = [regex]::Match($installer,'(?m)^if \(\$ApplicationSetupOnly\) \{\r?\n\s*\$createdUiRoot\s*=')
+$uiModeMatch = [regex]::Match($installer,'(?m)^if \(\$ApplicationSetupOnly\) \{\r?\n\s*\$installDir\s*=')
 $uiModeIndex = if ($uiModeMatch.Success) { $uiModeMatch.Index } else { -1 }
 $manifestIndex = $installer.IndexOf('Test-MBInstallProvenanceManifest',[StringComparison]::Ordinal)
 $elevationIndex = $installer.IndexOf('Start-Process -FilePath',[StringComparison]::Ordinal)
