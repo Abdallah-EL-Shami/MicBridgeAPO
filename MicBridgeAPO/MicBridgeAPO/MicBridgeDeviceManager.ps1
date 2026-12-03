@@ -983,6 +983,7 @@ $deviceTab.Controls.Add($apply)
 function Refresh-Devices {
     Write-UiLog -Stage 'DeviceDiscovery.Refresh' -Outcome 'ENTER' -Detail 'Enumerating capture endpoints; no system settings are modified.'
     $script:lastVerificationResult = $null
+    $script:lastApplyResult = $null
     Update-VerificationCard
     $script:cachedDevices = @()
     $refresh.Enabled = $false
@@ -1003,10 +1004,15 @@ function Refresh-Devices {
         $enumerationSucceeded = $true
         $newAvailable = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
         foreach ($device in $devices) { [void]$newAvailable.Add([string]$device.Id) }
-        foreach ($oldId in @($script:selectedIds)) { if (-not $newAvailable.Contains($oldId)) { [void]$script:selectedIds.Remove($oldId) } }
-        $script:availableIds = $newAvailable
         $script:activeIds = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
         foreach ($activeDevice in @($devices | Where-Object { [uint32]$_.State -eq 1 })) { [void]$script:activeIds.Add([string]$activeDevice.Id) }
+        foreach ($oldId in @($script:selectedIds)) {
+            if (-not $script:activeIds.Contains($oldId)) {
+                [void]$script:selectedIds.Remove($oldId)
+                Write-UiLog -Stage 'DeviceDiscovery.Selection' -Outcome 'CLEARED' -Detail ('Previously selected endpoint is no longer active: endpointId="{0}"' -f $oldId)
+            }
+        }
+        $script:availableIds = $newAvailable
         foreach ($device in @($devices | Where-Object { [uint32]$_.State -eq 1 })) {
             $card = New-Object Windows.Forms.Panel
             $card.Size = New-Object Drawing.Size(600,76)
