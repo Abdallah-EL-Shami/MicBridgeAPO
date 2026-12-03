@@ -673,6 +673,33 @@ $list.AutoScroll = $true
 $list.WrapContents = $false
 $list.FlowDirection = 'TopDown'
 $list.BackColor = [Drawing.Color]::FromArgb(8,14,27)
+$list.Add_Paint({
+    param($sender,$paintArgs)
+    $g = $paintArgs.Graphics
+    $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $rect = New-Object Drawing.Rectangle(1,1,($sender.ClientSize.Width - 3),($sender.ClientSize.Height - 3))
+    if ($rect.Width -le 0 -or $rect.Height -le 0) { return }
+    $path = New-Object Drawing.Drawing2D.GraphicsPath
+    $radius = 10
+    $diameter = $radius * 2
+    $path.AddArc($rect.Left,$rect.Top,$diameter,$diameter,180,90)
+    $path.AddArc(($rect.Right - $diameter),$rect.Top,$diameter,$diameter,270,90)
+    $path.AddArc(($rect.Right - $diameter),($rect.Bottom - $diameter),$diameter,$diameter,0,90)
+    $path.AddArc($rect.Left,($rect.Bottom - $diameter),$diameter,$diameter,90,90)
+    $path.CloseFigure()
+    $fill = New-Object Drawing.Drawing2D.LinearGradientBrush(
+        $rect,
+        [Drawing.Color]::FromArgb(13,25,43),
+        [Drawing.Color]::FromArgb(7,13,25),
+        [Drawing.Drawing2D.LinearGradientMode]::Vertical
+    )
+    $border = New-Object Drawing.Pen([Drawing.Color]::FromArgb(43,65,96),1.0)
+    $g.FillPath($fill,$path)
+    $g.DrawPath($border,$path)
+    $border.Dispose()
+    $fill.Dispose()
+    $path.Dispose()
+})
 $deviceTab.Controls.Add($list)
 
 # Keep the native vertical scrollbar hidden until the pointer is over the
