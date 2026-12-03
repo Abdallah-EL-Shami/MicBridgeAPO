@@ -1703,6 +1703,49 @@ $lblSubtitle.Text = 'مراقبة الاتصال والمعالجة الصوتي
 
 $stateCard = New-Card 18 102 638 76
 $stateCard.BackColor = [Drawing.Color]::FromArgb(20,39,49)
+$stateCard.Add_Paint({
+    param($sender,$paintArgs)
+    $g = $paintArgs.Graphics
+    $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $base = $sender.BackColor
+    $dark = [Drawing.Color]::FromArgb([Math]::Max(0,$base.R-8),[Math]::Max(0,$base.G-8),[Math]::Max(0,$base.B-5))
+    $rect = New-Object Drawing.Rectangle(0,0,$sender.Width-1,$sender.Height-1)
+    $brush = New-Object Drawing.Drawing2D.LinearGradientBrush($rect,$base,$dark,0.0)
+    $g.FillRectangle($brush,$rect)
+    $brush.Dispose()
+    $accent = switch ([string]$stateIcon.Tag) {
+        'PROCESSING' { [Drawing.Color]::FromArgb(95,65,239,190) }
+        'FALLBACK' { [Drawing.Color]::FromArgb(90,255,184,112) }
+        'BYPASS' { [Drawing.Color]::FromArgb(85,125,183,245) }
+        'DISABLED' { [Drawing.Color]::FromArgb(65,160,170,185) }
+        default { [Drawing.Color]::FromArgb(70,125,190,255) }
+    }
+    $border = New-Object Drawing.Pen($accent,1.0)
+    $g.DrawRoundedRectangle($border,0,0,$sender.Width-1,$sender.Height-1,14)
+    $border.Dispose()
+    $wavePen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(90,78,190,255),1.4)
+    $wavePen.StartCap = [Drawing.Drawing2D.LineCap]::Round
+    $wavePen.EndCap = [Drawing.Drawing2D.LineCap]::Round
+    $wave = [Drawing.Point[]]@(
+        (New-Object Drawing.Point(92,67)),(New-Object Drawing.Point(112,67)),
+        (New-Object Drawing.Point(124,61)),(New-Object Drawing.Point(136,70)),
+        (New-Object Drawing.Point(150,58)),(New-Object Drawing.Point(164,67)),
+        (New-Object Drawing.Point(180,67)),(New-Object Drawing.Point(196,62)),
+        (New-Object Drawing.Point(210,69)),(New-Object Drawing.Point(224,60)),
+        (New-Object Drawing.Point(238,67)),(New-Object Drawing.Point(270,67)),
+        (New-Object Drawing.Point(286,63)),(New-Object Drawing.Point(300,69)),
+        (New-Object Drawing.Point(314,58)),(New-Object Drawing.Point(328,67)),
+        (New-Object Drawing.Point(360,67)),(New-Object Drawing.Point(376,62)),
+        (New-Object Drawing.Point(390,69)),(New-Object Drawing.Point(404,60)),
+        (New-Object Drawing.Point(418,67)),(New-Object Drawing.Point(452,67)),
+        (New-Object Drawing.Point(468,63)),(New-Object Drawing.Point(482,69)),
+        (New-Object Drawing.Point(496,60)),(New-Object Drawing.Point(510,67)),
+        (New-Object Drawing.Point(544,67)),(New-Object Drawing.Point(560,63)),
+        (New-Object Drawing.Point(574,67)),(New-Object Drawing.Point(610,67))
+    )
+    $g.DrawLines($wavePen,$wave)
+    $wavePen.Dispose()
+})
 $stateIcon = New-Object Windows.Forms.Panel
 $stateIcon.Location = New-Object Drawing.Point(18,10)
 $stateIcon.Size = New-Object Drawing.Size(56,56)
