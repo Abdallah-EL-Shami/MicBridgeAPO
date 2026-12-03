@@ -957,27 +957,27 @@ $lblStateDetail = New-CardLabel $stateCard 14 39 590 22 'muted'
 $lblStateDetail.Text = 'يتم تحديث البيانات تلقائياً'
 
 $ioCard = New-Card 18 190 310 82
-$lblIoTitle = New-CardLabel $ioCard 12 7 274 22 'heading'
+$lblIoTitle = New-CardLabel $ioCard 12 7 286 22 'heading'
 $lblIoTitle.Text = 'نقل الصوت'
-$lblIo = New-CardLabel $ioCard 12 34 274 30 'value'
+$lblIo = New-CardLabel $ioCard 12 34 286 30 'value'
 $lblIo.Text = 'الإرسال: - | الاستقبال: -'
 
 $qualityCard = New-Card 346 190 310 82
-$lblQualityTitle = New-CardLabel $qualityCard 12 7 274 22 'heading'
+$lblQualityTitle = New-CardLabel $qualityCard 12 7 286 22 'heading'
 $lblQualityTitle.Text = 'جودة الاتصال:'
-$lblQuality = New-CardLabel $qualityCard 12 34 274 30 'value'
+$lblQuality = New-CardLabel $qualityCard 12 34 286 30 'value'
 $lblQuality.Text = 'لا توجد جلسة نشطة'
 
 $latCard = New-Card 18 284 310 76
-$lblLatTitle = New-CardLabel $latCard 12 6 274 20 'heading'
+$lblLatTitle = New-CardLabel $latCard 12 6 286 20 'heading'
 $lblLatTitle.Text = 'التأخير الإضافي'
-$lblLat = New-CardLabel $latCard 12 29 274 30 'value'
+$lblLat = New-CardLabel $latCard 12 29 286 30 'value'
 $lblLat.Text = '—'
 
 $cpuCard = New-Card 346 284 310 76
-$lblCpuTitle = New-CardLabel $cpuCard 12 6 274 20 'heading'
+$lblCpuTitle = New-CardLabel $cpuCard 12 6 286 20 'heading'
 $lblCpuTitle.Text = 'AudioDG التقريبي'
-$lblCpu = New-CardLabel $cpuCard 12 29 274 30 'value'
+$lblCpu = New-CardLabel $cpuCard 12 29 286 30 'value'
 $lblCpu.Text = '—'
 
 $formatCard = New-Card 18 372 638 58
