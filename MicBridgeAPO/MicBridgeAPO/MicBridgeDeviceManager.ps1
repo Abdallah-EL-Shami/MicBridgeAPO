@@ -392,6 +392,8 @@ $script:cachedDevices = @()
 $script:lastVerificationResult = $null
 $script:lastApplyResult = $null
 $script:verificationRequestedEndpointId = $null
+$script:verificationStartedAt = $null
+$script:verificationTimeoutSeconds = 30
 $script:verificationSummaryLabel = $null
 $script:normalFont = New-Object Drawing.Font('Segoe UI', 9)
 $script:smallFont = New-Object Drawing.Font('Segoe UI', 8)
@@ -1243,7 +1245,32 @@ $verificationTimer = New-Object Windows.Forms.Timer
 $verificationTimer.Interval = 100
 $verificationTimer.Add_Tick({
     $result = $null
-    if (-not [MicBridge.EndpointVerification]::TryTakeResult([ref]$result)) { return }
+    if (-not [MicBridge.EndpointVerification]::TryTakeResult([ref]$result)) {
+        if ($null -ne $script:verificationStartedAt -and
+            ([DateTime]::UtcNow - $script:verificationStartedAt).TotalSeconds -ge $script:verificationTimeoutSeconds) {
+            $verificationTimer.Stop()
+            $script:verificationRequestedEndpointId = $null
+            $script:verificationStartedAt = $null
+            $progress.Visible = $false
+            $refresh.Enabled = $true
+            foreach ($card in $script:deviceCards) { $card.CheckBox.Enabled = $true }
+            $script:lastVerificationResult = [pscustomobject]@{
+                Status='TimedOut'
+                EndpointId=[string]@($script:selectedIds)[0]
+                Name=''
+                Detail=('انتهت مهلة التحقق بعد {0} ثانية دون استلام نتيجة من خدمة الفحص.' -f $script:verificationTimeoutSeconds)
+                FailureStage='EndpointVerification.Timeout'
+                HResult=0
+            }
+            Update-VerificationCard
+            $apply.Enabled = $false
+            $apply.Visible = $false
+            $notice.Text = [string]$script:lastVerificationResult.Detail
+            Write-UiLog -Stage 'EndpointVerification.Timeout' -Outcome 'TIMED_OUT' -Detail ('endpointId="{0}" timeoutSeconds={1}' -f ([string]$script:lastVerificationResult.EndpointId -replace '"','\\"'),$script:verificationTimeoutSeconds)
+            Update-StatusWindow
+        }
+        return
+    }
     $expectedEndpointId = [string]$script:verificationRequestedEndpointId
     if ([string]::IsNullOrWhiteSpace($expectedEndpointId) -or
         -not [string]::Equals($expectedEndpointId,[string]$result.EndpointId,[StringComparison]::OrdinalIgnoreCase)) {
@@ -1252,6 +1279,7 @@ $verificationTimer.Add_Tick({
     }
     $verificationTimer.Stop()
     $script:verificationRequestedEndpointId = $null
+    $script:verificationStartedAt = $null
     $progress.Visible = $false
     $refresh.Enabled = $true
     foreach ($card in $script:deviceCards) { $card.CheckBox.Enabled = $true }
@@ -1288,6 +1316,7 @@ function Start-EndpointVerification {
     $progress.Visible = $true
     $notice.Text = 'جارٍ التحميل والتحقق من هوية الميكروفون وحالته…'
     $script:verificationRequestedEndpointId = $requestedId
+    $script:verificationStartedAt = [DateTime]::UtcNow
     $script:lastVerificationResult = [pscustomobject]@{ Status='Verifying'; EndpointId=$requestedId; Name=''; Detail='جارٍ التحقق من هوية الجهاز ونشاطه.' }
     Update-VerificationCard
     Update-StatusWindow
