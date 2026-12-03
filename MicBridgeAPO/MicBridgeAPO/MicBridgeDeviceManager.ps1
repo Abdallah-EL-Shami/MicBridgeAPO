@@ -416,8 +416,8 @@ function Set-DeviceCardSelectionVisual($Card,[bool]$Selected) {
 
 $form = New-Object Windows.Forms.Form
 $form.Text = 'MicBridge · مدير الأجهزة'
-$form.Size = New-Object Drawing.Size(690, 730)
-$form.MinimumSize = New-Object Drawing.Size(690, 650)
+$form.Size = New-Object Drawing.Size(690, 970)
+$form.MinimumSize = New-Object Drawing.Size(690, 970)
 $form.StartPosition = 'CenterScreen'
 $form.BackColor = [Drawing.Color]::FromArgb(8,14,27)
 $form.Font = $script:normalFont
@@ -503,7 +503,7 @@ $titleText.Add_MouseDown({ if ($_.Button -eq [Windows.Forms.MouseButtons]::Left)
 # controls live inside their respective pages so both views share one window.
 $tabs = New-Object Windows.Forms.TabControl
 $tabs.Location = New-Object Drawing.Point(8,48)
-$tabs.Size = New-Object Drawing.Size(674,674)
+$tabs.Size = New-Object Drawing.Size(674,914)
 $tabs.Anchor = 'Top,Bottom,Left,Right'
 $tabs.Font = New-Object Drawing.Font('Segoe UI Semibold',9)
 $tabs.RightToLeft = 'Yes'
@@ -1825,7 +1825,7 @@ $lblSubtitle = New-CardLabel $header 14 38 590 22 'muted'
 $lblSubtitle.Text = 'مراقبة الاتصال والمعالجة الصوتية في الوقت الفعلي'
 
 $script:waveActive = $false
-$stateCard = New-Card 18 102 638 76
+$stateCard = New-Card 18 102 638 215
 $stateCard.Add_Paint({
     param($sender,$paintArgs)
     $g = $paintArgs.Graphics
@@ -1851,21 +1851,21 @@ $stateCard.Add_Paint({
         $wavePen.StartCap = [Drawing.Drawing2D.LineCap]::Round
         $wavePen.EndCap = [Drawing.Drawing2D.LineCap]::Round
         $wave = [Drawing.Point[]]@(
-            (New-Object Drawing.Point(92,67)),(New-Object Drawing.Point(112,67)),
-            (New-Object Drawing.Point(124,61)),(New-Object Drawing.Point(136,70)),
-            (New-Object Drawing.Point(150,58)),(New-Object Drawing.Point(164,67)),
-            (New-Object Drawing.Point(180,67)),(New-Object Drawing.Point(196,62)),
-            (New-Object Drawing.Point(210,69)),(New-Object Drawing.Point(224,60)),
-            (New-Object Drawing.Point(238,67)),(New-Object Drawing.Point(270,67)),
-            (New-Object Drawing.Point(286,63)),(New-Object Drawing.Point(300,69)),
-            (New-Object Drawing.Point(314,58)),(New-Object Drawing.Point(328,67)),
-            (New-Object Drawing.Point(360,67)),(New-Object Drawing.Point(376,62)),
-            (New-Object Drawing.Point(390,69)),(New-Object Drawing.Point(404,60)),
-            (New-Object Drawing.Point(418,67)),(New-Object Drawing.Point(452,67)),
-            (New-Object Drawing.Point(468,63)),(New-Object Drawing.Point(482,69)),
-            (New-Object Drawing.Point(496,60)),(New-Object Drawing.Point(510,67)),
-            (New-Object Drawing.Point(544,67)),(New-Object Drawing.Point(560,63)),
-            (New-Object Drawing.Point(574,67)),(New-Object Drawing.Point(610,67))
+            (New-Object Drawing.Point(92,197)),(New-Object Drawing.Point(112,197)),
+            (New-Object Drawing.Point(124,191)),(New-Object Drawing.Point(136,200)),
+            (New-Object Drawing.Point(150,188)),(New-Object Drawing.Point(164,197)),
+            (New-Object Drawing.Point(180,197)),(New-Object Drawing.Point(196,192)),
+            (New-Object Drawing.Point(210,199)),(New-Object Drawing.Point(224,190)),
+            (New-Object Drawing.Point(238,197)),(New-Object Drawing.Point(270,197)),
+            (New-Object Drawing.Point(286,193)),(New-Object Drawing.Point(300,199)),
+            (New-Object Drawing.Point(314,188)),(New-Object Drawing.Point(328,197)),
+            (New-Object Drawing.Point(360,197)),(New-Object Drawing.Point(376,192)),
+            (New-Object Drawing.Point(390,199)),(New-Object Drawing.Point(404,190)),
+            (New-Object Drawing.Point(418,197)),(New-Object Drawing.Point(452,197)),
+            (New-Object Drawing.Point(468,193)),(New-Object Drawing.Point(482,199)),
+            (New-Object Drawing.Point(496,190)),(New-Object Drawing.Point(510,197)),
+            (New-Object Drawing.Point(544,197)),(New-Object Drawing.Point(560,193)),
+            (New-Object Drawing.Point(574,197)),(New-Object Drawing.Point(610,197))
         )
         $g.DrawLines($wavePen,$wave)
         $wavePen.Dispose()
@@ -1873,14 +1873,15 @@ $stateCard.Add_Paint({
     }
 })
 $stateIcon = New-Object Windows.Forms.Panel
-$stateIcon.Location = New-Object Drawing.Point(18,10)
-$stateIcon.Size = New-Object Drawing.Size(56,56)
+$stateIcon.Location = New-Object Drawing.Point(12,8)
+$stateIcon.Size = New-Object Drawing.Size(68,68)
 $stateIcon.BackColor = [Drawing.Color]::Transparent
 $stateIcon.Tag = 'PROCESSING'
 $stateIcon.Add_Paint({
     param($sender,$paintArgs)
     $g = $paintArgs.Graphics
     $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $g.ScaleTransform(1.2,1.2)
     # The rings glow green while active; the microphone remains cyan.
     # When the full audio path is inactive, both become neutral gray.
     if ($script:waveActive) {
@@ -1932,28 +1933,28 @@ $connectedLabel.Text = 'متصل'
 $connectedBadge.Controls.Add($connectedLabel)
 $stateCard.Controls.Add($connectedBadge)
 
-$ioCard = New-Card 18 190 310 82
+$ioCard = New-Card 18 329 310 82
 $ioIcon = Add-StatusIcon $ioCard 14 27 26 'transfer' ([Drawing.Color]::FromArgb(78,190,255))
 $lblIoTitle = New-CardLabel $ioCard 48 7 250 22 'heading'
 $lblIoTitle.Text = 'الإرسال: الميكروفون (TX)'
 $lblIo = New-CardLabel $ioCard 48 34 250 30 'value'
 $lblIo.Text = 'بانتظار بيانات الإرسال'
 
-$qualityCard = New-Card 346 190 310 82
+$qualityCard = New-Card 346 329 310 82
 $qualityIcon = Add-StatusIcon $qualityCard 14 27 26 'transfer' ([Drawing.Color]::FromArgb(78,190,255))
 $lblQualityTitle = New-CardLabel $qualityCard 48 7 250 22 'heading'
 $lblQualityTitle.Text = 'الاستقبال: ReaStream (RX)'
 $lblQuality = New-CardLabel $qualityCard 48 34 250 30 'value'
 $lblQuality.Text = 'بانتظار بيانات الاستقبال'
 
-$latCard = New-Card 18 284 310 82
+$latCard = New-Card 18 423 310 82
 $latIcon = Add-StatusIcon $latCard 14 27 26 'headset' ([Drawing.Color]::FromArgb(100,180,245))
 $lblLatTitle = New-CardLabel $latCard 48 7 250 22 'heading'
 $lblLatTitle.Text = 'جاهزية APO وتدفق الصوت'
 $lblLat = New-CardLabel $latCard 48 34 250 30 'value'
 $lblLat.Text = 'بانتظار حالة المحرك'
 
-$cpuCard = New-Card 346 284 310 82
+$cpuCard = New-Card 346 423 310 82
 $cpuIcon = Add-StatusIcon $cpuCard 14 27 26 'signal' ([Drawing.Color]::FromArgb(105,190,255))
 $lblCpuTitle = New-CardLabel $cpuCard 48 7 250 22 'heading'
 $lblCpuTitle.Text = 'جودة الاتصال:'
@@ -1964,14 +1965,14 @@ $script:cpuToolTip.AutoPopDelay = 12000
 $script:cpuToolTip.InitialDelay = 500
 $script:cpuToolTip.ReshowDelay = 150
 
-$formatCard = New-Card 18 372 638 58
+$formatCard = New-Card 18 511 638 58
 $formatIcon = Add-StatusIcon $formatCard 16 17 26 'wave' ([Drawing.Color]::FromArgb(78,190,255))
 $lblFmtTitle = New-CardLabel $formatCard 52 4 550 18 'muted'
 $lblFmtTitle.Text = 'تنسيق الصوت'
 $lblFmt = New-CardLabel $formatCard 52 22 550 27 'value'
 $lblFmt.Text = '—'
 
-$warningCard = New-Card 18 442 638 34
+$warningCard = New-Card 18 581 638 34
 $warningCard.BackColor = [Drawing.Color]::FromArgb(48,34,29)
 Set-RoundedCorners $warningCard 12
 $warnIcon = Add-StatusIcon $warningCard 12 5 24 'info' ([Drawing.Color]::FromArgb(255,184,112))
@@ -1980,7 +1981,7 @@ $lblWarn.ForeColor = [Drawing.Color]::FromArgb(255,184,112)
 $lblWarn.Text = ''
 
 $endpointCard = New-Object Windows.Forms.Panel
-$endpointCard.Location = New-Object Drawing.Point(18,482)
+$endpointCard.Location = New-Object Drawing.Point(18,621)
 $endpointCard.Size = New-Object Drawing.Size(638,46)
 $endpointCard.BackColor = [Drawing.Color]::FromArgb(22,32,51)
 Set-RoundedCorners $endpointCard 12
@@ -2031,7 +2032,7 @@ function Update-EndpointCard([string]$EndpointId,[bool]$IsFresh) {
 }
 
 $verificationCard = New-Object Windows.Forms.Panel
-$verificationCard.Location = New-Object Drawing.Point(18,636)
+$verificationCard.Location = New-Object Drawing.Point(18,775)
 $verificationCard.Size = New-Object Drawing.Size(638,58)
 $verificationCard.BackColor = [Drawing.Color]::FromArgb(22,32,51)
 Set-RoundedCorners $verificationCard 12
@@ -2057,7 +2058,7 @@ $script:apoStatusSummaryLabel.Text = 'حالة APO: لم يتم تطبيقه أ�
 $verificationCard.Controls.Add($script:apoStatusSummaryLabel)
 
 $footerCard = New-Object Windows.Forms.Panel
-$footerCard.Location = New-Object Drawing.Point(18,702)
+$footerCard.Location = New-Object Drawing.Point(18,841)
 $footerCard.Size = New-Object Drawing.Size(638,24)
 $footerCard.BackColor = [Drawing.Color]::FromArgb(18,27,44)
 Set-RoundedCorners $footerCard 8
@@ -2073,7 +2074,7 @@ $lblLastUpdate.Text = 'آخر تحديث: بانتظار بيانات المحر
 $footerCard.Controls.Add($lblLastUpdate)
 
 $controlCard = New-Object Windows.Forms.Panel
-$controlCard.Location = New-Object Drawing.Point(18,532)
+$controlCard.Location = New-Object Drawing.Point(18,671)
 $controlCard.Size = New-Object Drawing.Size(638,94)
 $controlCard.BackColor = [Drawing.Color]::FromArgb(22,32,51)
 Set-RoundedCorners $controlCard 14
