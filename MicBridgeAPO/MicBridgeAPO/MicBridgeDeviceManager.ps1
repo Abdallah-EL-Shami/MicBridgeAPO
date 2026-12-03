@@ -416,8 +416,10 @@ function Set-DeviceCardSelectionVisual($Card,[bool]$Selected) {
 
 $form = New-Object Windows.Forms.Form
 $form.Text = 'MicBridge · مدير الأجهزة'
-$form.Size = New-Object Drawing.Size(690, 970)
-$form.MinimumSize = New-Object Drawing.Size(690, 970)
+$workingArea = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+$initialHeight = [Math]::Min(970,[Math]::Max(600,$workingArea.Height - 40))
+$form.Size = New-Object Drawing.Size(690, $initialHeight)
+$form.MinimumSize = New-Object Drawing.Size(690, 600)
 $form.StartPosition = 'CenterScreen'
 $form.BackColor = [Drawing.Color]::FromArgb(8,14,27)
 $form.Font = $script:normalFont
@@ -442,7 +444,7 @@ $form.Add_Paint({
     $g = $_.Graphics
     $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
     $pen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(90,65,145,255),2)
-    $rect = New-Object Drawing.Rectangle(1,1,($form.ClientSize.Width-3),($form.ClientSize.Height-3))
+    $rect = [Drawing.Rectangle]::new(1,1,($form.ClientSize.Width-3),($form.ClientSize.Height-3))
     $d = [Math]::Min(56,[Math]::Min($rect.Width,$rect.Height))
     $path = New-Object Drawing.Drawing2D.GraphicsPath
     $path.AddArc($rect.Left,$rect.Top,$d,$d,180,90)
@@ -467,13 +469,13 @@ $form.Add_Resize({
     $path.Dispose()
 })
 $titleBar = New-Object Windows.Forms.Panel
-$titleBar.Location = New-Object Drawing.Point(0,0)
+$titleBar.Location = [Drawing.Point]::new(0,0)
 $titleBar.Size = New-Object Drawing.Size(690,48)
 $titleBar.BackColor = [Drawing.Color]::FromArgb(10,18,34)
 $form.Controls.Add($titleBar)
 $titleText = New-Object Windows.Forms.Label
 $titleText.Text = '◉  MicBridge APO'
-$titleText.Location = New-Object Drawing.Point(18,7)
+$titleText.Location = [Drawing.Point]::new(18,7)
 $titleText.Size = New-Object Drawing.Size(520,34)
 $titleText.Font = New-Object Drawing.Font('Segoe UI Semibold',11)
 $titleText.ForeColor = [Drawing.Color]::FromArgb(235,243,255)
@@ -481,7 +483,7 @@ $titleText.TextAlign = 'MiddleLeft'
 $titleBar.Controls.Add($titleText)
 $minButton = New-Object Windows.Forms.Button
 $minButton.Text = '—'; $minButton.Size = New-Object Drawing.Size(42,32)
-$minButton.Location = New-Object Drawing.Point(590,8)
+$minButton.Location = [Drawing.Point]::new(590,8)
 $minButton.FlatStyle = 'Flat'; $minButton.FlatAppearance.BorderSize = 0
 $minButton.BackColor = [Drawing.Color]::FromArgb(10,18,34)
 $minButton.ForeColor = [Drawing.Color]::FromArgb(170,190,220)
@@ -489,7 +491,7 @@ $minButton.Add_Click({ $form.WindowState = 'Minimized' })
 $titleBar.Controls.Add($minButton)
 $closeButton = New-Object Windows.Forms.Button
 $closeButton.Text = '×'; $closeButton.Size = New-Object Drawing.Size(42,32)
-$closeButton.Location = New-Object Drawing.Point(636,8)
+$closeButton.Location = [Drawing.Point]::new(636,8)
 $closeButton.FlatStyle = 'Flat'; $closeButton.FlatAppearance.BorderSize = 0
 $closeButton.BackColor = [Drawing.Color]::FromArgb(10,18,34)
 $closeButton.ForeColor = [Drawing.Color]::FromArgb(190,205,230)
@@ -502,17 +504,19 @@ $titleText.Add_MouseDown({ if ($_.Button -eq [Windows.Forms.MouseButtons]::Left)
 # Unified two-tab shell. Keep the custom title bar on the form; all functional
 # controls live inside their respective pages so both views share one window.
 $tabs = New-Object Windows.Forms.TabControl
-$tabs.Location = New-Object Drawing.Point(8,48)
+$tabs.Location = [Drawing.Point]::new(8,48)
 $tabs.Size = New-Object Drawing.Size(674,914)
 $tabs.Anchor = 'Top,Bottom,Left,Right'
 $tabs.Font = New-Object Drawing.Font('Segoe UI Semibold',9)
 $tabs.RightToLeft = 'Yes'
 $tabs.RightToLeftLayout = $true
 $deviceTab = New-Object Windows.Forms.TabPage
+$deviceTab.AutoScroll = $true
 $deviceTab.Text = 'اختيار الأجهزة'
 $deviceTab.BackColor = [Drawing.Color]::FromArgb(8,14,27)
 $deviceTab.UseVisualStyleBackColor = $false
 $statusTab = New-Object Windows.Forms.TabPage
+$statusTab.AutoScroll = $true
 $statusTab.Text = 'الحالة'
 $statusTab.BackColor = [Drawing.Color]::FromArgb(8,14,27)
 $statusTab.UseVisualStyleBackColor = $false
@@ -542,7 +546,7 @@ $tabs.Add_DrawItem({
         $top = [Math]::Min($first.Top,$second.Top) + 1
         $right = [Math]::Max($first.Right,$second.Right) - 1
         $bottom = [Math]::Max($first.Bottom,$second.Bottom) - 1
-        $capsule = New-Object Drawing.Rectangle($left,$top,($right-$left),($bottom-$top))
+        $capsule = [Drawing.Rectangle]::new($left,$top,($right-$left),($bottom-$top))
         $capsulePath = New-Object Drawing.Drawing2D.GraphicsPath
         $diameter = [Math]::Min(18,[Math]::Min($capsule.Width,$capsule.Height))
         $capsulePath.AddArc($capsule.Left,$capsule.Top,$diameter,$diameter,180,90)
@@ -558,7 +562,7 @@ $tabs.Add_DrawItem({
 
     $selected = ($sender.SelectedIndex -eq $e.Index)
     if ($selected) {
-        $activeRect = New-Object Drawing.Rectangle(($bounds.Left+2),($bounds.Top+2),($bounds.Width-4),($bounds.Height-4))
+        $activeRect = [Drawing.Rectangle]::new(($bounds.Left+2),($bounds.Top+2),($bounds.Width-4),($bounds.Height-4))
         $activePath = New-Object Drawing.Drawing2D.GraphicsPath
         $radius = [Math]::Min(10,[int]($activeRect.Height/2))
         $d = $radius * 2
@@ -586,13 +590,13 @@ $tabs.Add_DrawItem({
         $wavePen.StartCap = [Drawing.Drawing2D.LineCap]::Round
         $wavePen.EndCap = [Drawing.Drawing2D.LineCap]::Round
         $wavePoints = [Drawing.Point[]]@(
-            (New-Object Drawing.Point(($iconX-13),$iconY)),
-            (New-Object Drawing.Point(($iconX-8),$iconY)),
-            (New-Object Drawing.Point(($iconX-4),($iconY-8))),
-            (New-Object Drawing.Point($iconX,($iconY+8))),
-            (New-Object Drawing.Point(($iconX+4),($iconY-3))),
-            (New-Object Drawing.Point(($iconX+8),$iconY)),
-            (New-Object Drawing.Point(($iconX+13),$iconY))
+            ([Drawing.Point]::new(($iconX-13),$iconY)),
+            ([Drawing.Point]::new(($iconX-8),$iconY)),
+            ([Drawing.Point]::new(($iconX-4),($iconY-8))),
+            ([Drawing.Point]::new($iconX,($iconY+8))),
+            ([Drawing.Point]::new(($iconX+4),($iconY-3))),
+            ([Drawing.Point]::new(($iconX+8),$iconY)),
+            ([Drawing.Point]::new(($iconX+13),$iconY))
         )
         $g.DrawLines($wavePen,$wavePoints)
         $wavePen.Dispose()
@@ -603,7 +607,7 @@ $tabs.Add_DrawItem({
         for ($i = 0; $i -lt 32; $i++) {
             $angle = ((-90.0 + ($i * 11.25)) * [Math]::PI / 180.0)
             $radius = $gearRadii[$i % 4]
-            $gearPoints.Add((New-Object Drawing.PointF(
+            $gearPoints.Add(([Drawing.PointF]::new(
                 [single]($iconX + ([Math]::Cos($angle) * $radius)),
                 [single]($iconY + ([Math]::Sin($angle) * $radius))
             )))
@@ -616,7 +620,7 @@ $tabs.Add_DrawItem({
         $gearPath.Dispose()
     }
 
-    $textRect = New-Object Drawing.RectangleF(($bounds.Left+7),$bounds.Top,($bounds.Width-43),$bounds.Height)
+    $textRect = [Drawing.RectangleF]::new(($bounds.Left+7),$bounds.Top,($bounds.Width-43),$bounds.Height)
     $format = New-Object Drawing.StringFormat
     $format.Alignment = [Drawing.StringAlignment]::Far
     $format.LineAlignment = [Drawing.StringAlignment]::Center
@@ -635,10 +639,10 @@ function New-RoundedRegion($control, [int]$radius) {
         $p = New-Object Drawing.Drawing2D.GraphicsPath
         $d = [Math]::Min($radius * 2, [Math]::Min($sender.Width,$sender.Height))
         $r = @(
-            (New-Object Drawing.Rectangle(0,0,$d,$d)),
-            (New-Object Drawing.Rectangle(($sender.Width-$d),0,$d,$d)),
-            (New-Object Drawing.Rectangle(($sender.Width-$d),($sender.Height-$d),$d,$d)),
-            (New-Object Drawing.Rectangle(0,($sender.Height-$d),$d,$d))
+            ([Drawing.Rectangle]::new(0,0,$d,$d)),
+            ([Drawing.Rectangle]::new(($sender.Width-$d),0,$d,$d)),
+            ([Drawing.Rectangle]::new(($sender.Width-$d),($sender.Height-$d),$d,$d)),
+            ([Drawing.Rectangle]::new(0,($sender.Height-$d),$d,$d))
         )
         $p.AddArc($r[0],180,90); $p.AddArc($r[1],270,90)
         $p.AddArc($r[2],0,90); $p.AddArc($r[3],90,90); $p.CloseFigure()
@@ -678,14 +682,14 @@ function Update-StatusWindow {
     }
 }
 $header = New-Object Windows.Forms.Panel
-$header.Location = New-Object Drawing.Point(18,58)
+$header.Location = [Drawing.Point]::new(18,58)
 $header.Size = New-Object Drawing.Size(638,88)
 $header.BackColor = [Drawing.Color]::FromArgb(22,32,51)
 New-RoundedRegion $header 18
 $deviceTab.Controls.Add($header)
 
 $title = New-Object Windows.Forms.Label
-$title.Location = New-Object Drawing.Point(86,12)
+$title.Location = [Drawing.Point]::new(86,12)
 $title.Size = New-Object Drawing.Size(520,30)
 $title.Text = 'اختر الميكروفون'
 $title.Font = New-Object Drawing.Font('Segoe UI Semibold',13)
@@ -694,7 +698,7 @@ $title.TextAlign = 'MiddleRight'
 $header.Controls.Add($title)
 
 $subtitle = New-Object Windows.Forms.Label
-$subtitle.Location = New-Object Drawing.Point(86,45)
+$subtitle.Location = [Drawing.Point]::new(86,45)
 $subtitle.Size = New-Object Drawing.Size(520,24)
 $subtitle.Text = 'حدد جهاز الالتقاط الذي تريد استخدامه، ثم تحقق من صلاحيته قبل تطبيق المعالجة.'
 $subtitle.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
@@ -702,13 +706,13 @@ $subtitle.TextAlign = 'MiddleRight'
 $header.Controls.Add($subtitle)
 
 $iconCircle = New-Object Windows.Forms.Panel
-$iconCircle.Location = New-Object Drawing.Point(20,16)
+$iconCircle.Location = [Drawing.Point]::new(20,16)
 $iconCircle.Size = New-Object Drawing.Size(54,54)
 $iconCircle.BackColor = [Drawing.Color]::FromArgb(22,64,112)
 New-RoundedRegion $iconCircle 27
 $header.Controls.Add($iconCircle)
 $headsetIcon = New-Object Windows.Forms.Panel
-$headsetIcon.Location = New-Object Drawing.Point(2,1)
+$headsetIcon.Location = [Drawing.Point]::new(2,1)
 $headsetIcon.Size = New-Object Drawing.Size(50,50)
 $headsetIcon.BackColor = [Drawing.Color]::Transparent
 $headsetIcon.Add_Paint({
@@ -729,7 +733,7 @@ $iconCircle.Controls.Add($headsetIcon)
 
 $refresh = New-Object Windows.Forms.Button
 $refresh.Text = '⟳  تحديث القائمة'
-$refresh.Location = New-Object Drawing.Point(18,580)
+$refresh.Location = [Drawing.Point]::new(18,580)
 $refresh.Size = New-Object Drawing.Size(155,34)
 $refresh.Font = New-Object Drawing.Font('Segoe UI Symbol',9)
 $refresh.FlatStyle = 'Flat'
@@ -742,7 +746,7 @@ New-RoundedRegion $refresh 10
 $deviceTab.Controls.Add($refresh)
 
 $deviceCountBar = New-Object Windows.Forms.Panel
-$deviceCountBar.Location = New-Object Drawing.Point(18,158)
+$deviceCountBar.Location = [Drawing.Point]::new(18,158)
 $deviceCountBar.Size = New-Object Drawing.Size(638,42)
 $deviceCountBar.BackColor = [Drawing.Color]::FromArgb(16,27,45)
 New-RoundedRegion $deviceCountBar 12
@@ -750,7 +754,7 @@ $deviceCountBar.Add_Paint({
     param($sender,$paintArgs)
     $g = $paintArgs.Graphics
     $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
-    $rect = New-Object Drawing.Rectangle(1,1,($sender.Width - 3),($sender.Height - 3))
+    $rect = [Drawing.Rectangle]::new(1,1,($sender.Width - 3),($sender.Height - 3))
     $path = New-Object Drawing.Drawing2D.GraphicsPath
     $radius = 12
     $diameter = $radius * 2
@@ -774,7 +778,7 @@ $deviceCountBar.Add_Paint({
 })
 $deviceTab.Controls.Add($deviceCountBar)
 $deviceSectionTitle = New-Object Windows.Forms.Label
-$deviceSectionTitle.Location = New-Object Drawing.Point(18,6)
+$deviceSectionTitle.Location = [Drawing.Point]::new(18,6)
 $deviceSectionTitle.Size = New-Object Drawing.Size(240,29)
 $deviceSectionTitle.Text = 'أجهزة الالتقاط المكتشفة'
 $deviceSectionTitle.Font = $script:headFont
@@ -782,7 +786,7 @@ $deviceSectionTitle.ForeColor = [Drawing.Color]::FromArgb(220,232,250)
 $deviceSectionTitle.TextAlign = 'MiddleRight'
 $deviceCountBar.Controls.Add($deviceSectionTitle)
 $countLabel = New-Object Windows.Forms.Label
-$countLabel.Location = New-Object Drawing.Point(265,6)
+$countLabel.Location = [Drawing.Point]::new(265,6)
 $countLabel.Size = New-Object Drawing.Size(235,29)
 $countLabel.TextAlign = 'MiddleRight'
 $countLabel.ForeColor = [Drawing.Color]::FromArgb(110,177,255)
@@ -790,7 +794,7 @@ $countLabel.Font = $script:smallFont
 $deviceCountBar.Controls.Add($countLabel)
 
 $list = New-Object Windows.Forms.FlowLayoutPanel
-$list.Location = New-Object Drawing.Point(18,210)
+$list.Location = [Drawing.Point]::new(18,210)
 $list.Size = New-Object Drawing.Size(638,250)
 $list.Anchor = 'Top,Bottom,Left,Right'
 $list.AutoScroll = $true
@@ -801,7 +805,7 @@ $list.Add_Paint({
     param($sender,$paintArgs)
     $g = $paintArgs.Graphics
     $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
-    $rect = New-Object Drawing.Rectangle(1,1,($sender.ClientSize.Width - 3),($sender.ClientSize.Height - 3))
+    $rect = [Drawing.Rectangle]::new(1,1,($sender.ClientSize.Width - 3),($sender.ClientSize.Height - 3))
     if ($rect.Width -le 0 -or $rect.Height -le 0) { return }
     $path = New-Object Drawing.Drawing2D.GraphicsPath
     $radius = 10
@@ -835,7 +839,7 @@ $deviceListScrollBarTimer.Interval = 120
 $deviceListScrollBarTimer.Add_Tick({
     if (-not $list.IsHandleCreated -or $list.IsDisposed) { return }
     $screenOrigin = $list.Parent.PointToScreen($list.Location)
-    $listScreenBounds = New-Object Drawing.Rectangle($screenOrigin.X,$screenOrigin.Y,$list.Width,$list.Height)
+    $listScreenBounds = [Drawing.Rectangle]::new($screenOrigin.X,$screenOrigin.Y,$list.Width,$list.Height)
     $pointerInsideList = $listScreenBounds.Contains([Windows.Forms.Cursor]::Position)
     if ($pointerInsideList -ne $script:deviceListScrollBarVisible) {
         $script:deviceListScrollBarVisible = $pointerInsideList
@@ -845,7 +849,7 @@ $deviceListScrollBarTimer.Add_Tick({
 $deviceListScrollBarTimer.Start()
 
 $verificationCard = New-Object Windows.Forms.Panel
-$verificationCard.Location = New-Object Drawing.Point(18,492)
+$verificationCard.Location = [Drawing.Point]::new(18,492)
 $verificationCard.Size = New-Object Drawing.Size(638,80)
 $verificationCard.BackColor = [Drawing.Color]::FromArgb(23,39,57)
 New-RoundedRegion $verificationCard 16
@@ -876,7 +880,7 @@ $verificationCard.Add_Paint({
     }
     $g = $paintArgs.Graphics
     $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
-    $rect = New-Object Drawing.Rectangle(2,2,($sender.Width - 5),($sender.Height - 5))
+    $rect = [Drawing.Rectangle]::new(2,2,($sender.Width - 5),($sender.Height - 5))
     $path = New-Object Drawing.Drawing2D.GraphicsPath
     $diameter = 28
     $path.AddArc($rect.Left,$rect.Top,$diameter,$diameter,180,90)
@@ -894,13 +898,13 @@ $verificationCard.Add_Paint({
 })
 $deviceTab.Controls.Add($verificationCard)
 $verificationIconCircle = New-Object Windows.Forms.Panel
-$verificationIconCircle.Location = New-Object Drawing.Point(16,14)
+$verificationIconCircle.Location = [Drawing.Point]::new(16,14)
 $verificationIconCircle.Size = New-Object Drawing.Size(52,52)
 $verificationIconCircle.BackColor = [Drawing.Color]::FromArgb(37,61,78)
 New-RoundedRegion $verificationIconCircle 26
 $verificationCard.Controls.Add($verificationIconCircle)
 $verificationCardIcon = New-Object Windows.Forms.Label
-$verificationCardIcon.Location = New-Object Drawing.Point(0,0)
+$verificationCardIcon.Location = [Drawing.Point]::new(0,0)
 $verificationCardIcon.Size = New-Object Drawing.Size(52,52)
 $verificationCardIcon.Tag = 'Initial'
             $verificationCardIcon.Invalidate()
@@ -919,7 +923,7 @@ $verificationCardIcon.Add_Paint({
             $pen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(245,255,250),4.2)
             $pen.StartCap = [Drawing.Drawing2D.LineCap]::Round
             $pen.EndCap = [Drawing.Drawing2D.LineCap]::Round
-            $g.DrawLines($pen,@((New-Object Drawing.Point(13,27)),(New-Object Drawing.Point(22,36)),(New-Object Drawing.Point(40,16))))
+            $g.DrawLines($pen,@(([Drawing.Point]::new(13,27)),([Drawing.Point]::new(22,36)),([Drawing.Point]::new(40,16))))
             $pen.Dispose()
         }
         'Verifying' {
@@ -944,7 +948,7 @@ $verificationCardIcon.Add_Paint({
 })
 $verificationIconCircle.Controls.Add($verificationCardIcon)
 $verificationCardTitle = New-Object Windows.Forms.Label
-$verificationCardTitle.Location = New-Object Drawing.Point(82,12)
+$verificationCardTitle.Location = [Drawing.Point]::new(82,12)
 $verificationCardTitle.Size = New-Object Drawing.Size(536,30)
 $verificationCardTitle.Text = 'لم يتم التحقق بعد'
 $verificationCardTitle.Font = $script:headFont
@@ -952,7 +956,7 @@ $verificationCardTitle.ForeColor = [Drawing.Color]::FromArgb(220,232,250)
 $verificationCardTitle.TextAlign = 'MiddleRight'
 $verificationCard.Controls.Add($verificationCardTitle)
 $verificationCardSubtitle = New-Object Windows.Forms.Label
-$verificationCardSubtitle.Location = New-Object Drawing.Point(82,43)
+$verificationCardSubtitle.Location = [Drawing.Point]::new(82,43)
 $verificationCardSubtitle.Size = New-Object Drawing.Size(536,25)
 $verificationCardSubtitle.Text = 'حدد ميكروفونًا لبدء فحص هويته وحالته'
 $verificationCardSubtitle.Font = $script:smallFont
@@ -1027,7 +1031,7 @@ function Update-VerificationCard {
 }
 
 $notice = New-Object Windows.Forms.Label
-$notice.Location = New-Object Drawing.Point(18,465)
+$notice.Location = [Drawing.Point]::new(18,465)
 $notice.Size = New-Object Drawing.Size(638,24)
 $notice.Anchor = 'Top,Left,Right'
 $notice.Text = 'اختر جهازاً للتحقق منه؛ لن تُطبّق المعالجة إلا بعد نجاح التحقق.'
@@ -1046,7 +1050,7 @@ function Show-TransientNotice([string]$message) {
 
 $apply = New-Object Windows.Forms.Button
 $apply.Text = '✓  تطبيق المعالجة على الجهاز'
-$apply.Location = New-Object Drawing.Point(18,644)
+$apply.Location = [Drawing.Point]::new(18,644)
 $apply.Size = New-Object Drawing.Size(638,54)
 $apply.Anchor = 'Bottom,Left,Right'
 $apply.Enabled = $false
@@ -1068,7 +1072,7 @@ $apply.Add_Paint({
     param($sender,$paintArgs)
     $g = $paintArgs.Graphics
     $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
-    $rect = New-Object Drawing.Rectangle(1,1,($sender.Width - 3),($sender.Height - 3))
+    $rect = [Drawing.Rectangle]::new(1,1,($sender.Width - 3),($sender.Height - 3))
     if ($rect.Width -le 0 -or $rect.Height -le 0) { return }
     $path = New-Object Drawing.Drawing2D.GraphicsPath
     $radius = 12
@@ -1156,7 +1160,7 @@ function Refresh-Devices {
                 $selected = ($sender.Tag -eq $true)
                 $g = $paintArgs.Graphics
                 $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
-                $rect = New-Object Drawing.Rectangle(2,2,($sender.Width - 5),($sender.Height - 5))
+                $rect = [Drawing.Rectangle]::new(2,2,($sender.Width - 5),($sender.Height - 5))
                 $radius = 14
                 $diameter = $radius * 2
                 $outline = New-Object Drawing.Drawing2D.GraphicsPath
@@ -1186,7 +1190,7 @@ function Refresh-Devices {
             # Custom device icon matching the dark blue / active green card theme.
             $deviceIcon = New-Object Windows.Forms.Panel
             $deviceIcon.Name = 'deviceIcon'
-            $deviceIcon.Location = New-Object Drawing.Point(18,20)
+            $deviceIcon.Location = [Drawing.Point]::new(18,20)
             $deviceIcon.Size = New-Object Drawing.Size(34,34)
             $deviceIcon.BackColor = [Drawing.Color]::Transparent
             $deviceIcon.Add_Paint({
@@ -1211,7 +1215,7 @@ function Refresh-Devices {
             $card.Controls.Add($deviceIcon)
 
             $check = New-Object MicBridge.ThemedCheckBox
-            $check.Location = New-Object Drawing.Point(555,18)
+            $check.Location = [Drawing.Point]::new(555,18)
             $check.Size = New-Object Drawing.Size(30,34)
             $check.Text = ''
             $check.Appearance = [Windows.Forms.Appearance]::Normal
@@ -1263,7 +1267,7 @@ function Refresh-Devices {
             $card.Controls.Add($check)
 
             $name = New-Object Windows.Forms.Label
-            $name.Location = New-Object Drawing.Point(62,10)
+            $name.Location = [Drawing.Point]::new(62,10)
             $name.Size = New-Object Drawing.Size(350,27)
             $name.Text = [string]$device.Name
             $name.Font = $script:headFont
@@ -1272,7 +1276,7 @@ function Refresh-Devices {
             $card.Controls.Add($name)
 
             $identity = New-Object Windows.Forms.Label
-            $identity.Location = New-Object Drawing.Point(62,39)
+            $identity.Location = [Drawing.Point]::new(62,39)
             $identity.Size = New-Object Drawing.Size(350,25)
             $identity.Text = [string]$device.Id
             $identity.Font = $script:smallFont
@@ -1280,7 +1284,7 @@ function Refresh-Devices {
             $identity.TextAlign = 'MiddleRight'
             $identity.AutoEllipsis = $true
             $deviceState = New-Object Windows.Forms.Label
-            $deviceState.Location = New-Object Drawing.Point(465,39)
+            $deviceState.Location = [Drawing.Point]::new(465,39)
             $deviceState.Size = New-Object Drawing.Size(75,25)
             $deviceState.TextAlign = 'MiddleRight'
             switch ([uint32]$device.State) {
@@ -1298,7 +1302,7 @@ function Refresh-Devices {
 
             $selectedBadge = New-Object Windows.Forms.Label
             $selectedBadge.Name = 'selectedBadge'
-            $selectedBadge.Location = New-Object Drawing.Point(438,8)
+            $selectedBadge.Location = [Drawing.Point]::new(438,8)
             $selectedBadge.Size = New-Object Drawing.Size(104,25)
             $selectedBadge.Font = $script:smallFont
             $selectedBadge.ForeColor = [Drawing.Color]::FromArgb(225,255,245)
@@ -1309,7 +1313,7 @@ function Refresh-Devices {
                 param($sender,$paintArgs)
                 $g = $paintArgs.Graphics
                 $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
-                $r = New-Object Drawing.Rectangle(1,1,($sender.Width-3),($sender.Height-3))
+                $r = [Drawing.Rectangle]::new(1,1,($sender.Width-3),($sender.Height-3))
                 $d = 14
                 $p = New-Object Drawing.Drawing2D.GraphicsPath
                 $p.AddArc($r.Left,$r.Top,$d,$d,180,90)
@@ -1356,7 +1360,7 @@ function Refresh-Devices {
     }
 }
 $progress = New-Object Windows.Forms.ProgressBar
-$progress.Location = New-Object Drawing.Point(18,620)
+$progress.Location = [Drawing.Point]::new(18,620)
 $progress.Size = New-Object Drawing.Size(638,12)
 $progress.Anchor = 'Bottom,Left,Right'
 $progress.Style = 'Marquee'
@@ -1702,25 +1706,37 @@ function Set-RoundedCorners($control, [int]$radius = 16) {
         if ($sender.Width -le 0 -or $sender.Height -le 0) { return }
         $path = New-Object Drawing.Drawing2D.GraphicsPath
         $d = [Math]::Min($radius * 2, [Math]::Min($sender.Width, $sender.Height))
+        # Region coordinates are local to the control; Left/Top/Right/Bottom
+        # are parent-relative and would offset the clipping region for child controls.
         $rects = @(
-            (New-Object Drawing.Rectangle($sender.Left, $sender.Top, $d, $d)),
-            (New-Object Drawing.Rectangle(($sender.Right - $d), $sender.Top, $d, $d)),
-            (New-Object Drawing.Rectangle(($sender.Right - $d), ($sender.Bottom - $d), $d, $d)),
-            (New-Object Drawing.Rectangle($sender.Left, ($sender.Bottom - $d), $d, $d))
+            [Drawing.Rectangle]::new(0, 0, $d, $d),
+            [Drawing.Rectangle]::new(($sender.Width - $d), 0, $d, $d),
+            [Drawing.Rectangle]::new(($sender.Width - $d), ($sender.Height - $d), $d, $d),
+            [Drawing.Rectangle]::new(0, ($sender.Height - $d), $d, $d)
         )
-        $path.AddArc($rects[0],180,90); $path.AddArc($rects[1],270,90)
-        $path.AddArc($rects[2],0,90); $path.AddArc($rects[3],90,90)
-        $path.CloseFigure()
-        if ($sender.Region) { $sender.Region.Dispose() }
-        $sender.Region = New-Object Drawing.Region($path)
-        $path.Dispose()
+        try {
+            $path.AddArc($rects[0],180,90); $path.AddArc($rects[1],270,90)
+            $path.AddArc($rects[2],0,90); $path.AddArc($rects[3],90,90)
+            $path.CloseFigure()
+            $newRegion = New-Object Drawing.Region($path)
+            try {
+                $oldRegion = $sender.Region
+                $sender.Region = $newRegion
+                $newRegion = $null
+                if ($oldRegion) { $oldRegion.Dispose() }
+            } finally {
+                if ($newRegion) { $newRegion.Dispose() }
+            }
+        } finally {
+            $path.Dispose()
+        }
     }.GetNewClosure()
     $control.Add_Resize($handler)
     & $handler $control $null
 }
 function New-Card([int]$x,[int]$y,[int]$w,[int]$h) {
     $p = New-Object Windows.Forms.Panel
-    $p.Location = New-Object Drawing.Point($x,$y)
+    $p.Location = [Drawing.Point]::new($x,$y)
     $p.Size = New-Object Drawing.Size($w,$h)
     $p.BackColor = [Drawing.Color]::FromArgb(22,32,51)
     $p.Padding = New-Object Windows.Forms.Padding(12)
@@ -1730,7 +1746,7 @@ function New-Card([int]$x,[int]$y,[int]$w,[int]$h) {
 }
 function New-CardLabel($parent,[int]$x,[int]$y,[int]$w,[int]$h,[string]$fontKind = 'normal') {
     $l = New-Object Windows.Forms.Label
-    $l.Location = New-Object Drawing.Point($x,$y)
+    $l.Location = [Drawing.Point]::new($x,$y)
     $l.Size = New-Object Drawing.Size($w,$h)
     $l.TextAlign = [Drawing.ContentAlignment]::MiddleRight
     $l.ForeColor = [Drawing.Color]::FromArgb(235,242,255)
@@ -1761,7 +1777,7 @@ function Draw-RoundedRect($Graphics,[Drawing.Pen]$Pen,[int]$X,[int]$Y,[int]$Widt
 
 function Add-StatusIcon($parent,[int]$x,[int]$y,[int]$size,[string]$kind,[Drawing.Color]$accent) {
     $icon = New-Object Windows.Forms.Panel
-    $icon.Location = New-Object Drawing.Point($x,$y)
+    $icon.Location = [Drawing.Point]::new($x,$y)
     $icon.Size = New-Object Drawing.Size($size,$size)
     $icon.BackColor = [Drawing.Color]::Transparent
     $icon.Tag = @{ Kind=$kind; Accent=$accent }
@@ -1794,10 +1810,10 @@ function Add-StatusIcon($parent,[int]$x,[int]$y,[int]$size,[string]$kind,[Drawin
             }
             'wave' {
                 $pts = [Drawing.Point[]]@(
-                    (New-Object Drawing.Point(2,13)),(New-Object Drawing.Point(6,13)),
-                    (New-Object Drawing.Point(9,6)),(New-Object Drawing.Point(12,20)),
-                    (New-Object Drawing.Point(16,8)),(New-Object Drawing.Point(19,13)),
-                    (New-Object Drawing.Point(24,13))
+                    ([Drawing.Point]::new(2,13)),([Drawing.Point]::new(6,13)),
+                    ([Drawing.Point]::new(9,6)),([Drawing.Point]::new(12,20)),
+                    ([Drawing.Point]::new(16,8)),([Drawing.Point]::new(19,13)),
+                    ([Drawing.Point]::new(24,13))
                 )
                 $g.DrawLines($p,$pts)
             }
@@ -1809,7 +1825,7 @@ function Add-StatusIcon($parent,[int]$x,[int]$y,[int]$size,[string]$kind,[Drawin
                 Draw-RoundedRect $g $p 18 12 5 8 2
             }
             'check' {
-                $g.DrawEllipse($p,2,2,22,22); $g.DrawLines($p,[Drawing.Point[]]@((New-Object Drawing.Point(7,13)),(New-Object Drawing.Point(11,17)),(New-Object Drawing.Point(19,8))))
+                $g.DrawEllipse($p,2,2,22,22); $g.DrawLines($p,[Drawing.Point[]]@(([Drawing.Point]::new(7,13)),([Drawing.Point]::new(11,17)),([Drawing.Point]::new(19,8))))
             }
         }
         $p.Dispose(); $b.Dispose()
@@ -1832,7 +1848,7 @@ $stateCard.Add_Paint({
     $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
     $base = $sender.BackColor
     $dark = [Drawing.Color]::FromArgb([Math]::Max(0,$base.R-8),[Math]::Max(0,$base.G-8),[Math]::Max(0,$base.B-5))
-    $rect = New-Object Drawing.Rectangle(0,0,$sender.Width-1,$sender.Height-1)
+    $rect = [Drawing.Rectangle]::new(0,0,$sender.Width-1,$sender.Height-1)
     $brush = New-Object Drawing.Drawing2D.LinearGradientBrush($rect,$base,$dark,0.0)
     $g.FillRectangle($brush,$rect)
     $brush.Dispose()
@@ -1851,21 +1867,21 @@ $stateCard.Add_Paint({
         $wavePen.StartCap = [Drawing.Drawing2D.LineCap]::Round
         $wavePen.EndCap = [Drawing.Drawing2D.LineCap]::Round
         $wave = [Drawing.Point[]]@(
-            (New-Object Drawing.Point(92,197)),(New-Object Drawing.Point(112,197)),
-            (New-Object Drawing.Point(124,191)),(New-Object Drawing.Point(136,200)),
-            (New-Object Drawing.Point(150,188)),(New-Object Drawing.Point(164,197)),
-            (New-Object Drawing.Point(180,197)),(New-Object Drawing.Point(196,192)),
-            (New-Object Drawing.Point(210,199)),(New-Object Drawing.Point(224,190)),
-            (New-Object Drawing.Point(238,197)),(New-Object Drawing.Point(270,197)),
-            (New-Object Drawing.Point(286,193)),(New-Object Drawing.Point(300,199)),
-            (New-Object Drawing.Point(314,188)),(New-Object Drawing.Point(328,197)),
-            (New-Object Drawing.Point(360,197)),(New-Object Drawing.Point(376,192)),
-            (New-Object Drawing.Point(390,199)),(New-Object Drawing.Point(404,190)),
-            (New-Object Drawing.Point(418,197)),(New-Object Drawing.Point(452,197)),
-            (New-Object Drawing.Point(468,193)),(New-Object Drawing.Point(482,199)),
-            (New-Object Drawing.Point(496,190)),(New-Object Drawing.Point(510,197)),
-            (New-Object Drawing.Point(544,197)),(New-Object Drawing.Point(560,193)),
-            (New-Object Drawing.Point(574,197)),(New-Object Drawing.Point(610,197))
+            ([Drawing.Point]::new(92,197)),([Drawing.Point]::new(112,197)),
+            ([Drawing.Point]::new(124,191)),([Drawing.Point]::new(136,200)),
+            ([Drawing.Point]::new(150,188)),([Drawing.Point]::new(164,197)),
+            ([Drawing.Point]::new(180,197)),([Drawing.Point]::new(196,192)),
+            ([Drawing.Point]::new(210,199)),([Drawing.Point]::new(224,190)),
+            ([Drawing.Point]::new(238,197)),([Drawing.Point]::new(270,197)),
+            ([Drawing.Point]::new(286,193)),([Drawing.Point]::new(300,199)),
+            ([Drawing.Point]::new(314,188)),([Drawing.Point]::new(328,197)),
+            ([Drawing.Point]::new(360,197)),([Drawing.Point]::new(376,192)),
+            ([Drawing.Point]::new(390,199)),([Drawing.Point]::new(404,190)),
+            ([Drawing.Point]::new(418,197)),([Drawing.Point]::new(452,197)),
+            ([Drawing.Point]::new(468,193)),([Drawing.Point]::new(482,199)),
+            ([Drawing.Point]::new(496,190)),([Drawing.Point]::new(510,197)),
+            ([Drawing.Point]::new(544,197)),([Drawing.Point]::new(560,193)),
+            ([Drawing.Point]::new(574,197)),([Drawing.Point]::new(610,197))
         )
         $g.DrawLines($wavePen,$wave)
         $wavePen.Dispose()
@@ -1873,7 +1889,7 @@ $stateCard.Add_Paint({
     }
 })
 $stateIcon = New-Object Windows.Forms.Panel
-$stateIcon.Location = New-Object Drawing.Point(12,8)
+$stateIcon.Location = [Drawing.Point]::new(12,8)
 $stateIcon.Size = New-Object Drawing.Size(68,68)
 $stateIcon.BackColor = [Drawing.Color]::Transparent
 $stateIcon.Tag = 'PROCESSING'
@@ -1917,14 +1933,14 @@ $lblState.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
 $lblStateDetail = New-CardLabel $stateCard 86 39 390 22 'muted'
 $lblStateDetail.Text = 'يتم تحديث البيانات تلقائياً'
 $connectedBadge = New-Object Windows.Forms.Panel
-$connectedBadge.Location = New-Object Drawing.Point(500,12)
+$connectedBadge.Location = [Drawing.Point]::new(500,12)
 $connectedBadge.Size = New-Object Drawing.Size(112,26)
 $connectedBadge.BackColor = [Drawing.Color]::FromArgb(25,82,68)
 Set-RoundedCorners $connectedBadge 12
 $connectedBadge.Visible = $false
 $connectedIcon = Add-StatusIcon $connectedBadge 6 2 22 'check' ([Drawing.Color]::FromArgb(75,230,170))
 $connectedLabel = New-Object Windows.Forms.Label
-$connectedLabel.Location = New-Object Drawing.Point(31,1)
+$connectedLabel.Location = [Drawing.Point]::new(31,1)
 $connectedLabel.Size = New-Object Drawing.Size(73,24)
 $connectedLabel.Font = $script:headingFont
 $connectedLabel.ForeColor = [Drawing.Color]::FromArgb(105,240,185)
@@ -1981,14 +1997,14 @@ $lblWarn.ForeColor = [Drawing.Color]::FromArgb(255,184,112)
 $lblWarn.Text = ''
 
 $endpointCard = New-Object Windows.Forms.Panel
-$endpointCard.Location = New-Object Drawing.Point(18,621)
+$endpointCard.Location = [Drawing.Point]::new(18,621)
 $endpointCard.Size = New-Object Drawing.Size(638,46)
 $endpointCard.BackColor = [Drawing.Color]::FromArgb(22,32,51)
 Set-RoundedCorners $endpointCard 12
 $statusTab.Controls.Add($endpointCard)
 $endpointIcon = Add-StatusIcon $endpointCard 12 10 26 'headset' ([Drawing.Color]::FromArgb(125,190,255))
 $endpointTitle = New-Object Windows.Forms.Label
-$endpointTitle.Location = New-Object Drawing.Point(48,1)
+$endpointTitle.Location = [Drawing.Point]::new(48,1)
 $endpointTitle.Size = New-Object Drawing.Size(520,18)
 $endpointTitle.Font = $script:mutedFont
 $endpointTitle.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
@@ -1996,7 +2012,7 @@ $endpointTitle.TextAlign = 'MiddleRight'
 $endpointTitle.Text = 'الجهاز المرتبط فعلياً بـ APO'
 $endpointCard.Controls.Add($endpointTitle)
 $lblEndpoint = New-Object Windows.Forms.Label
-$lblEndpoint.Location = New-Object Drawing.Point(48,19)
+$lblEndpoint.Location = [Drawing.Point]::new(48,19)
 $lblEndpoint.Size = New-Object Drawing.Size(520,24)
 $lblEndpoint.Font = $script:valueFont
 $lblEndpoint.ForeColor = [Drawing.Color]::FromArgb(220,232,250)
@@ -2032,14 +2048,14 @@ function Update-EndpointCard([string]$EndpointId,[bool]$IsFresh) {
 }
 
 $verificationCard = New-Object Windows.Forms.Panel
-$verificationCard.Location = New-Object Drawing.Point(18,775)
+$verificationCard.Location = [Drawing.Point]::new(18,775)
 $verificationCard.Size = New-Object Drawing.Size(638,58)
 $verificationCard.BackColor = [Drawing.Color]::FromArgb(22,32,51)
 Set-RoundedCorners $verificationCard 12
 $statusTab.Controls.Add($verificationCard)
 $script:verificationSummaryLabel = New-Object Windows.Forms.Label
 $verificationIcon = Add-StatusIcon $verificationCard 12 15 26 'check' ([Drawing.Color]::FromArgb(75,220,160))
-$script:verificationSummaryLabel.Location = New-Object Drawing.Point(48,2)
+$script:verificationSummaryLabel.Location = [Drawing.Point]::new(48,2)
 $script:verificationSummaryLabel.Size = New-Object Drawing.Size(568,25)
 $script:verificationSummaryLabel.Font = $script:mutedFont
 $script:verificationSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
@@ -2048,7 +2064,7 @@ $script:verificationSummaryLabel.AutoEllipsis = $true
 $script:verificationSummaryLabel.Text = 'التحقق من الجهاز: لم يبدأ بعد'
 $verificationCard.Controls.Add($script:verificationSummaryLabel)
 $script:apoStatusSummaryLabel = New-Object Windows.Forms.Label
-$script:apoStatusSummaryLabel.Location = New-Object Drawing.Point(48,29)
+$script:apoStatusSummaryLabel.Location = [Drawing.Point]::new(48,29)
 $script:apoStatusSummaryLabel.Size = New-Object Drawing.Size(568,25)
 $script:apoStatusSummaryLabel.Font = $script:mutedFont
 $script:apoStatusSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(255,184,112)
@@ -2058,14 +2074,14 @@ $script:apoStatusSummaryLabel.Text = 'حالة APO: لم يتم تطبيقه أ�
 $verificationCard.Controls.Add($script:apoStatusSummaryLabel)
 
 $footerCard = New-Object Windows.Forms.Panel
-$footerCard.Location = New-Object Drawing.Point(18,841)
+$footerCard.Location = [Drawing.Point]::new(18,841)
 $footerCard.Size = New-Object Drawing.Size(638,24)
 $footerCard.BackColor = [Drawing.Color]::FromArgb(18,27,44)
 Set-RoundedCorners $footerCard 8
 $statusTab.Controls.Add($footerCard)
 $lblLastUpdate = New-Object Windows.Forms.Label
 $footerIcon = Add-StatusIcon $footerCard 10 0 22 'clock' ([Drawing.Color]::FromArgb(125,190,255))
-$lblLastUpdate.Location = New-Object Drawing.Point(40,1)
+$lblLastUpdate.Location = [Drawing.Point]::new(40,1)
 $lblLastUpdate.Size = New-Object Drawing.Size(580,22)
 $lblLastUpdate.Font = $script:mutedFont
 $lblLastUpdate.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
@@ -2074,14 +2090,14 @@ $lblLastUpdate.Text = 'آخر تحديث: بانتظار بيانات المحر
 $footerCard.Controls.Add($lblLastUpdate)
 
 $controlCard = New-Object Windows.Forms.Panel
-$controlCard.Location = New-Object Drawing.Point(18,671)
+$controlCard.Location = [Drawing.Point]::new(18,671)
 $controlCard.Size = New-Object Drawing.Size(638,94)
 $controlCard.BackColor = [Drawing.Color]::FromArgb(22,32,51)
 Set-RoundedCorners $controlCard 14
 $statusTab.Controls.Add($controlCard)
 
 $controlTitle = New-Object Windows.Forms.Label
-$controlTitle.Location = New-Object Drawing.Point(12,4)
+$controlTitle.Location = [Drawing.Point]::new(12,4)
 $controlTitle.Size = New-Object Drawing.Size(614,22)
 $controlTitle.Font = $script:headingFont
 $controlTitle.ForeColor = [Drawing.Color]::FromArgb(220,232,250)
@@ -2090,7 +2106,7 @@ $controlTitle.Text = 'التحكم بالمعالجة'
 $controlCard.Controls.Add($controlTitle)
 
 $btn = New-Object Windows.Forms.Button
-$btn.Location = New-Object Drawing.Point(18,29)
+$btn.Location = [Drawing.Point]::new(18,29)
 $btn.Size = New-Object Drawing.Size(602,40)
 $btn.Font = New-Object Drawing.Font('Segoe UI Semibold', 10)
 $btn.FlatStyle = [Windows.Forms.FlatStyle]::Flat
@@ -2106,7 +2122,7 @@ $btn.Add_Paint({
     $g = $paintArgs.Graphics
     $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
     $g.Clear($sender.Parent.BackColor)
-    $rect = New-Object Drawing.Rectangle(4,4,($sender.Width-8),($sender.Height-8))
+    $rect = [Drawing.Rectangle]::new(4,4,($sender.Width-8),($sender.Height-8))
     $path = New-Object Drawing.Drawing2D.GraphicsPath
     $d = $rect.Height
     $path.AddArc($rect.X,$rect.Y,$d,$d,90,180)
@@ -2143,14 +2159,14 @@ $btn.Add_Paint({
         $g.DrawLine($iconPen,34,($centerY-8),34,($centerY+8))
     } else {
         $g.FillPolygon([Drawing.Brushes]::White,[Drawing.Point[]]@(
-            (New-Object Drawing.Point(24,($centerY-10))),
-            (New-Object Drawing.Point(24,($centerY+10))),
-            (New-Object Drawing.Point(40,$centerY))
+            ([Drawing.Point]::new(24,($centerY-10))),
+            ([Drawing.Point]::new(24,($centerY+10))),
+            ([Drawing.Point]::new(40,$centerY))
         ))
     }
     $iconPen.Dispose()
 
-    $textRect = New-Object Drawing.RectangleF(52,0,($sender.Width-66),$sender.Height)
+    $textRect = [Drawing.RectangleF]::new(52,0,($sender.Width-66),$sender.Height)
     $format = New-Object Drawing.StringFormat
     $format.Alignment = [Drawing.StringAlignment]::Center
     $format.LineAlignment = [Drawing.StringAlignment]::Center
@@ -2166,7 +2182,7 @@ $btn.Add_MouseLeave({ $btn.Tag = $false; $btn.Invalidate() })
 
 $controlInfoIcon = Add-StatusIcon $controlCard 18 72 20 'info' ([Drawing.Color]::FromArgb(95,175,255))
 $controlHint = New-Object Windows.Forms.Label
-$controlHint.Location = New-Object Drawing.Point(44,69)
+$controlHint.Location = [Drawing.Point]::new(44,69)
 $controlHint.Size = New-Object Drawing.Size(570,23)
 $controlHint.Font = $script:mutedFont
 $controlHint.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
