@@ -412,7 +412,7 @@ function Update-StatusWindow {
         $script:verificationSummaryLabel.Text = 'التحقق من الجهاز: جارٍ فحص الهوية وحالة التشغيل'
         $script:verificationSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(110,177,255)
     } elseif ([string]$result.Status -eq 'Verified') {
-        $script:verificationSummaryLabel.Text = ('التحقق من الجهاز: ناجح · {0} · لم يتم تطبيق APO بعد' -f [string]$result.Name)
+        $script:verificationSummaryLabel.Text = ('التحقق من الجهاز: ناجح · {0}' -f [string]$result.Name)
         $script:verificationSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(65,224,174)
     } else {
         $detail = [string]$result.Detail
@@ -423,6 +423,11 @@ function Update-StatusWindow {
     if ($null -ne $script:lastApplyResult -and [string]$script:lastApplyResult.Status -eq 'Applied') {
         $script:verificationSummaryLabel.Text = 'التحقق من الجهاز وربط APO: تم التأكيد بنجاح'
         $script:verificationSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(65,224,174)
+        $script:apoStatusSummaryLabel.Text = 'حالة APO: تم تطبيقه وتأكيد ربطه بالجهاز'
+        $script:apoStatusSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(65,224,174)
+    } else {
+        $script:apoStatusSummaryLabel.Text = 'حالة APO: لم يتم تطبيقه أو تأكيد تشغيله'
+        $script:apoStatusSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(255,184,112)
     }
 }
 function Show-StatusWindow {
@@ -1094,19 +1099,28 @@ $endpointCard.Controls.Add($lblEndpoint)
 
 $verificationCard = New-Object Windows.Forms.Panel
 $verificationCard.Location = New-Object Drawing.Point(18,580)
-$verificationCard.Size = New-Object Drawing.Size(538,34)
+$verificationCard.Size = New-Object Drawing.Size(538,58)
 $verificationCard.BackColor = [Drawing.Color]::FromArgb(22,32,51)
 Set-RoundedCorners $verificationCard 12
 $statusTab.Controls.Add($verificationCard)
 $script:verificationSummaryLabel = New-Object Windows.Forms.Label
 $script:verificationSummaryLabel.Location = New-Object Drawing.Point(10,2)
-$script:verificationSummaryLabel.Size = New-Object Drawing.Size(510,28)
+$script:verificationSummaryLabel.Size = New-Object Drawing.Size(510,25)
 $script:verificationSummaryLabel.Font = $script:mutedFont
 $script:verificationSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
 $script:verificationSummaryLabel.TextAlign = 'MiddleRight'
 $script:verificationSummaryLabel.AutoEllipsis = $true
 $script:verificationSummaryLabel.Text = 'التحقق من الجهاز: لم يبدأ بعد'
 $verificationCard.Controls.Add($script:verificationSummaryLabel)
+$script:apoStatusSummaryLabel = New-Object Windows.Forms.Label
+$script:apoStatusSummaryLabel.Location = New-Object Drawing.Point(10,29)
+$script:apoStatusSummaryLabel.Size = New-Object Drawing.Size(510,25)
+$script:apoStatusSummaryLabel.Font = $script:mutedFont
+$script:apoStatusSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(255,184,112)
+$script:apoStatusSummaryLabel.TextAlign = 'MiddleRight'
+$script:apoStatusSummaryLabel.AutoEllipsis = $true
+$script:apoStatusSummaryLabel.Text = 'حالة APO: لم يتم تطبيقه أو تأكيد تشغيله'
+$verificationCard.Controls.Add($script:apoStatusSummaryLabel)
 
 
 $btn = New-Object Windows.Forms.Button
