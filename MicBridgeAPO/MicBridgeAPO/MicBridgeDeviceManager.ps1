@@ -465,9 +465,10 @@ $subtitle.TextAlign = 'MiddleRight'
 $header.Controls.Add($subtitle)
 
 $refresh = New-Object Windows.Forms.Button
-$refresh.Text = 'تحديث القائمة'
-$refresh.Location = New-Object Drawing.Point(520,162)
-$refresh.Size = New-Object Drawing.Size(125,34)
+$refresh.Text = '⟳  تحديث القائمة'
+$refresh.Location = New-Object Drawing.Point(18,580)
+$refresh.Size = New-Object Drawing.Size(155,34)
+$refresh.Font = New-Object Drawing.Font('Segoe UI Symbol',9)
 $refresh.FlatStyle = 'Flat'
 $refresh.FlatAppearance.BorderSize = 0
 $refresh.BackColor = [Drawing.Color]::FromArgb(28,48,78)
@@ -510,8 +511,8 @@ $list.BackColor = [Drawing.Color]::FromArgb(8,14,27)
 $deviceTab.Controls.Add($list)
 
 $notice = New-Object Windows.Forms.Label
-$notice.Location = New-Object Drawing.Point(18,580)
-$notice.Size = New-Object Drawing.Size(638,34)
+$notice.Location = New-Object Drawing.Point(184,580)
+$notice.Size = New-Object Drawing.Size(472,34)
 $notice.Anchor = 'Bottom,Left,Right'
 $notice.Text = 'الاكتشاف والاختيار للعرض فقط؛ لم تُنفذ أي تغييرات على إعدادات الصوت.'
 $notice.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
