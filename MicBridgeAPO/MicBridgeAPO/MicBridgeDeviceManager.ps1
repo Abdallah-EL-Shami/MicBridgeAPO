@@ -2018,6 +2018,9 @@ function Refresh-Ui {
     }
     $lblWarn.Text = ''
     if ($h['state'] -eq 'WAITING_FOR_APO' -or $h['state'] -eq 'IDLE') {
+        $stateCard.BackColor = [Drawing.Color]::FromArgb(25,37,57)
+        $stateIcon.BackColor = [Drawing.Color]::FromArgb(34,55,82)
+        $stateIcon.Tag = 'BYPASS'; $stateIcon.Invalidate()
         $lblState.Text = 'الحالة: انتظار اتصال محرك APO'
         $lblState.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
         if ($h['state'] -eq 'WAITING_FOR_APO') {
@@ -2035,6 +2038,9 @@ function Refresh-Ui {
         return
     }
     if (-not $fresh) {
+        $stateCard.BackColor = [Drawing.Color]::FromArgb(54,43,32)
+        $stateIcon.BackColor = [Drawing.Color]::FromArgb(104,70,35)
+        $stateIcon.Tag = 'FALLBACK'; $stateIcon.Invalidate()
         $lblState.Text = 'الحالة: انقطع تحديث محرك APO'
         $lblState.ForeColor = [Drawing.Color]::FromArgb(255,184,112)
         $lblStateDetail.Text = 'ملف الحالة يحتوي بيانات سابقة، لكن نبض المحرك لم يتجدد؛ تحقق من خدمة الصوت وسجل MicBridge'
