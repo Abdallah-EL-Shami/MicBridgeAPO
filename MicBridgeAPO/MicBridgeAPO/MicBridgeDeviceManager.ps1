@@ -581,7 +581,7 @@ function Update-VerificationCard {
                 $verificationCardSubtitle.Text = 'تم تأكيد ربط المعالجة بالجهاز المحدد'
             } else {
                 $verificationCardTitle.Text = 'تم التحقق بنجاح'
-                $verificationCardSubtitle.Text = 'الجهاز قابل للتطبيق'
+                $verificationCardSubtitle.Text = 'الجهاز جاهز للتطبيق'
             }
             $verificationCard.BackColor = [Drawing.Color]::FromArgb(18,54,48)
             $verificationIconCircle.BackColor = [Drawing.Color]::FromArgb(24,116,86)
