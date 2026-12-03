@@ -497,8 +497,7 @@ private:
         if (!ppv) return E_POINTER;
         *ppv = nullptr;
         if (iid == __uuidof(IUnknown)) {
-            *ppv = static_cast<IUnknown*>(&m_nonDelegatingUnknown);
-            NonDelegatingAddRef();
+            *ppv = static_cast<IUnknown*>(&m_nonDelegatingUnknown);            NonDelegatingAddRef();
         } else if (iid == __uuidof(IAudioProcessingObject)) {
             *ppv = static_cast<IAudioProcessingObject*>(this);
             AddRef();
@@ -529,8 +528,26 @@ private:
     }
     ULONG NonDelegatingRelease() {
         const long refs = --m_ref;
-        Log("APO instance=%ld NonDelegatingRelease ref=%ld", m_instanceId, refs);
-        if (refs == 0) delete this;
+        Log("LIFETIME event=RELEASE instance=%ld object=%p innerRef=%ld liveObjects=%ld",
+            m_instanceId, this, refs, g_objects.load());
+        if (refs == 0) {
+            PVOID frames[8] = {};
+            const USHORT count = RtlCaptureStackBackTrace(1, ARRAYSIZE(frames), frames, nullptr);
+            Log("LIFETIME event=FINAL_RELEASE instance=%ld object=%p reason=COM reference count reached zero stackFrames=%u initialized=%d locked=%d active=%d sendStartup=%d recvStartup=%d",
+                m_instanceId, this, (unsigned)count, m_initialized, m_locked,
+                m_active.load(std::memory_order_acquire),
+                m_sendStartup.load(std::memory_order_acquire),
+                m_recvStartup.load(std::memory_order_acquire));
+            for (USHORT i = 0; i < count; ++i) {
+                MEMORY_BASIC_INFORMATION mbi{};
+                wchar_t modulePath[MAX_PATH] = L"<unmapped>";
+                if (VirtualQuery(frames[i], &mbi, sizeof(mbi)) == sizeof(mbi) && mbi.AllocationBase)
+                    GetModuleFileNameW((HMODULE)mbi.AllocationBase, modulePath, ARRAYSIZE(modulePath));
+                Log("LIFETIME event=FINAL_RELEASE_CALLER instance=%ld frame=%u address=%p module=%ls",
+                    m_instanceId, (unsigned)i, frames[i], modulePath);
+            }
+            delete this;
+        }
         return (ULONG)refs;
     }
 
@@ -997,8 +1014,7 @@ private:
 
         if (IsEqualGUID(audioFormat.guidFormatType, kPcmFormat)) {
             const DWORD bytes = audioFormat.dwBytesPerSampleContainer;
-            const DWORD bits = audioFormat.dwValidBitsPerSample;
-            const bool supportedPcm =
+            const DWORD bits = audioFormat.dwValidBitsPerSample;            const bool supportedPcm =
                 (bytes == 2 && bits == 16) ||
                 (bytes == 3 && bits == 24) ||
                 (bytes == 4 && (bits == 24 || bits == 32));
@@ -1497,8 +1513,7 @@ public:
     }
     STDMETHOD(CreateInstance)(IUnknown* outer, REFIID iid, void** ppv) override {
         wchar_t iidText[40] = {};
-        StringFromGUID2(iid, iidText, ARRAYSIZE(iidText));
-        PVOID stackFrames[8] = {};
+        StringFromGUID2(iid, iidText, ARRAYSIZE(iidText));        PVOID stackFrames[8] = {};
         const USHORT frameCount = RtlCaptureStackBackTrace(
             1, ARRAYSIZE(stackFrames), stackFrames, nullptr);
         Log("ClassFactory::CreateInstance entry outer=%p aggregation=%d iid=%ls ppv=%p stackFrames=%u",
@@ -1576,14 +1591,31 @@ extern "C" HRESULT __stdcall DllGetClassObject(REFCLSID rclsid, REFIID riid, voi
 }
 
 extern "C" HRESULT __stdcall DllCanUnloadNow() {
-    return (g_objects.load() == 0 && g_factoryRefs.load() == 0 &&
-            g_serverLocks.load() == 0) ? S_OK : S_FALSE;
+    const long objects = g_objects.load(std::memory_order_acquire);
+    const long factoryRefs = g_factoryRefs.load(std::memory_order_acquire);
+    const long serverLocks = g_serverLocks.load(std::memory_order_acquire);
+    const HRESULT result = (objects == 0 && factoryRefs == 0 && serverLocks == 0) ? S_OK : S_FALSE;
+    static std::atomic<int> lastReported{-1};
+    const int state = result == S_OK ? 1 : 0;
+    const int previous = lastReported.exchange(state, std::memory_order_acq_rel);
+    if (previous != state) {
+        Log("LIFETIME event=DLL_CAN_UNLOAD_NOW result=%s objects=%ld factoryRefs=%ld serverLocks=%ld reason=%s",
+            result == S_OK ? "S_OK" : "S_FALSE", objects, factoryRefs, serverLocks,
+            result == S_OK ? "all COM lifetime counters are zero" : "one or more COM references or server locks remain");
+    }
+    return result;
 }
 
-BOOL APIENTRY DllMain(HMODULE h, DWORD reason, LPVOID) {
+BOOL APIENTRY DllMain(HMODULE h, DWORD reason, LPVOID reserved) {
+    // DllMain runs under the loader lock: never perform file I/O or call Log here.
     if (reason == DLL_PROCESS_ATTACH) {
         g_module = h;
         DisableThreadLibraryCalls(h);
+        OutputDebugStringW(L"[MicBridge] DLL_PROCESS_ATTACH: MicBridgeAPO module loaded; detailed diagnostics will be written when COM entry points run.\n");
+    } else if (reason == DLL_PROCESS_DETACH) {
+        OutputDebugStringW(reserved
+            ? L"[MicBridge] DLL_PROCESS_DETACH: process is terminating; Windows is unloading MicBridgeAPO.\n"
+            : L"[MicBridge] DLL_PROCESS_DETACH: module is being unloaded while process remains alive.\n");
     }
     return TRUE;
 }
