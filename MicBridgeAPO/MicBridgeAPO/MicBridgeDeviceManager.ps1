@@ -954,17 +954,17 @@ $apply.Add_Paint({
         $top = [Drawing.Color]::FromArgb(12,105,77)
         $bottom = [Drawing.Color]::FromArgb(9,78,61)
         $edge = [Drawing.Color]::FromArgb(67,202,151)
-        $textColor = [Drawing.Color]::White
+        $textColor = [Drawing.Color]::FromArgb(7,35,29)
     } elseif ($state -eq 'Hover') {
         $top = [Drawing.Color]::FromArgb(38,177,128)
         $bottom = [Drawing.Color]::FromArgb(17,132,96)
         $edge = [Drawing.Color]::FromArgb(112,247,193)
-        $textColor = [Drawing.Color]::White
+        $textColor = [Drawing.Color]::FromArgb(7,35,29)
     } else {
         $top = [Drawing.Color]::FromArgb(28,158,113)
         $bottom = [Drawing.Color]::FromArgb(14,112,83)
         $edge = [Drawing.Color]::FromArgb(73,210,158)
-        $textColor = [Drawing.Color]::White
+        $textColor = [Drawing.Color]::FromArgb(7,35,29)
     }
     $brush = New-Object Drawing.Drawing2D.LinearGradientBrush($rect,$top,$bottom,[Drawing.Drawing2D.LinearGradientMode]::Vertical)
     $pen = New-Object Drawing.Pen($edge,1.2)
