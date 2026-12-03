@@ -116,7 +116,7 @@ namespace MicBridge {
 
         protected override void OnPaint(PaintEventArgs e) {
             Color surface = Parent != null ? Parent.BackColor : Color.FromArgb(22, 32, 51);
-            e.Graphics.Clear(surface);
+            // Preserve the parent card gradient behind this custom checkbox.
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             int side = 18;
             int x = (Width - side) / 2;
@@ -427,6 +427,8 @@ $form.RightToLeft = 'Yes'
 $form.RightToLeftLayout = $true
 $form.FormBorderStyle = 'None'
 $form.MaximizeBox = $false
+$doubleBufferedProperty = [Windows.Forms.Control].GetProperty('DoubleBuffered',([Reflection.BindingFlags]::Instance -bor [Reflection.BindingFlags]::NonPublic))
+if ($null -ne $doubleBufferedProperty) { [void]$doubleBufferedProperty.SetValue($form,$true,$null) }
 
 # Shared custom rounded window chrome for Windows 10 and Windows PowerShell 5.1.
 $script:chromeSource = @'
@@ -481,20 +483,26 @@ $titleText.Font = New-Object Drawing.Font('Segoe UI Semibold',11)
 $titleText.ForeColor = [Drawing.Color]::FromArgb(235,243,255)
 $titleText.TextAlign = 'MiddleLeft'
 $titleBar.Controls.Add($titleText)
-$minButton = New-Object Windows.Forms.Button
+$minButton = New-Object Windows.Forms.Label
 $minButton.Text = '—'; $minButton.Size = New-Object Drawing.Size(42,32)
 $minButton.Location = [Drawing.Point]::new(590,8)
-$minButton.FlatStyle = 'Flat'; $minButton.FlatAppearance.BorderSize = 0
 $minButton.BackColor = [Drawing.Color]::FromArgb(10,18,34)
 $minButton.ForeColor = [Drawing.Color]::FromArgb(170,190,220)
+$minButton.Font = New-Object Drawing.Font('Segoe UI',15)
+$minButton.TextAlign = 'MiddleCenter'; $minButton.Cursor = [Windows.Forms.Cursors]::Hand
+$minButton.Add_MouseEnter({ $minButton.BackColor = [Drawing.Color]::FromArgb(35,55,82) })
+$minButton.Add_MouseLeave({ $minButton.BackColor = [Drawing.Color]::FromArgb(10,18,34) })
 $minButton.Add_Click({ $form.WindowState = 'Minimized' })
 $titleBar.Controls.Add($minButton)
-$closeButton = New-Object Windows.Forms.Button
+$closeButton = New-Object Windows.Forms.Label
 $closeButton.Text = '×'; $closeButton.Size = New-Object Drawing.Size(42,32)
 $closeButton.Location = [Drawing.Point]::new(636,8)
-$closeButton.FlatStyle = 'Flat'; $closeButton.FlatAppearance.BorderSize = 0
 $closeButton.BackColor = [Drawing.Color]::FromArgb(10,18,34)
 $closeButton.ForeColor = [Drawing.Color]::FromArgb(190,205,230)
+$closeButton.Font = New-Object Drawing.Font('Segoe UI',18)
+$closeButton.TextAlign = 'MiddleCenter'; $closeButton.Cursor = [Windows.Forms.Cursors]::Hand
+$closeButton.Add_MouseEnter({ $closeButton.BackColor = [Drawing.Color]::FromArgb(150,48,62); $closeButton.ForeColor = [Drawing.Color]::White })
+$closeButton.Add_MouseLeave({ $closeButton.BackColor = [Drawing.Color]::FromArgb(10,18,34); $closeButton.ForeColor = [Drawing.Color]::FromArgb(190,205,230) })
 $closeButton.Add_Click({ $form.Close() })
 $titleBar.Controls.Add($closeButton)
 $titleBar.Add_MouseDown({ if ($_.Button -eq [Windows.Forms.MouseButtons]::Left) { [MicBridgeDeviceWindowDrag]::BeginDrag($form.Handle) } })
@@ -505,24 +513,28 @@ $titleText.Add_MouseDown({ if ($_.Button -eq [Windows.Forms.MouseButtons]::Left)
 # controls live inside their respective pages so both views share one window.
 $tabs = New-Object Windows.Forms.TabControl
 $tabs.Location = [Drawing.Point]::new(8,48)
-$tabs.Size = New-Object Drawing.Size(674,914)
+$tabs.Size = New-Object Drawing.Size(674,($form.ClientSize.Height - 56))
 $tabs.Anchor = 'Top,Bottom,Left,Right'
 $tabs.Font = New-Object Drawing.Font('Segoe UI Semibold',9)
-$tabs.RightToLeft = 'Yes'
-$tabs.RightToLeftLayout = $true
+$tabs.RightToLeft = 'No'
+$tabs.RightToLeftLayout = $false
+$tabs.Appearance = [Windows.Forms.TabAppearance]::FlatButtons
+$tabs.BackColor = [Drawing.Color]::FromArgb(8,14,27)
 $deviceTab = New-Object Windows.Forms.TabPage
-$deviceTab.AutoScroll = $true
+$deviceTab.AutoScroll = $false
 $deviceTab.Text = 'اختيار الأجهزة'
 $deviceTab.BackColor = [Drawing.Color]::FromArgb(8,14,27)
 $deviceTab.UseVisualStyleBackColor = $false
 $statusTab = New-Object Windows.Forms.TabPage
 $statusTab.AutoScroll = $true
+$statusTab.AutoScrollMinSize = New-Object Drawing.Size(0,875)
 $statusTab.Text = 'الحالة'
 $statusTab.BackColor = [Drawing.Color]::FromArgb(8,14,27)
 $statusTab.UseVisualStyleBackColor = $false
 [void]$tabs.TabPages.Add($statusTab)
 [void]$tabs.TabPages.Add($deviceTab)
 $form.Controls.Add($tabs)
+if ($null -ne $doubleBufferedProperty) { [void]$doubleBufferedProperty.SetValue($tabs,$true,$null); [void]$doubleBufferedProperty.SetValue($deviceTab,$true,$null); [void]$doubleBufferedProperty.SetValue($statusTab,$true,$null) }
 
 # Custom tab headers: ECG waveform for Status and a solid gear for Device Selection.
 # These are drawn directly by WinForms so the gear's center remains truly transparent.
@@ -731,18 +743,18 @@ $headsetIcon.Add_Paint({
 })
 $iconCircle.Controls.Add($headsetIcon)
 
-$refresh = New-Object Windows.Forms.Button
+$refresh = New-Object Windows.Forms.Label
 $refresh.Text = '⟳  تحديث القائمة'
-$refresh.Location = [Drawing.Point]::new(18,580)
-$refresh.Size = New-Object Drawing.Size(155,34)
+$refresh.Location = [Drawing.Point]::new(18,820)
+$refresh.Size = New-Object Drawing.Size(170,28)
 $refresh.Font = New-Object Drawing.Font('Segoe UI Symbol',9)
-$refresh.FlatStyle = 'Flat'
-$refresh.FlatAppearance.BorderSize = 0
-$refresh.BackColor = [Drawing.Color]::FromArgb(28,48,78)
+$refresh.BackColor = [Drawing.Color]::Transparent
 $refresh.ForeColor = [Drawing.Color]::FromArgb(110,177,255)
-$refresh.Cursor = 'Hand'
-$refresh.FlatAppearance.MouseOverBackColor = [Drawing.Color]::FromArgb(38,64,104)
-New-RoundedRegion $refresh 10
+$refresh.TextAlign = [Windows.Forms.ContentAlignment]::MiddleLeft
+$refresh.Cursor = [Windows.Forms.Cursors]::Hand
+$refresh.Add_MouseEnter({ if ($refresh.Enabled) { $refresh.ForeColor = [Drawing.Color]::FromArgb(160,205,255) } })
+$refresh.Add_MouseLeave({ if ($refresh.Enabled) { $refresh.ForeColor = [Drawing.Color]::FromArgb(110,177,255) } })
+$refresh.Add_EnabledChanged({ $refresh.ForeColor = if ($refresh.Enabled) { [Drawing.Color]::FromArgb(110,177,255) } else { [Drawing.Color]::FromArgb(80,95,115) } })
 $deviceTab.Controls.Add($refresh)
 
 $deviceCountBar = New-Object Windows.Forms.Panel
@@ -829,6 +841,7 @@ $list.Add_Paint({
     $path.Dispose()
 })
 $deviceTab.Controls.Add($list)
+if ($null -ne $doubleBufferedProperty) { [void]$doubleBufferedProperty.SetValue($list,$true,$null) }
 
 # Keep the native vertical scrollbar hidden until the pointer is over the
 # device-list viewport. A lightweight UI timer avoids MouseLeave flicker when
@@ -1050,9 +1063,9 @@ function Show-TransientNotice([string]$message) {
 
 $apply = New-Object Windows.Forms.Button
 $apply.Text = '✓  تطبيق المعالجة على الجهاز'
-$apply.Location = [Drawing.Point]::new(18,644)
+$apply.Location = [Drawing.Point]::new(18,604)
 $apply.Size = New-Object Drawing.Size(638,54)
-$apply.Anchor = 'Bottom,Left,Right'
+$apply.Anchor = 'Top,Left,Right'
 $apply.Enabled = $false
 $apply.FlatStyle = 'Flat'
 $apply.FlatAppearance.BorderSize = 0
@@ -1124,7 +1137,7 @@ function Refresh-Devices {
     $script:cachedDevices = @()
     $refresh.Enabled = $false
     $apply.Enabled = $false
-    $apply.Visible = $false
+    $apply.Visible = $true
     $list.Controls.Clear()
     $script:deviceCards = @()
     $notice.Text = 'جارٍ تعداد أجهزة الالتقاط…'
@@ -1253,7 +1266,7 @@ function Refresh-Devices {
                 Update-VerificationCard
                 $script:lastApplyResult = $null
                 $apply.Enabled = $false
-                $apply.Visible = $false
+                $apply.Visible = $true
                 $countLabel.Text = ('تم تحديد {0} جهاز' -f $script:selectedIds.Count)
                 Write-UiLog -Stage 'DeviceSelection.Change' -Outcome $(if ($sender.Checked) {'SELECTED'} else {'DESELECTED'}) -Detail ('endpointId="{0}" selectedCount={1}' -f ([string]$sender.Tag -replace '"','\"'),$script:selectedIds.Count)
                 if ($script:selectedIds.Count -eq 0) {
@@ -1325,7 +1338,7 @@ function Refresh-Devices {
                 $g.FillPath($b,$p)
                 $pen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(85,102,235,184),1.0)
                 $g.DrawPath($pen,$p)
-                $flags = [Drawing.Text.TextFormatFlags]::HorizontalCenter -bor [Drawing.Text.TextFormatFlags]::VerticalCenter -bor [Drawing.Text.TextFormatFlags]::RightToLeft
+                $flags = [System.Windows.Forms.TextFormatFlags]::HorizontalCenter -bor [System.Windows.Forms.TextFormatFlags]::VerticalCenter -bor [System.Windows.Forms.TextFormatFlags]::RightToLeft
                 [Windows.Forms.TextRenderer]::DrawText($g,[string]$sender.Text,$sender.Font,$r,$sender.ForeColor,$flags)
                 $pen.Dispose(); $b.Dispose(); $p.Dispose()
             })
@@ -1355,12 +1368,12 @@ function Refresh-Devices {
         # Discovery is not verification. Keep Apply unavailable until the
         # asynchronous Endpoint ID re-check returns Verified.
         $apply.Enabled = $false
-        $apply.Visible = $false
+        $apply.Visible = $true
         Update-StatusWindow
     }
 }
 $progress = New-Object Windows.Forms.ProgressBar
-$progress.Location = [Drawing.Point]::new(18,620)
+$progress.Location = [Drawing.Point]::new(18,584)
 $progress.Size = New-Object Drawing.Size(638,12)
 $progress.Anchor = 'Bottom,Left,Right'
 $progress.Style = 'Marquee'
@@ -1390,7 +1403,7 @@ $verificationTimer.Add_Tick({
         }
         Update-VerificationCard
         $apply.Enabled = $false
-        $apply.Visible = $false
+        $apply.Visible = $true
         $notice.Text = [string]$script:lastVerificationResult.Detail
         Write-UiLog -Stage 'EndpointVerification.Timeout' -Outcome 'TIMED_OUT' -Detail ('endpointId="{0}" timeoutSeconds={1}' -f ([string]$script:lastVerificationResult.EndpointId -replace '"','\\"'),$script:verificationTimeoutSeconds)
         Update-StatusWindow
@@ -1418,7 +1431,7 @@ $verificationTimer.Add_Tick({
     foreach ($card in $script:deviceCards) { $card.CheckBox.Enabled = $true }
     $script:lastVerificationResult = $result
     Update-VerificationCard
-    $apply.Visible = ([string]$result.Status -eq 'Verified')
+    $apply.Visible = $true
     $apply.Enabled = ([string]$result.Status -eq 'Verified' -and $script:selectedIds.Count -eq 1 -and
         [string]::Equals([string]@($script:selectedIds)[0],[string]$result.EndpointId,[StringComparison]::OrdinalIgnoreCase))
     Write-UiLog -Stage ([string]$result.FailureStage) -Outcome ([string]$result.Status) -Detail ('endpointId="{0}" name="{1}" HRESULT=0x{2:X8} detail="{3}"' -f ([string]$result.EndpointId -replace '"','\\"'),([string]$result.Name -replace '"','\\"'),[int]$result.HResult,([string]$result.Detail -replace '"','\\"'))
@@ -1444,7 +1457,7 @@ function Start-EndpointVerification {
     Write-UiLog -Stage 'DeviceVerification.Request' -Outcome 'ENTER' -Detail ('endpointId="{0}" selectedCount=1' -f ($requestedId -replace '"','\"'))
     $refresh.Enabled = $false
     $apply.Enabled = $false
-    $apply.Visible = $false
+    $apply.Visible = $true
     foreach ($card in $script:deviceCards) { $card.CheckBox.Enabled = $false }
     $progress.Visible = $true
     $notice.Text = 'جارٍ التحميل والتحقق من هوية الميكروفون وحالته…'
@@ -1518,7 +1531,7 @@ $apply.Add_Click({
     } catch {
         $script:lastVerificationResult = $null
         $apply.Enabled = $false
-        $apply.Visible = $false
+        $apply.Visible = $true
         Show-TransientNotice ('تعذر إعادة فحص الجهاز قبل التطبيق؛ لم يتم تشغيل المثبّت: ' + $_.Exception.Message)
         return
     }
@@ -1528,14 +1541,14 @@ $apply.Add_Click({
     if ($applyMatches.Count -ne 1) {
         $script:lastVerificationResult = $null
         $apply.Enabled = $false
-        $apply.Visible = $false
+        $apply.Visible = $true
         Show-TransientNotice 'لم يعد الجهاز المحدد موجوداً بصورة فريدة؛ لم يتم تشغيل المثبّت.'
         return
     }
     if ([uint32]$applyMatches[0].State -ne 1) {
         $script:lastVerificationResult = $null
         $apply.Enabled = $false
-        $apply.Visible = $false
+        $apply.Visible = $true
         Show-TransientNotice 'الجهاز لم يعد نشطاً؛ لم يتم تشغيل المثبّت.'
         return
     }
@@ -1608,7 +1621,7 @@ $apply.Add_Click({
         $progress.Visible = $false
         $refresh.Enabled = $true
         foreach ($card in $script:deviceCards) { $card.CheckBox.Enabled = $true }
-        $apply.Visible = ($null -ne $script:lastVerificationResult -and [string]$script:lastVerificationResult.Status -eq 'Verified')
+        $apply.Visible = $true
         $apply.Enabled = ($apply.Visible -and $script:selectedIds.Count -eq 1 -and
             [string]::Equals([string]@($script:selectedIds)[0],[string]$script:lastVerificationResult.EndpointId,[StringComparison]::OrdinalIgnoreCase))
     }
@@ -1949,28 +1962,28 @@ $connectedLabel.Text = 'متصل'
 $connectedBadge.Controls.Add($connectedLabel)
 $stateCard.Controls.Add($connectedBadge)
 
-$ioCard = New-Card 18 329 310 82
+$ioCard = New-Card 18 381 310 82
 $ioIcon = Add-StatusIcon $ioCard 14 27 26 'transfer' ([Drawing.Color]::FromArgb(78,190,255))
 $lblIoTitle = New-CardLabel $ioCard 48 7 250 22 'heading'
 $lblIoTitle.Text = 'الإرسال: الميكروفون (TX)'
 $lblIo = New-CardLabel $ioCard 48 34 250 30 'value'
 $lblIo.Text = 'بانتظار بيانات الإرسال'
 
-$qualityCard = New-Card 346 329 310 82
+$qualityCard = New-Card 346 381 310 82
 $qualityIcon = Add-StatusIcon $qualityCard 14 27 26 'transfer' ([Drawing.Color]::FromArgb(78,190,255))
 $lblQualityTitle = New-CardLabel $qualityCard 48 7 250 22 'heading'
 $lblQualityTitle.Text = 'الاستقبال: ReaStream (RX)'
 $lblQuality = New-CardLabel $qualityCard 48 34 250 30 'value'
 $lblQuality.Text = 'بانتظار بيانات الاستقبال'
 
-$latCard = New-Card 18 423 310 82
+$latCard = New-Card 18 475 310 82
 $latIcon = Add-StatusIcon $latCard 14 27 26 'headset' ([Drawing.Color]::FromArgb(100,180,245))
 $lblLatTitle = New-CardLabel $latCard 48 7 250 22 'heading'
 $lblLatTitle.Text = 'جاهزية APO وتدفق الصوت'
 $lblLat = New-CardLabel $latCard 48 34 250 30 'value'
 $lblLat.Text = 'بانتظار حالة المحرك'
 
-$cpuCard = New-Card 346 423 310 82
+$cpuCard = New-Card 346 475 310 82
 $cpuIcon = Add-StatusIcon $cpuCard 14 27 26 'signal' ([Drawing.Color]::FromArgb(105,190,255))
 $lblCpuTitle = New-CardLabel $cpuCard 48 7 250 22 'heading'
 $lblCpuTitle.Text = 'جودة الاتصال:'
@@ -1981,23 +1994,20 @@ $script:cpuToolTip.AutoPopDelay = 12000
 $script:cpuToolTip.InitialDelay = 500
 $script:cpuToolTip.ReshowDelay = 150
 
-$formatCard = New-Card 18 511 638 58
+$formatCard = New-Card 18 569 638 58
 $formatIcon = Add-StatusIcon $formatCard 16 17 26 'wave' ([Drawing.Color]::FromArgb(78,190,255))
 $lblFmtTitle = New-CardLabel $formatCard 52 4 550 18 'muted'
 $lblFmtTitle.Text = 'تنسيق الصوت'
 $lblFmt = New-CardLabel $formatCard 52 22 550 27 'value'
 $lblFmt.Text = '—'
 
-$warningCard = New-Card 18 581 638 34
-$warningCard.BackColor = [Drawing.Color]::FromArgb(48,34,29)
-Set-RoundedCorners $warningCard 12
-$warnIcon = Add-StatusIcon $warningCard 12 5 24 'info' ([Drawing.Color]::FromArgb(255,184,112))
-$lblWarn = New-CardLabel $warningCard 44 2 570 27
+$lblWarn = New-CardLabel $statusTab 18 633 638 24 'muted'
 $lblWarn.ForeColor = [Drawing.Color]::FromArgb(255,184,112)
 $lblWarn.Text = ''
+$lblWarn.BackColor = [Drawing.Color]::Transparent
 
 $endpointCard = New-Object Windows.Forms.Panel
-$endpointCard.Location = [Drawing.Point]::new(18,621)
+$endpointCard.Location = [Drawing.Point]::new(18,321)
 $endpointCard.Size = New-Object Drawing.Size(638,46)
 $endpointCard.BackColor = [Drawing.Color]::FromArgb(22,32,51)
 Set-RoundedCorners $endpointCard 12
@@ -2047,36 +2057,15 @@ function Update-EndpointCard([string]$EndpointId,[bool]$IsFresh) {
     $endpointAppliedMark.Visible = [bool]$applied
 }
 
-$verificationCard = New-Object Windows.Forms.Panel
-$verificationCard.Location = [Drawing.Point]::new(18,775)
-$verificationCard.Size = New-Object Drawing.Size(638,58)
-$verificationCard.BackColor = [Drawing.Color]::FromArgb(22,32,51)
-Set-RoundedCorners $verificationCard 12
-$statusTab.Controls.Add($verificationCard)
-$script:verificationSummaryLabel = New-Object Windows.Forms.Label
-$verificationIcon = Add-StatusIcon $verificationCard 12 15 26 'check' ([Drawing.Color]::FromArgb(75,220,160))
-$script:verificationSummaryLabel.Location = [Drawing.Point]::new(48,2)
-$script:verificationSummaryLabel.Size = New-Object Drawing.Size(568,25)
-$script:verificationSummaryLabel.Font = $script:mutedFont
-$script:verificationSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
-$script:verificationSummaryLabel.TextAlign = 'MiddleRight'
-$script:verificationSummaryLabel.AutoEllipsis = $true
-$script:verificationSummaryLabel.Text = 'التحقق من الجهاز: لم يبدأ بعد'
-$verificationCard.Controls.Add($script:verificationSummaryLabel)
-$script:apoStatusSummaryLabel = New-Object Windows.Forms.Label
-$script:apoStatusSummaryLabel.Location = [Drawing.Point]::new(48,29)
-$script:apoStatusSummaryLabel.Size = New-Object Drawing.Size(568,25)
-$script:apoStatusSummaryLabel.Font = $script:mutedFont
-$script:apoStatusSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(255,184,112)
-$script:apoStatusSummaryLabel.TextAlign = 'MiddleRight'
-$script:apoStatusSummaryLabel.AutoEllipsis = $true
-$script:apoStatusSummaryLabel.Text = 'حالة APO: لم يتم تطبيقه أو تأكيد تشغيله'
-$verificationCard.Controls.Add($script:apoStatusSummaryLabel)
+$script:verificationSummaryLabel = $null
+$script:apoStatusSummaryLabel = $null
+
 
 $footerCard = New-Object Windows.Forms.Panel
 $footerCard.Location = [Drawing.Point]::new(18,841)
 $footerCard.Size = New-Object Drawing.Size(638,24)
 $footerCard.BackColor = [Drawing.Color]::FromArgb(18,27,44)
+$footerCard.Anchor = 'Bottom,Left,Right'
 Set-RoundedCorners $footerCard 8
 $statusTab.Controls.Add($footerCard)
 $lblLastUpdate = New-Object Windows.Forms.Label
@@ -2093,6 +2082,7 @@ $controlCard = New-Object Windows.Forms.Panel
 $controlCard.Location = [Drawing.Point]::new(18,671)
 $controlCard.Size = New-Object Drawing.Size(638,94)
 $controlCard.BackColor = [Drawing.Color]::FromArgb(22,32,51)
+$controlCard.Anchor = 'Bottom,Left,Right'
 Set-RoundedCorners $controlCard 14
 $statusTab.Controls.Add($controlCard)
 
@@ -2191,10 +2181,6 @@ $controlHint.Text = 'عند الإيقاف يستمر صوت الميكروفو�
 $controlCard.Controls.Add($controlHint)
 
 function Refresh-Ui {
-    $connectedBadge.Visible = $false
-    $script:waveActive = $false
-    $stateIcon.Invalidate()
-    $stateCard.Invalidate()
     Update-AudioDgCpu
     $cpuEstimateText = if ($null -ne $script:cpuPercent) { ('AudioDG التقريبي: {0:N1}%' -f $script:cpuPercent) } else { 'AudioDG التقريبي: غير متاح حالياً' }
     $script:cpuToolTip.SetToolTip($cpuCard,$cpuEstimateText)
@@ -2219,6 +2205,8 @@ function Refresh-Ui {
     }
     $lblWarn.Text = ''
     if ($h['state'] -eq 'WAITING_FOR_APO' -or $h['state'] -eq 'IDLE') {
+        $connectedBadge.Visible = $false
+        $script:waveActive = $false
         $stateIcon.Tag = 'BYPASS'; $stateIcon.Invalidate()
         $lblState.Text = 'الحالة: انتظار اتصال محرك APO'
         $lblState.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
@@ -2237,6 +2225,8 @@ function Refresh-Ui {
         return
     }
     if (-not $fresh) {
+        $connectedBadge.Visible = $false
+        $script:waveActive = $false
         $stateIcon.Tag = 'FALLBACK'; $stateIcon.Invalidate()
         $lblState.Text = 'الحالة: انقطع تحديث محرك APO'
         $lblState.ForeColor = [Drawing.Color]::FromArgb(255,184,112)
