@@ -517,13 +517,90 @@ $deviceCountBar.Controls.Add($countLabel)
 
 $list = New-Object Windows.Forms.FlowLayoutPanel
 $list.Location = New-Object Drawing.Point(18,210)
-$list.Size = New-Object Drawing.Size(638,362)
+$list.Size = New-Object Drawing.Size(638,300)
 $list.Anchor = 'Top,Bottom,Left,Right'
 $list.AutoScroll = $true
 $list.WrapContents = $false
 $list.FlowDirection = 'TopDown'
 $list.BackColor = [Drawing.Color]::FromArgb(8,14,27)
 $deviceTab.Controls.Add($list)
+
+$verificationCard = New-Object Windows.Forms.Panel
+$verificationCard.Location = New-Object Drawing.Point(18,520)
+$verificationCard.Size = New-Object Drawing.Size(638,52)
+$verificationCard.BackColor = [Drawing.Color]::FromArgb(23,39,57)
+New-RoundedRegion $verificationCard 12
+$deviceTab.Controls.Add($verificationCard)
+$verificationCardIcon = New-Object Windows.Forms.Label
+$verificationCardIcon.Location = New-Object Drawing.Point(12,7)
+$verificationCardIcon.Size = New-Object Drawing.Size(38,38)
+$verificationCardIcon.Text = '○'
+$verificationCardIcon.Font = New-Object Drawing.Font('Segoe UI Symbol',20)
+$verificationCardIcon.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
+$verificationCardIcon.TextAlign = 'MiddleCenter'
+$verificationCard.Controls.Add($verificationCardIcon)
+$verificationCardTitle = New-Object Windows.Forms.Label
+$verificationCardTitle.Location = New-Object Drawing.Point(58,5)
+$verificationCardTitle.Size = New-Object Drawing.Size(560,23)
+$verificationCardTitle.Text = 'لم يتم التحقق بعد'
+$verificationCardTitle.Font = $script:headFont
+$verificationCardTitle.ForeColor = [Drawing.Color]::FromArgb(220,232,250)
+$verificationCardTitle.TextAlign = 'MiddleRight'
+$verificationCard.Controls.Add($verificationCardTitle)
+$verificationCardSubtitle = New-Object Windows.Forms.Label
+$verificationCardSubtitle.Location = New-Object Drawing.Point(58,28)
+$verificationCardSubtitle.Size = New-Object Drawing.Size(560,19)
+$verificationCardSubtitle.Text = 'حدد ميكروفونًا لبدء فحص هويته وحالته'
+$verificationCardSubtitle.Font = $script:smallFont
+$verificationCardSubtitle.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
+$verificationCardSubtitle.TextAlign = 'MiddleRight'
+$verificationCard.Controls.Add($verificationCardSubtitle)
+
+function Update-VerificationCard {
+    $result = $script:lastVerificationResult
+    $state = if ($null -eq $result) { 'Initial' } else { [string]$result.Status }
+    switch ($state) {
+        'Verifying' {
+            $verificationCard.BackColor = [Drawing.Color]::FromArgb(20,43,70)
+            $verificationCardIcon.Text = '…'
+            $verificationCardIcon.ForeColor = [Drawing.Color]::FromArgb(110,177,255)
+            $verificationCardTitle.Text = 'جارٍ التحقق من الجهاز'
+            $verificationCardSubtitle.Text = 'يتم فحص هوية الميكروفون وحالة تشغيله'
+            $verificationCardTitle.ForeColor = [Drawing.Color]::FromArgb(220,236,255)
+        }
+        'Verified' {
+            if ($null -ne $script:lastApplyResult -and [string]$script:lastApplyResult.Status -eq 'Applied') {
+                $verificationCardTitle.Text = 'تم التحقق وتطبيق APO بنجاح'
+                $verificationCardSubtitle.Text = 'تم تأكيد ربط المعالجة بالجهاز المحدد'
+            } else {
+                $verificationCardTitle.Text = 'تم التحقق بنجاح'
+                $verificationCardSubtitle.Text = 'الجهاز جاهز للتطبيق'
+            }
+            $verificationCard.BackColor = [Drawing.Color]::FromArgb(18,54,48)
+            $verificationCardIcon.Text = '✓'
+            $verificationCardIcon.ForeColor = [Drawing.Color]::FromArgb(65,224,174)
+            $verificationCardTitle.ForeColor = [Drawing.Color]::FromArgb(205,255,235)
+        }
+        'Initial' {
+            $verificationCard.BackColor = [Drawing.Color]::FromArgb(23,39,57)
+            $verificationCardIcon.Text = '○'
+            $verificationCardIcon.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
+            $verificationCardTitle.Text = 'لم يتم التحقق بعد'
+            $verificationCardSubtitle.Text = 'حدد ميكروفونًا لبدء فحص هويته وحالته'
+            $verificationCardTitle.ForeColor = [Drawing.Color]::FromArgb(220,232,250)
+        }
+        default {
+            $verificationCard.BackColor = [Drawing.Color]::FromArgb(62,31,42)
+            $verificationCardIcon.Text = '×'
+            $verificationCardIcon.ForeColor = [Drawing.Color]::FromArgb(255,139,150)
+            $verificationCardTitle.Text = 'تعذّر التحقق من الجهاز'
+            $detail = [string]$result.Detail
+            if ([string]::IsNullOrWhiteSpace($detail)) { $detail = [string]$result.Status }
+            $verificationCardSubtitle.Text = $detail
+            $verificationCardTitle.ForeColor = [Drawing.Color]::FromArgb(255,220,225)
+        }
+    }
+}
 
 $notice = New-Object Windows.Forms.Label
 $notice.Location = New-Object Drawing.Point(184,580)
@@ -562,6 +639,7 @@ $deviceTab.Controls.Add($apply)
 function Refresh-Devices {
     Write-UiLog -Stage 'DeviceDiscovery.Refresh' -Outcome 'ENTER' -Detail 'Enumerating capture endpoints; no system settings are modified.'
     $script:lastVerificationResult = $null
+    Update-VerificationCard
     $script:cachedDevices = @()
     $refresh.Enabled = $false
     $apply.Enabled = $false
@@ -616,6 +694,7 @@ function Refresh-Devices {
                 # Any selection change invalidates the previous verification. The
                 # Apply action stays hidden until this exact endpoint is re-verified.
                 $script:lastVerificationResult = $null
+                Update-VerificationCard
                 $script:lastApplyResult = $null
                 $apply.Enabled = $false
                 $apply.Visible = $false
@@ -719,6 +798,7 @@ $verificationTimer.Add_Tick({
     $refresh.Enabled = $true
     foreach ($card in $script:deviceCards) { $card.CheckBox.Enabled = $true }
     $script:lastVerificationResult = $result
+    Update-VerificationCard
     $apply.Visible = ([string]$result.Status -eq 'Verified')
     $apply.Enabled = ([string]$result.Status -eq 'Verified' -and $script:selectedIds.Count -eq 1 -and
         [string]::Equals([string]@($script:selectedIds)[0],[string]$result.EndpointId,[StringComparison]::OrdinalIgnoreCase))
@@ -750,6 +830,7 @@ function Start-EndpointVerification {
     $progress.Visible = $true
     $notice.Text = 'جارٍ التحميل والتحقق من هوية الميكروفون وحالته…'
     $script:lastVerificationResult = [pscustomobject]@{ Status='Verifying'; EndpointId=$requestedId; Name=''; Detail='جارٍ التحقق من هوية الجهاز ونشاطه.' }
+    Update-VerificationCard
     Update-StatusWindow
     $form.Refresh()
     [MicBridge.EndpointVerification]::Begin($requestedId)
@@ -892,6 +973,7 @@ $apply.Add_Click({
             throw ('انتهى المثبّت بنجاح، لكن تعذر إثبات ربط APO بالجهاز المحدد: ' + $bindingCheck.Detail)
         }
         $script:lastApplyResult = [pscustomobject]@{ Status='Applied'; EndpointId=$requestedId; RegistryDeviceId=$bindingCheck.RegistryDeviceId; Detail=$bindingCheck.Detail }
+        Update-VerificationCard
         Write-UiLog -Stage 'Apply.PostInstallVerification' -Outcome 'VERIFIED' -Detail ('endpointId="{0}" registryDeviceId="{1}" detail="{2}"' -f $requestedId,$bindingCheck.RegistryDeviceId,($bindingCheck.Detail -replace '"','\\"'))
         Update-StatusWindow
         Show-TransientNotice 'تم التثبيت والتحقق من تسجيل APO على الجهاز المحدد. حالة المعالجة الحية تظهر عند استخدام الميكروفون.'
