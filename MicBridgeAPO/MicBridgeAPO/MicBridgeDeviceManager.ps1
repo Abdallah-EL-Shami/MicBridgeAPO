@@ -1831,21 +1831,55 @@ $lblWarn.ForeColor = [Drawing.Color]::FromArgb(255,184,112)
 $lblWarn.Text = ''
 
 $endpointCard = New-Object Windows.Forms.Panel
-$endpointCard.Location = New-Object Drawing.Point(18,486)
-$endpointCard.Size = New-Object Drawing.Size(638,34)
+$endpointCard.Location = New-Object Drawing.Point(18,482)
+$endpointCard.Size = New-Object Drawing.Size(638,46)
 $endpointCard.BackColor = [Drawing.Color]::FromArgb(22,32,51)
 Set-RoundedCorners $endpointCard 12
 $statusTab.Controls.Add($endpointCard)
+$endpointIcon = Add-StatusIcon $endpointCard 12 10 26 'headset' ([Drawing.Color]::FromArgb(125,190,255))
+$endpointTitle = New-Object Windows.Forms.Label
+$endpointTitle.Location = New-Object Drawing.Point(48,1)
+$endpointTitle.Size = New-Object Drawing.Size(520,18)
+$endpointTitle.Font = $script:mutedFont
+$endpointTitle.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
+$endpointTitle.TextAlign = 'MiddleRight'
+$endpointTitle.Text = 'جهاز الميكروفون المطبق عليه APO'
+$endpointCard.Controls.Add($endpointTitle)
 $lblEndpoint = New-Object Windows.Forms.Label
-$endpointIcon = Add-StatusIcon $endpointCard 12 5 24 'headset' ([Drawing.Color]::FromArgb(125,190,255))
-$lblEndpoint.Location = New-Object Drawing.Point(46,2)
-$lblEndpoint.Size = New-Object Drawing.Size(570,28)
-$lblEndpoint.Font = $script:mutedFont
-$lblEndpoint.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
+$lblEndpoint.Location = New-Object Drawing.Point(48,19)
+$lblEndpoint.Size = New-Object Drawing.Size(520,24)
+$lblEndpoint.Font = $script:valueFont
+$lblEndpoint.ForeColor = [Drawing.Color]::FromArgb(220,232,250)
 $lblEndpoint.TextAlign = 'MiddleRight'
 $lblEndpoint.AutoEllipsis = $true
-$lblEndpoint.Text = 'الجهاز المرتبط فعلياً: غير متاح من المحرك'
+$lblEndpoint.Text = 'بانتظار بيانات الجهاز من المحرك'
 $endpointCard.Controls.Add($lblEndpoint)
+$endpointAppliedMark = Add-StatusIcon $endpointCard 594 11 24 'check' ([Drawing.Color]::FromArgb(75,220,160))
+$endpointAppliedMark.Visible = $false
+
+function Update-EndpointCard([string]$EndpointId,[bool]$IsFresh) {
+    $displayName = ''
+    if ($IsFresh -and -not [string]::IsNullOrWhiteSpace($EndpointId) -and $EndpointId -ne 'UNAVAILABLE') {
+        $match = @($script:cachedDevices | Where-Object {
+            [string]::Equals([string]$_.Id,$EndpointId,[StringComparison]::OrdinalIgnoreCase)
+        } | Select-Object -First 1)
+        if ($match.Count -gt 0) { $displayName = [string]$match[0].Name }
+    }
+    if ([string]::IsNullOrWhiteSpace($displayName)) {
+        if ([string]::IsNullOrWhiteSpace($EndpointId) -or $EndpointId -eq 'UNAVAILABLE') {
+            $displayName = if ($IsFresh) { 'الجهاز غير متاح من سياق APO الحالي' } else { 'لا توجد بيانات جهاز حديثة' }
+        } elseif ($IsFresh) {
+            $displayName = $EndpointId
+        } else {
+            $displayName = 'آخر معرّف جهاز أبلغ عنه APO: ' + $EndpointId
+        }
+    }
+    $lblEndpoint.Text = $displayName
+    $applied = ($null -ne $script:lastApplyResult -and
+        [string]$script:lastApplyResult.Status -eq 'Applied' -and
+        [string]::Equals([string]$script:lastApplyResult.EndpointId,$EndpointId,[StringComparison]::OrdinalIgnoreCase))
+    $endpointAppliedMark.Visible = [bool]$applied
+}
 
 $verificationCard = New-Object Windows.Forms.Panel
 $verificationCard.Location = New-Object Drawing.Point(18,580)
@@ -1943,10 +1977,10 @@ function Refresh-Ui {
         $lblState.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
         if ($h['state'] -eq 'WAITING_FOR_APO') {
             $lblStateDetail.Text = if ($enabled) { 'لم يبدأ APO بعد؛ بانتظار تحميله على جهاز الالتقاط' } else { 'المعالجة معطلة؛ بانتظار تحميل APO لعرض حالة الجهاز' }
-            $lblEndpoint.Text = 'الجهاز المرتبط فعلياً: بانتظار بيانات APO'
+            Update-EndpointCard ([string]$h['endpointId']) $false
         } else {
             $lblStateDetail.Text = if ($enabled) { 'المعالجة مفعلة؛ بانتظار تدفق صوت من تطبيق يستخدم الميكروفون' } else { 'المعالجة متوقفة بأمرك؛ يمر الصوت الأصلي' }
-            $lblEndpoint.Text = 'الجهاز المرتبط فعلياً: غير متاح — لا توجد بيانات محرك حديثة'
+            Update-EndpointCard ([string]$h['endpointId']) $false
         }
         $lblIo.Text = 'الإرسال: — | الاستقبال: —'
         $lblQuality.Text = 'لا توجد جلسة نشطة'
@@ -1961,9 +1995,9 @@ function Refresh-Ui {
         $lblStateDetail.Text = 'ملف الحالة يحتوي بيانات سابقة، لكن نبض المحرك لم يتجدد؛ تحقق من خدمة الصوت وسجل MicBridge'
         $endpointId = [string]$h['endpointId']
         if ([string]::IsNullOrWhiteSpace($endpointId) -or $endpointId -eq 'UNAVAILABLE') {
-            $lblEndpoint.Text = 'الجهاز المرتبط فعلياً: لا توجد بيانات حديثة'
+            Update-EndpointCard $endpointId $false
         } else {
-            $lblEndpoint.Text = 'آخر جهاز أبلغ عنه APO: ' + $endpointId
+            Update-EndpointCard $endpointId $false
         }
         $lblIo.Text = 'الإرسال: — | الاستقبال: —'
         $lblQuality.Text = 'بيانات الحالة قديمة'
@@ -1974,9 +2008,9 @@ function Refresh-Ui {
     }
     $endpointId = [string]$h['endpointId']
     if ([string]::IsNullOrWhiteSpace($endpointId) -or $endpointId -eq 'UNAVAILABLE') {
-        $lblEndpoint.Text = 'الجهاز المرتبط فعلياً: غير متاح من سياق APO الحالي'
+        Update-EndpointCard $endpointId $true
     } else {
-        $lblEndpoint.Text = 'الجهاز المرتبط فعلياً: ' + $endpointId
+        Update-EndpointCard $endpointId $true
     }
 
     switch ($h['state']) {
