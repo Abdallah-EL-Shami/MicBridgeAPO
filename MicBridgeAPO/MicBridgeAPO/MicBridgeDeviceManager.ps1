@@ -599,13 +599,24 @@ $iconCircle.Size = New-Object Drawing.Size(54,54)
 $iconCircle.BackColor = [Drawing.Color]::FromArgb(22,64,112)
 New-RoundedRegion $iconCircle 27
 $header.Controls.Add($iconCircle)
-$headsetIcon = New-Object Windows.Forms.Label
+$headsetIcon = New-Object Windows.Forms.Panel
 $headsetIcon.Location = New-Object Drawing.Point(2,1)
 $headsetIcon.Size = New-Object Drawing.Size(50,50)
-$headsetIcon.Text = '🎧'
-$headsetIcon.Font = New-Object Drawing.Font('Segoe UI Emoji',22)
-$headsetIcon.ForeColor = [Drawing.Color]::FromArgb(125,190,255)
-$headsetIcon.TextAlign = 'MiddleCenter'
+$headsetIcon.BackColor = [Drawing.Color]::Transparent
+$headsetIcon.Add_Paint({
+    param($sender,$paintArgs)
+    $g = $paintArgs.Graphics
+    $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $pen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(125,190,255),3.2)
+    $pen.StartCap = [Drawing.Drawing2D.LineCap]::Round
+    $pen.EndCap = [Drawing.Drawing2D.LineCap]::Round
+    $g.DrawArc($pen,12,7,26,27,180,180)
+    $g.DrawLine($pen,12,20,12,31)
+    $g.DrawLine($pen,38,20,38,31)
+    $g.DrawArc($pen,8,23,9,12,270,180)
+    $g.DrawArc($pen,33,23,9,12,90,180)
+    $pen.Dispose()
+})
 $iconCircle.Controls.Add($headsetIcon)
 
 $refresh = New-Object Windows.Forms.Button
@@ -1080,11 +1091,13 @@ function Refresh-Devices {
                 $accentPen.EndCap = [Drawing.Drawing2D.LineCap]::Round
                 $paintArgs.Graphics.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
                 $paintArgs.Graphics.FillEllipse($circleBrush,1,1,31,31)
-                $paintArgs.Graphics.DrawArc($accentPen,11,6,12,17,180,180)
-                $paintArgs.Graphics.DrawLine($accentPen,11,16,11,19)
-                $paintArgs.Graphics.DrawLine($accentPen,23,16,23,19)
-                $paintArgs.Graphics.DrawArc($accentPen,11,12,12,12,0,180)
-                $paintArgs.Graphics.DrawLine($accentPen,17,24,17,27)
+                $paintArgs.Graphics.DrawArc($accentPen,13,5,8,8,180,180)
+                $paintArgs.Graphics.DrawLine($accentPen,13,9,13,19)
+                $paintArgs.Graphics.DrawLine($accentPen,21,9,21,19)
+                $paintArgs.Graphics.DrawArc($accentPen,13,15,8,8,0,180)
+                $paintArgs.Graphics.DrawArc($accentPen,9,12,16,17,0,180)
+                $paintArgs.Graphics.DrawLine($accentPen,17,29,17,32)
+                $paintArgs.Graphics.DrawLine($accentPen,11,32,23,32)
                 $accentPen.Dispose(); $circleBrush.Dispose()
             })
             $card.Controls.Add($deviceIcon)
@@ -1634,16 +1647,38 @@ $stateCard.BackColor = [Drawing.Color]::FromArgb(20,39,49)
 $stateIcon = New-Object Windows.Forms.Panel
 $stateIcon.Location = New-Object Drawing.Point(18,10)
 $stateIcon.Size = New-Object Drawing.Size(56,56)
-$stateIcon.BackColor = [Drawing.Color]::FromArgb(24,75,87)
-Set-RoundedCorners $stateIcon 28
+$stateIcon.BackColor = [Drawing.Color]::Transparent
+$stateIcon.Tag = 'PROCESSING'
+$stateIcon.Add_Paint({
+    param($sender,$paintArgs)
+    $g = $paintArgs.Graphics
+    $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $state = [string]$sender.Tag
+    switch ($state) {
+        'PROCESSING' { $accent = [Drawing.Color]::FromArgb(65,239,190); $glow = [Drawing.Color]::FromArgb(48,65,239,190) }
+        'FALLBACK' { $accent = [Drawing.Color]::FromArgb(255,184,112); $glow = [Drawing.Color]::FromArgb(35,255,184,112) }
+        'BYPASS' { $accent = [Drawing.Color]::FromArgb(125,183,245); $glow = [Drawing.Color]::FromArgb(35,90,155,235) }
+        'DISABLED' { $accent = [Drawing.Color]::FromArgb(160,170,185); $glow = [Drawing.Color]::FromArgb(24,160,170,185) }
+        default { $accent = [Drawing.Color]::FromArgb(125,190,255); $glow = [Drawing.Color]::FromArgb(28,90,155,235) }
+    }
+    $glowPen = New-Object Drawing.Pen($glow,4.0)
+    $ringPen = New-Object Drawing.Pen($accent,1.6)
+    $ringPen2 = New-Object Drawing.Pen([Drawing.Color]::FromArgb(150,$accent.R,$accent.G,$accent.B),0.8)
+    $g.DrawEllipse($glowPen,2,2,52,52)
+    $g.DrawEllipse($ringPen,6,6,44,44)
+    $g.DrawEllipse($ringPen2,1,1,54,54)
+    $micPen = New-Object Drawing.Pen($accent,3.2)
+    $micPen.StartCap = [Drawing.Drawing2D.LineCap]::Round
+    $micPen.EndCap = [Drawing.Drawing2D.LineCap]::Round
+    $g.DrawArc($micPen,21,10,14,22,180,180)
+    $g.DrawLine($micPen,21,21,21,25)
+    $g.DrawLine($micPen,35,21,35,25)
+    $g.DrawArc($micPen,17,15,22,22,0,180)
+    $g.DrawLine($micPen,28,37,28,42)
+    $g.DrawLine($micPen,22,42,34,42)
+    $glowPen.Dispose(); $ringPen.Dispose(); $ringPen2.Dispose(); $micPen.Dispose()
+}) 
 $stateCard.Controls.Add($stateIcon)
-$stateIconGlyph = New-Object Windows.Forms.Label
-$stateIconGlyph.Dock = [Windows.Forms.DockStyle]::Fill
-$stateIconGlyph.Text = '♫'
-$stateIconGlyph.Font = New-Object Drawing.Font('Segoe UI Symbol',22,[Drawing.FontStyle]::Bold)
-$stateIconGlyph.ForeColor = [Drawing.Color]::FromArgb(103,220,239)
-$stateIconGlyph.TextAlign = [Drawing.ContentAlignment]::MiddleCenter
-$stateIcon.Controls.Add($stateIconGlyph)
 $lblState = New-CardLabel $stateCard 86 8 530 30 'value'
 $lblState.Text = 'الحالة: جارٍ قراءة حالة الصوت'
 $lblState.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
@@ -1824,31 +1859,31 @@ function Refresh-Ui {
         'PROCESSING' {
             $stateCard.BackColor = [Drawing.Color]::FromArgb(20,52,48)
             $stateIcon.BackColor = [Drawing.Color]::FromArgb(25,91,79)
-            $stateIconGlyph.ForeColor = [Drawing.Color]::FromArgb(103,239,190)
+            $stateIcon.Tag = 'PROCESSING'; $stateIcon.Invalidate()
             $lblState.Text = 'الحالة: المعالجة تعمل'; $lblState.ForeColor = [Drawing.Color]::FromArgb(65,224,174); $lblStateDetail.Text = 'تم رصد جلسة معالجة نشطة'
         }
         'FALLBACK' {
             $stateCard.BackColor = [Drawing.Color]::FromArgb(54,43,32)
             $stateIcon.BackColor = [Drawing.Color]::FromArgb(104,70,35)
-            $stateIconGlyph.ForeColor = [Drawing.Color]::FromArgb(255,184,112)
+            $stateIcon.Tag = 'FALLBACK'; $stateIcon.Invalidate()
             $lblState.Text = 'الحالة: تمرير الميكروفون الأصلي'; $lblState.ForeColor = [Drawing.Color]::FromArgb(255,184,112); $lblStateDetail.Text = 'الجسر غير نشط أو لا تصل بيانات ReaStream حديثة أو لم تُرصد معالجة صوتية فعلية'
         }
         'BYPASS' {
             $stateCard.BackColor = [Drawing.Color]::FromArgb(25,37,57)
             $stateIcon.BackColor = [Drawing.Color]::FromArgb(34,55,82)
-            $stateIconGlyph.ForeColor = [Drawing.Color]::FromArgb(151,190,230)
+            $stateIcon.Tag = 'BYPASS'; $stateIcon.Invalidate()
             $lblState.Text = 'الحالة: تمرير الميكروفون الأصلي'; $lblState.ForeColor = [Drawing.Color]::FromArgb(151,169,198); $lblStateDetail.Text = 'تم إيقاف المعالجة من واجهة MicBridge'
         }
         'DISABLED' {
             $stateCard.BackColor = [Drawing.Color]::FromArgb(31,34,42)
             $stateIcon.BackColor = [Drawing.Color]::FromArgb(53,57,68)
-            $stateIconGlyph.ForeColor = [Drawing.Color]::FromArgb(170,176,190)
+            $stateIcon.Tag = 'DISABLED'; $stateIcon.Invalidate()
             $lblState.Text = 'الحالة: المعالجة معطلة'; $lblState.ForeColor = [Drawing.Color]::FromArgb(90,100,115); $lblStateDetail.Text = 'راجع إعدادات التشغيل'
         }
         default {
             $stateCard.BackColor = [Drawing.Color]::FromArgb(22,32,51)
             $stateIcon.BackColor = [Drawing.Color]::FromArgb(34,55,82)
-            $stateIconGlyph.ForeColor = [Drawing.Color]::FromArgb(151,190,230)
+            $stateIcon.Tag = 'BYPASS'; $stateIcon.Invalidate()
             $lblState.Text = 'الحالة: ' + $h['state']; $lblState.ForeColor = [Drawing.Color]::FromArgb(75,85,99); $lblStateDetail.Text = 'حالة المحرك الصوتي'
         }
     }
