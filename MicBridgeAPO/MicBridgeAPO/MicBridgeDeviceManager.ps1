@@ -1839,7 +1839,7 @@ $lblQuality.Text = 'بانتظار بيانات الاستقبال'
 $latCard = New-Card 18 284 310 82
 $latIcon = Add-StatusIcon $latCard 14 27 26 'headset' ([Drawing.Color]::FromArgb(100,180,245))
 $lblLatTitle = New-CardLabel $latCard 48 7 250 22 'heading'
-$lblLatTitle.Text = 'مرور الصوت عبر APO'
+$lblLatTitle.Text = 'جاهزية APO وتدفق الصوت'
 $lblLat = New-CardLabel $latCard 48 34 250 30 'value'
 $lblLat.Text = 'بانتظار حالة المحرك'
 
@@ -2109,7 +2109,23 @@ function Refresh-Ui {
     $stateCard.Invalidate()
     $lblIo.Text = if ($sendOk) { ('{0:N0} حزمة مرسلة' -f $tx) } else { 'لا توجد حزم TX حديثة' }
     $lblQuality.Text = if ($receiveOk) { ('{0:N0} حزمة مستقبلة' -f $rx) } else { 'لا توجد حزم RX حديثة' }
-    if ($h['state'] -eq 'PROCESSING') {
+    # Prefer the APO's explicit readiness telemetry over inferring input
+    # availability from the high-level PROCESSING/BYPASS state. Older status
+    # files remain supported through the legacy state-based fallback.
+    if ($h.ContainsKey('apoReady') -and $h.ContainsKey('inputReady')) {
+        $apoReady = ([string]$h['apoReady'] -eq '1')
+        $inputReady = ([string]$h['inputReady'] -eq '1')
+        if (-not $apoReady) {
+            $lblLat.Text = 'APO غير جاهز'
+            $lblLat.ForeColor = [Drawing.Color]::FromArgb(255,184,112)
+        } elseif ($inputReady) {
+            $lblLat.Text = 'يستقبل إطارات صوتية'
+            $lblLat.ForeColor = [Drawing.Color]::FromArgb(65,224,174)
+        } else {
+            $lblLat.Text = 'جاهز؛ بانتظار تدفق الصوت'
+            $lblLat.ForeColor = [Drawing.Color]::FromArgb(110,177,255)
+        }
+    } elseif ($h['state'] -eq 'PROCESSING') {
         $lblLat.Text = 'نشط'
         $lblLat.ForeColor = [Drawing.Color]::FromArgb(65,224,174)
     } else {
