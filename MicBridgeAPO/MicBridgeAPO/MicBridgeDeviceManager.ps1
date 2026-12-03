@@ -1830,7 +1830,7 @@ $lblLat.Text = 'بانتظار حالة المحرك'
 $cpuCard = New-Card 346 284 310 82
 $cpuIcon = Add-StatusIcon $cpuCard 14 27 26 'signal' ([Drawing.Color]::FromArgb(105,190,255))
 $lblCpuTitle = New-CardLabel $cpuCard 48 7 250 22 'heading'
-$lblCpuTitle.Text = 'جودة الاتصال'
+$lblCpuTitle.Text = 'جودة الاتصال:'
 $lblCpu = New-CardLabel $cpuCard 48 34 250 30 'value'
 $lblCpu.Text = 'لا توجد جلسة نشطة'
 
