@@ -1828,8 +1828,10 @@ function Refresh-Ui {
     }
     $recentUnderrun = ($null -ne $script:lastUnderrunAt) -and (($now - $script:lastUnderrunAt).TotalSeconds -lt 5.0)
     $recentTransportIssue = ($null -ne $script:lastTransportIssueAt) -and (($now - $script:lastTransportIssueAt).TotalSeconds -lt 5.0)
-    if ($h['state'] -eq 'PROCESSING' -and -not $recentUnderrun -and -not $recentTransportIssue) {
+    if ($h['state'] -eq 'PROCESSING' -and $sendOk -and $receiveOk -and -not $recentUnderrun -and -not $recentTransportIssue) {
         $lblQuality.Text = 'جيدة'; $lblQuality.ForeColor = [Drawing.Color]::FromArgb(22,120,75)
+    } elseif ($h['state'] -eq 'PROCESSING' -and (-not $sendOk -or -not $receiveOk)) {
+        $lblQuality.Text = 'الاتصال غير مكتمل'; $lblQuality.ForeColor = [Drawing.Color]::FromArgb(190,105,20)
     } elseif ($h['state'] -eq 'PROCESSING') {
         $lblQuality.Text = 'متقطعة'; $lblQuality.ForeColor = [Drawing.Color]::FromArgb(190,105,20)
     } else {
