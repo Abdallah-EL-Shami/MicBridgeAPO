@@ -1716,6 +1716,7 @@ $lblTitle.Text = 'حالة MicBridge'
 $lblSubtitle = New-CardLabel $header 14 38 590 22 'muted'
 $lblSubtitle.Text = 'مراقبة الاتصال والمعالجة الصوتية في الوقت الفعلي'
 
+$script:waveActive = $false
 $stateCard = New-Card 18 102 638 76
 $stateCard.BackColor = [Drawing.Color]::FromArgb(20,39,49)
 $stateCard.Add_Paint({
@@ -1738,28 +1739,31 @@ $stateCard.Add_Paint({
     $border = New-Object Drawing.Pen($accent,1.0)
     Draw-RoundedRect $g $border 0 0 ($sender.Width-1) ($sender.Height-1) 14
     $border.Dispose()
-    $wavePen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(90,78,190,255),1.4)
-    $wavePen.StartCap = [Drawing.Drawing2D.LineCap]::Round
-    $wavePen.EndCap = [Drawing.Drawing2D.LineCap]::Round
-    $wave = [Drawing.Point[]]@(
-        (New-Object Drawing.Point(92,67)),(New-Object Drawing.Point(112,67)),
-        (New-Object Drawing.Point(124,61)),(New-Object Drawing.Point(136,70)),
-        (New-Object Drawing.Point(150,58)),(New-Object Drawing.Point(164,67)),
-        (New-Object Drawing.Point(180,67)),(New-Object Drawing.Point(196,62)),
-        (New-Object Drawing.Point(210,69)),(New-Object Drawing.Point(224,60)),
-        (New-Object Drawing.Point(238,67)),(New-Object Drawing.Point(270,67)),
-        (New-Object Drawing.Point(286,63)),(New-Object Drawing.Point(300,69)),
-        (New-Object Drawing.Point(314,58)),(New-Object Drawing.Point(328,67)),
-        (New-Object Drawing.Point(360,67)),(New-Object Drawing.Point(376,62)),
-        (New-Object Drawing.Point(390,69)),(New-Object Drawing.Point(404,60)),
-        (New-Object Drawing.Point(418,67)),(New-Object Drawing.Point(452,67)),
-        (New-Object Drawing.Point(468,63)),(New-Object Drawing.Point(482,69)),
-        (New-Object Drawing.Point(496,60)),(New-Object Drawing.Point(510,67)),
-        (New-Object Drawing.Point(544,67)),(New-Object Drawing.Point(560,63)),
-        (New-Object Drawing.Point(574,67)),(New-Object Drawing.Point(610,67))
-    )
-    $g.DrawLines($wavePen,$wave)
-    $wavePen.Dispose()
+    if ($script:waveActive) {
+        $wavePen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(90,78,190,255),1.4)
+        $wavePen.StartCap = [Drawing.Drawing2D.LineCap]::Round
+        $wavePen.EndCap = [Drawing.Drawing2D.LineCap]::Round
+        $wave = [Drawing.Point[]]@(
+            (New-Object Drawing.Point(92,67)),(New-Object Drawing.Point(112,67)),
+            (New-Object Drawing.Point(124,61)),(New-Object Drawing.Point(136,70)),
+            (New-Object Drawing.Point(150,58)),(New-Object Drawing.Point(164,67)),
+            (New-Object Drawing.Point(180,67)),(New-Object Drawing.Point(196,62)),
+            (New-Object Drawing.Point(210,69)),(New-Object Drawing.Point(224,60)),
+            (New-Object Drawing.Point(238,67)),(New-Object Drawing.Point(270,67)),
+            (New-Object Drawing.Point(286,63)),(New-Object Drawing.Point(300,69)),
+            (New-Object Drawing.Point(314,58)),(New-Object Drawing.Point(328,67)),
+            (New-Object Drawing.Point(360,67)),(New-Object Drawing.Point(376,62)),
+            (New-Object Drawing.Point(390,69)),(New-Object Drawing.Point(404,60)),
+            (New-Object Drawing.Point(418,67)),(New-Object Drawing.Point(452,67)),
+            (New-Object Drawing.Point(468,63)),(New-Object Drawing.Point(482,69)),
+            (New-Object Drawing.Point(496,60)),(New-Object Drawing.Point(510,67)),
+            (New-Object Drawing.Point(544,67)),(New-Object Drawing.Point(560,63)),
+            (New-Object Drawing.Point(574,67)),(New-Object Drawing.Point(610,67))
+        )
+        $g.DrawLines($wavePen,$wave)
+        $wavePen.Dispose()
+    
+    }
 })
 $stateIcon = New-Object Windows.Forms.Panel
 $stateIcon.Location = New-Object Drawing.Point(18,10)
@@ -1968,6 +1972,8 @@ $btn.Add_MouseEnter({ $btn.BackColor = [Drawing.Color]::FromArgb(38,135,255) })
 $btn.Add_MouseLeave({ $btn.BackColor = [Drawing.Color]::FromArgb(20,112,238) })
 
 function Refresh-Ui {
+    $script:waveActive = $false
+    $stateCard.Invalidate()
     $enabled = Get-Enabled
     if ($enabled) { $btn.Text = 'إيقاف المعالجة وتمرير الصوت الأصلي' } else { $btn.Text = 'تشغيل المعالجة' }
     $h = Read-Status
@@ -2069,6 +2075,8 @@ function Refresh-Ui {
     $sendOk = (($now - $script:lastTxAt).TotalSeconds -lt 3.0) -and ($tx -gt 0)
     $rxAgeMs = if ($h.ContainsKey('rxAgeMs')) { [double](Num $h 'rxAgeMs') } else { [double]::PositiveInfinity }
     $receiveOk = ($rx -gt 0) -and ($rxAgeMs -ge 0) -and ($rxAgeMs -lt 1500)
+    $script:waveActive = ($h['state'] -eq 'PROCESSING' -and $sendOk -and $receiveOk)
+    $stateCard.Invalidate()
     $sendText = if ($sendOk) { 'يعمل' } else { 'لا توجد بيانات' }
     $receiveText = if ($receiveOk) { 'يعمل' } else { 'لا تصل بيانات' }
     $lblIo.Text = "الإرسال: $sendText | الاستقبال: $receiveText"
