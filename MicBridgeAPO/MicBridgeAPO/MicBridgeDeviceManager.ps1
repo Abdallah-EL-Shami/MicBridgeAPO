@@ -1246,34 +1246,35 @@ $deviceTab.Controls.Add($progress)
 $verificationTimer = New-Object Windows.Forms.Timer
 $verificationTimer.Interval = 100
 $verificationTimer.Add_Tick({
-    $result = $null
-    if (-not [MicBridge.EndpointVerification]::TryTakeResult([ref]$result)) {
-        if ($null -ne $script:verificationStartedAt -and
-            ([DateTime]::UtcNow - $script:verificationStartedAt).TotalSeconds -ge $script:verificationTimeoutSeconds) {
-            $verificationTimer.Stop()
-            $script:verificationRequestedEndpointId = $null
-            $script:verificationRequestId = $null
-            $script:verificationStartedAt = $null
-            $progress.Visible = $false
-            $refresh.Enabled = $true
-            foreach ($card in $script:deviceCards) { $card.CheckBox.Enabled = $true }
-            $script:lastVerificationResult = [pscustomobject]@{
-                Status='TimedOut'
-                EndpointId=[string]@($script:selectedIds)[0]
-                Name=''
-                Detail=('انتهت مهلة التحقق بعد {0} ثانية دون استلام نتيجة من خدمة الفحص.' -f $script:verificationTimeoutSeconds)
-                FailureStage='EndpointVerification.Timeout'
-                HResult=0
-            }
-            Update-VerificationCard
-            $apply.Enabled = $false
-            $apply.Visible = $false
-            $notice.Text = [string]$script:lastVerificationResult.Detail
-            Write-UiLog -Stage 'EndpointVerification.Timeout' -Outcome 'TIMED_OUT' -Detail ('endpointId="{0}" timeoutSeconds={1}' -f ([string]$script:lastVerificationResult.EndpointId -replace '"','\\"'),$script:verificationTimeoutSeconds)
-            Update-StatusWindow
+    if ($null -ne $script:verificationStartedAt -and
+        ([DateTime]::UtcNow - $script:verificationStartedAt).TotalSeconds -ge $script:verificationTimeoutSeconds) {
+        $verificationTimer.Stop()
+        $script:verificationRequestedEndpointId = $null
+        $script:verificationRequestId = $null
+        $script:verificationStartedAt = $null
+        $progress.Visible = $false
+        $refresh.Enabled = $true
+        foreach ($card in $script:deviceCards) { $card.CheckBox.Enabled = $true }
+        $script:lastVerificationResult = [pscustomobject]@{
+            Status='TimedOut'
+            EndpointId=[string]@($script:selectedIds)[0]
+            Name=''
+            Detail=('انتهت مهلة التحقق بعد {0} ثانية دون استلام نتيجة من خدمة الفحص.' -f $script:verificationTimeoutSeconds)
+            FailureStage='EndpointVerification.Timeout'
+            HResult=0
         }
+        Update-VerificationCard
+        $apply.Enabled = $false
+        $apply.Visible = $false
+        $notice.Text = [string]$script:lastVerificationResult.Detail
+        Write-UiLog -Stage 'EndpointVerification.Timeout' -Outcome 'TIMED_OUT' -Detail ('endpointId="{0}" timeoutSeconds={1}' -f ([string]$script:lastVerificationResult.EndpointId -replace '"','\\"'),$script:verificationTimeoutSeconds)
+        Update-StatusWindow
         return
     }
+
+    $result = $null
+    if (-not [MicBridge.EndpointVerification]::TryTakeResult([ref]$result)) { return }
+
     $expectedEndpointId = [string]$script:verificationRequestedEndpointId
     $expectedRequestId = [string]$script:verificationRequestId
     if ([string]::IsNullOrWhiteSpace($expectedEndpointId) -or
@@ -1295,7 +1296,7 @@ $verificationTimer.Add_Tick({
     $apply.Visible = ([string]$result.Status -eq 'Verified')
     $apply.Enabled = ([string]$result.Status -eq 'Verified' -and $script:selectedIds.Count -eq 1 -and
         [string]::Equals([string]@($script:selectedIds)[0],[string]$result.EndpointId,[StringComparison]::OrdinalIgnoreCase))
-    Write-UiLog -Stage ([string]$result.FailureStage) -Outcome ([string]$result.Status) -Detail ('endpointId="{0}" name="{1}" HRESULT=0x{2:X8} detail="{3}"' -f ([string]$result.EndpointId -replace '"','\"'),([string]$result.Name -replace '"','\"'),[int]$result.HResult,([string]$result.Detail -replace '"','\"'))
+    Write-UiLog -Stage ([string]$result.FailureStage) -Outcome ([string]$result.Status) -Detail ('endpointId="{0}" name="{1}" HRESULT=0x{2:X8} detail="{3}"' -f ([string]$result.EndpointId -replace '"','\\"'),([string]$result.Name -replace '"','\\"'),[int]$result.HResult,([string]$result.Detail -replace '"','\\"'))
     Update-StatusWindow
     switch ([string]$result.Status) {
         'Verified' {
@@ -1311,7 +1312,7 @@ $verificationTimer.Add_Tick({
             Show-TransientNotice ('تعذر التحقق: ' + [string]$result.Detail)
         }
     }
-})
+}))
 function Start-EndpointVerification {
     if ($script:selectedIds.Count -ne 1 -or $verificationTimer.Enabled) { return }
     $requestedId = [string]@($script:selectedIds)[0]
