@@ -1795,7 +1795,8 @@ function Refresh-Ui {
     if ($null -eq $script:lastTx -or $tx -ne $script:lastTx) { $script:lastTxAt = $now }
     $script:lastTx = $tx
     $sendOk = (($now - $script:lastTxAt).TotalSeconds -lt 3.0) -and ($tx -gt 0)
-    $receiveOk = ($h['state'] -eq 'PROCESSING') -and ($rx -gt 0)
+    $rxAgeMs = [double](Num $h 'rxAgeMs' 999999999)
+    $receiveOk = ($rx -gt 0) -and ($rxAgeMs -lt 1500)
     $sendText = if ($sendOk) { 'يعمل' } else { 'لا توجد بيانات' }
     $receiveText = if ($receiveOk) { 'يعمل' } else { 'لا تصل بيانات' }
     $lblIo.Text = "الإرسال: $sendText | الاستقبال: $receiveText"
