@@ -947,6 +947,27 @@ function Refresh-Devices {
             $selectedBadge.BackColor = [Drawing.Color]::FromArgb(24,116,86)
             $selectedBadge.TextAlign = 'MiddleCenter'
             $selectedBadge.Visible = $false
+            $selectedBadge.Add_Paint({
+                param($sender,$paintArgs)
+                $g = $paintArgs.Graphics
+                $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+                $r = New-Object Drawing.Rectangle(1,1,($sender.Width-3),($sender.Height-3))
+                $d = 14
+                $p = New-Object Drawing.Drawing2D.GraphicsPath
+                $p.AddArc($r.Left,$r.Top,$d,$d,180,90)
+                $p.AddArc(($r.Right-$d),$r.Top,$d,$d,270,90)
+                $p.AddArc(($r.Right-$d),($r.Bottom-$d),$d,$d,0,90)
+                $p.AddArc($r.Left,($r.Bottom-$d),$d,$d,90,90)
+                $p.CloseFigure()
+                $b = New-Object Drawing.Drawing2D.LinearGradientBrush($r,[Drawing.Color]::FromArgb(34,157,117),[Drawing.Color]::FromArgb(18,91,72),[Drawing.Drawing2D.LinearGradientMode]::Vertical)
+                $g.FillPath($b,$p)
+                $pen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(85,102,235,184),1.0)
+                $g.DrawPath($pen,$p)
+                $flags = [Drawing.Text.TextFormatFlags]::HorizontalCenter -bor [Drawing.Text.TextFormatFlags]::VerticalCenter -bor [Drawing.Text.TextFormatFlags]::RightToLeft
+                [Windows.Forms.TextRenderer]::DrawText($g,[string]$sender.Text,$sender.Font,$r,$sender.ForeColor,$flags)
+                $pen.Dispose(); $b.Dispose(); $p.Dispose()
+            })
+            $selectedBadge.Visible = $false
             $card.Controls.Add($selectedBadge)
             Set-DeviceCardSelectionVisual -Card $card -Selected ([bool]$check.Checked)
 
