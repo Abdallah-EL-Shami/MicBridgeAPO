@@ -218,7 +218,8 @@ if ($ApplicationSetupOnly) {
         foreach ($temporaryPath in $temporaryShortcuts) {
             if (Test-Path -LiteralPath $temporaryPath -PathType Leaf) { Remove-Item -LiteralPath $temporaryPath -Force -ErrorAction SilentlyContinue }
         }
-        foreach ($item in @($replacedFiles | Select-Object -Reverse)) {
+        for ($i = $replacedFiles.Count - 1; $i -ge 0; $i--) {
+            $item = $replacedFiles[$i]
             if (Test-Path -LiteralPath $item.Destination) { Remove-Item -LiteralPath $item.Destination -Force -ErrorAction SilentlyContinue }
             if ($item.Existed -and $item.Backup -and (Test-Path -LiteralPath $item.Backup -PathType Leaf)) {
                 $parent = Split-Path -Parent $item.Destination
@@ -247,8 +248,7 @@ function Resolve-MBLogPath([string]$PrimaryPath, [string]$FallbackPath) {
     try {
         $parent = Split-Path -Parent $PrimaryPath
         if (-not (Test-Path -LiteralPath $parent -PathType Container)) { New-Item -ItemType Directory -Force -Path $parent -ErrorAction Stop | Out-Null }
-        $stream = New-Object IO.FileStream($PrimaryPath, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::Read)
-        $stream.Dispose()
+        $stream = New-Object IO.FileStream($PrimaryPath, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::Read)        $stream.Dispose()
         return $PrimaryPath
     } catch {
         try {
@@ -497,8 +497,7 @@ Add-Type @'
 using System; using System.Runtime.InteropServices;
 public class TokenPriv {
   [DllImport("advapi32.dll", SetLastError=true)] static extern bool OpenProcessToken(IntPtr h, int acc, ref IntPtr tok);
-  [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
-  [DllImport("advapi32.dll", SetLastError=true)] static extern bool LookupPrivilegeValue(string host, string name, ref long luid);
+  [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();  [DllImport("advapi32.dll", SetLastError=true)] static extern bool LookupPrivilegeValue(string host, string name, ref long luid);
   [DllImport("advapi32.dll", SetLastError=true)] static extern bool AdjustTokenPrivileges(IntPtr tok, bool dis, ref TokPriv1Luid n, int len, IntPtr prev, IntPtr rlen);
   [StructLayout(LayoutKind.Sequential, Pack=1)] struct TokPriv1Luid { public int Count; public long Luid; public int Attr; }
   public static bool Enable(string priv) {
@@ -748,7 +747,6 @@ if ($receiptFiles.Count -gt 0) {
         Write-InstallLog 'INFO' 'No MicBridge baseline or install receipt exists; proceeding as a clean install after the independent live-state audit.'
     }
 }
-
 # ---- 2) نقطة استعادة (قد تفشل، لا بأس)
 try { Checkpoint-Computer -Description 'قبل MicBridge APO' -RestorePointType MODIFY_SETTINGS -ErrorAction Stop; Write-Host 'تم إنشاء نقطة استعادة' }
 catch { Write-Warning "لم تُنشأ نقطة استعادة: $($_.Exception.Message)" }
@@ -997,8 +995,7 @@ try {
         throw 'Installed DLL destination changed to a non-file before publish.'
     } else {
         [IO.File]::Move($stagedDll,$installedDll)
-    }
-} finally {
+    }} finally {
     if (Test-Path -LiteralPath $stagedDll) { Remove-Item -LiteralPath $stagedDll -Force -ErrorAction SilentlyContinue }
 }
 $publishedDllHash = (Get-FileHash -LiteralPath $installedDll -Algorithm SHA256 -ErrorAction Stop).Hash
