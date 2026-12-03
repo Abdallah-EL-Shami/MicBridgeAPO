@@ -11,7 +11,7 @@ $deviceLauncherPath = Join-Path $packageRoot 'MicBridgeDeviceManager.bat'
 
 foreach ($path in @($uiPath,$uiLauncherPath,$devicePath,$deviceLauncherPath,$uiSetupLauncherPath)) {
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
-        throw "FAIL: required independent UI entrypoint is missing: $path"
+        throw "FAIL: required UI entrypoint or launcher is missing: $path"
     }
 }
 
@@ -42,20 +42,16 @@ if ($deviceLauncher -notmatch '(?im)^\s*start\s+""\s+powershell(?:\.exe)?\s+-NoP
     throw 'FAIL: device manager launcher must start its package-relative PowerShell entrypoint with AllSigned.'
 }
 
-if ($ui -match '(?i)GetCaptureEndpoints|IMMDeviceEnumerator|MicBridgeDeviceManager') {
-    throw 'FAIL: status UI must not depend on capture endpoint discovery or the device manager.'
+if ($ui -notmatch '(?s)\$appVersion\s*=\s*''[^'']+''.*?\$manager\s*=\s*Join-Path\s+\$PSScriptRoot\s+''MicBridgeDeviceManager\.ps1''.*?Test-Path\s+-LiteralPath\s+\$manager.*?&\s*\$manager') {
+    throw 'FAIL: legacy status UI entrypoint must validate and launch the unified Device Manager.'
 }
-if ($ui -notmatch '(?s)Refresh-Ui\s*\r?\n\[void\]\$form\.ShowDialog\(\)') {
-    throw 'FAIL: status UI must initialize and display its independent form.'
+if ($device -notmatch '(?s)\$tabs\s*=\s*New-Object\s+Windows\.Forms\.TabControl.*?\$deviceTab\.Text\s*=\s*''اختيار الأجهزة''.*?\$statusTab\.Text\s*=\s*''الحالة''.*?\$tabs\.TabPages\.Add\(\$statusTab\).*?\$tabs\.TabPages\.Add\(\$deviceTab\).*?\$form\.Controls\.Add\(\$tabs\)') {
+    throw 'FAIL: unified Device Manager must host the device-selection and live-status views as tabs in one form.'
 }
-if ($device -notmatch '(?s)\$form\.Add_Shown\(\{\s*Refresh-Devices\s*\}\)' -or
-    $device -match '(?s)\$form\.Add_Shown\(\{[^}]*Show-StatusWindow') {
-    throw 'FAIL: device manager must start independently; status is opened only on explicit request.'
-}
-if ($device -notmatch '(?s)\$statusButton\.Add_Click\(\{\s*Show-StatusWindow\s*\}\)' -or
-    $device -notmatch '(?s)\$script:statusForm\.Show\(\)' -or
-    $device -match '(?s)\$script:statusForm\.Show\(\$form\)') {
-    throw 'FAIL: status dashboard must remain an independent top-level window available from its dedicated button.'
+if ($device -notmatch '(?s)\$statusButton\.Add_Click\(\{\s*\$tabs\.SelectedTab\s*=\s*\$statusTab\s*\}\)' -or
+    $device -notmatch '(?s)\$form\.Add_Shown\(\{\s*Refresh-Devices\s*\}\)' -or
+    $device -notmatch '(?s)\[void\]\$form\.ShowDialog\(\)') {
+    throw 'FAIL: unified Device Manager must switch to the status tab on request and display both tabs in its main form.'
 }
 $refreshStart = $device.IndexOf('function Refresh-Devices',[StringComparison]::Ordinal)
 $refreshEnd = $device.IndexOf('$progress = New-Object Windows.Forms.ProgressBar',$refreshStart)
@@ -139,7 +135,7 @@ if ($manifestIndex -lt 0 -or $elevationIndex -le $manifestIndex -or $uiModeIndex
     $uiCopyIndex -le $uiModeIndex -or $shortcutIndex -le $uiCopyIndex -or $uiExitIndex -le $shortcutIndex -or $lockIndex -le $uiExitIndex) {
     throw 'FAIL: Application setup must verify the signed package, elevate, copy/hash-check the complete signed package and create shortcuts before exiting without entering the APO recovery lock.'
 }
-Write-Host 'PASS: both independent UI launchers are package-relative and AllSigned.'
-Write-Host 'PASS: status UI has no endpoint-discovery dependency.'
+Write-Host 'PASS: both UI launchers are package-relative and AllSigned; the legacy status entrypoint forwards to the unified manager.'
+Write-Host 'PASS: the unified manager hosts status and device selection in one two-tab form.'
 Write-Host 'PASS: device manager opens even when discovery fails or returns no endpoints; Apply is hidden and disabled until the selected endpoint is verified.'
 Write-Host 'PASS: Application setup installs both UIs beside the complete signed package and re-verifies it for the later Apply action.'
