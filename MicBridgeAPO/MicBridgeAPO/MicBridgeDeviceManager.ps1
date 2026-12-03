@@ -1232,12 +1232,6 @@ $timer.Add_Tick({ Refresh-Ui })
 $timer.Start()
 Refresh-Ui
 
-$timer = New-Object Windows.Forms.Timer
-$timer.Interval = 1000
-$timer.Add_Tick({ Refresh-Ui })
-$timer.Start()
-Refresh-Ui
-
 $form.Add_Shown({ Refresh-Devices })
 $form.Add_FormClosed({ $verificationTimer.Stop(); $noticeTimer.Stop(); $timer.Stop() })
 [void]$form.ShowDialog()
