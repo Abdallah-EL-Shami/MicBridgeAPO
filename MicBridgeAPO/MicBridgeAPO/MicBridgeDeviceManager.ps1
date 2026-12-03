@@ -267,6 +267,7 @@ $script:deviceCards = @()
 $script:cachedDevices = @()
 $script:lastVerificationResult = $null
 $script:lastApplyResult = $null
+$script:verificationSummaryLabel = $null
 $script:statusForm = $null
 $script:statusSummaryLabel = $null
 $script:statusDeviceList = $null
@@ -402,72 +403,28 @@ function New-RoundedRegion($control, [int]$radius) {
 }
 
 function Update-StatusWindow {
-    if ($null -eq $script:statusForm -or $script:statusForm.IsDisposed -or $null -eq $script:statusSummaryLabel) { return }
+    if ($null -eq $script:verificationSummaryLabel -or $script:verificationSummaryLabel.IsDisposed) { return }
     $result = $script:lastVerificationResult
     if ($null -eq $result) {
-        $script:statusSummaryLabel.Text = 'التحقق: لم يبدأ بعد  |  حالة APO: لم يتم تطبيقه أو تأكيد تشغيله'
+        $script:verificationSummaryLabel.Text = 'التحقق من الجهاز: لم يبدأ بعد'
+        $script:verificationSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
     } elseif ([string]$result.Status -eq 'Verifying') {
-        $script:statusSummaryLabel.Text = 'التحقق: جارٍ فحص Endpoint ID  |  حالة APO: لم يتم تطبيقه'
-    } elseif ($null -ne $script:lastApplyResult -and [string]$script:lastApplyResult.Status -eq 'Applied') {
-        $script:statusSummaryLabel.Text = 'التحقق: ناجح  |  ربط APO: تم تأكيده في Registry للجهاز المحدد'
+        $script:verificationSummaryLabel.Text = 'التحقق من الجهاز: جارٍ فحص الهوية وحالة التشغيل'
+        $script:verificationSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(110,177,255)
     } elseif ([string]$result.Status -eq 'Verified') {
-        $script:statusSummaryLabel.Text = 'التحقق: هوية الجهاز ونشاطه مؤكّدان فقط  |  ربط APO: لم يتم تأكيده بعد'
+        $script:verificationSummaryLabel.Text = ('التحقق من الجهاز: ناجح · {0} · لم يتم تطبيق APO بعد' -f [string]$result.Name)
+        $script:verificationSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(65,224,174)
     } else {
-        $script:statusSummaryLabel.Text = ('التحقق: {0}  |  حالة APO: غير مؤكدة' -f [string]$result.Status)
+        $detail = [string]$result.Detail
+        if ([string]::IsNullOrWhiteSpace($detail)) { $detail = [string]$result.Status }
+        $script:verificationSummaryLabel.Text = ('التحقق من الجهاز: {0} · {1}' -f [string]$result.Status,$detail)
+        $script:verificationSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(245,125,135)
     }
-
-    foreach ($oldControl in @($script:statusDeviceList.Controls)) { $oldControl.Dispose() }
-    $script:statusDeviceList.Controls.Clear()
-    foreach ($device in @($script:cachedDevices)) {
-        $card = New-Object Windows.Forms.Panel
-        $card.Size = New-Object Drawing.Size(510,66)
-        $card.Margin = New-Object Windows.Forms.Padding(4,4,4,3)
-        $card.BackColor = [Drawing.Color]::FromArgb(22,32,51)
-        New-RoundedRegion $card 12
-
-        $name = New-Object Windows.Forms.Label
-        $name.Location = New-Object Drawing.Point(12,5)
-        $name.Size = New-Object Drawing.Size(480,25)
-        $name.Text = [string]$device.Name
-        $name.Font = $script:headFont
-        $name.ForeColor = [Drawing.Color]::FromArgb(235,242,255)
-        $name.TextAlign = 'MiddleRight'
-        $card.Controls.Add($name)
-
-        $id = New-Object Windows.Forms.Label
-        $id.Location = New-Object Drawing.Point(12,32)
-        $id.Size = New-Object Drawing.Size(390,22)
-        $id.Text = [string]$device.Id
-        $id.Font = $script:smallFont
-        $id.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
-        $id.TextAlign = 'MiddleRight'
-        $id.AutoEllipsis = $true
-        $card.Controls.Add($id)
-
-        $state = New-Object Windows.Forms.Label
-        $state.Location = New-Object Drawing.Point(405,32)
-        $state.Size = New-Object Drawing.Size(85,22)
-        $state.TextAlign = 'MiddleRight'
-        switch ([uint32]$device.State) {
-            1 { $state.Text = 'نشط'; $state.ForeColor = [Drawing.Color]::FromArgb(65,224,174) }
-            2 { $state.Text = 'معطل'; $state.ForeColor = [Drawing.Color]::FromArgb(255,184,112) }
-            4 { $state.Text = 'غير موجود'; $state.ForeColor = [Drawing.Color]::FromArgb(245,125,135) }
-            8 { $state.Text = 'غير متصل'; $state.ForeColor = [Drawing.Color]::FromArgb(245,125,135) }
-            default { $state.Text = 'حالة أخرى'; $state.ForeColor = [Drawing.Color]::FromArgb(151,169,198) }
-        }
-        $card.Controls.Add($state)
-        $script:statusDeviceList.Controls.Add($card)
-    }
-    if ($script:cachedDevices.Count -eq 0) {
-        $empty = New-Object Windows.Forms.Label
-        $empty.Size = New-Object Drawing.Size(510,42)
-        $empty.Text = 'لا توجد أجهزة في لقطة الاكتشاف الحالية.'
-        $empty.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
-        $empty.TextAlign = 'MiddleCenter'
-        $script:statusDeviceList.Controls.Add($empty)
+    if ($null -ne $script:lastApplyResult -and [string]$script:lastApplyResult.Status -eq 'Applied') {
+        $script:verificationSummaryLabel.Text = 'التحقق من الجهاز وربط APO: تم التأكيد بنجاح'
+        $script:verificationSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(65,224,174)
     }
 }
-
 function Show-StatusWindow {
     if ($null -eq $script:statusForm -or $script:statusForm.IsDisposed) {
         $script:statusForm = New-Object Windows.Forms.Form
@@ -1134,6 +1091,23 @@ $lblEndpoint.TextAlign = 'MiddleRight'
 $lblEndpoint.AutoEllipsis = $true
 $lblEndpoint.Text = 'الجهاز المرتبط فعلياً: غير متاح من المحرك'
 $endpointCard.Controls.Add($lblEndpoint)
+
+$verificationCard = New-Object Windows.Forms.Panel
+$verificationCard.Location = New-Object Drawing.Point(18,580)
+$verificationCard.Size = New-Object Drawing.Size(538,34)
+$verificationCard.BackColor = [Drawing.Color]::FromArgb(22,32,51)
+Set-RoundedCorners $verificationCard 12
+$statusTab.Controls.Add($verificationCard)
+$script:verificationSummaryLabel = New-Object Windows.Forms.Label
+$script:verificationSummaryLabel.Location = New-Object Drawing.Point(10,2)
+$script:verificationSummaryLabel.Size = New-Object Drawing.Size(510,28)
+$script:verificationSummaryLabel.Font = $script:mutedFont
+$script:verificationSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
+$script:verificationSummaryLabel.TextAlign = 'MiddleRight'
+$script:verificationSummaryLabel.AutoEllipsis = $true
+$script:verificationSummaryLabel.Text = 'التحقق من الجهاز: لم يبدأ بعد'
+$verificationCard.Controls.Add($script:verificationSummaryLabel)
+
 
 $btn = New-Object Windows.Forms.Button
 $btn.Location = New-Object Drawing.Point(18, 532)
