@@ -48,10 +48,9 @@ if ($ui -notmatch '(?s)\$appVersion\s*=\s*''[^'']+''.*?\$manager\s*=\s*Join-Path
 if ($device -notmatch '(?s)\$tabs\s*=\s*New-Object\s+Windows\.Forms\.TabControl.*?\$deviceTab\.Text\s*=\s*''اختيار الأجهزة''.*?\$statusTab\.Text\s*=\s*''الحالة''.*?\$tabs\.TabPages\.Add\(\$statusTab\).*?\$tabs\.TabPages\.Add\(\$deviceTab\).*?\$form\.Controls\.Add\(\$tabs\)') {
     throw 'FAIL: unified Device Manager must host the device-selection and live-status views as tabs in one form.'
 }
-if ($device -notmatch '(?s)\$statusButton\.Add_Click\(\{\s*\$tabs\.SelectedTab\s*=\s*\$statusTab\s*\}\)' -or
-    $device -notmatch '(?s)\$form\.Add_Shown\(\{\s*Refresh-Devices\s*\}\)' -or
+if ($device -notmatch '(?s)\$form\.Add_Shown\(\{\s*Refresh-Devices\s*\}\)' -or
     $device -notmatch '(?s)\[void\]\$form\.ShowDialog\(\)') {
-    throw 'FAIL: unified Device Manager must switch to the status tab on request and display both tabs in its main form.'
+    throw 'FAIL: unified Device Manager must refresh devices when shown and display both tabs in its main form.'
 }
 $refreshStart = $device.IndexOf('function Refresh-Devices',[StringComparison]::Ordinal)
 $refreshEnd = $device.IndexOf('$progress = New-Object Windows.Forms.ProgressBar',$refreshStart)
@@ -136,6 +135,6 @@ if ($manifestIndex -lt 0 -or $elevationIndex -le $manifestIndex -or $uiModeIndex
     throw 'FAIL: Application setup must verify the signed package, elevate, copy/hash-check the complete signed package and create shortcuts before exiting without entering the APO recovery lock.'
 }
 Write-Host 'PASS: both UI launchers are package-relative and AllSigned; the legacy status entrypoint forwards to the unified manager.'
-Write-Host 'PASS: the unified manager hosts status and device selection in one two-tab form.'
+Write-Host 'PASS: the unified manager hosts status and device selection in one two-tab form using native TabControl navigation.'
 Write-Host 'PASS: device manager opens even when discovery fails or returns no endpoints; Apply is hidden and disabled until the selected endpoint is verified.'
 Write-Host 'PASS: Application setup installs both UIs beside the complete signed package and re-verifies it for the later Apply action.'
