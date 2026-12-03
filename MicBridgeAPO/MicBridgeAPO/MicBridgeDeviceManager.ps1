@@ -1816,7 +1816,7 @@ $lblIo.Text = 'بانتظار بيانات الإرسال'
 $qualityCard = New-Card 346 190 310 82
 $qualityIcon = Add-StatusIcon $qualityCard 14 27 26 'transfer' ([Drawing.Color]::FromArgb(78,190,255))
 $lblQualityTitle = New-CardLabel $qualityCard 48 7 250 22 'heading'
-$lblQualityTitle.Text = 'استقبال ReaStream (RX)'
+$lblQualityTitle.Text = 'الاستقبال: ReaStream (RX)'
 $lblQuality = New-CardLabel $qualityCard 48 34 250 30 'value'
 $lblQuality.Text = 'بانتظار بيانات الاستقبال'
 
