@@ -699,8 +699,20 @@ function Refresh-Devices {
             $check.Tag = $device.Id
             $check.Add_CheckedChanged({
                 param($sender,$args)
-                if ($sender.Checked) { [void]$script:selectedIds.Add([string]$sender.Tag) }
-                else { [void]$script:selectedIds.Remove([string]$sender.Tag) }
+                if ($sender.Checked) {
+                    # Keep the UI checkbox model single-select without forcing a
+                    # default device: checking another endpoint clears the prior one.
+                    foreach ($existingCard in $script:deviceCards) {
+                        if ($existingCard.CheckBox.Checked -and
+                            -not [string]::Equals([string]$existingCard.Id,[string]$sender.Tag,[StringComparison]::OrdinalIgnoreCase)) {
+                            $existingCard.CheckBox.Checked = $false
+                        }
+                    }
+                    [void]$script:selectedIds.Clear()
+                    [void]$script:selectedIds.Add([string]$sender.Tag)
+                } else {
+                    [void]$script:selectedIds.Remove([string]$sender.Tag)
+                }
                 Set-DeviceCardSelectionVisual -Card $sender.Parent -Selected ([bool]$sender.Checked)
                 # Any selection change invalidates the previous verification. The
                 # Apply action stays hidden until this exact endpoint is re-verified.
@@ -711,9 +723,7 @@ function Refresh-Devices {
                 $apply.Visible = $false
                 $countLabel.Text = ('تم تحديد {0} جهاز' -f $script:selectedIds.Count)
                 Write-UiLog -Stage 'DeviceSelection.Change' -Outcome $(if ($sender.Checked) {'SELECTED'} else {'DESELECTED'}) -Detail ('endpointId="{0}" selectedCount={1}' -f ([string]$sender.Tag -replace '"','\"'),$script:selectedIds.Count)
-                if ($script:selectedIds.Count -gt 1) {
-                    $notice.Text = 'اختر جهازاً واحداً فقط في هذه النسخة.'
-                } elseif ($script:selectedIds.Count -eq 0) {
+                if ($script:selectedIds.Count -eq 0) {
                     $notice.Text = 'لم يتم تحديد جهاز؛ يمكنك ترك الحالة دون اختيار.'
                 } else {
                     $notice.Text = 'جارٍ التحميل والتحقق من الجهاز المحدد…'
