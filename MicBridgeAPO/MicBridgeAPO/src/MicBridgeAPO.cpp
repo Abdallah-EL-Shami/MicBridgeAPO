@@ -1397,7 +1397,8 @@ private:
         const ULONGLONG lastInput = m_lastInputTick.load(std::memory_order_acquire);
         const bool inputReady = apoReady && lastInput != 0 && now - lastInput < 1500;
         const bool sendReady = active && m_sendStartup.load(std::memory_order_acquire) == 1;
-        const bool connected = configured && userEnabled && apoReady && inputReady && sendReady;
+        // Connection reflects APO/input/send readiness, independently of wet-processing enablement.
+        const bool connected = configured && apoReady && inputReady && sendReady;
         const bool wetProcessing = wetCalls > m_lastStatusWetProcessCalls;
         m_lastStatusWetProcessCalls = wetCalls;
         const ULONGLONG rxAgeMs = lastRx == 0 ? ULLONG_MAX : now - lastRx;
