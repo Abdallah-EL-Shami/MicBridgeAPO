@@ -896,14 +896,14 @@ $notice = New-Object Windows.Forms.Label
 $notice.Location = New-Object Drawing.Point(184,580)
 $notice.Size = New-Object Drawing.Size(472,34)
 $notice.Anchor = 'Bottom,Left,Right'
-$notice.Text = 'الاكتشاف والاختيار للعرض فقط؛ لم تُنفذ أي تغييرات على إعدادات الصوت.'
+$notice.Text = 'اختر جهازاً للتحقق منه؛ لن تُطبّق المعالجة إلا بعد نجاح التحقق.'
 $notice.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
 $notice.TextAlign = 'MiddleRight'
 $deviceTab.Controls.Add($notice)
 
 $noticeTimer = New-Object Windows.Forms.Timer
 $noticeTimer.Interval = 4500
-$noticeTimer.Add_Tick({ $noticeTimer.Stop(); $notice.Text = 'الاكتشاف والاختيار للعرض فقط؛ لم تُنفذ أي تغييرات على إعدادات الصوت.' })
+$noticeTimer.Add_Tick({ $noticeTimer.Stop(); $notice.Text = 'اختر جهازاً للتحقق منه؛ لن تُطبّق المعالجة إلا بعد نجاح التحقق.' })
 function Show-TransientNotice([string]$message) {
     $notice.Text = $message
     $noticeTimer.Stop()
