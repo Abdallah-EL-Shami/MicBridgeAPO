@@ -1809,7 +1809,7 @@ $lblStateDetail.Text = 'يتم تحديث البيانات تلقائياً'
 $ioCard = New-Card 18 190 310 82
 $ioIcon = Add-StatusIcon $ioCard 14 27 26 'transfer' ([Drawing.Color]::FromArgb(78,190,255))
 $lblIoTitle = New-CardLabel $ioCard 48 7 250 22 'heading'
-$lblIoTitle.Text = 'إرسال الميكروفون (TX)'
+$lblIoTitle.Text = 'الإرسال: الميكروفون (TX)'
 $lblIo = New-CardLabel $ioCard 48 34 250 30 'value'
 $lblIo.Text = 'بانتظار بيانات الإرسال'
 
