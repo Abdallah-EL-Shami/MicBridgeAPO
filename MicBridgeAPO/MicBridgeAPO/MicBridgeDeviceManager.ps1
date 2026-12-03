@@ -1498,6 +1498,10 @@ $script:lastTx = $null
 $script:lastTxAt = [DateTime]::UtcNow
 $script:lastUnderruns = $null
 $script:lastUnderrunAt = $null
+$script:lastSendErrors = $null
+$script:lastSendDrops = $null
+$script:lastReceiveDrops = $null
+$script:lastTransportIssueAt = $null
 $script:lastCpuAt = [DateTime]::UtcNow
 $script:lastCpuSeconds = $null
 $script:cpuPercent = $null
@@ -1803,8 +1807,27 @@ function Refresh-Ui {
         if ($underruns -gt $script:lastUnderruns) { $script:lastUnderrunAt = $now }
         $script:lastUnderruns = $underruns
     }
+    $sendErrors = [long](Num $h 'sendErrors')
+    $sendDrops = [long](Num $h 'sendDrops')
+    $receiveDrops = [long](Num $h 'receiveDrops')
+    if ($null -eq $script:lastSendErrors -or $sendErrors -lt $script:lastSendErrors -or
+        $null -eq $script:lastSendDrops -or $sendDrops -lt $script:lastSendDrops -or
+        $null -eq $script:lastReceiveDrops -or $receiveDrops -lt $script:lastReceiveDrops) {
+        $script:lastSendErrors = $sendErrors
+        $script:lastSendDrops = $sendDrops
+        $script:lastReceiveDrops = $receiveDrops
+    } else {
+        if ($sendErrors -gt $script:lastSendErrors -or $sendDrops -gt $script:lastSendDrops -or
+            $receiveDrops -gt $script:lastReceiveDrops) {
+            $script:lastTransportIssueAt = $now
+        }
+        $script:lastSendErrors = $sendErrors
+        $script:lastSendDrops = $sendDrops
+        $script:lastReceiveDrops = $receiveDrops
+    }
     $recentUnderrun = ($null -ne $script:lastUnderrunAt) -and (($now - $script:lastUnderrunAt).TotalSeconds -lt 5.0)
-    if ($h['state'] -eq 'PROCESSING' -and -not $recentUnderrun) {
+    $recentTransportIssue = ($null -ne $script:lastTransportIssueAt) -and (($now - $script:lastTransportIssueAt).TotalSeconds -lt 5.0)
+    if ($h['state'] -eq 'PROCESSING' -and -not $recentUnderrun -and -not $recentTransportIssue) {
         $lblQuality.Text = 'جيدة'; $lblQuality.ForeColor = [Drawing.Color]::FromArgb(22,120,75)
     } elseif ($h['state'] -eq 'PROCESSING') {
         $lblQuality.Text = 'متقطعة'; $lblQuality.ForeColor = [Drawing.Color]::FromArgb(190,105,20)
