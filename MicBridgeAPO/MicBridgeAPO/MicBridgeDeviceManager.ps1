@@ -1502,6 +1502,33 @@ $script:lastCpuAt = [DateTime]::UtcNow
 $script:lastCpuSeconds = $null
 $script:cpuPercent = $null
 
+# Create a non-audio bootstrap state only when the APO has not published status yet.
+# The APO remains the sole writer of live audio telemetry and atomically replaces this file.
+function Initialize-StatusFile {
+    if (Test-Path -LiteralPath $statusFile -PathType Leaf) { return }
+    if (-not (Test-Path -LiteralPath $dir -PathType Container)) {
+        [void](New-Item -ItemType Directory -Path $dir -Force -ErrorAction Stop)
+    }
+    $stamp = [DateTime]::UtcNow.ToFileTimeUtc()
+    $body = "ts=$stamp`r`nstate=WAITING_FOR_APO`r`nendpointId=UNAVAILABLE`r`n"
+    $stream = $null
+    try {
+        $stream = New-Object IO.FileStream($statusFile,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::ReadWrite)
+        $bytes = (New-Object Text.UTF8Encoding($false)).GetBytes($body)
+        $stream.Write($bytes,0,$bytes.Length)
+        $stream.Flush()
+        Write-UiLog -Stage 'Status.Bootstrap' -Outcome 'CREATED' -Detail 'Created WAITING_FOR_APO status because no APO telemetry file exists'
+    } catch {
+        if (-not (Test-Path -LiteralPath $statusFile -PathType Leaf)) {
+            Write-UiLog -Stage 'Status.Bootstrap' -Outcome 'FAILED' -Detail $_.Exception.ToString()
+            throw
+        }
+    } finally {
+        if ($null -ne $stream) { $stream.Dispose() }
+    }
+}
+Initialize-StatusFile
+
 function Read-Status {
     $h = @{}
     try {
@@ -1709,16 +1736,21 @@ function Refresh-Ui {
         try { $age = ([DateTime]::UtcNow - [DateTime]::FromFileTimeUtc([int64]$h['ts'])).TotalSeconds; $fresh = ($age -lt 3.5) } catch {}
     }
     $lblWarn.Text = ''
-    if (-not $fresh -or $h['state'] -eq 'IDLE') {
-        $lblState.Text = 'الحالة: انتظار استخدام الميكروفون'
-        $lblState.ForeColor = [Drawing.Color]::FromArgb(75,85,99)
-        $lblStateDetail.Text = if ($enabled) { 'المعالجة مفعلة؛ بانتظار تدفق صوت من تطبيق يستخدم الميكروفون' } else { 'المعالجة متوقفة بأمرك؛ يمر الصوت الأصلي' }
+    if (-not $fresh -or $h['state'] -eq 'IDLE' -or $h['state'] -eq 'WAITING_FOR_APO') {
+        $lblState.Text = 'الحالة: انتظار اتصال محرك APO'
+        $lblState.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
+        if ($h['state'] -eq 'WAITING_FOR_APO') {
+            $lblStateDetail.Text = if ($enabled) { 'لم يبدأ APO بعد؛ بانتظار تحميله على جهاز الالتقاط' } else { 'المعالجة معطلة؛ بانتظار تحميل APO لعرض حالة الجهاز' }
+            $lblEndpoint.Text = 'الجهاز المرتبط فعلياً: بانتظار بيانات APO'
+        } else {
+            $lblStateDetail.Text = if ($enabled) { 'المعالجة مفعلة؛ بانتظار تدفق صوت من تطبيق يستخدم الميكروفون' } else { 'المعالجة متوقفة بأمرك؛ يمر الصوت الأصلي' }
+            $lblEndpoint.Text = 'الجهاز المرتبط فعلياً: غير متاح — لا توجد بيانات محرك حديثة'
+        }
         $lblIo.Text = 'الإرسال: — | الاستقبال: —'
         $lblQuality.Text = 'لا توجد جلسة نشطة'
         $lblLat.Text = '—'
         $lblCpu.Text = '—'
         $lblFmt.Text = '—'
-        $lblEndpoint.Text = 'الجهاز المرتبط فعلياً: غير متاح — لا توجد بيانات محرك حديثة'
         return
     }
     $endpointId = [string]$h['endpointId']
