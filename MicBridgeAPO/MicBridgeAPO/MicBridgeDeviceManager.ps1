@@ -533,7 +533,9 @@ $tabs.Add_DrawItem({
     $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
     $selected = ($sender.SelectedIndex -eq $e.Index)
     $surface = if ($selected) { [Drawing.Color]::FromArgb(25,42,66) } else { [Drawing.Color]::FromArgb(11,19,34) }
-    $g.FillRectangle((New-Object Drawing.SolidBrush($surface)),$bounds)
+    $tabBrush = New-Object Drawing.SolidBrush($surface)
+    $g.FillRectangle($tabBrush,$bounds)
+    $tabBrush.Dispose()
 
     $iconX = $bounds.Right - 27
     $iconY = $bounds.Top + [int]($bounds.Height / 2)
@@ -557,7 +559,7 @@ $tabs.Add_DrawItem({
         $gearPoints = New-Object 'System.Collections.Generic.List[Drawing.PointF]'
         $gearRadii = [single[]]@(10.5,10.5,14.0,14.0)
         for ($i = 0; $i -lt 32; $i++) {
-            $angle = ((-$90.0 + ($i * 11.25)) * [Math]::PI / 180.0)
+            $angle = ((-90.0 + ($i * 11.25)) * [Math]::PI / 180.0)
             $radius = $gearRadii[$i % 4]
             $gearPoints.Add((New-Object Drawing.PointF(
                 [single]($iconX + ([Math]::Cos($angle) * $radius)),
