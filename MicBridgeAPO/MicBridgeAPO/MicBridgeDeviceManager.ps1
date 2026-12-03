@@ -1795,8 +1795,8 @@ function Refresh-Ui {
     if ($null -eq $script:lastTx -or $tx -ne $script:lastTx) { $script:lastTxAt = $now }
     $script:lastTx = $tx
     $sendOk = (($now - $script:lastTxAt).TotalSeconds -lt 3.0) -and ($tx -gt 0)
-    $rxAgeMs = [double](Num $h 'rxAgeMs' 999999999)
-    $receiveOk = ($rx -gt 0) -and ($rxAgeMs -lt 1500)
+    $rxAgeMs = if ($h.ContainsKey('rxAgeMs')) { [double](Num $h 'rxAgeMs') } else { [double]::PositiveInfinity }
+    $receiveOk = ($rx -gt 0) -and ($rxAgeMs -ge 0) -and ($rxAgeMs -lt 1500)
     $sendText = if ($sendOk) { 'يعمل' } else { 'لا توجد بيانات' }
     $receiveText = if ($receiveOk) { 'يعمل' } else { 'لا تصل بيانات' }
     $lblIo.Text = "الإرسال: $sendText | الاستقبال: $receiveText"
@@ -1836,12 +1836,17 @@ function Refresh-Ui {
         $lblQuality.Text = 'غير مستقرة'; $lblQuality.ForeColor = [Drawing.Color]::FromArgb(190,105,20)
     }
 
-    $lat = (Num $h 'bufMs') + (Num $h 'blockMs')
-    $lblLat.Text = ('{0:N0} ms' -f $lat)
+    if ($h.ContainsKey('bufMs') -and $h.ContainsKey('blockMs')) {
+        $lat = (Num $h 'bufMs') + (Num $h 'blockMs')
+        if ($lat -gt 0) { $lblLat.Text = ('{0:N0} ms' -f $lat) } else { $lblLat.Text = '—' }
+    } else { $lblLat.Text = '—' }
     Update-AudioDgCpu
     if ($null -ne $script:cpuPercent) { $lblCpu.Text = ('{0:N1}%' -f $script:cpuPercent) }
     else { $lblCpu.Text = 'غير متاح' }
-    $lblFmt.Text = ('{0:N0} Hz  ·  {1:N0} قناة' -f (Num $h 'rate'), (Num $h 'ch'))
+    $rate = Num $h 'rate'
+    $channels = Num $h 'ch'
+    if ($rate -gt 0 -and $channels -gt 0) { $lblFmt.Text = ('{0:N0} Hz  ·  {1:N0} قناة' -f $rate, $channels) }
+    else { $lblFmt.Text = '—' }
     if ($h['bind'] -eq '0') { $lblWarn.Text = 'تعذر فتح منفذ الاستقبال؛ راجع سجل الصوت.' }
 }
 $btn.Add_Click({
