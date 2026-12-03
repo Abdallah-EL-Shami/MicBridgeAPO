@@ -810,6 +810,17 @@ function Refresh-Devices {
             $check = New-Object Windows.Forms.CheckBox
             $check.Location = New-Object Drawing.Point(555,18)
             $check.Size = New-Object Drawing.Size(30,34)
+            $check.Text = ''
+            $check.Appearance = [Windows.Forms.Appearance]::Normal
+            $check.FlatStyle = [Windows.Forms.FlatStyle]::Flat
+            $check.UseVisualStyleBackColor = $false
+            $check.BackColor = [Drawing.Color]::FromArgb(22,32,51)
+            $check.ForeColor = [Drawing.Color]::FromArgb(65,224,174)
+            $check.FlatAppearance.BorderColor = [Drawing.Color]::FromArgb(91,119,153)
+            $check.FlatAppearance.BorderSize = 1
+            $check.FlatAppearance.CheckedBackColor = [Drawing.Color]::FromArgb(24,116,86)
+            $check.FlatAppearance.MouseDownBackColor = [Drawing.Color]::FromArgb(35,92,79)
+            $check.FlatAppearance.MouseOverBackColor = [Drawing.Color]::FromArgb(31,54,72)
             $check.Checked = $script:selectedIds.Contains([string]$device.Id)
             $check.Tag = $device.Id
             $check.Add_CheckedChanged({
