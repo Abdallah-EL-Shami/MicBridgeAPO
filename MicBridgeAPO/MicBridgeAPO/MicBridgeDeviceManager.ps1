@@ -622,6 +622,32 @@ $deviceCountBar.Location = New-Object Drawing.Point(18,158)
 $deviceCountBar.Size = New-Object Drawing.Size(638,42)
 $deviceCountBar.BackColor = [Drawing.Color]::FromArgb(16,27,45)
 New-RoundedRegion $deviceCountBar 12
+$deviceCountBar.Add_Paint({
+    param($sender,$paintArgs)
+    $g = $paintArgs.Graphics
+    $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $rect = New-Object Drawing.Rectangle(1,1,($sender.Width - 3),($sender.Height - 3))
+    $path = New-Object Drawing.Drawing2D.GraphicsPath
+    $radius = 12
+    $diameter = $radius * 2
+    $path.AddArc($rect.Left,$rect.Top,$diameter,$diameter,180,90)
+    $path.AddArc(($rect.Right - $diameter),$rect.Top,$diameter,$diameter,270,90)
+    $path.AddArc(($rect.Right - $diameter),($rect.Bottom - $diameter),$diameter,$diameter,0,90)
+    $path.AddArc($rect.Left,($rect.Bottom - $diameter),$diameter,$diameter,90,90)
+    $path.CloseFigure()
+    $fill = New-Object Drawing.Drawing2D.LinearGradientBrush(
+        $rect,
+        [Drawing.Color]::FromArgb(24,40,66),
+        [Drawing.Color]::FromArgb(13,23,41),
+        [Drawing.Drawing2D.LinearGradientMode]::Vertical
+    )
+    $border = New-Object Drawing.Pen([Drawing.Color]::FromArgb(65,91,132),1.0)
+    $g.FillPath($fill,$path)
+    $g.DrawPath($border,$path)
+    $border.Dispose()
+    $fill.Dispose()
+    $path.Dispose()
+})
 $deviceTab.Controls.Add($deviceCountBar)
 $deviceSectionTitle = New-Object Windows.Forms.Label
 $deviceSectionTitle.Location = New-Object Drawing.Point(18,6)
