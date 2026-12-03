@@ -933,7 +933,7 @@ function Set-RoundedCorners($control, [int]$radius = 16) {
 }
 function New-Card([int]$x,[int]$y,[int]$w,[int]$h) {
     $p = New-Object Windows.Forms.Panel
-    $p.Location = New-Object Drawing.Point($x,($y + 48))
+    $p.Location = New-Object Drawing.Point($x,$y)
     $p.Size = New-Object Drawing.Size($w,$h)
     $p.BackColor = [Drawing.Color]::FromArgb(22,32,51)
     $p.Padding = New-Object Windows.Forms.Padding(12)
