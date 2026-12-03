@@ -1085,9 +1085,14 @@ function Refresh-Devices {
             $list.Controls.Add($card)
             $script:deviceCards += [pscustomobject]@{ Id=$device.Id; CheckBox=$check }
         }
-        $countLabel.Text = ('تم العثور على {0} جهاز التقاط · المحدد: {1}' -f $devices.Count,$script:selectedIds.Count)
-        if ($devices.Count -eq 0) { $notice.Text = 'لم يتم العثور على أجهزة التقاط.' }
-        else { $notice.Text = 'اختر الجهاز يدوياً. لا توجد اختيارات افتراضية.' }
+        $activeDeviceCount = @($devices | Where-Object { [uint32]$_.State -eq 1 }).Count
+        $countLabel.Text = ('تم العثور على {0} جهاز نشط · المحدد: {1}' -f $activeDeviceCount,$script:selectedIds.Count)
+        if ($activeDeviceCount -eq 0) {
+            if ($devices.Count -eq 0) { $notice.Text = 'لم يتم العثور على أجهزة التقاط.' }
+            else { $notice.Text = 'لا توجد أجهزة التقاط نشطة حالياً؛ الأجهزة المعطلة أو غير المتصلة لا تظهر في القائمة.' }
+        } else {
+            $notice.Text = 'اختر الجهاز يدوياً. لا توجد اختيارات افتراضية.'
+        }
     } catch {
         $script:cachedDevices = @()
         $hr = $_.Exception.HResult
