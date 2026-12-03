@@ -520,6 +520,69 @@ $statusTab.UseVisualStyleBackColor = $false
 [void]$tabs.TabPages.Add($deviceTab)
 $form.Controls.Add($tabs)
 
+# Custom tab headers: ECG waveform for Status and a solid gear for Device Selection.
+# These are drawn directly by WinForms so the gear's center remains truly transparent.
+$tabs.DrawMode = [Windows.Forms.TabDrawMode]::OwnerDrawFixed
+$tabs.SizeMode = [Windows.Forms.TabSizeMode]::Fixed
+$tabs.ItemSize = New-Object Drawing.Size(170,38)
+$tabs.Add_DrawItem({
+    param($sender,$e)
+    $page = $sender.TabPages[$e.Index]
+    $bounds = $e.Bounds
+    $g = $e.Graphics
+    $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $selected = ($sender.SelectedIndex -eq $e.Index)
+    $surface = if ($selected) { [Drawing.Color]::FromArgb(25,42,66) } else { [Drawing.Color]::FromArgb(11,19,34) }
+    $g.FillRectangle((New-Object Drawing.SolidBrush($surface)),$bounds)
+
+    $iconX = $bounds.Right - 27
+    $iconY = $bounds.Top + [int]($bounds.Height / 2)
+    if ($page.Text -eq 'الحالة') {
+        $wavePen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(93,202,255),2.5)
+        $wavePen.StartCap = [Drawing.Drawing2D.LineCap]::Round
+        $wavePen.EndCap = [Drawing.Drawing2D.LineCap]::Round
+        $wavePoints = [Drawing.Point[]]@(
+            (New-Object Drawing.Point(($iconX-13),$iconY)),
+            (New-Object Drawing.Point(($iconX-8),$iconY)),
+            (New-Object Drawing.Point(($iconX-4),($iconY-8))),
+            (New-Object Drawing.Point($iconX,($iconY+8))),
+            (New-Object Drawing.Point(($iconX+4),($iconY-3))),
+            (New-Object Drawing.Point(($iconX+8),$iconY)),
+            (New-Object Drawing.Point(($iconX+13),$iconY))
+        )
+        $g.DrawLines($wavePen,$wavePoints)
+        $wavePen.Dispose()
+    } elseif ($page.Text -eq 'اختيار الأجهزة') {
+        $gearPath = New-Object Drawing.Drawing2D.GraphicsPath([Drawing.Drawing2D.FillMode]::Alternate)
+        $gearPoints = New-Object 'System.Collections.Generic.List[Drawing.PointF]'
+        $gearRadii = [single[]]@(10.5,10.5,14.0,14.0)
+        for ($i = 0; $i -lt 32; $i++) {
+            $angle = ((-$90.0 + ($i * 11.25)) * [Math]::PI / 180.0)
+            $radius = $gearRadii[$i % 4]
+            $gearPoints.Add((New-Object Drawing.PointF(
+                [single]($iconX + ([Math]::Cos($angle) * $radius)),
+                [single]($iconY + ([Math]::Sin($angle) * $radius))
+            )))
+        }
+        $gearPath.AddPolygon($gearPoints.ToArray())
+        $gearPath.AddEllipse([single]($iconX-4.4),[single]($iconY-4.4),[single]8.8,[single]8.8)
+        $gearBrush = New-Object Drawing.SolidBrush([Drawing.Color]::White)
+        $g.FillPath($gearBrush,$gearPath)
+        $gearBrush.Dispose()
+        $gearPath.Dispose()
+    }
+
+    $textRect = New-Object Drawing.RectangleF(($bounds.Left+7),$bounds.Top,($bounds.Width-43),$bounds.Height)
+    $format = New-Object Drawing.StringFormat
+    $format.Alignment = [Drawing.StringAlignment]::Far
+    $format.LineAlignment = [Drawing.StringAlignment]::Center
+    $format.FormatFlags = [Drawing.StringFormatFlags]::DirectionRightToLeft
+    $textBrush = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(235,242,255))
+    $g.DrawString($page.Text,$sender.Font,$textBrush,$textRect,$format)
+    $textBrush.Dispose()
+    $format.Dispose()
+})
+
 function New-RoundedRegion($control, [int]$radius) {
     $handler = {
         param($sender, $args)
