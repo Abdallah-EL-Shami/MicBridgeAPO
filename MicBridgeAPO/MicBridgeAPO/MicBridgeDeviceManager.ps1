@@ -1843,7 +1843,7 @@ $endpointTitle.Size = New-Object Drawing.Size(520,18)
 $endpointTitle.Font = $script:mutedFont
 $endpointTitle.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
 $endpointTitle.TextAlign = 'MiddleRight'
-$endpointTitle.Text = 'جهاز الميكروفون المطبق عليه APO'
+$endpointTitle.Text = 'الجهاز المرتبط فعلياً بـ APO'
 $endpointCard.Controls.Add($endpointTitle)
 $lblEndpoint = New-Object Windows.Forms.Label
 $lblEndpoint.Location = New-Object Drawing.Point(48,19)
