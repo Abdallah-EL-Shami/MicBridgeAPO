@@ -1714,6 +1714,20 @@ $script:apoStatusSummaryLabel.AutoEllipsis = $true
 $script:apoStatusSummaryLabel.Text = 'حالة APO: لم يتم تطبيقه أو تأكيد تشغيله'
 $verificationCard.Controls.Add($script:apoStatusSummaryLabel)
 
+$footerCard = New-Object Windows.Forms.Panel
+$footerCard.Location = New-Object Drawing.Point(18,646)
+$footerCard.Size = New-Object Drawing.Size(638,24)
+$footerCard.BackColor = [Drawing.Color]::FromArgb(18,27,44)
+Set-RoundedCorners $footerCard 8
+$statusTab.Controls.Add($footerCard)
+$lblLastUpdate = New-Object Windows.Forms.Label
+$lblLastUpdate.Location = New-Object Drawing.Point(8,1)
+$lblLastUpdate.Size = New-Object Drawing.Size(620,22)
+$lblLastUpdate.Font = $script:mutedFont
+$lblLastUpdate.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
+$lblLastUpdate.TextAlign = 'MiddleRight'
+$lblLastUpdate.Text = 'آخر تحديث: بانتظار بيانات المحرك'
+$footerCard.Controls.Add($lblLastUpdate)
 
 $btn = New-Object Windows.Forms.Button
 $btn.Location = New-Object Drawing.Point(18, 532)
@@ -1736,8 +1750,19 @@ function Refresh-Ui {
     if ($enabled) { $btn.Text = 'إيقاف المعالجة وتمرير الصوت الأصلي' } else { $btn.Text = 'تشغيل المعالجة' }
     $h = Read-Status
     $fresh = $false
+    $statusAge = $null
     if ($h.ContainsKey('ts')) {
-        try { $age = ([DateTime]::UtcNow - [DateTime]::FromFileTimeUtc([int64]$h['ts'])).TotalSeconds; $fresh = ($age -lt 3.5) } catch {}
+        try {
+            $statusAge = ([DateTime]::UtcNow - [DateTime]::FromFileTimeUtc([int64]$h['ts'])).TotalSeconds
+            $fresh = ($statusAge -ge 0 -and $statusAge -lt 3.5)
+        } catch {}
+    }
+    if ($null -eq $statusAge) {
+        $lblLastUpdate.Text = 'آخر تحديث: لا تتوفر بيانات زمنية'
+    } elseif ($fresh) {
+        $lblLastUpdate.Text = 'آخر تحديث: الآن'
+    } else {
+        $lblLastUpdate.Text = 'آخر تحديث: منذ ' + [Math]::Max(0,[Math]::Floor($statusAge)).ToString($inv) + ' ثانية'
     }
     $lblWarn.Text = ''
     if ($h['state'] -eq 'WAITING_FOR_APO' -or $h['state'] -eq 'IDLE') {
