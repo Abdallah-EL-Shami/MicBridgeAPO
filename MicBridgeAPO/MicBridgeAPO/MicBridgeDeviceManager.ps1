@@ -58,6 +58,117 @@ function Write-UiLog {
 Write-UiLog -Stage 'UI.Startup' -Outcome 'ENTER' -Detail ('script={0}; logPath={1}' -f $PSCommandPath,$script:uiLogPath)
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
+if (-not ('MicBridge.ThemedCheckBox' -as [type])) {
+    Add-Type -ReferencedAssemblies System.Windows.Forms,System.Drawing -TypeDefinition @'
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Windows.Forms;
+
+namespace MicBridge {
+    public sealed class ThemedCheckBox : CheckBox {
+        private bool hover;
+        private bool pressed;
+
+        public ThemedCheckBox() {
+            SetStyle(ControlStyles.UserPaint |
+                     ControlStyles.AllPaintingInWmPaint |
+                     ControlStyles.OptimizedDoubleBuffer |
+                     ControlStyles.ResizeRedraw, true);
+            AutoSize = false;
+            Text = String.Empty;
+            Appearance = Appearance.Normal;
+            FlatStyle = FlatStyle.Flat;
+            UseVisualStyleBackColor = false;
+            BackColor = Color.Transparent;
+            TabStop = true;
+        }
+
+        protected override void OnMouseEnter(EventArgs e) {
+            hover = true;
+            Invalidate();
+            base.OnMouseEnter(e);
+        }
+
+        protected override void OnMouseLeave(EventArgs e) {
+            hover = false;
+            pressed = false;
+            Invalidate();
+            base.OnMouseLeave(e);
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e) {
+            if (e.Button == MouseButtons.Left) pressed = true;
+            Invalidate();
+            base.OnMouseDown(e);
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e) {
+            pressed = false;
+            Invalidate();
+            base.OnMouseUp(e);
+        }
+
+        protected override void OnEnabledChanged(EventArgs e) {
+            Invalidate();
+            base.OnEnabledChanged(e);
+        }
+
+        protected override void OnPaint(PaintEventArgs e) {
+            Color surface = Parent != null ? Parent.BackColor : Color.FromArgb(22, 32, 51);
+            e.Graphics.Clear(surface);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            int side = 18;
+            int x = (Width - side) / 2;
+            int y = (Height - side) / 2;
+            Rectangle box = new Rectangle(x, y, side, side);
+            RectangleF fillRect = new RectangleF(x + 0.5f, y + 0.5f, side - 1f, side - 1f);
+            using (GraphicsPath path = new GraphicsPath()) {
+                int d = 5;
+                path.AddArc(box.Left, box.Top, d, d, 180, 90);
+                path.AddArc(box.Right - d, box.Top, d, d, 270, 90);
+                path.AddArc(box.Right - d, box.Bottom - d, d, d, 0, 90);
+                path.AddArc(box.Left, box.Bottom - d, d, d, 90, 90);
+                path.CloseFigure();
+
+                Color fill = Checked
+                    ? (pressed ? Color.FromArgb(18, 91, 72) : Color.FromArgb(24, 116, 86))
+                    : (pressed ? Color.FromArgb(35, 55, 72) : (hover ? Color.FromArgb(31, 54, 72) : Color.FromArgb(15, 26, 43)));
+                Color border = Checked
+                    ? Color.FromArgb(105, 235, 184)
+                    : (hover ? Color.FromArgb(125, 157, 193) : Color.FromArgb(91, 119, 153));
+                if (!Enabled) {
+                    fill = Color.FromArgb(35, 42, 54);
+                    border = Color.FromArgb(75, 86, 103);
+                }
+                using (SolidBrush brush = new SolidBrush(fill))
+                    e.Graphics.FillPath(brush, path);
+                using (Pen pen = new Pen(border, 1.25f))
+                    e.Graphics.DrawPath(pen, path);
+            }
+
+            if (Checked) {
+                using (Pen tick = new Pen(Enabled ? Color.FromArgb(235, 255, 247) : Color.FromArgb(145, 160, 155), 2.2f)) {
+                    tick.StartCap = LineCap.Round;
+                    tick.EndCap = LineCap.Round;
+                    e.Graphics.DrawLines(tick, new Point[] {
+                        new Point(x + 4, y + 9),
+                        new Point(x + 7, y + 12),
+                        new Point(x + 14, y + 5)
+                    });
+                }
+            }
+
+            if (Focused && ShowFocusCues) {
+                Rectangle focus = new Rectangle(x - 3, y - 3, side + 6, side + 6);
+                ControlPaint.DrawFocusRectangle(e.Graphics, focus, ForeColor, surface);
+            }
+        }
+    }
+}
+'@
+}
+
 if (-not ('MicBridge.NativeScrollBar' -as [type])) {
     Add-Type -TypeDefinition @'
 using System;
@@ -852,7 +963,7 @@ function Refresh-Devices {
             })
             $card.Controls.Add($deviceIcon)
 
-            $check = New-Object Windows.Forms.CheckBox
+            $check = New-Object MicBridge.ThemedCheckBox
             $check.Location = New-Object Drawing.Point(555,18)
             $check.Size = New-Object Drawing.Size(30,34)
             $check.Text = ''
