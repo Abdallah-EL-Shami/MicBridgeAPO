@@ -1636,6 +1636,21 @@ function New-CardLabel($parent,[int]$x,[int]$y,[int]$w,[int]$h,[string]$fontKind
     return $l
 }
 
+function Draw-RoundedRect($Graphics,[Drawing.Pen]$Pen,[int]$X,[int]$Y,[int]$Width,[int]$Height,[int]$Radius) {
+    $diameter = [Math]::Max(1,[Math]::Min($Radius * 2,[Math]::Min($Width,$Height)))
+    $path = New-Object Drawing.Drawing2D.GraphicsPath
+    try {
+        $path.AddArc($X,$Y,$diameter,$diameter,180,90)
+        $path.AddArc(($X + $Width - $diameter),$Y,$diameter,$diameter,270,90)
+        $path.AddArc(($X + $Width - $diameter),($Y + $Height - $diameter),$diameter,$diameter,0,90)
+        $path.AddArc($X,($Y + $Height - $diameter),$diameter,$diameter,90,90)
+        $path.CloseFigure()
+        $Graphics.DrawPath($Pen,$path)
+    } finally {
+        $path.Dispose()
+    }
+}
+
 function Add-StatusIcon($parent,[int]$x,[int]$y,[int]$size,[string]$kind,[Drawing.Color]$accent) {
     $icon = New-Object Windows.Forms.Panel
     $icon.Location = New-Object Drawing.Point($x,$y)
@@ -1682,8 +1697,8 @@ function Add-StatusIcon($parent,[int]$x,[int]$y,[int]$size,[string]$kind,[Drawin
                 $g.DrawEllipse($p,3,3,20,20); $g.FillEllipse($b,12,7,2.5,2.5); $g.DrawLine($p,13,11,13,18)
             }
             'headset' {
-                $g.DrawArc($p,4,3,18,19,180,180); $g.DrawRoundedRectangle($p,3,12,5,8,2)
-                $g.DrawRoundedRectangle($p,18,12,5,8,2)
+                $g.DrawArc($p,4,3,18,19,180,180); Draw-RoundedRect $g $p 3 12 5 8 2
+                Draw-RoundedRect $g $p 18 12 5 8 2
             }
             'check' {
                 $g.DrawEllipse($p,2,2,22,22); $g.DrawLines($p,[Drawing.Point[]]@((New-Object Drawing.Point(7,13)),(New-Object Drawing.Point(11,17)),(New-Object Drawing.Point(19,8))))
@@ -1721,7 +1736,7 @@ $stateCard.Add_Paint({
         default { [Drawing.Color]::FromArgb(70,125,190,255) }
     }
     $border = New-Object Drawing.Pen($accent,1.0)
-    $g.DrawRoundedRectangle($border,0,0,$sender.Width-1,$sender.Height-1,14)
+    Draw-RoundedRect $g $border 0 0 ($sender.Width-1) ($sender.Height-1) 14
     $border.Dispose()
     $wavePen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(90,78,190,255),1.4)
     $wavePen.StartCap = [Drawing.Drawing2D.LineCap]::Round
