@@ -736,6 +736,1234 @@ $deviceListScrollBarTimer.Add_Tick({
 })
 $deviceListScrollBarTimer.Start()
 
+$verificationCard = New-Object Windows.Forms.Panel
+$verificationCard.Location = New-Object Drawing.Point(18,492)
+$verificationCard.Size = New-Object Drawing.Size(638,80)
+$verificationCard.BackColor = [Drawing.Color]::FromArgb(23,39,57)
+New-RoundedRegion $verificationCard 16
+$verificationCard.Add_Paint({
+    param($sender,$paintArgs)
+    $state = if ($null -eq $script:lastVerificationResult) { 'Initial' } else { [string]$script:lastVerificationResult.Status }
+    switch ($state) {
+        'Verified' {
+            $gradientStart = [Drawing.Color]::FromArgb(20,75,59)
+            $gradientEnd = [Drawing.Color]::FromArgb(13,43,39)
+            $borderColor = [Drawing.Color]::FromArgb(39,190,139)
+        }
+        'Verifying' {
+            $gradientStart = [Drawing.Color]::FromArgb(24,61,91)
+            $gradientEnd = [Drawing.Color]::FromArgb(15,35,61)
+            $borderColor = [Drawing.Color]::FromArgb(65,145,230)
+        }
+        'Initial' {
+            $gradientStart = [Drawing.Color]::FromArgb(27,43,63)
+            $gradientEnd = [Drawing.Color]::FromArgb(17,29,47)
+            $borderColor = [Drawing.Color]::FromArgb(55,75,105)
+        }
+        default {
+            $gradientStart = [Drawing.Color]::FromArgb(82,39,52)
+            $gradientEnd = [Drawing.Color]::FromArgb(45,25,38)
+            $borderColor = [Drawing.Color]::FromArgb(190,75,91)
+        }
+    }
+    $g = $paintArgs.Graphics
+    $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $rect = New-Object Drawing.Rectangle(2,2,($sender.Width - 5),($sender.Height - 5))
+    $path = New-Object Drawing.Drawing2D.GraphicsPath
+    $diameter = 28
+    $path.AddArc($rect.Left,$rect.Top,$diameter,$diameter,180,90)
+    $path.AddArc(($rect.Right - $diameter),$rect.Top,$diameter,$diameter,270,90)
+    $path.AddArc(($rect.Right - $diameter),($rect.Bottom - $diameter),$diameter,$diameter,0,90)
+    $path.AddArc($rect.Left,($rect.Bottom - $diameter),$diameter,$diameter,90,90)
+    $path.CloseFigure()
+    $brush = New-Object Drawing.Drawing2D.LinearGradientBrush($rect,$gradientStart,$gradientEnd,[Drawing.Drawing2D.LinearGradientMode]::Vertical)
+    $g.FillPath($brush,$path)
+    $brush.Dispose()
+    $pen = New-Object Drawing.Pen($borderColor,1.5)
+    $g.DrawPath($pen,$path)
+    $pen.Dispose()
+    $path.Dispose()
+})
+$deviceTab.Controls.Add($verificationCard)
+$verificationIconCircle = New-Object Windows.Forms.Panel
+$verificationIconCircle.Location = New-Object Drawing.Point(16,14)
+$verificationIconCircle.Size = New-Object Drawing.Size(52,52)
+$verificationIconCircle.BackColor = [Drawing.Color]::FromArgb(37,61,78)
+New-RoundedRegion $verificationIconCircle 26
+$verificationCard.Controls.Add($verificationIconCircle)
+$verificationCardIcon = New-Object Windows.Forms.Label
+$verificationCardIcon.Location = New-Object Drawing.Point(0,0)
+$verificationCardIcon.Size = New-Object Drawing.Size(52,52)
+$verificationCardIcon.Tag = 'Initial'
+            $verificationCardIcon.Invalidate()
+$verificationCardIcon.Font = New-Object Drawing.Font('Segoe UI Symbol',25)
+$verificationCardIcon.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
+$verificationCardIcon.TextAlign = 'MiddleCenter'
+$verificationCardIcon.Text = ''
+$verificationCardIcon.BackColor = [Drawing.Color]::Transparent
+$verificationCardIcon.Add_Paint({
+    param($sender,$paintArgs)
+    $g = $paintArgs.Graphics
+    $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $state = [string]$sender.Tag
+    switch ($state) {
+        'Verified' {
+            $pen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(245,255,250),4.2)
+            $pen.StartCap = [Drawing.Drawing2D.LineCap]::Round
+            $pen.EndCap = [Drawing.Drawing2D.LineCap]::Round
+            $g.DrawLines($pen,@((New-Object Drawing.Point(13,27)),(New-Object Drawing.Point(22,36)),(New-Object Drawing.Point(40,16))))
+            $pen.Dispose()
+        }
+        'Verifying' {
+            $brush = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(150,205,255))
+            $g.FillEllipse($brush,22,22,8,8)
+            $brush.Dispose()
+        }
+        'Error' {
+            $pen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(255,220,225),4)
+            $pen.StartCap = [Drawing.Drawing2D.LineCap]::Round
+            $pen.EndCap = [Drawing.Drawing2D.LineCap]::Round
+            $g.DrawLine($pen,18,18,34,34)
+            $g.DrawLine($pen,34,18,18,34)
+            $pen.Dispose()
+        }
+        default {
+            $pen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(151,169,198),2)
+            $g.DrawEllipse($pen,17,17,18,18)
+            $pen.Dispose()
+        }
+    }
+})
+$verificationIconCircle.Controls.Add($verificationCardIcon)
+$verificationCardTitle = New-Object Windows.Forms.Label
+$verificationCardTitle.Location = New-Object Drawing.Point(82,12)
+$verificationCardTitle.Size = New-Object Drawing.Size(536,30)
+$verificationCardTitle.Text = 'لم يتم التحقق بعد'
+$verificationCardTitle.Font = $script:headFont
+$verificationCardTitle.ForeColor = [Drawing.Color]::FromArgb(220,232,250)
+$verificationCardTitle.TextAlign = 'MiddleRight'
+$verificationCard.Controls.Add($verificationCardTitle)
+$verificationCardSubtitle = New-Object Windows.Forms.Label
+$verificationCardSubtitle.Location = New-Object Drawing.Point(82,43)
+$verificationCardSubtitle.Size = New-Object Drawing.Size(536,25)
+$verificationCardSubtitle.Text = 'حدد ميكروفونًا لبدء فحص هويته وحالته'
+$verificationCardSubtitle.Font = $script:smallFont
+$verificationCardSubtitle.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
+$verificationCardSubtitle.TextAlign = 'MiddleRight'
+$verificationCardSubtitle.AutoEllipsis = $true
+$verificationCard.Controls.Add($verificationCardSubtitle)
+$script:verificationToolTip = New-Object Windows.Forms.ToolTip
+$script:verificationToolTip.AutoPopDelay = 15000
+$script:verificationToolTip.InitialDelay = 450
+$script:verificationToolTip.ReshowDelay = 150
+
+function Update-VerificationCard {
+    $result = $script:lastVerificationResult
+    $state = if ($null -eq $result) { 'Initial' } else { [string]$result.Status }
+    switch ($state) {
+        'Verifying' {
+            $verificationCard.BackColor = [Drawing.Color]::FromArgb(20,43,70)
+            $verificationIconCircle.BackColor = [Drawing.Color]::FromArgb(35,75,116)
+            $verificationCardIcon.Tag = 'Verifying'
+            $verificationCardIcon.Invalidate()
+            $verificationCardIcon.ForeColor = [Drawing.Color]::FromArgb(110,177,255)
+            $verificationCardTitle.Text = 'جارٍ التحقق من الجهاز'
+            $verificationCardSubtitle.Text = 'يتم فحص هوية الميكروفون وحالة تشغيله'
+            $verificationCardTitle.ForeColor = [Drawing.Color]::FromArgb(220,236,255)
+        }
+        'Verified' {
+            if ($null -ne $script:lastApplyResult -and [string]$script:lastApplyResult.Status -eq 'Applied') {
+                $verificationCardTitle.Text = 'تم التحقق وتطبيق APO بنجاح'
+                $verificationCardSubtitle.Text = 'تم تأكيد ربط المعالجة بالجهاز المحدد'
+            } else {
+                $verificationCardTitle.Text = 'تم التحقق بنجاح'
+                $verificationCardSubtitle.Text = 'الجهاز جاهز للتطبيق'
+            }
+            $verificationCard.BackColor = [Drawing.Color]::FromArgb(18,54,48)
+            $verificationIconCircle.BackColor = [Drawing.Color]::FromArgb(24,116,86)
+            $verificationCardIcon.Tag = 'Verified'
+            $verificationCardIcon.Invalidate()
+            $verificationCardIcon.ForeColor = [Drawing.Color]::FromArgb(235,255,246)
+            $verificationCardTitle.ForeColor = [Drawing.Color]::FromArgb(65,224,174)
+            $verificationCardSubtitle.ForeColor = [Drawing.Color]::FromArgb(245,248,255)
+        }
+        'Initial' {
+            $verificationCard.BackColor = [Drawing.Color]::FromArgb(23,39,57)
+            $verificationIconCircle.BackColor = [Drawing.Color]::FromArgb(37,61,78)
+            $verificationCardIcon.Tag = 'Initial'
+            $verificationCardIcon.Text = ''
+            $verificationCardIcon.Invalidate()
+            $verificationCardIcon.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
+            $verificationCardTitle.Text = 'لم يتم التحقق بعد'
+            $verificationCardSubtitle.Text = 'حدد ميكروفونًا لبدء فحص هويته وحالته'
+            $verificationCardTitle.ForeColor = [Drawing.Color]::FromArgb(220,232,250)
+            $verificationCardSubtitle.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
+        }
+        default {
+            $verificationCard.BackColor = [Drawing.Color]::FromArgb(62,31,42)
+            $verificationIconCircle.BackColor = [Drawing.Color]::FromArgb(119,45,58)
+            $verificationCardIcon.Tag = 'Error'
+            $verificationCardIcon.Invalidate()
+            $verificationCardIcon.ForeColor = [Drawing.Color]::FromArgb(255,139,150)
+            $verificationCardTitle.Text = 'تعذّر التحقق من الجهاز'
+            $detail = [string]$result.Detail
+            if ([string]::IsNullOrWhiteSpace($detail)) { $detail = [string]$result.Status }
+            $verificationCardSubtitle.Text = $detail
+            $verificationCardTitle.ForeColor = [Drawing.Color]::FromArgb(255,220,225)
+            $verificationCardSubtitle.ForeColor = [Drawing.Color]::FromArgb(255,190,198)
+        }
+    }
+    if ($null -ne $script:verificationToolTip) {
+        $script:verificationToolTip.SetToolTip($verificationCardSubtitle,[string]$verificationCardSubtitle.Text)
+    }
+}
+
+$notice = New-Object Windows.Forms.Label
+$notice.Location = New-Object Drawing.Point(184,580)
+$notice.Size = New-Object Drawing.Size(472,34)
+$notice.Anchor = 'Bottom,Left,Right'
+$notice.Text = 'اختر جهازاً للتحقق منه؛ لن تُطبّق المعالجة إلا بعد نجاح التحقق.'
+$notice.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
+$notice.TextAlign = 'MiddleRight'
+$deviceTab.Controls.Add($notice)
+
+$noticeTimer = New-Object Windows.Forms.Timer
+$noticeTimer.Interval = 4500
+$noticeTimer.Add_Tick({ $noticeTimer.Stop(); $notice.Text = 'اختر جهازاً للتحقق منه؛ لن تُطبّق المعالجة إلا بعد نجاح التحقق.' })
+function Show-TransientNotice([string]$message) {
+    $notice.Text = $message
+    $noticeTimer.Stop()
+    $noticeTimer.Start()
+}
+
+$apply = New-Object Windows.Forms.Button
+$apply.Text = '✓  تطبيق المعالجة على الجهاز'
+$apply.Location = New-Object Drawing.Point(18,644)
+$apply.Size = New-Object Drawing.Size(638,54)
+$apply.Anchor = 'Bottom,Left,Right'
+$apply.Enabled = $false
+$apply.FlatStyle = 'Flat'
+$apply.FlatAppearance.BorderSize = 0
+$apply.BackColor = [Drawing.Color]::FromArgb(20,139,101)
+$apply.ForeColor = [Drawing.Color]::White
+$apply.FlatAppearance.MouseOverBackColor = [Drawing.Color]::FromArgb(29,164,119)
+$apply.FlatAppearance.MouseDownBackColor = [Drawing.Color]::FromArgb(14,111,80)
+$apply.Font = New-Object Drawing.Font('Segoe UI Semibold',10)
+New-RoundedRegion $apply 12
+$apply.Tag = 'Normal'
+$apply.Add_MouseEnter({ $apply.Tag = 'Hover'; $apply.Invalidate() })
+$apply.Add_MouseLeave({ $apply.Tag = 'Normal'; $apply.Invalidate() })
+$apply.Add_MouseDown({ param($sender,$args) if ($args.Button -eq [Windows.Forms.MouseButtons]::Left) { $apply.Tag = 'Pressed'; $apply.Invalidate() } })
+$apply.Add_MouseUp({ $apply.Tag = 'Hover'; $apply.Invalidate() })
+$apply.Add_EnabledChanged({ $apply.Invalidate() })
+$apply.Add_Paint({
+    param($sender,$paintArgs)
+    $g = $paintArgs.Graphics
+    $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $rect = New-Object Drawing.Rectangle(1,1,($sender.Width - 3),($sender.Height - 3))
+    if ($rect.Width -le 0 -or $rect.Height -le 0) { return }
+    $path = New-Object Drawing.Drawing2D.GraphicsPath
+    $radius = 12
+    $diameter = $radius * 2
+    $path.AddArc($rect.Left,$rect.Top,$diameter,$diameter,180,90)
+    $path.AddArc(($rect.Right - $diameter),$rect.Top,$diameter,$diameter,270,90)
+    $path.AddArc(($rect.Right - $diameter),($rect.Bottom - $diameter),$diameter,$diameter,0,90)
+    $path.AddArc($rect.Left,($rect.Bottom - $diameter),$diameter,$diameter,90,90)
+    $path.CloseFigure()
+    $state = [string]$sender.Tag
+    if (-not $sender.Enabled) {
+        $top = [Drawing.Color]::FromArgb(42,57,70)
+        $bottom = [Drawing.Color]::FromArgb(29,40,52)
+        $edge = [Drawing.Color]::FromArgb(62,82,96)
+        $textColor = [Drawing.Color]::FromArgb(137,157,171)
+    } elseif ($state -eq 'Pressed') {
+        $top = [Drawing.Color]::FromArgb(12,105,77)
+        $bottom = [Drawing.Color]::FromArgb(9,78,61)
+        $edge = [Drawing.Color]::FromArgb(67,202,151)
+        $textColor = [Drawing.Color]::FromArgb(7,35,29)
+    } elseif ($state -eq 'Hover') {
+        $top = [Drawing.Color]::FromArgb(38,177,128)
+        $bottom = [Drawing.Color]::FromArgb(17,132,96)
+        $edge = [Drawing.Color]::FromArgb(112,247,193)
+        $textColor = [Drawing.Color]::FromArgb(7,35,29)
+    } else {
+        $top = [Drawing.Color]::FromArgb(28,158,113)
+        $bottom = [Drawing.Color]::FromArgb(14,112,83)
+        $edge = [Drawing.Color]::FromArgb(73,210,158)
+        $textColor = [Drawing.Color]::FromArgb(7,35,29)
+    }
+    $brush = New-Object Drawing.Drawing2D.LinearGradientBrush($rect,$top,$bottom,[Drawing.Drawing2D.LinearGradientMode]::Vertical)
+    $pen = New-Object Drawing.Pen($edge,1.2)
+    $g.FillPath($brush,$path)
+    $g.DrawPath($pen,$path)
+    $brush.Dispose()
+    $pen.Dispose()
+    $path.Dispose()
+    $flags = [Windows.Forms.TextFormatFlags]::HorizontalCenter -bor [Windows.Forms.TextFormatFlags]::VerticalCenter -bor [Windows.Forms.TextFormatFlags]::RightToLeft -bor [Windows.Forms.TextFormatFlags]::NoPadding
+    [Windows.Forms.TextRenderer]::DrawText($g,$sender.Text,$sender.Font,$rect,$textColor,$flags)
+})
+$deviceTab.Controls.Add($apply)
+
+function Refresh-Devices {
+    Write-UiLog -Stage 'DeviceDiscovery.Refresh' -Outcome 'ENTER' -Detail 'Enumerating capture endpoints; no system settings are modified.'
+    $script:lastVerificationResult = $null
+    $script:lastApplyResult = $null
+    Update-VerificationCard
+    $script:cachedDevices = @()
+    $refresh.Enabled = $false
+    $apply.Enabled = $false
+    $apply.Visible = $false
+    $list.Controls.Clear()
+    $script:deviceCards = @()
+    $notice.Text = 'جارٍ تعداد أجهزة الالتقاط…'
+    $form.Refresh()
+    $enumerationSucceeded = $false
+    try {
+        $devices = @([MicBridge.DeviceDiscovery]::GetCaptureEndpoints())
+        Write-UiLog -Stage 'DeviceDiscovery.GetCaptureEndpoints' -Outcome 'SUCCESS' -Detail ('count={0}' -f $devices.Count)
+        foreach ($device in $devices) {
+            Write-UiLog -Stage 'DeviceDiscovery.Endpoint' -Outcome 'DATA' -Detail ('endpointId="{0}" name="{1}" state={2} nameReadError="{3}"' -f ([string]$device.Id -replace '"','\"'),([string]$device.Name -replace '"','\"'),[uint32]$device.State,([string]$device.NameReadError -replace '"','\"'))
+        }
+        $script:cachedDevices = @($devices)
+        $enumerationSucceeded = $true
+        $newAvailable = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+        foreach ($device in $devices) { [void]$newAvailable.Add([string]$device.Id) }
+        $script:activeIds = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+        foreach ($activeDevice in @($devices | Where-Object { [uint32]$_.State -eq 1 })) { [void]$script:activeIds.Add([string]$activeDevice.Id) }
+        foreach ($oldId in @($script:selectedIds)) {
+            if (-not $script:activeIds.Contains($oldId)) {
+                [void]$script:selectedIds.Remove($oldId)
+                Write-UiLog -Stage 'DeviceDiscovery.Selection' -Outcome 'CLEARED' -Detail ('Previously selected endpoint is no longer active: endpointId="{0}"' -f $oldId)
+            }
+        }
+        $script:availableIds = $newAvailable
+        foreach ($device in @($devices | Where-Object { [uint32]$_.State -eq 1 })) {
+            $card = New-Object Windows.Forms.Panel
+            $card.Size = New-Object Drawing.Size(600,76)
+            $card.Margin = New-Object Windows.Forms.Padding(5,5,5,3)
+            $card.BackColor = [Drawing.Color]::FromArgb(22,32,51)
+            New-RoundedRegion $card 14
+            $card.Add_Paint({
+                param($sender,$paintArgs)
+                $selected = ($sender.Tag -eq $true)
+                $g = $paintArgs.Graphics
+                $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+                $rect = New-Object Drawing.Rectangle(2,2,($sender.Width - 5),($sender.Height - 5))
+                $radius = 14
+                $diameter = $radius * 2
+                $outline = New-Object Drawing.Drawing2D.GraphicsPath
+                $outline.AddArc($rect.Left,$rect.Top,$diameter,$diameter,180,90)
+                $outline.AddArc(($rect.Right-$diameter),$rect.Top,$diameter,$diameter,270,90)
+                $outline.AddArc(($rect.Right-$diameter),($rect.Bottom-$diameter),$diameter,$diameter,0,90)
+                $outline.AddArc($rect.Left,($rect.Bottom-$diameter),$diameter,$diameter,90,90)
+                $outline.CloseFigure()
+                $fillStart = if ($selected) { [Drawing.Color]::FromArgb(25,72,59) } else { [Drawing.Color]::FromArgb(27,42,65) }
+                $fillEnd = if ($selected) { [Drawing.Color]::FromArgb(15,43,43) } else { [Drawing.Color]::FromArgb(17,27,46) }
+                $cardBrush = New-Object Drawing.Drawing2D.LinearGradientBrush($rect,$fillStart,$fillEnd,[Drawing.Drawing2D.LinearGradientMode]::Vertical)
+                $g.FillPath($cardBrush,$outline)
+                $cardBrush.Dispose()
+                if ($selected) {
+                    $glowPen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(34,65,224,174),5.0)
+                    $g.DrawPath($glowPen,$outline)
+                    $glowPen.Dispose()
+                }
+                $borderColor = if ($selected) { [Drawing.Color]::FromArgb(65,224,174) } else { [Drawing.Color]::FromArgb(55,75,105) }
+                $borderWidth = if ($selected) { 1.8 } else { 1.0 }
+                $borderPen = New-Object Drawing.Pen($borderColor,$borderWidth)
+                $g.DrawPath($borderPen,$outline)
+                $borderPen.Dispose()
+                $outline.Dispose()
+            })
+
+            # Custom device icon matching the dark blue / active green card theme.
+            $deviceIcon = New-Object Windows.Forms.Panel
+            $deviceIcon.Name = 'deviceIcon'
+            $deviceIcon.Location = New-Object Drawing.Point(18,20)
+            $deviceIcon.Size = New-Object Drawing.Size(34,34)
+            $deviceIcon.BackColor = [Drawing.Color]::Transparent
+            $deviceIcon.Add_Paint({
+                param($sender,$paintArgs)
+                $isSelected = ($sender.Parent.Tag -eq $true)
+                $accent = if ($isSelected) { [Drawing.Color]::FromArgb(65,224,174) } else { [Drawing.Color]::FromArgb(91,151,210) }
+                $circleBrush = New-Object Drawing.SolidBrush($(if ($isSelected) { [Drawing.Color]::FromArgb(35,91,75) } else { [Drawing.Color]::FromArgb(29,55,86) }))
+                $accentPen = New-Object Drawing.Pen($accent,2.0)
+                $accentPen.StartCap = [Drawing.Drawing2D.LineCap]::Round
+                $accentPen.EndCap = [Drawing.Drawing2D.LineCap]::Round
+                $paintArgs.Graphics.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+                $paintArgs.Graphics.FillEllipse($circleBrush,1,1,31,31)
+                $paintArgs.Graphics.DrawArc($accentPen,13,5,8,8,180,180)
+                $paintArgs.Graphics.DrawLine($accentPen,13,9,13,19)
+                $paintArgs.Graphics.DrawLine($accentPen,21,9,21,19)
+                $paintArgs.Graphics.DrawArc($accentPen,13,15,8,8,0,180)
+                $paintArgs.Graphics.DrawArc($accentPen,9,12,16,17,0,180)
+                $paintArgs.Graphics.DrawLine($accentPen,17,29,17,32)
+                $paintArgs.Graphics.DrawLine($accentPen,11,32,23,32)
+                $accentPen.Dispose(); $circleBrush.Dispose()
+            })
+            $card.Controls.Add($deviceIcon)
+
+            $check = New-Object MicBridge.ThemedCheckBox
+            $check.Location = New-Object Drawing.Point(555,18)
+            $check.Size = New-Object Drawing.Size(30,34)
+            $check.Text = ''
+            $check.Appearance = [Windows.Forms.Appearance]::Normal
+            $check.FlatStyle = [Windows.Forms.FlatStyle]::Flat
+            $check.UseVisualStyleBackColor = $false
+            $check.BackColor = [Drawing.Color]::FromArgb(22,32,51)
+            $check.ForeColor = [Drawing.Color]::FromArgb(65,224,174)
+            $check.FlatAppearance.BorderColor = [Drawing.Color]::FromArgb(91,119,153)
+            $check.FlatAppearance.BorderSize = 1
+            $check.FlatAppearance.CheckedBackColor = [Drawing.Color]::FromArgb(24,116,86)
+            $check.FlatAppearance.MouseDownBackColor = [Drawing.Color]::FromArgb(35,92,79)
+            $check.FlatAppearance.MouseOverBackColor = [Drawing.Color]::FromArgb(31,54,72)
+            $check.Checked = $script:selectedIds.Contains([string]$device.Id)
+            $check.Tag = $device.Id
+            $check.Add_CheckedChanged({
+                param($sender,$args)
+                if ($sender.Checked) {
+                    # Keep the UI checkbox model single-select without forcing a
+                    # default device: checking another endpoint clears the prior one.
+                    foreach ($existingCard in $script:deviceCards) {
+                        if ($existingCard.CheckBox.Checked -and
+                            -not [string]::Equals([string]$existingCard.Id,[string]$sender.Tag,[StringComparison]::OrdinalIgnoreCase)) {
+                            $existingCard.CheckBox.Checked = $false
+                        }
+                    }
+                    [void]$script:selectedIds.Clear()
+                    [void]$script:selectedIds.Add([string]$sender.Tag)
+                } else {
+                    [void]$script:selectedIds.Remove([string]$sender.Tag)
+                }
+                Set-DeviceCardSelectionVisual -Card $sender.Parent -Selected ([bool]$sender.Checked)
+                # Any selection change invalidates the previous verification. The
+                # Apply action stays hidden until this exact endpoint is re-verified.
+                $script:lastVerificationResult = $null
+                Update-VerificationCard
+                $script:lastApplyResult = $null
+                $apply.Enabled = $false
+                $apply.Visible = $false
+                $countLabel.Text = ('تم تحديد {0} جهاز' -f $script:selectedIds.Count)
+                Write-UiLog -Stage 'DeviceSelection.Change' -Outcome $(if ($sender.Checked) {'SELECTED'} else {'DESELECTED'}) -Detail ('endpointId="{0}" selectedCount={1}' -f ([string]$sender.Tag -replace '"','\"'),$script:selectedIds.Count)
+                if ($script:selectedIds.Count -eq 0) {
+                    $notice.Text = 'لم يتم تحديد جهاز؛ يمكنك ترك الحالة دون اختيار.'
+                } else {
+                    $notice.Text = 'جارٍ التحميل والتحقق من الجهاز المحدد…'
+                    Start-EndpointVerification
+                }
+                Update-StatusWindow
+            })
+            $card.Controls.Add($check)
+
+            $name = New-Object Windows.Forms.Label
+            $name.Location = New-Object Drawing.Point(62,10)
+            $name.Size = New-Object Drawing.Size(350,27)
+            $name.Text = [string]$device.Name
+            $name.Font = $script:headFont
+            $name.ForeColor = [Drawing.Color]::FromArgb(235,242,255)
+            $name.TextAlign = 'MiddleRight'
+            $card.Controls.Add($name)
+
+            $identity = New-Object Windows.Forms.Label
+            $identity.Location = New-Object Drawing.Point(62,39)
+            $identity.Size = New-Object Drawing.Size(350,25)
+            $identity.Text = [string]$device.Id
+            $identity.Font = $script:smallFont
+            $identity.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
+            $identity.TextAlign = 'MiddleRight'
+            $identity.AutoEllipsis = $true
+            $deviceState = New-Object Windows.Forms.Label
+            $deviceState.Location = New-Object Drawing.Point(465,39)
+            $deviceState.Size = New-Object Drawing.Size(75,25)
+            $deviceState.TextAlign = 'MiddleRight'
+            switch ([uint32]$device.State) {
+                1 { $deviceState.Text = 'نشط'; $deviceState.ForeColor = [Drawing.Color]::FromArgb(65,224,174) }
+                2 { $deviceState.Text = 'معطل'; $deviceState.ForeColor = [Drawing.Color]::FromArgb(255,184,112) }
+                4 { $deviceState.Text = 'غير موجود'; $deviceState.ForeColor = [Drawing.Color]::FromArgb(245,125,135) }
+                8 { $deviceState.Text = 'غير متصل'; $deviceState.ForeColor = [Drawing.Color]::FromArgb(245,125,135) }
+                default { $deviceState.Text = 'حالة أخرى'; $deviceState.ForeColor = [Drawing.Color]::FromArgb(151,169,198) }
+            }
+            $card.Controls.Add($deviceState)
+
+            $tip = New-Object Windows.Forms.ToolTip
+            $tip.SetToolTip($identity,[string]$device.Id)
+            $card.Controls.Add($identity)
+
+            $selectedBadge = New-Object Windows.Forms.Label
+            $selectedBadge.Name = 'selectedBadge'
+            $selectedBadge.Location = New-Object Drawing.Point(438,8)
+            $selectedBadge.Size = New-Object Drawing.Size(104,25)
+            $selectedBadge.Font = $script:smallFont
+            $selectedBadge.ForeColor = [Drawing.Color]::FromArgb(225,255,245)
+            $selectedBadge.BackColor = [Drawing.Color]::FromArgb(24,116,86)
+            $selectedBadge.TextAlign = 'MiddleCenter'
+            $selectedBadge.Visible = $false
+            $selectedBadge.Add_Paint({
+                param($sender,$paintArgs)
+                $g = $paintArgs.Graphics
+                $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+                $r = New-Object Drawing.Rectangle(1,1,($sender.Width-3),($sender.Height-3))
+                $d = 14
+                $p = New-Object Drawing.Drawing2D.GraphicsPath
+                $p.AddArc($r.Left,$r.Top,$d,$d,180,90)
+                $p.AddArc(($r.Right-$d),$r.Top,$d,$d,270,90)
+                $p.AddArc(($r.Right-$d),($r.Bottom-$d),$d,$d,0,90)
+                $p.AddArc($r.Left,($r.Bottom-$d),$d,$d,90,90)
+                $p.CloseFigure()
+                $b = New-Object Drawing.Drawing2D.LinearGradientBrush($r,[Drawing.Color]::FromArgb(34,157,117),[Drawing.Color]::FromArgb(18,91,72),[Drawing.Drawing2D.LinearGradientMode]::Vertical)
+                $g.FillPath($b,$p)
+                $pen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(85,102,235,184),1.0)
+                $g.DrawPath($pen,$p)
+                $flags = [Drawing.Text.TextFormatFlags]::HorizontalCenter -bor [Drawing.Text.TextFormatFlags]::VerticalCenter -bor [Drawing.Text.TextFormatFlags]::RightToLeft
+                [Windows.Forms.TextRenderer]::DrawText($g,[string]$sender.Text,$sender.Font,$r,$sender.ForeColor,$flags)
+                $pen.Dispose(); $b.Dispose(); $p.Dispose()
+            })
+            $selectedBadge.Visible = $false
+            $card.Controls.Add($selectedBadge)
+            Set-DeviceCardSelectionVisual -Card $card -Selected ([bool]$check.Checked)
+
+            $list.Controls.Add($card)
+            $script:deviceCards += [pscustomobject]@{ Id=$device.Id; CheckBox=$check }
+        }
+        $activeDeviceCount = @($devices | Where-Object { [uint32]$_.State -eq 1 }).Count
+        $countLabel.Text = ('تم العثور على {0} جهاز نشط · المحدد: {1}' -f $activeDeviceCount,$script:selectedIds.Count)
+        if ($activeDeviceCount -eq 0) {
+            if ($devices.Count -eq 0) { $notice.Text = 'لم يتم العثور على أجهزة التقاط.' }
+            else { $notice.Text = 'لا توجد أجهزة التقاط نشطة حالياً؛ الأجهزة المعطلة أو غير المتصلة لا تظهر في القائمة.' }
+        } else {
+            $notice.Text = 'اختر الجهاز يدوياً. لا توجد اختيارات افتراضية.'
+        }
+    } catch {
+        $script:cachedDevices = @()
+        $hr = $_.Exception.HResult
+        Write-UiLog -Stage 'DeviceDiscovery.GetCaptureEndpoints' -Outcome 'FAIL' -Detail ('type={0} HRESULT=0x{1:X8} message="{2}"' -f $_.Exception.GetType().FullName,$hr,$_.Exception.Message)
+        $notice.Text = 'تعذر تعداد الأجهزة: ' + $_.Exception.Message
+        $countLabel.Text = 'فشل اكتشاف الأجهزة'
+    } finally {
+        $refresh.Enabled = $true
+        # Discovery is not verification. Keep Apply unavailable until the
+        # asynchronous Endpoint ID re-check returns Verified.
+        $apply.Enabled = $false
+        $apply.Visible = $false
+        Update-StatusWindow
+    }
+}
+$progress = New-Object Windows.Forms.ProgressBar
+$progress.Location = New-Object Drawing.Point(18,620)
+$progress.Size = New-Object Drawing.Size(638,12)
+$progress.Anchor = 'Bottom,Left,Right'
+$progress.Style = 'Marquee'
+$progress.MarqueeAnimationSpeed = 28
+$progress.Visible = $false
+$deviceTab.Controls.Add($progress)
+
+$verificationTimer = New-Object Windows.Forms.Timer
+$verificationTimer.Interval = 100
+$verificationTimer.Add_Tick({
+    if ($null -ne $script:verificationStartedAt -and
+        ([DateTime]::UtcNow - $script:verificationStartedAt).TotalSeconds -ge $script:verificationTimeoutSeconds) {
+        $verificationTimer.Stop()
+        $script:verificationRequestedEndpointId = $null
+        $script:verificationRequestId = $null
+        $script:verificationStartedAt = $null
+        $progress.Visible = $false
+        $refresh.Enabled = $true
+        foreach ($card in $script:deviceCards) { $card.CheckBox.Enabled = $true }
+        $script:lastVerificationResult = [pscustomobject]@{
+            Status='TimedOut'
+            EndpointId=[string]@($script:selectedIds)[0]
+            Name=''
+            Detail=('انتهت مهلة التحقق بعد {0} ثانية دون استلام نتيجة من خدمة الفحص.' -f $script:verificationTimeoutSeconds)
+            FailureStage='EndpointVerification.Timeout'
+            HResult=0
+        }
+        Update-VerificationCard
+        $apply.Enabled = $false
+        $apply.Visible = $false
+        $notice.Text = [string]$script:lastVerificationResult.Detail
+        Write-UiLog -Stage 'EndpointVerification.Timeout' -Outcome 'TIMED_OUT' -Detail ('endpointId="{0}" timeoutSeconds={1}' -f ([string]$script:lastVerificationResult.EndpointId -replace '"','\\"'),$script:verificationTimeoutSeconds)
+        Update-StatusWindow
+        return
+    }
+
+    $result = $null
+    if (-not [MicBridge.EndpointVerification]::TryTakeResult([ref]$result)) { return }
+
+    $expectedEndpointId = [string]$script:verificationRequestedEndpointId
+    $expectedRequestId = [string]$script:verificationRequestId
+    if ([string]::IsNullOrWhiteSpace($expectedEndpointId) -or
+        -not [string]::Equals($expectedEndpointId,[string]$result.EndpointId,[StringComparison]::OrdinalIgnoreCase) -or
+        [string]::IsNullOrWhiteSpace($expectedRequestId) -or
+        -not [string]::Equals($expectedRequestId,[string]$result.RequestId,[StringComparison]::OrdinalIgnoreCase)) {
+        Write-UiLog -Stage 'DeviceVerification.Result' -Outcome 'STALE_DISCARDED' -Detail ('Discarded stale verification result. resultEndpointId="{0}" expectedEndpointId="{1}" resultRequestId="{2}" expectedRequestId="{3}".' -f ([string]$result.EndpointId -replace '"','\\"'),($expectedEndpointId -replace '"','\\"'),([string]$result.RequestId -replace '"','\\"'),($expectedRequestId -replace '"','\\"'))
+        return
+    }
+    $verificationTimer.Stop()
+    $script:verificationRequestedEndpointId = $null
+    $script:verificationRequestId = $null
+    $script:verificationStartedAt = $null
+    $progress.Visible = $false
+    $refresh.Enabled = $true
+    foreach ($card in $script:deviceCards) { $card.CheckBox.Enabled = $true }
+    $script:lastVerificationResult = $result
+    Update-VerificationCard
+    $apply.Visible = ([string]$result.Status -eq 'Verified')
+    $apply.Enabled = ([string]$result.Status -eq 'Verified' -and $script:selectedIds.Count -eq 1 -and
+        [string]::Equals([string]@($script:selectedIds)[0],[string]$result.EndpointId,[StringComparison]::OrdinalIgnoreCase))
+    Write-UiLog -Stage ([string]$result.FailureStage) -Outcome ([string]$result.Status) -Detail ('endpointId="{0}" name="{1}" HRESULT=0x{2:X8} detail="{3}"' -f ([string]$result.EndpointId -replace '"','\\"'),([string]$result.Name -replace '"','\\"'),[int]$result.HResult,([string]$result.Detail -replace '"','\\"'))
+    Update-StatusWindow
+    switch ([string]$result.Status) {
+        'Verified' {
+            $notice.Text = 'تم التحقق من الجهاز: ' + [string]$result.Name + ' · لم يتم تطبيق الربط بعد.'
+            Show-TransientNotice ('تم التحقق بنجاح: ' + [string]$result.Name + ' · لم يتم تطبيق المعالجة بعد.')
+        }
+        'NoSelection' {
+            $notice.Text = [string]$result.Detail
+            Show-TransientNotice ([string]$result.Detail)
+        }
+        default {
+            $notice.Text = 'تعذر التحقق: ' + [string]$result.Detail
+            Show-TransientNotice ('تعذر التحقق: ' + [string]$result.Detail)
+        }
+    }
+})
+function Start-EndpointVerification {
+    if ($script:selectedIds.Count -ne 1 -or $verificationTimer.Enabled) { return }
+    $requestedId = [string]@($script:selectedIds)[0]
+    Write-UiLog -Stage 'DeviceVerification.Request' -Outcome 'ENTER' -Detail ('endpointId="{0}" selectedCount=1' -f ($requestedId -replace '"','\"'))
+    $refresh.Enabled = $false
+    $apply.Enabled = $false
+    $apply.Visible = $false
+    foreach ($card in $script:deviceCards) { $card.CheckBox.Enabled = $false }
+    $progress.Visible = $true
+    $notice.Text = 'جارٍ التحميل والتحقق من هوية الميكروفون وحالته…'
+    $script:verificationRequestedEndpointId = $requestedId
+    $script:verificationRequestId = [Guid]::NewGuid().ToString('N')
+    $script:verificationStartedAt = [DateTime]::UtcNow
+    $script:lastVerificationResult = [pscustomobject]@{ Status='Verifying'; EndpointId=$requestedId; Name=''; Detail='جارٍ التحقق من هوية الجهاز ونشاطه.' }
+    Update-VerificationCard
+    Update-StatusWindow
+    $form.Refresh()
+    [MicBridge.EndpointVerification]::Begin($requestedId,$script:verificationRequestId)
+    $verificationTimer.Start()
+    # Progress and result are shown in the Device Manager itself; no modal dialog blocks verification.
+}
+$refresh.Add_Click({ Refresh-Devices })
+function Test-AppliedEndpointBinding([string]$EndpointId) {
+    $separator = $EndpointId.LastIndexOf('#')
+    if ($separator -lt 0 -or $separator -ge ($EndpointId.Length - 1)) {
+        return [pscustomobject]@{ Success=$false; Detail='Endpoint ID format is not recognized.'; RegistryDeviceId='' }
+    }
+
+    $registryDeviceId = $EndpointId.Substring($separator + 1)
+    $captureKey = Join-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture' $registryDeviceId
+    $fxKey = Join-Path $captureKey 'FxProperties'
+    $comClsid = '{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}'
+    $comServerKey = 'HKLM:\SOFTWARE\Classes\CLSID\' + $comClsid + '\InprocServer32'
+    $apoRegistrationKey = 'HKLM:\SOFTWARE\Classes\AudioEngine\AudioProcessingObjects\' + $comClsid
+    $compositeValueName = '{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},15'
+
+    try {
+        $device = Get-ItemProperty -LiteralPath $captureKey -Name DeviceState -ErrorAction Stop
+        if ([uint32]$device.DeviceState -ne 1) {
+            return [pscustomobject]@{ Success=$false; Detail=('Selected endpoint is no longer active (DeviceState={0}).' -f $device.DeviceState); RegistryDeviceId=$registryDeviceId }
+        }
+
+        $fx = Get-ItemProperty -LiteralPath $fxKey -Name $compositeValueName -ErrorAction Stop
+        $fxProperty = $fx.PSObject.Properties[$compositeValueName]
+        $efxChain = @()
+        if ($null -ne $fxProperty) { $efxChain = @($fxProperty.Value | ForEach-Object { [string]$_ }) }
+        if (-not (@($efxChain | Where-Object { [string]::Equals($_,$comClsid,[StringComparison]::OrdinalIgnoreCase) }).Count -eq 1)) {
+            return [pscustomobject]@{ Success=$false; Detail='MicBridge CLSID was not found exactly once in the selected endpoint CompositeFX chain.'; RegistryDeviceId=$registryDeviceId }
+        }
+
+        if (-not (Test-Path -LiteralPath $comServerKey -PathType Container) -or
+            -not (Test-Path -LiteralPath $apoRegistrationKey -PathType Container)) {
+            return [pscustomobject]@{ Success=$false; Detail='Machine-wide MicBridge COM/APO registration is incomplete.'; RegistryDeviceId=$registryDeviceId }
+        }
+        $comServer = Get-Item -LiteralPath $comServerKey -ErrorAction Stop
+        $registeredDll = [string]$comServer.GetValue('')
+        $expectedDll = Join-Path $env:ProgramFiles 'MicBridgeAPO\MicBridgeAPO.dll'
+        if (-not [string]::Equals([IO.Path]::GetFullPath($registeredDll),[IO.Path]::GetFullPath($expectedDll),[StringComparison]::OrdinalIgnoreCase) -or
+            -not (Test-Path -LiteralPath $expectedDll -PathType Leaf)) {
+            return [pscustomobject]@{ Success=$false; Detail=('COM server path does not resolve to the installed MicBridge DLL. Registered={0}' -f $registeredDll); RegistryDeviceId=$registryDeviceId }
+        }
+
+        return [pscustomobject]@{ Success=$true; Detail='Exact endpoint EFX chain, active device state, and COM/APO registration were independently read back.'; RegistryDeviceId=$registryDeviceId }
+    } catch {
+        return [pscustomobject]@{ Success=$false; Detail=('Post-install Registry verification failed: ' + $_.Exception.Message); RegistryDeviceId=$registryDeviceId }
+    }
+}
+
+$apply.Add_Click({
+    if ($null -eq $script:lastVerificationResult -or [string]$script:lastVerificationResult.Status -ne 'Verified' -or $script:selectedIds.Count -ne 1) {
+        [Windows.Forms.MessageBox]::Show('يجب إكمال التحقق بنجاح قبل تطبيق المعالجة.','MicBridge') | Out-Null
+        return
+    }
+    $requestedId = [string]@($script:selectedIds)[0]
+    # Re-enumerate immediately before consent/elevation; the cached list may be stale.
+    try {
+        $applyDevices = @([MicBridge.DeviceDiscovery]::GetCaptureEndpoints(0xF))
+    } catch {
+        $script:lastVerificationResult = $null
+        $apply.Enabled = $false
+        $apply.Visible = $false
+        Show-TransientNotice ('تعذر إعادة فحص الجهاز قبل التطبيق؛ لم يتم تشغيل المثبّت: ' + $_.Exception.Message)
+        return
+    }
+    $applyMatches = @($applyDevices | Where-Object {
+        [string]::Equals([string]$_.Id,$requestedId,[StringComparison]::OrdinalIgnoreCase)
+    })
+    if ($applyMatches.Count -ne 1) {
+        $script:lastVerificationResult = $null
+        $apply.Enabled = $false
+        $apply.Visible = $false
+        Show-TransientNotice 'لم يعد الجهاز المحدد موجوداً بصورة فريدة؛ لم يتم تشغيل المثبّت.'
+        return
+    }
+    if ([uint32]$applyMatches[0].State -ne 1) {
+        $script:lastVerificationResult = $null
+        $apply.Enabled = $false
+        $apply.Visible = $false
+        Show-TransientNotice 'الجهاز لم يعد نشطاً؛ لم يتم تشغيل المثبّت.'
+        return
+    }
+    if (-not [string]::Equals($requestedId,[string]$script:lastVerificationResult.EndpointId,[StringComparison]::OrdinalIgnoreCase)) {
+        [Windows.Forms.MessageBox]::Show('تغير الجهاز المحدد بعد التحقق. أعد اختيار الجهاز.','MicBridge') | Out-Null
+        return
+    }
+    $installer = Join-Path $PSScriptRoot 'install.ps1'
+    $expectedThumbprint = '29BAC42BFC53F2586559A9B95D1FEEB658E8891A'
+    $expectedCertSha256 = 'CF4104CA62A9A1384DE546B41B82E5C336462764AEA30488815922105EF7D369'
+    try {
+        Write-UiLog -Stage 'Apply.Preflight' -Outcome 'ENTER' -Detail ('endpointId="{0}" installer="{1}"' -f $requestedId,$installer)
+        if (-not (Test-Path -LiteralPath $installer -PathType Leaf)) { throw "ملف المثبّت غير موجود: $installer" }
+        $signature = Get-AuthenticodeSignature -FilePath $installer
+        if ($signature.Status -notin @([Management.Automation.SignatureStatus]::Valid,[Management.Automation.SignatureStatus]::NotTrusted) -or
+            $null -eq $signature.SignerCertificate -or
+            $signature.SignerCertificate.Thumbprint -ne $expectedThumbprint -or
+            $signature.SignerCertificate.GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256) -ne $expectedCertSha256) {
+            throw "توقيع المثبّت أو بصمة الناشر غير صحيحة؛ تم منع التطبيق. Status=$($signature.Status)"
+        }
+        $confirmation = [Windows.Forms.MessageBox]::Show(
+            ("سيتم ربط MicBridge APO فعلياً بالجهاز التالي:" + [Environment]::NewLine + [string]$script:lastVerificationResult.Name +
+             [Environment]::NewLine + [Environment]::NewLine + "Endpoint ID:" + [Environment]::NewLine + $requestedId +
+             [Environment]::NewLine + [Environment]::NewLine + "قد تتوقف خدمة Windows Audio مؤقتاً ويعاد تشغيلها لإتمام الربط. هل توافق على المتابعة؟"),
+            'تأكيد تطبيق المعالجة',
+            [Windows.Forms.MessageBoxButtons]::YesNo,
+            [Windows.Forms.MessageBoxIcon]::Warning)
+        if ($confirmation -ne [Windows.Forms.DialogResult]::Yes) {
+            Write-UiLog -Stage 'Apply.UserConsent' -Outcome 'DECLINED' -Detail ('endpointId="{0}"' -f $requestedId)
+            return
+        }
+        $publisherConfirmation = [Windows.Forms.MessageBox]::Show(
+            ("تم التحقق من توقيع المثبّت وبصمة الناشر:" + [Environment]::NewLine + $expectedThumbprint +
+             [Environment]::NewLine + [Environment]::NewLine + "هل تؤكد أنك راجعت الناشر وتوافق على تشغيل المثبّت بصلاحيات المسؤول؟"),
+            'تأكيد الناشر والصلاحيات',
+            [Windows.Forms.MessageBoxButtons]::YesNo,
+            [Windows.Forms.MessageBoxIcon]::Warning)
+        if ($publisherConfirmation -ne [Windows.Forms.DialogResult]::Yes) {
+            Write-UiLog -Stage 'Apply.PublisherConsent' -Outcome 'DECLINED' -Detail ('endpointId="{0}"' -f $requestedId)
+            return
+        }
+        $script:lastApplyResult = $null
+        Update-VerificationCard
+        $apply.Enabled = $false
+        $refresh.Enabled = $false
+        $notice.Text = 'جارٍ تطبيق ربط EFX وتفعيل APO…'
+        $progress.Visible = $true
+        Write-UiLog -Stage 'Apply.LaunchInstaller' -Outcome 'ENTER' -Detail ('endpointId="{0}"' -f $requestedId)
+        $arguments = '-NoProfile -ExecutionPolicy AllSigned -File "{0}" -EndpointId "{1}" -PublisherSignatureVerified' -f $installer,$requestedId
+        $process = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -Verb RunAs -ArgumentList $arguments -Wait -PassThru -ErrorAction Stop
+        if ($process.ExitCode -ne 0) {
+            Write-UiLog -Stage 'Apply.Installer' -Outcome 'FAIL' -Detail ('endpointId="{0}" exitCode={1}' -f $requestedId,$process.ExitCode)
+            throw "انتهى المثبّت برمز خطأ $($process.ExitCode). راجع Install.log وRecovery.log."
+        }
+        Write-UiLog -Stage 'Apply.Installer' -Outcome 'SUCCESS' -Detail ('endpointId="{0}" exitCode=0' -f $requestedId)
+        $bindingCheck = Test-AppliedEndpointBinding -EndpointId $requestedId
+        if (-not $bindingCheck.Success) {
+            Write-UiLog -Stage 'Apply.PostInstallVerification' -Outcome 'FAIL' -Detail ('endpointId="{0}" registryDeviceId="{1}" detail="{2}"' -f $requestedId,$bindingCheck.RegistryDeviceId,($bindingCheck.Detail -replace '"','\\"'))
+            throw ('انتهى المثبّت بنجاح، لكن تعذر إثبات ربط APO بالجهاز المحدد: ' + $bindingCheck.Detail)
+        }
+        $script:lastApplyResult = [pscustomobject]@{ Status='Applied'; EndpointId=$requestedId; RegistryDeviceId=$bindingCheck.RegistryDeviceId; Detail=$bindingCheck.Detail }
+        Update-VerificationCard
+        Write-UiLog -Stage 'Apply.PostInstallVerification' -Outcome 'VERIFIED' -Detail ('endpointId="{0}" registryDeviceId="{1}" detail="{2}"' -f $requestedId,$bindingCheck.RegistryDeviceId,($bindingCheck.Detail -replace '"','\\"'))
+        Update-StatusWindow
+        Show-TransientNotice 'تم التثبيت والتحقق من تسجيل APO على الجهاز المحدد. حالة المعالجة الحية تظهر عند استخدام الميكروفون.'
+    } catch {
+        Write-UiLog -Stage 'Apply.Exception' -Outcome 'FAIL' -Detail ('endpointId="{0}" HRESULT=0x{1:X8} message="{2}"' -f $requestedId,$_.Exception.HResult,($_.Exception.Message -replace '"','\"'))
+        Show-TransientNotice ('فشل تطبيق المعالجة: ' + $_.Exception.Message)
+    } finally {
+        $progress.Visible = $false
+        $refresh.Enabled = $true
+        foreach ($card in $script:deviceCards) { $card.CheckBox.Enabled = $true }
+        $apply.Visible = ($null -ne $script:lastVerificationResult -and [string]$script:lastVerificationResult.Status -eq 'Verified')
+        $apply.Enabled = ($apply.Visible -and $script:selectedIds.Count -eq 1 -and
+            [string]::Equals([string]@($script:selectedIds)[0],[string]$script:lastVerificationResult.EndpointId,[StringComparison]::OrdinalIgnoreCase))
+    }
+})
+
+# Live engine status view (ported from the legacy status window).
+$dir = Join-Path $env:ProgramData 'MicBridgeAPO'
+$statusFile = Join-Path $dir 'status.txt'
+$ctrlFile = Join-Path $dir 'control.ini'
+$inv = [Globalization.CultureInfo]::InvariantCulture
+$script:lastTx = $null
+$script:lastTxAt = [DateTime]::UtcNow
+$script:lastUnderruns = $null
+$script:lastUnderrunAt = $null
+$script:lastSendErrors = $null
+$script:lastSendDrops = $null
+$script:lastReceiveDrops = $null
+$script:lastTransportIssueAt = $null
+$script:lastCpuAt = [DateTime]::UtcNow
+$script:lastCpuSeconds = $null
+$script:cpuPercent = $null
+
+# Create a non-audio bootstrap state only when the APO has not published status yet.
+# The APO remains the sole writer of live audio telemetry and atomically replaces this file.
+function Initialize-StatusFile {
+    if (Test-Path -LiteralPath $statusFile -PathType Leaf) { return }
+    if (-not (Test-Path -LiteralPath $dir -PathType Container)) {
+        [void](New-Item -ItemType Directory -Path $dir -Force -ErrorAction Stop)
+    }
+    $stamp = [DateTime]::UtcNow.ToFileTimeUtc()
+    $body = "ts=$stamp`r`nstate=WAITING_FOR_APO`r`nendpointId=UNAVAILABLE`r`n"
+    $stream = $null
+    try {
+        $stream = New-Object IO.FileStream($statusFile,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::ReadWrite)
+        $bytes = (New-Object Text.UTF8Encoding($false)).GetBytes($body)
+        $stream.Write($bytes,0,$bytes.Length)
+        $stream.Flush()
+        Write-UiLog -Stage 'Status.Bootstrap' -Outcome 'CREATED' -Detail 'Created WAITING_FOR_APO status because no APO telemetry file exists'
+    } catch {
+        if (-not (Test-Path -LiteralPath $statusFile -PathType Leaf)) {
+            Write-UiLog -Stage 'Status.Bootstrap' -Outcome 'FAILED' -Detail $_.Exception.ToString()
+            throw
+        }
+    } finally {
+        if ($null -ne $stream) { $stream.Dispose() }
+    }
+}
+Initialize-StatusFile
+
+function Read-Status {
+    $h = @{}
+    try {
+        $fs = New-Object IO.FileStream($statusFile, 'Open', 'Read', 'ReadWrite,Delete')
+        try { $txt = (New-Object IO.StreamReader($fs)).ReadToEnd() } finally { $fs.Dispose() }
+        foreach ($l in ($txt -split "\`n")) { $p = $l.Trim() -split '=', 2; if ($p.Count -eq 2) { $h[$p[0]] = $p[1] } }
+    } catch {}
+    return $h
+}
+function Get-Enabled {
+    try { return -not ((Get-Content $ctrlFile -Raw) -match 'Enabled\s*=\s*0') } catch { return $true }
+}
+function Set-Enabled([int]$v) { [IO.File]::WriteAllText($ctrlFile, "[Control]\`r\`nEnabled=$v\`r\`n") }
+function Num($h, $k) { try { return [double]::Parse($h[$k], $inv) } catch { return 0 } }
+
+function Update-AudioDgCpu {
+    $now = [DateTime]::UtcNow
+    try {
+        $procs = @(Get-Process -Name audiodg -ErrorAction Stop)
+        $cpuSeconds = 0.0
+        foreach ($p in $procs) { $cpuSeconds += $p.TotalProcessorTime.TotalSeconds }
+        if ($null -ne $script:lastCpuSeconds) {
+            $elapsed = ($now - $script:lastCpuAt).TotalSeconds
+            if ($elapsed -gt 0.1) {
+                $script:cpuPercent = [Math]::Max(0,[Math]::Min(100, (($cpuSeconds - $script:lastCpuSeconds) / $elapsed / [Math]::Max(1,[Environment]::ProcessorCount)) * 100))
+            }
+        }
+        $script:lastCpuSeconds = $cpuSeconds
+        $script:lastCpuAt = $now
+    } catch {
+        $script:cpuPercent = $null
+        $script:lastCpuSeconds = $null
+        $script:lastCpuAt = $now
+    }
+}
+
+
+$script:uiFont = New-Object Drawing.Font('Segoe UI', 9)
+$script:mutedFont = New-Object Drawing.Font('Segoe UI', 8)
+$script:headingFont = New-Object Drawing.Font('Segoe UI Semibold', 10)
+$script:valueFont = New-Object Drawing.Font('Segoe UI Semibold', 11)
+
+function Set-RoundedCorners($control, [int]$radius = 16) {
+    $handler = {
+        param($sender, $eventArgs)
+        if ($sender.Width -le 0 -or $sender.Height -le 0) { return }
+        $path = New-Object Drawing.Drawing2D.GraphicsPath
+        $d = [Math]::Min($radius * 2, [Math]::Min($sender.Width, $sender.Height))
+        $rects = @(
+            (New-Object Drawing.Rectangle($sender.Left, $sender.Top, $d, $d)),
+            (New-Object Drawing.Rectangle(($sender.Right - $d), $sender.Top, $d, $d)),
+            (New-Object Drawing.Rectangle(($sender.Right - $d), ($sender.Bottom - $d), $d, $d)),
+            (New-Object Drawing.Rectangle($sender.Left, ($sender.Bottom - $d), $d, $d))
+        )
+        $path.AddArc($rects[0],180,90); $path.AddArc($rects[1],270,90)
+        $path.AddArc($rects[2],0,90); $path.AddArc($rects[3],90,90)
+        $path.CloseFigure()
+        if ($sender.Region) { $sender.Region.Dispose() }
+        $sender.Region = New-Object Drawing.Region($path)
+        $path.Dispose()
+    }.GetNewClosure()
+    $control.Add_Resize($handler)
+    & $handler $control $null
+}
+function New-Card([int]$x,[int]$y,[int]$w,[int]$h) {
+    $p = New-Object Windows.Forms.Panel
+    $p.Location = New-Object Drawing.Point($x,$y)
+    $p.Size = New-Object Drawing.Size($w,$h)
+    $p.BackColor = [Drawing.Color]::FromArgb(22,32,51)
+    $p.Padding = New-Object Windows.Forms.Padding(12)
+    Set-RoundedCorners $p 15
+    $statusTab.Controls.Add($p)
+    return $p
+}
+function New-CardLabel($parent,[int]$x,[int]$y,[int]$w,[int]$h,[string]$fontKind = 'normal') {
+    $l = New-Object Windows.Forms.Label
+    $l.Location = New-Object Drawing.Point($x,$y)
+    $l.Size = New-Object Drawing.Size($w,$h)
+    $l.TextAlign = [Drawing.ContentAlignment]::MiddleRight
+    $l.ForeColor = [Drawing.Color]::FromArgb(235,242,255)
+    switch ($fontKind) {
+        'heading' { $l.Font = $script:headingFont }
+        'value' { $l.Font = $script:valueFont }
+        'muted' { $l.Font = $script:mutedFont; $l.ForeColor = [Drawing.Color]::FromArgb(151,169,198) }
+        default { $l.Font = $script:uiFont }
+    }
+    $parent.Controls.Add($l)
+    return $l
+}
+
+function Draw-RoundedRect($Graphics,[Drawing.Pen]$Pen,[int]$X,[int]$Y,[int]$Width,[int]$Height,[int]$Radius) {
+    $diameter = [Math]::Max(1,[Math]::Min($Radius * 2,[Math]::Min($Width,$Height)))
+    $path = New-Object Drawing.Drawing2D.GraphicsPath
+    try {
+        $path.AddArc($X,$Y,$diameter,$diameter,180,90)
+        $path.AddArc(($X + $Width - $diameter),$Y,$diameter,$diameter,270,90)
+        $path.AddArc(($X + $Width - $diameter),($Y + $Height - $diameter),$diameter,$diameter,0,90)
+        $path.AddArc($X,($Y + $Height - $diameter),$diameter,$diameter,90,90)
+        $path.CloseFigure()
+        $Graphics.DrawPath($Pen,$path)
+    } finally {
+        $path.Dispose()
+    }
+}
+
+function Add-StatusIcon($parent,[int]$x,[int]$y,[int]$size,[string]$kind,[Drawing.Color]$accent) {
+    $icon = New-Object Windows.Forms.Panel
+    $icon.Location = New-Object Drawing.Point($x,$y)
+    $icon.Size = New-Object Drawing.Size($size,$size)
+    $icon.BackColor = [Drawing.Color]::Transparent
+    $icon.Tag = @{ Kind=$kind; Accent=$accent }
+    $icon.Add_Paint({
+        param($sender,$paintArgs)
+        $g = $paintArgs.Graphics
+        $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+        $meta = $sender.Tag
+        $c = $meta.Accent
+        $p = New-Object Drawing.Pen($c,2.0)
+        $p.StartCap = [Drawing.Drawing2D.LineCap]::Round
+        $p.EndCap = [Drawing.Drawing2D.LineCap]::Round
+        $b = New-Object Drawing.SolidBrush($c)
+        switch ($meta.Kind) {
+            'transfer' {
+                $g.DrawLine($p,8,17,8,5); $g.DrawLine($p,4,9,8,5); $g.DrawLine($p,12,9,8,5)
+                $g.DrawLine($p,18,5,18,17); $g.DrawLine($p,14,13,18,17); $g.DrawLine($p,22,13,18,17)
+            }
+            'signal' {
+                $g.FillRectangle($b,3,16,4,5); $g.FillRectangle($b,9,12,4,9)
+                $g.FillRectangle($b,15,8,4,13); $g.FillRectangle($b,21,3,4,18)
+            }
+            'clock' {
+                $g.DrawEllipse($p,3,3,20,20); $g.DrawLine($p,13,7,13,13); $g.DrawLine($p,13,13,18,16)
+            }
+            'cpu' {
+                $g.DrawRectangle($p,6,6,14,14); $g.DrawLine($p,10,2,10,6); $g.DrawLine($p,16,2,16,6)
+                $g.DrawLine($p,10,20,10,24); $g.DrawLine($p,16,20,16,24)
+                $g.DrawLine($p,2,10,6,10); $g.DrawLine($p,2,16,6,16); $g.DrawLine($p,20,10,24,10); $g.DrawLine($p,20,16,24,16)
+            }
+            'wave' {
+                $pts = [Drawing.Point[]]@(
+                    (New-Object Drawing.Point(2,13)),(New-Object Drawing.Point(6,13)),
+                    (New-Object Drawing.Point(9,6)),(New-Object Drawing.Point(12,20)),
+                    (New-Object Drawing.Point(16,8)),(New-Object Drawing.Point(19,13)),
+                    (New-Object Drawing.Point(24,13))
+                )
+                $g.DrawLines($p,$pts)
+            }
+            'info' {
+                $g.DrawEllipse($p,3,3,20,20); $g.FillEllipse($b,12,7,2.5,2.5); $g.DrawLine($p,13,11,13,18)
+            }
+            'headset' {
+                $g.DrawArc($p,4,3,18,19,180,180); Draw-RoundedRect $g $p 3 12 5 8 2
+                Draw-RoundedRect $g $p 18 12 5 8 2
+            }
+            'check' {
+                $g.DrawEllipse($p,2,2,22,22); $g.DrawLines($p,[Drawing.Point[]]@((New-Object Drawing.Point(7,13)),(New-Object Drawing.Point(11,17)),(New-Object Drawing.Point(19,8))))
+            }
+        }
+        $p.Dispose(); $b.Dispose()
+    })
+    $parent.Controls.Add($icon)
+    return $icon
+}
+
+$header = New-Card 18 16 638 74
+$lblTitle = New-CardLabel $header 14 8 590 28 'heading'
+$lblTitle.Text = 'حالة MicBridge'
+$lblSubtitle = New-CardLabel $header 14 38 590 22 'muted'
+$lblSubtitle.Text = 'مراقبة الاتصال والمعالجة الصوتية في الوقت الفعلي'
+
+$script:waveActive = $false
+$stateCard = New-Card 18 102 638 76
+$stateCard.Add_Paint({
+    param($sender,$paintArgs)
+    $g = $paintArgs.Graphics
+    $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $base = $sender.BackColor
+    $dark = [Drawing.Color]::FromArgb([Math]::Max(0,$base.R-8),[Math]::Max(0,$base.G-8),[Math]::Max(0,$base.B-5))
+    $rect = New-Object Drawing.Rectangle(0,0,$sender.Width-1,$sender.Height-1)
+    $brush = New-Object Drawing.Drawing2D.LinearGradientBrush($rect,$base,$dark,0.0)
+    $g.FillRectangle($brush,$rect)
+    $brush.Dispose()
+    $accent = switch ([string]$stateIcon.Tag) {
+        'PROCESSING' { [Drawing.Color]::FromArgb(95,65,239,190) }
+        'FALLBACK' { [Drawing.Color]::FromArgb(90,255,184,112) }
+        'BYPASS' { [Drawing.Color]::FromArgb(85,125,183,245) }
+        'DISABLED' { [Drawing.Color]::FromArgb(65,160,170,185) }
+        default { [Drawing.Color]::FromArgb(70,125,190,255) }
+    }
+    $border = New-Object Drawing.Pen($accent,1.0)
+    Draw-RoundedRect $g $border 0 0 ($sender.Width-1) ($sender.Height-1) 14
+    $border.Dispose()
+    if ($script:waveActive) {
+        $wavePen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(90,78,190,255),1.4)
+        $wavePen.StartCap = [Drawing.Drawing2D.LineCap]::Round
+        $wavePen.EndCap = [Drawing.Drawing2D.LineCap]::Round
+        $wave = [Drawing.Point[]]@(
+            (New-Object Drawing.Point(92,67)),(New-Object Drawing.Point(112,67)),
+            (New-Object Drawing.Point(124,61)),(New-Object Drawing.Point(136,70)),
+            (New-Object Drawing.Point(150,58)),(New-Object Drawing.Point(164,67)),
+            (New-Object Drawing.Point(180,67)),(New-Object Drawing.Point(196,62)),
+            (New-Object Drawing.Point(210,69)),(New-Object Drawing.Point(224,60)),
+            (New-Object Drawing.Point(238,67)),(New-Object Drawing.Point(270,67)),
+            (New-Object Drawing.Point(286,63)),(New-Object Drawing.Point(300,69)),
+            (New-Object Drawing.Point(314,58)),(New-Object Drawing.Point(328,67)),
+            (New-Object Drawing.Point(360,67)),(New-Object Drawing.Point(376,62)),
+            (New-Object Drawing.Point(390,69)),(New-Object Drawing.Point(404,60)),
+            (New-Object Drawing.Point(418,67)),(New-Object Drawing.Point(452,67)),
+            (New-Object Drawing.Point(468,63)),(New-Object Drawing.Point(482,69)),
+            (New-Object Drawing.Point(496,60)),(New-Object Drawing.Point(510,67)),
+            (New-Object Drawing.Point(544,67)),(New-Object Drawing.Point(560,63)),
+            (New-Object Drawing.Point(574,67)),(New-Object Drawing.Point(610,67))
+        )
+        $g.DrawLines($wavePen,$wave)
+        $wavePen.Dispose()
+    
+    }
+})
+$stateIcon = New-Object Windows.Forms.Panel
+$stateIcon.Location = New-Object Drawing.Point(18,10)
+$stateIcon.Size = New-Object Drawing.Size(56,56)
+$stateIcon.BackColor = [Drawing.Color]::Transparent
+$stateIcon.Tag = 'PROCESSING'
+$stateIcon.Add_Paint({
+    param($sender,$paintArgs)
+    $g = $paintArgs.Graphics
+    $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    # The rings glow green while active; the microphone remains cyan.
+    # When the full audio path is inactive, both become neutral gray.
+    if ($script:waveActive) {
+        $ringAccent = [Drawing.Color]::FromArgb(65,239,190)
+        $micAccent = [Drawing.Color]::FromArgb(78,190,255)
+        $glow = [Drawing.Color]::FromArgb(48,65,239,190)
+    } else {
+        $ringAccent = [Drawing.Color]::FromArgb(145,155,168)
+        $micAccent = [Drawing.Color]::FromArgb(145,155,168)
+        $glow = [Drawing.Color]::FromArgb(0,145,155,168)
+    }
+    $glowPen = New-Object Drawing.Pen($glow,4.0)
+    $ringPen = New-Object Drawing.Pen($ringAccent,1.6)
+    $ringPen2 = New-Object Drawing.Pen([Drawing.Color]::FromArgb(150,$ringAccent.R,$ringAccent.G,$ringAccent.B),0.8)
+    $g.DrawEllipse($glowPen,2,2,52,52)
+    $g.DrawEllipse($ringPen,6,6,44,44)
+    $g.DrawEllipse($ringPen2,1,1,54,54)
+    $micPen = New-Object Drawing.Pen($micAccent,3.2)
+    $micPen.StartCap = [Drawing.Drawing2D.LineCap]::Round
+    $micPen.EndCap = [Drawing.Drawing2D.LineCap]::Round
+    $g.DrawArc($micPen,21,10,14,22,180,180)
+    $g.DrawLine($micPen,21,21,21,25)
+    $g.DrawLine($micPen,35,21,35,25)
+    $g.DrawArc($micPen,17,15,22,22,0,180)
+    $g.DrawLine($micPen,28,37,28,42)
+    $g.DrawLine($micPen,22,42,34,42)
+    $glowPen.Dispose(); $ringPen.Dispose(); $ringPen2.Dispose(); $micPen.Dispose()
+}) 
+$stateCard.Controls.Add($stateIcon)
+$lblState = New-CardLabel $stateCard 86 8 390 30 'value'
+$lblState.Text = 'الحالة: جارٍ قراءة حالة الصوت'
+$lblState.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
+$lblStateDetail = New-CardLabel $stateCard 86 39 390 22 'muted'
+$lblStateDetail.Text = 'يتم تحديث البيانات تلقائياً'
+$connectedBadge = New-Object Windows.Forms.Panel
+$connectedBadge.Location = New-Object Drawing.Point(500,12)
+$connectedBadge.Size = New-Object Drawing.Size(112,26)
+$connectedBadge.BackColor = [Drawing.Color]::FromArgb(25,82,68)
+Set-RoundedCorners $connectedBadge 12
+$connectedBadge.Visible = $false
+$connectedIcon = Add-StatusIcon $connectedBadge 6 2 22 'check' ([Drawing.Color]::FromArgb(75,230,170))
+$connectedLabel = New-Object Windows.Forms.Label
+$connectedLabel.Location = New-Object Drawing.Point(31,1)
+$connectedLabel.Size = New-Object Drawing.Size(73,24)
+$connectedLabel.Font = $script:headingFont
+$connectedLabel.ForeColor = [Drawing.Color]::FromArgb(105,240,185)
+$connectedLabel.TextAlign = 'MiddleCenter'
+$connectedLabel.Text = 'متصل'
+$connectedBadge.Controls.Add($connectedLabel)
+$stateCard.Controls.Add($connectedBadge)
+
+$ioCard = New-Card 18 190 310 82
+$ioIcon = Add-StatusIcon $ioCard 14 27 26 'transfer' ([Drawing.Color]::FromArgb(78,190,255))
+$lblIoTitle = New-CardLabel $ioCard 48 7 250 22 'heading'
+$lblIoTitle.Text = 'الإرسال: الميكروفون (TX)'
+$lblIo = New-CardLabel $ioCard 48 34 250 30 'value'
+$lblIo.Text = 'بانتظار بيانات الإرسال'
+
+$qualityCard = New-Card 346 190 310 82
+$qualityIcon = Add-StatusIcon $qualityCard 14 27 26 'transfer' ([Drawing.Color]::FromArgb(78,190,255))
+$lblQualityTitle = New-CardLabel $qualityCard 48 7 250 22 'heading'
+$lblQualityTitle.Text = 'الاستقبال: ReaStream (RX)'
+$lblQuality = New-CardLabel $qualityCard 48 34 250 30 'value'
+$lblQuality.Text = 'بانتظار بيانات الاستقبال'
+
+$latCard = New-Card 18 284 310 82
+$latIcon = Add-StatusIcon $latCard 14 27 26 'headset' ([Drawing.Color]::FromArgb(100,180,245))
+$lblLatTitle = New-CardLabel $latCard 48 7 250 22 'heading'
+$lblLatTitle.Text = 'جاهزية APO وتدفق الصوت'
+$lblLat = New-CardLabel $latCard 48 34 250 30 'value'
+$lblLat.Text = 'بانتظار حالة المحرك'
+
+$cpuCard = New-Card 346 284 310 82
+$cpuIcon = Add-StatusIcon $cpuCard 14 27 26 'signal' ([Drawing.Color]::FromArgb(105,190,255))
+$lblCpuTitle = New-CardLabel $cpuCard 48 7 250 22 'heading'
+$lblCpuTitle.Text = 'جودة الاتصال:'
+$lblCpu = New-CardLabel $cpuCard 48 34 250 30 'value'
+$lblCpu.Text = 'لا توجد جلسة نشطة'
+$script:cpuToolTip = New-Object Windows.Forms.ToolTip
+$script:cpuToolTip.AutoPopDelay = 12000
+$script:cpuToolTip.InitialDelay = 500
+$script:cpuToolTip.ReshowDelay = 150
+
+$formatCard = New-Card 18 372 638 58
+$formatIcon = Add-StatusIcon $formatCard 16 17 26 'wave' ([Drawing.Color]::FromArgb(78,190,255))
+$lblFmtTitle = New-CardLabel $formatCard 52 4 550 18 'muted'
+$lblFmtTitle.Text = 'تنسيق الصوت'
+$lblFmt = New-CardLabel $formatCard 52 22 550 27 'value'
+$lblFmt.Text = '—'
+
+$warningCard = New-Card 18 442 638 34
+$warningCard.BackColor = [Drawing.Color]::FromArgb(48,34,29)
+Set-RoundedCorners $warningCard 12
+$warnIcon = Add-StatusIcon $warningCard 12 5 24 'info' ([Drawing.Color]::FromArgb(255,184,112))
+$lblWarn = New-CardLabel $warningCard 44 2 570 27
+$lblWarn.ForeColor = [Drawing.Color]::FromArgb(255,184,112)
+$lblWarn.Text = ''
+
+$endpointCard = New-Object Windows.Forms.Panel
+$endpointCard.Location = New-Object Drawing.Point(18,482)
+$endpointCard.Size = New-Object Drawing.Size(638,46)
+$endpointCard.BackColor = [Drawing.Color]::FromArgb(22,32,51)
+Set-RoundedCorners $endpointCard 12
+$statusTab.Controls.Add($endpointCard)
+$endpointIcon = Add-StatusIcon $endpointCard 12 10 26 'headset' ([Drawing.Color]::FromArgb(125,190,255))
+$endpointTitle = New-Object Windows.Forms.Label
+$endpointTitle.Location = New-Object Drawing.Point(48,1)
+$endpointTitle.Size = New-Object Drawing.Size(520,18)
+$endpointTitle.Font = $script:mutedFont
+$endpointTitle.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
+$endpointTitle.TextAlign = 'MiddleRight'
+$endpointTitle.Text = 'الجهاز المرتبط فعلياً بـ APO'
+$endpointCard.Controls.Add($endpointTitle)
+$lblEndpoint = New-Object Windows.Forms.Label
+$lblEndpoint.Location = New-Object Drawing.Point(48,19)
+$lblEndpoint.Size = New-Object Drawing.Size(520,24)
+$lblEndpoint.Font = $script:valueFont
+$lblEndpoint.ForeColor = [Drawing.Color]::FromArgb(220,232,250)
+$lblEndpoint.TextAlign = 'MiddleRight'
+$lblEndpoint.AutoEllipsis = $true
+$lblEndpoint.Text = 'بانتظار بيانات الجهاز من المحرك'
+$endpointCard.Controls.Add($lblEndpoint)
+$endpointAppliedMark = Add-StatusIcon $endpointCard 594 11 24 'check' ([Drawing.Color]::FromArgb(75,220,160))
+$endpointAppliedMark.Visible = $false
+
+function Update-EndpointCard([string]$EndpointId,[bool]$IsFresh) {
+    $displayName = ''
+    if ($IsFresh -and -not [string]::IsNullOrWhiteSpace($EndpointId) -and $EndpointId -ne 'UNAVAILABLE') {
+        $match = @($script:cachedDevices | Where-Object {
+            [string]::Equals([string]$_.Id,$EndpointId,[StringComparison]::OrdinalIgnoreCase)
+        } | Select-Object -First 1)
+        if ($match.Count -gt 0) { $displayName = [string]$match[0].Name }
+    }
+    if ([string]::IsNullOrWhiteSpace($displayName)) {
+        if ([string]::IsNullOrWhiteSpace($EndpointId) -or $EndpointId -eq 'UNAVAILABLE') {
+            $displayName = if ($IsFresh) { 'الجهاز غير متاح من سياق APO الحالي' } else { 'لا توجد بيانات جهاز حديثة' }
+        } elseif ($IsFresh) {
+            $displayName = $EndpointId
+        } else {
+            $displayName = 'آخر معرّف جهاز أبلغ عنه APO: ' + $EndpointId
+        }
+    }
+    $lblEndpoint.Text = $displayName
+    $applied = ($null -ne $script:lastApplyResult -and
+        [string]$script:lastApplyResult.Status -eq 'Applied' -and
+        [string]::Equals([string]$script:lastApplyResult.EndpointId,$EndpointId,[StringComparison]::OrdinalIgnoreCase))
+    $endpointAppliedMark.Visible = [bool]$applied
+}
+
+$verificationCard = New-Object Windows.Forms.Panel
+$verificationCard.Location = New-Object Drawing.Point(18,636)
+$verificationCard.Size = New-Object Drawing.Size(638,58)
+$verificationCard.BackColor = [Drawing.Color]::FromArgb(22,32,51)
+Set-RoundedCorners $verificationCard 12
+$statusTab.Controls.Add($verificationCard)
+$script:verificationSummaryLabel = New-Object Windows.Forms.Label
+$verificationIcon = Add-StatusIcon $verificationCard 12 15 26 'check' ([Drawing.Color]::FromArgb(75,220,160))
+$script:verificationSummaryLabel.Location = New-Object Drawing.Point(48,2)
+$script:verificationSummaryLabel.Size = New-Object Drawing.Size(568,25)
+$script:verificationSummaryLabel.Font = $script:mutedFont
+$script:verificationSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
+$script:verificationSummaryLabel.TextAlign = 'MiddleRight'
+$script:verificationSummaryLabel.AutoEllipsis = $true
+$script:verificationSummaryLabel.Text = 'التحقق من الجهاز: لم يبدأ بعد'
+$verificationCard.Controls.Add($script:verificationSummaryLabel)
+$script:apoStatusSummaryLabel = New-Object Windows.Forms.Label
+$script:apoStatusSummaryLabel.Location = New-Object Drawing.Point(48,29)
+$script:apoStatusSummaryLabel.Size = New-Object Drawing.Size(568,25)
+$script:apoStatusSummaryLabel.Font = $script:mutedFont
+$script:apoStatusSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(255,184,112)
+$script:apoStatusSummaryLabel.TextAlign = 'MiddleRight'
+$script:apoStatusSummaryLabel.AutoEllipsis = $true
+$script:apoStatusSummaryLabel.Text = 'حالة APO: لم يتم تطبيقه أو تأكيد تشغيله'
+$verificationCard.Controls.Add($script:apoStatusSummaryLabel)
+
+$footerCard = New-Object Windows.Forms.Panel
+$footerCard.Location = New-Object Drawing.Point(18,702)
+$footerCard.Size = New-Object Drawing.Size(638,24)
+$footerCard.BackColor = [Drawing.Color]::FromArgb(18,27,44)
+Set-RoundedCorners $footerCard 8
+$statusTab.Controls.Add($footerCard)
+$lblLastUpdate = New-Object Windows.Forms.Label
+$footerIcon = Add-StatusIcon $footerCard 10 0 22 'clock' ([Drawing.Color]::FromArgb(125,190,255))
+$lblLastUpdate.Location = New-Object Drawing.Point(40,1)
+$lblLastUpdate.Size = New-Object Drawing.Size(580,22)
+$lblLastUpdate.Font = $script:mutedFont
+$lblLastUpdate.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
+$lblLastUpdate.TextAlign = 'MiddleRight'
+$lblLastUpdate.Text = 'آخر تحديث: بانتظار بيانات المحرك'
+$footerCard.Controls.Add($lblLastUpdate)
+
 $controlCard = New-Object Windows.Forms.Panel
 $controlCard.Location = New-Object Drawing.Point(18,532)
 $controlCard.Size = New-Object Drawing.Size(638,94)
@@ -837,48 +2065,6 @@ $controlHint.TextAlign = 'MiddleRight'
 $controlHint.Text = 'عند الإيقاف يستمر صوت الميكروفون الخام دون مؤثرات'
 $controlCard.Controls.Add($controlHint)
 
-$verificationCard = New-Object Windows.Forms.Panel
-$verificationCard.Location = New-Object Drawing.Point(18,636)
-$verificationCard.Size = New-Object Drawing.Size(638,58)
-$verificationCard.BackColor = [Drawing.Color]::FromArgb(22,32,51)
-Set-RoundedCorners $verificationCard 12
-$statusTab.Controls.Add($verificationCard)
-$script:verificationSummaryLabel = New-Object Windows.Forms.Label
-$verificationIcon = Add-StatusIcon $verificationCard 12 15 26 'check' ([Drawing.Color]::FromArgb(75,220,160))
-$script:verificationSummaryLabel.Location = New-Object Drawing.Point(48,2)
-$script:verificationSummaryLabel.Size = New-Object Drawing.Size(568,25)
-$script:verificationSummaryLabel.Font = $script:mutedFont
-$script:verificationSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
-$script:verificationSummaryLabel.TextAlign = 'MiddleRight'
-$script:verificationSummaryLabel.AutoEllipsis = $true
-$script:verificationSummaryLabel.Text = 'التحقق من الجهاز: لم يبدأ بعد'
-$verificationCard.Controls.Add($script:verificationSummaryLabel)
-$script:apoStatusSummaryLabel = New-Object Windows.Forms.Label
-$script:apoStatusSummaryLabel.Location = New-Object Drawing.Point(48,29)
-$script:apoStatusSummaryLabel.Size = New-Object Drawing.Size(568,25)
-$script:apoStatusSummaryLabel.Font = $script:mutedFont
-$script:apoStatusSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(255,184,112)
-$script:apoStatusSummaryLabel.TextAlign = 'MiddleRight'
-$script:apoStatusSummaryLabel.AutoEllipsis = $true
-$script:apoStatusSummaryLabel.Text = 'حالة APO: لم يتم تطبيقه أو تأكيد تشغيله'
-$verificationCard.Controls.Add($script:apoStatusSummaryLabel)
-
-$footerCard = New-Object Windows.Forms.Panel
-$footerCard.Location = New-Object Drawing.Point(18,702)
-$footerCard.Size = New-Object Drawing.Size(638,24)
-$footerCard.BackColor = [Drawing.Color]::FromArgb(18,27,44)
-Set-RoundedCorners $footerCard 8
-$statusTab.Controls.Add($footerCard)
-$lblLastUpdate = New-Object Windows.Forms.Label
-$footerIcon = Add-StatusIcon $footerCard 10 0 22 'clock' ([Drawing.Color]::FromArgb(125,190,255))
-$lblLastUpdate.Location = New-Object Drawing.Point(40,1)
-$lblLastUpdate.Size = New-Object Drawing.Size(580,22)
-$lblLastUpdate.Font = $script:mutedFont
-$lblLastUpdate.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
-$lblLastUpdate.TextAlign = 'MiddleRight'
-$lblLastUpdate.Text = 'آخر تحديث: بانتظار بيانات المحرك'
-$footerCard.Controls.Add($lblLastUpdate)
-
 function Refresh-Ui {
     $connectedBadge.Visible = $false
     $script:waveActive = $false
@@ -961,7 +2147,7 @@ function Refresh-Ui {
         }
         'BYPASS' {
             $stateIcon.Tag = 'BYPASS'; $stateIcon.Invalidate()
-            $lblState.Text = 'الحالة: تمرير الميكروفون الأصلي'; $lblState.ForeColor = [Drawing.Color]::FromArgb(151,169,198); $lblStateDetail.Text = 'محرك APO يمرر صوت الميكروفون الأصلي دون مؤثرات'
+            $lblState.Text = 'الحالة: تمرير الميكروفون الأصلي'; $lblState.ForeColor = [Drawing.Color]::FromArgb(151,169,198); $lblStateDetail.Text = 'تم إيقاف المعالجة من واجهة MicBridge'
         }
         'DISABLED' {
             $stateIcon.Tag = 'DISABLED'; $stateIcon.Invalidate()
