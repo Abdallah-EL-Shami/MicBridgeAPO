@@ -58,7 +58,7 @@ Assert-Contains $installer '\$backupHash\s*=\s*\(Get-FileHash\s+-LiteralPath\s+\
 Assert-Contains $installer 'ShortcutBackupSha256\s*=\s*\$shortcutBackupSha256' 'Installer records the original desktop shortcut hash'
 Assert-Contains $installer '# ---- 8\) No additional generic MicBridge shortcut is created\.' 'Full install does not create a redundant third desktop shortcut'
 Assert-NotContains $installer 'desktop-shortcut.sha256' 'Full install does not create ownership metadata for a redundant generic shortcut'
-Assert-Contains $installer 'ShortcutExisted = $shortcutExisted' 'Installer retains the legacy shortcut snapshot needed for transaction rollback'
+Assert-Contains $installer 'ShortcutExisted = \$shortcutExisted' 'Installer retains the legacy shortcut snapshot needed for transaction rollback'
 Assert-Contains $uninstaller 'user-modified shortcut' 'Uninstaller preserves a desktop shortcut modified after installation'
 Assert-Contains $uninstaller '\[string\]::Equals\(\$currentHash,\$ownedHash' 'Uninstaller removes a desktop shortcut only when its content hash matches the ownership record'
 Assert-Contains $uninstaller 'ownership marker is not a regular file' 'Uninstaller rejects directory or reparse-point shortcut ownership markers'
