@@ -1116,6 +1116,7 @@ private:
             Log("Bridge startup failed: event=%d sendThread=%d recvThread=%d winerr=%lu",
                 m_sendEvt != nullptr, m_thSend != nullptr, m_thRecv != nullptr, GetLastError());
             StopBridge();
+            WriteStatus();
             return;
         }
         if (!SetThreadPriority(m_thSend, THREAD_PRIORITY_HIGHEST))
