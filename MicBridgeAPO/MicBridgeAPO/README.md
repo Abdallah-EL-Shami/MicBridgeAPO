@@ -1,4 +1,5 @@
 # MicBridge APO
+<img width="1536" height="1024" alt="MicBridge APO UI" src="https://github.com/user-attachments/assets/20462202-6ea6-4de1-99a2-305986ee069d" />
 
 MicBridge APO يربط الميكروفون ببرنامج معالجة خارجي مثل Cantabile عبر ReaStream، ثم يعيد الصوت المعالج إلى مسار الميكروفون. عند غياب الصوت المعالج يمكنه تمرير الميكروفون الأصلي بدلًا من الصمت، وفق الإعداد.
 
