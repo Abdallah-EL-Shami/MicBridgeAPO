@@ -448,8 +448,8 @@ New-RoundedRegion $header 18
 $deviceTab.Controls.Add($header)
 
 $title = New-Object Windows.Forms.Label
-$title.Location = New-Object Drawing.Point(18,12)
-$title.Size = New-Object Drawing.Size(590,30)
+$title.Location = New-Object Drawing.Point(86,12)
+$title.Size = New-Object Drawing.Size(520,30)
 $title.Text = 'اختر الميكروفون'
 $title.Font = New-Object Drawing.Font('Segoe UI Semibold',13)
 $title.ForeColor = [Drawing.Color]::FromArgb(235,242,255)
@@ -457,12 +457,27 @@ $title.TextAlign = 'MiddleRight'
 $header.Controls.Add($title)
 
 $subtitle = New-Object Windows.Forms.Label
-$subtitle.Location = New-Object Drawing.Point(18,45)
-$subtitle.Size = New-Object Drawing.Size(590,24)
+$subtitle.Location = New-Object Drawing.Point(86,45)
+$subtitle.Size = New-Object Drawing.Size(520,24)
 $subtitle.Text = 'حدد جهاز الالتقاط الذي تريد استخدامه، ثم تحقق من صلاحيته قبل تطبيق المعالجة.'
 $subtitle.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
 $subtitle.TextAlign = 'MiddleRight'
 $header.Controls.Add($subtitle)
+
+$iconCircle = New-Object Windows.Forms.Panel
+$iconCircle.Location = New-Object Drawing.Point(20,16)
+$iconCircle.Size = New-Object Drawing.Size(54,54)
+$iconCircle.BackColor = [Drawing.Color]::FromArgb(22,64,112)
+New-RoundedRegion $iconCircle 27
+$header.Controls.Add($iconCircle)
+$headsetIcon = New-Object Windows.Forms.Label
+$headsetIcon.Location = New-Object Drawing.Point(2,1)
+$headsetIcon.Size = New-Object Drawing.Size(50,50)
+$headsetIcon.Text = '🎧'
+$headsetIcon.Font = New-Object Drawing.Font('Segoe UI Emoji',22)
+$headsetIcon.ForeColor = [Drawing.Color]::FromArgb(125,190,255)
+$headsetIcon.TextAlign = 'MiddleCenter'
+$iconCircle.Controls.Add($headsetIcon)
 
 $refresh = New-Object Windows.Forms.Button
 $refresh.Text = '⟳  تحديث القائمة'
