@@ -869,7 +869,9 @@ function Update-VerificationCard {
         'Initial' {
             $verificationCard.BackColor = [Drawing.Color]::FromArgb(23,39,57)
             $verificationIconCircle.BackColor = [Drawing.Color]::FromArgb(37,61,78)
-            $verificationCardIcon.Text = '○'
+            $verificationCardIcon.Tag = 'Initial'
+            $verificationCardIcon.Text = ''
+            $verificationCardIcon.Invalidate()
             $verificationCardIcon.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
             $verificationCardTitle.Text = 'لم يتم التحقق بعد'
             $verificationCardSubtitle.Text = 'حدد ميكروفونًا لبدء فحص هويته وحالته'
