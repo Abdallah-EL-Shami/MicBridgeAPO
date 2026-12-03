@@ -322,6 +322,7 @@ namespace MicBridge {
         public string Detail { get; set; }
         public int HResult { get; set; }
         public string FailureStage { get; set; }
+        public string RequestId { get; set; }
     }
 
     // The worker stays entirely in managed C#; no PowerShell scriptblock is run
@@ -330,9 +331,10 @@ namespace MicBridge {
         private static readonly System.Collections.Concurrent.ConcurrentQueue<EndpointVerificationResult> Results =
             new System.Collections.Concurrent.ConcurrentQueue<EndpointVerificationResult>();
 
-        public static void Begin(string endpointId) {
+        public static void Begin(string endpointId, string requestId) {
             System.Threading.ThreadPool.QueueUserWorkItem(delegate {
                 var result = new EndpointVerificationResult {
+                    RequestId = requestId ?? String.Empty,
                     Status = "EnumerationFailed",
                     FailureStage = "EndpointVerification.Begin",
                     EndpointId = endpointId ?? String.Empty,
@@ -1250,6 +1252,7 @@ $verificationTimer.Add_Tick({
             ([DateTime]::UtcNow - $script:verificationStartedAt).TotalSeconds -ge $script:verificationTimeoutSeconds) {
             $verificationTimer.Stop()
             $script:verificationRequestedEndpointId = $null
+            $script:verificationRequestId = $null
             $script:verificationStartedAt = $null
             $progress.Visible = $false
             $refresh.Enabled = $true
@@ -1272,13 +1275,17 @@ $verificationTimer.Add_Tick({
         return
     }
     $expectedEndpointId = [string]$script:verificationRequestedEndpointId
+    $expectedRequestId = [string]$script:verificationRequestId
     if ([string]::IsNullOrWhiteSpace($expectedEndpointId) -or
-        -not [string]::Equals($expectedEndpointId,[string]$result.EndpointId,[StringComparison]::OrdinalIgnoreCase)) {
-        Write-UiLog -Stage 'DeviceVerification.Result' -Outcome 'STALE_DISCARDED' -Detail ('Discarded verification result for unexpected endpointId="{0}"; expected="{1}".' -f ([string]$result.EndpointId -replace '"','\\"'),($expectedEndpointId -replace '"','\\"'))
+        -not [string]::Equals($expectedEndpointId,[string]$result.EndpointId,[StringComparison]::OrdinalIgnoreCase) -or
+        [string]::IsNullOrWhiteSpace($expectedRequestId) -or
+        -not [string]::Equals($expectedRequestId,[string]$result.RequestId,[StringComparison]::OrdinalIgnoreCase)) {
+        Write-UiLog -Stage 'DeviceVerification.Result' -Outcome 'STALE_DISCARDED' -Detail ('Discarded stale verification result. resultEndpointId="{0}" expectedEndpointId="{1}" resultRequestId="{2}" expectedRequestId="{3}".' -f ([string]$result.EndpointId -replace '"','\\"'),($expectedEndpointId -replace '"','\\"'),([string]$result.RequestId -replace '"','\\"'),($expectedRequestId -replace '"','\\"'))
         return
     }
     $verificationTimer.Stop()
     $script:verificationRequestedEndpointId = $null
+    $script:verificationRequestId = $null
     $script:verificationStartedAt = $null
     $progress.Visible = $false
     $refresh.Enabled = $true
@@ -1316,12 +1323,13 @@ function Start-EndpointVerification {
     $progress.Visible = $true
     $notice.Text = 'جارٍ التحميل والتحقق من هوية الميكروفون وحالته…'
     $script:verificationRequestedEndpointId = $requestedId
+    $script:verificationRequestId = [Guid]::NewGuid().ToString('N')
     $script:verificationStartedAt = [DateTime]::UtcNow
     $script:lastVerificationResult = [pscustomobject]@{ Status='Verifying'; EndpointId=$requestedId; Name=''; Detail='جارٍ التحقق من هوية الجهاز ونشاطه.' }
     Update-VerificationCard
     Update-StatusWindow
     $form.Refresh()
-    [MicBridge.EndpointVerification]::Begin($requestedId)
+    [MicBridge.EndpointVerification]::Begin($requestedId,$script:verificationRequestId)
     $verificationTimer.Start()
     # Progress and result are shown in the Device Manager itself; no modal dialog blocks verification.
 }
