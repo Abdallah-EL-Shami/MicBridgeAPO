@@ -943,65 +943,65 @@ function New-CardLabel($parent,[int]$x,[int]$y,[int]$w,[int]$h,[string]$fontKind
     return $l
 }
 
-$header = New-Card 18 16 538 74
-$lblTitle = New-CardLabel $header 14 8 490 28 'heading'
+$header = New-Card 18 16 638 74
+$lblTitle = New-CardLabel $header 14 8 590 28 'heading'
 $lblTitle.Text = 'حالة MicBridge'
-$lblSubtitle = New-CardLabel $header 14 38 490 22 'muted'
+$lblSubtitle = New-CardLabel $header 14 38 590 22 'muted'
 $lblSubtitle.Text = 'مراقبة الاتصال والمعالجة الصوتية في الوقت الفعلي'
 
-$stateCard = New-Card 18 102 538 76
-$lblState = New-CardLabel $stateCard 14 8 490 30 'value'
+$stateCard = New-Card 18 102 638 76
+$lblState = New-CardLabel $stateCard 14 8 590 30 'value'
 $lblState.Text = 'الحالة: جارٍ قراءة حالة الصوت'
 $lblState.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
-$lblStateDetail = New-CardLabel $stateCard 14 39 490 22 'muted'
+$lblStateDetail = New-CardLabel $stateCard 14 39 590 22 'muted'
 $lblStateDetail.Text = 'يتم تحديث البيانات تلقائياً'
 
-$ioCard = New-Card 18 190 260 82
+$ioCard = New-Card 18 190 310 82
 $lblIoTitle = New-CardLabel $ioCard 12 7 224 22 'heading'
 $lblIoTitle.Text = 'نقل الصوت'
 $lblIo = New-CardLabel $ioCard 12 34 224 30 'value'
 $lblIo.Text = 'الإرسال: - | الاستقبال: -'
 
-$qualityCard = New-Card 296 190 260 82
+$qualityCard = New-Card 346 190 310 82
 $lblQualityTitle = New-CardLabel $qualityCard 12 7 224 22 'heading'
 $lblQualityTitle.Text = 'جودة الاتصال:'
 $lblQuality = New-CardLabel $qualityCard 12 34 224 30 'value'
 $lblQuality.Text = 'لا توجد جلسة نشطة'
 
-$latCard = New-Card 18 284 260 76
+$latCard = New-Card 18 284 310 76
 $lblLatTitle = New-CardLabel $latCard 12 6 224 20 'heading'
 $lblLatTitle.Text = 'التأخير الإضافي'
 $lblLat = New-CardLabel $latCard 12 29 224 30 'value'
 $lblLat.Text = '—'
 
-$cpuCard = New-Card 296 284 260 76
+$cpuCard = New-Card 346 284 310 76
 $lblCpuTitle = New-CardLabel $cpuCard 12 6 224 20 'heading'
 $lblCpuTitle.Text = 'AudioDG التقريبي'
 $lblCpu = New-CardLabel $cpuCard 12 29 224 30 'value'
 $lblCpu.Text = '—'
 
-$formatCard = New-Card 18 372 538 58
-$lblFmtTitle = New-CardLabel $formatCard 14 4 490 18 'muted'
+$formatCard = New-Card 18 372 638 58
+$lblFmtTitle = New-CardLabel $formatCard 14 4 590 18 'muted'
 $lblFmtTitle.Text = 'تنسيق الصوت'
-$lblFmt = New-CardLabel $formatCard 14 22 490 27 'value'
+$lblFmt = New-CardLabel $formatCard 14 22 590 27 'value'
 $lblFmt.Text = '—'
 
-$warningCard = New-Card 18 442 538 34
+$warningCard = New-Card 18 442 638 34
 $warningCard.BackColor = [Drawing.Color]::FromArgb(48,34,29)
 Set-RoundedCorners $warningCard 12
-$lblWarn = New-CardLabel $warningCard 10 2 510 27
+$lblWarn = New-CardLabel $warningCard 10 2 610 27
 $lblWarn.ForeColor = [Drawing.Color]::FromArgb(255,184,112)
 $lblWarn.Text = ''
 
 $endpointCard = New-Object Windows.Forms.Panel
 $endpointCard.Location = New-Object Drawing.Point(18,486)
-$endpointCard.Size = New-Object Drawing.Size(538,34)
+$endpointCard.Size = New-Object Drawing.Size(638,34)
 $endpointCard.BackColor = [Drawing.Color]::FromArgb(22,32,51)
 Set-RoundedCorners $endpointCard 12
 $statusTab.Controls.Add($endpointCard)
 $lblEndpoint = New-Object Windows.Forms.Label
 $lblEndpoint.Location = New-Object Drawing.Point(10,2)
-$lblEndpoint.Size = New-Object Drawing.Size(510,28)
+$lblEndpoint.Size = New-Object Drawing.Size(610,28)
 $lblEndpoint.Font = $script:mutedFont
 $lblEndpoint.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
 $lblEndpoint.TextAlign = 'MiddleRight'
@@ -1011,13 +1011,13 @@ $endpointCard.Controls.Add($lblEndpoint)
 
 $verificationCard = New-Object Windows.Forms.Panel
 $verificationCard.Location = New-Object Drawing.Point(18,580)
-$verificationCard.Size = New-Object Drawing.Size(538,58)
+$verificationCard.Size = New-Object Drawing.Size(638,58)
 $verificationCard.BackColor = [Drawing.Color]::FromArgb(22,32,51)
 Set-RoundedCorners $verificationCard 12
 $statusTab.Controls.Add($verificationCard)
 $script:verificationSummaryLabel = New-Object Windows.Forms.Label
 $script:verificationSummaryLabel.Location = New-Object Drawing.Point(10,2)
-$script:verificationSummaryLabel.Size = New-Object Drawing.Size(510,25)
+$script:verificationSummaryLabel.Size = New-Object Drawing.Size(610,25)
 $script:verificationSummaryLabel.Font = $script:mutedFont
 $script:verificationSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
 $script:verificationSummaryLabel.TextAlign = 'MiddleRight'
@@ -1026,7 +1026,7 @@ $script:verificationSummaryLabel.Text = 'التحقق من الجهاز: لم ي
 $verificationCard.Controls.Add($script:verificationSummaryLabel)
 $script:apoStatusSummaryLabel = New-Object Windows.Forms.Label
 $script:apoStatusSummaryLabel.Location = New-Object Drawing.Point(10,29)
-$script:apoStatusSummaryLabel.Size = New-Object Drawing.Size(510,25)
+$script:apoStatusSummaryLabel.Size = New-Object Drawing.Size(610,25)
 $script:apoStatusSummaryLabel.Font = $script:mutedFont
 $script:apoStatusSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(255,184,112)
 $script:apoStatusSummaryLabel.TextAlign = 'MiddleRight'
@@ -1037,7 +1037,7 @@ $verificationCard.Controls.Add($script:apoStatusSummaryLabel)
 
 $btn = New-Object Windows.Forms.Button
 $btn.Location = New-Object Drawing.Point(18, 532)
-$btn.Size = New-Object Drawing.Size(538, 40)
+$btn.Size = New-Object Drawing.Size(638, 40)
 $btn.Font = New-Object Drawing.Font('Segoe UI Semibold', 10)
 $btn.FlatStyle = [Windows.Forms.FlatStyle]::Flat
 $btn.FlatAppearance.BorderSize = 0
