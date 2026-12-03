@@ -586,10 +586,46 @@ $verificationCard.Controls.Add($verificationIconCircle)
 $verificationCardIcon = New-Object Windows.Forms.Label
 $verificationCardIcon.Location = New-Object Drawing.Point(0,0)
 $verificationCardIcon.Size = New-Object Drawing.Size(52,52)
-$verificationCardIcon.Text = '○'
+$verificationCardIcon.Tag = 'Initial'
+            $verificationCardIcon.Invalidate()
 $verificationCardIcon.Font = New-Object Drawing.Font('Segoe UI Symbol',25)
 $verificationCardIcon.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
 $verificationCardIcon.TextAlign = 'MiddleCenter'
+$verificationCardIcon.Text = ''
+$verificationCardIcon.BackColor = [Drawing.Color]::Transparent
+$verificationCardIcon.Add_Paint({
+    param($sender,$paintArgs)
+    $g = $paintArgs.Graphics
+    $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $state = [string]$sender.Tag
+    switch ($state) {
+        'Verified' {
+            $pen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(245,255,250),4.2)
+            $pen.StartCap = [Drawing.Drawing2D.LineCap]::Round
+            $pen.EndCap = [Drawing.Drawing2D.LineCap]::Round
+            $g.DrawLines($pen,@((New-Object Drawing.Point(13,27)),(New-Object Drawing.Point(22,36)),(New-Object Drawing.Point(40,16))))
+            $pen.Dispose()
+        }
+        'Verifying' {
+            $brush = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(150,205,255))
+            $g.FillEllipse($brush,22,22,8,8)
+            $brush.Dispose()
+        }
+        'Error' {
+            $pen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(255,220,225),4)
+            $pen.StartCap = [Drawing.Drawing2D.LineCap]::Round
+            $pen.EndCap = [Drawing.Drawing2D.LineCap]::Round
+            $g.DrawLine($pen,18,18,34,34)
+            $g.DrawLine($pen,34,18,18,34)
+            $pen.Dispose()
+        }
+        default {
+            $pen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(151,169,198),2)
+            $g.DrawEllipse($pen,17,17,18,18)
+            $pen.Dispose()
+        }
+    }
+})
 $verificationIconCircle.Controls.Add($verificationCardIcon)
 $verificationCardTitle = New-Object Windows.Forms.Label
 $verificationCardTitle.Location = New-Object Drawing.Point(82,12)
@@ -615,7 +651,8 @@ function Update-VerificationCard {
         'Verifying' {
             $verificationCard.BackColor = [Drawing.Color]::FromArgb(20,43,70)
             $verificationIconCircle.BackColor = [Drawing.Color]::FromArgb(35,75,116)
-            $verificationCardIcon.Text = '…'
+            $verificationCardIcon.Tag = 'Verifying'
+            $verificationCardIcon.Invalidate()
             $verificationCardIcon.ForeColor = [Drawing.Color]::FromArgb(110,177,255)
             $verificationCardTitle.Text = 'جارٍ التحقق من الجهاز'
             $verificationCardSubtitle.Text = 'يتم فحص هوية الميكروفون وحالة تشغيله'
@@ -631,7 +668,8 @@ function Update-VerificationCard {
             }
             $verificationCard.BackColor = [Drawing.Color]::FromArgb(18,54,48)
             $verificationIconCircle.BackColor = [Drawing.Color]::FromArgb(24,116,86)
-            $verificationCardIcon.Text = '✓'
+            $verificationCardIcon.Tag = 'Verified'
+            $verificationCardIcon.Invalidate()
             $verificationCardIcon.ForeColor = [Drawing.Color]::FromArgb(235,255,246)
             $verificationCardTitle.ForeColor = [Drawing.Color]::FromArgb(65,224,174)
             $verificationCardSubtitle.ForeColor = [Drawing.Color]::FromArgb(245,248,255)
@@ -649,7 +687,8 @@ function Update-VerificationCard {
         default {
             $verificationCard.BackColor = [Drawing.Color]::FromArgb(62,31,42)
             $verificationIconCircle.BackColor = [Drawing.Color]::FromArgb(119,45,58)
-            $verificationCardIcon.Text = '×'
+            $verificationCardIcon.Tag = 'Error'
+            $verificationCardIcon.Invalidate()
             $verificationCardIcon.ForeColor = [Drawing.Color]::FromArgb(255,139,150)
             $verificationCardTitle.Text = 'تعذّر التحقق من الجهاز'
             $detail = [string]$result.Detail
