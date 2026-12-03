@@ -1736,7 +1736,7 @@ function Refresh-Ui {
         try { $age = ([DateTime]::UtcNow - [DateTime]::FromFileTimeUtc([int64]$h['ts'])).TotalSeconds; $fresh = ($age -lt 3.5) } catch {}
     }
     $lblWarn.Text = ''
-    if (-not $fresh -or $h['state'] -eq 'IDLE' -or $h['state'] -eq 'WAITING_FOR_APO') {
+    if ($h['state'] -eq 'WAITING_FOR_APO' -or $h['state'] -eq 'IDLE') {
         $lblState.Text = 'الحالة: انتظار اتصال محرك APO'
         $lblState.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
         if ($h['state'] -eq 'WAITING_FOR_APO') {
@@ -1748,6 +1748,23 @@ function Refresh-Ui {
         }
         $lblIo.Text = 'الإرسال: — | الاستقبال: —'
         $lblQuality.Text = 'لا توجد جلسة نشطة'
+        $lblLat.Text = '—'
+        $lblCpu.Text = '—'
+        $lblFmt.Text = '—'
+        return
+    }
+    if (-not $fresh) {
+        $lblState.Text = 'الحالة: انقطع تحديث محرك APO'
+        $lblState.ForeColor = [Drawing.Color]::FromArgb(255,184,112)
+        $lblStateDetail.Text = 'ملف الحالة يحتوي بيانات سابقة، لكن نبض المحرك لم يتجدد؛ تحقق من خدمة الصوت وسجل MicBridge'
+        $endpointId = [string]$h['endpointId']
+        if ([string]::IsNullOrWhiteSpace($endpointId) -or $endpointId -eq 'UNAVAILABLE') {
+            $lblEndpoint.Text = 'الجهاز المرتبط فعلياً: لا توجد بيانات حديثة'
+        } else {
+            $lblEndpoint.Text = 'آخر جهاز أبلغ عنه APO: ' + $endpointId
+        }
+        $lblIo.Text = 'الإرسال: — | الاستقبال: —'
+        $lblQuality.Text = 'بيانات الحالة قديمة'
         $lblLat.Text = '—'
         $lblCpu.Text = '—'
         $lblFmt.Text = '—'
