@@ -1312,7 +1312,7 @@ $verificationTimer.Add_Tick({
             Show-TransientNotice ('تعذر التحقق: ' + [string]$result.Detail)
         }
     }
-}))
+})
 function Start-EndpointVerification {
     if ($script:selectedIds.Count -ne 1 -or $verificationTimer.Enabled) { return }
     $requestedId = [string]@($script:selectedIds)[0]
