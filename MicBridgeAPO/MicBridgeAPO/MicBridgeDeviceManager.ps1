@@ -809,6 +809,11 @@ function Refresh-Devices {
                 $outline.AddArc(($rect.Right-$diameter),($rect.Bottom-$diameter),$diameter,$diameter,0,90)
                 $outline.AddArc($rect.Left,($rect.Bottom-$diameter),$diameter,$diameter,90,90)
                 $outline.CloseFigure()
+                $fillStart = if ($selected) { [Drawing.Color]::FromArgb(25,72,59) } else { [Drawing.Color]::FromArgb(27,42,65) }
+                $fillEnd = if ($selected) { [Drawing.Color]::FromArgb(15,43,43) } else { [Drawing.Color]::FromArgb(17,27,46) }
+                $cardBrush = New-Object Drawing.Drawing2D.LinearGradientBrush($rect,$fillStart,$fillEnd,[Drawing.Drawing2D.LinearGradientMode]::Vertical)
+                $g.FillPath($cardBrush,$outline)
+                $cardBrush.Dispose()
                 if ($selected) {
                     $glowPen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(34,65,224,174),5.0)
                     $g.DrawPath($glowPen,$outline)
