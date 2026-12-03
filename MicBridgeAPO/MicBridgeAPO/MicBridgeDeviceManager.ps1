@@ -633,6 +633,32 @@ $refresh.FlatAppearance.MouseOverBackColor = [Drawing.Color]::FromArgb(38,64,104
 New-RoundedRegion $refresh 10
 $deviceTab.Controls.Add($refresh)
 
+# The device footer mirrors the reference: refresh action on the left,
+# live relative timestamp with a clock icon on the right.
+$script:lastDeviceRefreshAt = $null
+$deviceLastUpdateIcon = Add-StatusIcon $deviceTab 620 586 22 'clock' ([Drawing.Color]::FromArgb(125,190,255))
+$deviceLastUpdateLabel = New-Object Windows.Forms.Label
+$deviceLastUpdateLabel.Location = New-Object Drawing.Point(365,580)
+$deviceLastUpdateLabel.Size = New-Object Drawing.Size(250,34)
+$deviceLastUpdateLabel.Font = $script:mutedFont
+$deviceLastUpdateLabel.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
+$deviceLastUpdateLabel.TextAlign = 'MiddleRight'
+$deviceLastUpdateLabel.Text = 'آخر تحديث: لم يتم التحديث بعد'
+$deviceTab.Controls.Add($deviceLastUpdateLabel)
+
+function Update-DeviceRefreshTimestamp {
+    if ($null -eq $script:lastDeviceRefreshAt) {
+        $deviceLastUpdateLabel.Text = 'آخر تحديث: لم يتم التحديث بعد'
+        return
+    }
+    $ageSeconds = [Math]::Max(0,[Math]::Floor(([DateTime]::UtcNow - $script:lastDeviceRefreshAt).TotalSeconds))
+    if ($ageSeconds -lt 2) {
+        $deviceLastUpdateLabel.Text = 'آخر تحديث: الآن'
+    } else {
+        $deviceLastUpdateLabel.Text = 'آخر تحديث: منذ {0} ثانية' -f $ageSeconds.ToString($inv)
+    }
+}
+
 $deviceCountBar = New-Object Windows.Forms.Panel
 $deviceCountBar.Location = New-Object Drawing.Point(18,158)
 $deviceCountBar.Size = New-Object Drawing.Size(638,42)
@@ -683,7 +709,7 @@ $deviceCountBar.Controls.Add($countLabel)
 
 $list = New-Object Windows.Forms.FlowLayoutPanel
 $list.Location = New-Object Drawing.Point(18,210)
-$list.Size = New-Object Drawing.Size(638,270)
+$list.Size = New-Object Drawing.Size(638,250)
 $list.Anchor = 'Top,Bottom,Left,Right'
 $list.AutoScroll = $true
 $list.WrapContents = $false
@@ -919,9 +945,9 @@ function Update-VerificationCard {
 }
 
 $notice = New-Object Windows.Forms.Label
-$notice.Location = New-Object Drawing.Point(184,580)
-$notice.Size = New-Object Drawing.Size(472,34)
-$notice.Anchor = 'Bottom,Left,Right'
+$notice.Location = New-Object Drawing.Point(18,465)
+$notice.Size = New-Object Drawing.Size(638,24)
+$notice.Anchor = 'Top,Left,Right'
 $notice.Text = 'اختر جهازاً للتحقق منه؛ لن تُطبّق المعالجة إلا بعد نجاح التحقق.'
 $notice.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
 $notice.TextAlign = 'MiddleRight'
@@ -1244,6 +1270,8 @@ function Refresh-Devices {
         # asynchronous Endpoint ID re-check returns Verified.
         $apply.Enabled = $false
         $apply.Visible = $false
+        $script:lastDeviceRefreshAt = [DateTime]::UtcNow
+        Update-DeviceRefreshTimestamp
         Update-StatusWindow
     }
 }
@@ -2066,6 +2094,7 @@ $controlHint.Text = 'عند الإيقاف يستمر صوت الميكروفو�
 $controlCard.Controls.Add($controlHint)
 
 function Refresh-Ui {
+    Update-DeviceRefreshTimestamp
     $connectedBadge.Visible = $false
     $script:waveActive = $false
     $stateIcon.Invalidate()
