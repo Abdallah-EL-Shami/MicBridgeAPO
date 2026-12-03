@@ -58,6 +58,19 @@ function Write-UiLog {
 Write-UiLog -Stage 'UI.Startup' -Outcome 'ENTER' -Detail ('script={0}; logPath={1}' -f $PSCommandPath,$script:uiLogPath)
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
+if (-not ('MicBridge.NativeScrollBar' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+namespace MicBridge {
+    public static class NativeScrollBar {
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool ShowScrollBar(IntPtr hWnd, int wBar, [MarshalAs(UnmanagedType.Bool)] bool bShow);
+    }
+}
+'@
+}
 [Windows.Forms.Application]::EnableVisualStyles()
 
 if (-not ('MicBridge.DeviceDiscovery' -as [type])) {
@@ -524,6 +537,24 @@ $list.WrapContents = $false
 $list.FlowDirection = 'TopDown'
 $list.BackColor = [Drawing.Color]::FromArgb(8,14,27)
 $deviceTab.Controls.Add($list)
+
+# Keep the native vertical scrollbar hidden until the pointer is over the
+# device-list viewport. A lightweight UI timer avoids MouseLeave flicker when
+# the pointer moves between the list and its child device cards.
+$script:deviceListScrollBarVisible = $false
+$deviceListScrollBarTimer = New-Object Windows.Forms.Timer
+$deviceListScrollBarTimer.Interval = 120
+$deviceListScrollBarTimer.Add_Tick({
+    if (-not $list.IsHandleCreated -or $list.IsDisposed) { return }
+    $screenOrigin = $list.Parent.PointToScreen($list.Location)
+    $listScreenBounds = New-Object Drawing.Rectangle($screenOrigin.X,$screenOrigin.Y,$list.Width,$list.Height)
+    $pointerInsideList = $listScreenBounds.Contains([Windows.Forms.Cursor]::Position)
+    if ($pointerInsideList -ne $script:deviceListScrollBarVisible) {
+        $script:deviceListScrollBarVisible = $pointerInsideList
+        [void][MicBridge.NativeScrollBar]::ShowScrollBar($list.Handle,1,$pointerInsideList)
+    }
+})
+$deviceListScrollBarTimer.Start()
 
 $verificationCard = New-Object Windows.Forms.Panel
 $verificationCard.Location = New-Object Drawing.Point(18,520)
@@ -1304,5 +1335,5 @@ $timer.Start()
 Refresh-Ui
 
 $form.Add_Shown({ Refresh-Devices })
-$form.Add_FormClosed({ $verificationTimer.Stop(); $noticeTimer.Stop(); $timer.Stop() })
+$form.Add_FormClosed({ $verificationTimer.Stop(); $noticeTimer.Stop(); $deviceListScrollBarTimer.Stop(); $timer.Stop() })
 [void]$form.ShowDialog()
