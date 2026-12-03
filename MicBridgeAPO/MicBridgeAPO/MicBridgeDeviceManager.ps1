@@ -798,13 +798,28 @@ function Refresh-Devices {
             $card.Add_Paint({
                 param($sender,$paintArgs)
                 $selected = ($sender.Tag -eq $true)
+                $g = $paintArgs.Graphics
+                $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+                $rect = New-Object Drawing.Rectangle(2,2,($sender.Width - 5),($sender.Height - 5))
+                $radius = 14
+                $diameter = $radius * 2
+                $outline = New-Object Drawing.Drawing2D.GraphicsPath
+                $outline.AddArc($rect.Left,$rect.Top,$diameter,$diameter,180,90)
+                $outline.AddArc(($rect.Right-$diameter),$rect.Top,$diameter,$diameter,270,90)
+                $outline.AddArc(($rect.Right-$diameter),($rect.Bottom-$diameter),$diameter,$diameter,0,90)
+                $outline.AddArc($rect.Left,($rect.Bottom-$diameter),$diameter,$diameter,90,90)
+                $outline.CloseFigure()
+                if ($selected) {
+                    $glowPen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(34,65,224,174),5.0)
+                    $g.DrawPath($glowPen,$outline)
+                    $glowPen.Dispose()
+                }
                 $borderColor = if ($selected) { [Drawing.Color]::FromArgb(65,224,174) } else { [Drawing.Color]::FromArgb(55,75,105) }
-                $borderWidth = if ($selected) { 2.0 } else { 1.0 }
+                $borderWidth = if ($selected) { 1.8 } else { 1.0 }
                 $borderPen = New-Object Drawing.Pen($borderColor,$borderWidth)
-                $borderRect = New-Object Drawing.Rectangle(1,1,($sender.Width - 3),($sender.Height - 3))
-                $paintArgs.Graphics.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
-                $paintArgs.Graphics.DrawRectangle($borderPen,$borderRect)
+                $g.DrawPath($borderPen,$outline)
                 $borderPen.Dispose()
+                $outline.Dispose()
             })
 
             # Custom device icon matching the dark blue / active green card theme.
