@@ -45,7 +45,7 @@ $revocationDesign = [IO.File]::ReadAllText($launcherDesignPath)
 $signatureTest = [IO.File]::ReadAllText($signatureTestPath)
 $launcherTest = [IO.File]::ReadAllText($launcherTestPath)
 
-if ($batch -notmatch '(?im)^\s*powershell\.exe\s+-NoProfile\s+-ExecutionPolicy\s+AllSigned\s+-File\s+"%~dp0install\.ps1"(?:\s+-ApplicationSetupOnly)?\s*
+if ($batch -notmatch '(?im)^\s*powershell\.exe\s+-NoProfile\s+-ExecutionPolicy\s+AllSigned\s+-File\s+"%~dp0install\.ps1"(?:\s+-ApplicationSetupOnly)?\s*$') {
     throw 'FAIL: install.bat must use the package-relative installer path and enforce AllSigned before PowerShell executes the installer.'
 }
 
