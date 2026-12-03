@@ -1128,33 +1128,9 @@ if (-not $efxReadBackMatches) {
 }
 Write-InstallLog 'INFO' ("Composite EFX write/read-back verified. DeviceId='{0}'; EFX list: {1}" -f $dev.Id,($efxList -join '; '))
 
-# ---- 8) Create an owned desktop shortcut without overwriting a pre-existing user shortcut.
-$shortcutPath = Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) 'MicBridge.lnk'
-$shortcutOwnershipFile = Join-Path $dataDir 'desktop-shortcut.sha256'
-$shortcutTempPath = Join-Path (Split-Path -Parent $shortcutPath) ('MicBridge.' + [guid]::NewGuid().ToString('N') + '.tmp.lnk')
-try {
-    if (-not (Test-Path -LiteralPath $shortcutPath)) {
-        $ws = New-Object -ComObject WScript.Shell
-        $lnk = $ws.CreateShortcut($shortcutTempPath)
-        $lnk.TargetPath = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
-        $lnk.Arguments = "-NoProfile -ExecutionPolicy AllSigned -WindowStyle Hidden -File `"$installDir\MicBridgeUI.ps1`""
-        $lnk.Save()
-        $transactionState.ShortcutNewSha256 = (Get-FileHash -LiteralPath $shortcutTempPath -Algorithm SHA256 -ErrorAction Stop).Hash
-        Write-JsonAtomic -Value $transactionState -Path $transactionStateFile -Depth 10
-        # Persist the expected shortcut hash before publishing it so a fresh
-        # recovery process can safely identify the exact file created by this transaction.
-        [IO.File]::Move($shortcutTempPath, $shortcutPath)
-        $shortcutHash = (Get-FileHash -LiteralPath $shortcutPath -Algorithm SHA256 -ErrorAction Stop).Hash
-        [IO.File]::WriteAllText($shortcutOwnershipFile, $shortcutHash, (New-Object Text.UTF8Encoding($false)))
-        Write-InstallLog 'INFO' 'Created and recorded ownership of the MicBridge desktop shortcut.'
-    } else {
-        Write-InstallLog 'INFO' 'Preserved an existing desktop shortcut; MicBridge did not overwrite it.'
-    }
-} catch {
-    Write-Warning "لم يُنشأ اختصار سطح المكتب أو تعذر تسجيل ملكيته: $($_.Exception.Message)"
-} finally {
-    if (Test-Path -LiteralPath $shortcutTempPath) { Remove-Item -LiteralPath $shortcutTempPath -Force -ErrorAction SilentlyContinue }
-}
+# ---- 8) No additional generic MicBridge shortcut is created.
+# The application setup already provides the two dedicated desktop shortcuts:
+# status window and device selection. Keep the desktop entry points unambiguous.
 
 # ---- 9) إعادة تشغيل خدمة الصوت
 Write-InstallLog 'INFO' 'Restarting Audiosrv.'
@@ -1205,7 +1181,7 @@ if (-not $preserveTransactionSnapshot) {
 }
 Write-Host ""
 Write-Host "تم التثبيت. أغلق Chrome وأي برنامج يستخدم المايك ثم افتحه من جديد."
-Write-Host "الواجهة: اختصار MicBridge على سطح المكتب."
+Write-Host "الواجهتان متاحتان من اختصاري الحالة واختيار الأجهزة على سطح المكتب."
 Write-Host "الإعدادات: $ini   |   سجل الصوت: $(Join-Path $dataDir 'MicBridge.log')"
 Write-Host "سجل التثبيت: $installLog"
 Write-Host "إن لم يعمل فأعد تشغيل الجهاز مرة واحدة."
