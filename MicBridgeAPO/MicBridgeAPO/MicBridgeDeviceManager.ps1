@@ -2099,20 +2099,23 @@ function Refresh-Ui {
     $sendOk = (($now - $script:lastTxAt).TotalSeconds -lt 3.0) -and ($tx -gt 0)
     $rxAgeMs = if ($h.ContainsKey('rxAgeMs')) { [double](Num $h 'rxAgeMs') } else { [double]::PositiveInfinity }
     $receiveOk = ($rx -gt 0) -and ($rxAgeMs -ge 0) -and ($rxAgeMs -lt 1500)
-    # Use the APO-published connection decision when available. TX/RX
-    # activity is still required before claiming that audio is traversing the
-    # complete path. Older status files retain the previous inferred behavior.
+    # The connection badge represents APO/input/send readiness only.
+    # It must not wait for RX or wet processing to become available.
     if ($h.ContainsKey('connected')) {
         $engineConnected = ([string]$h['connected'] -eq '1')
     } else {
+        # Compatibility for status files published before explicit telemetry.
         $engineConnected = ($h['state'] -eq 'PROCESSING')
     }
-    $script:waveActive = ($engineConnected -and $sendOk -and $receiveOk)
-    $connectedBadge.Visible = [bool]$script:waveActive
+    $connectedBadge.Visible = [bool]$engineConnected
+
+    # The waveform and completed-path description represent the full audio
+    # route: the engine is PROCESSING and both TX and RX activity are recent.
+    $script:waveActive = (($h['state'] -eq 'PROCESSING') -and $sendOk -and $receiveOk)
     if ($script:waveActive) {
         $lblStateDetail.Text = 'الصوت يمر عبر مسار المعالجة الحالي'
     } elseif ($h['state'] -eq 'PROCESSING') {
-        $lblStateDetail.Text = 'المعالجة تعمل؛ بانتظار تأكيد اتصال المحرك واكتمال تدفق TX وRX'
+        $lblStateDetail.Text = 'المعالجة تعمل؛ بانتظار اكتمال تدفق TX وRX'
     }
     $stateCard.Invalidate()
     $lblIo.Text = if ($sendOk) { ('{0:N0} حزمة مرسلة' -f $tx) } else { 'لا توجد حزم TX حديثة' }
