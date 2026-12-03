@@ -834,7 +834,12 @@ $verificationCardSubtitle.Text = 'حدد ميكروفونًا لبدء فحص ه
 $verificationCardSubtitle.Font = $script:smallFont
 $verificationCardSubtitle.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
 $verificationCardSubtitle.TextAlign = 'MiddleRight'
+$verificationCardSubtitle.AutoEllipsis = $true
 $verificationCard.Controls.Add($verificationCardSubtitle)
+$script:verificationToolTip = New-Object Windows.Forms.ToolTip
+$script:verificationToolTip.AutoPopDelay = 15000
+$script:verificationToolTip.InitialDelay = 450
+$script:verificationToolTip.ReshowDelay = 150
 
 function Update-VerificationCard {
     $result = $script:lastVerificationResult
@@ -891,6 +896,9 @@ function Update-VerificationCard {
             $verificationCardTitle.ForeColor = [Drawing.Color]::FromArgb(255,220,225)
             $verificationCardSubtitle.ForeColor = [Drawing.Color]::FromArgb(255,190,198)
         }
+    }
+    if ($null -ne $script:verificationToolTip) {
+        $script:verificationToolTip.SetToolTip($verificationCardSubtitle,[string]$verificationCardSubtitle.Text)
     }
 }
 
