@@ -337,7 +337,7 @@ Assert-Contains $uninstaller 'Preserved install directory' 'Uninstaller records 
 Assert-Contains $ui 'الإرسال:' 'UI shows simplified send status'
 Assert-Contains $ui 'الاستقبال:' 'UI shows simplified receive status'
 Assert-Contains $ui 'جودة الاتصال:' 'UI shows a concise connection-quality indicator'
-Assert-Contains $ui 'AudioDG التقريبي' 'UI reports estimated AudioDG CPU usage when available'
+Assert-Contains $ui 'function Update-AudioDgCpu' 'UI retains AudioDG CPU estimation logic for future diagnostics'
 Assert-NotContains $ui 'الحزم منذ التشغيل' 'UI does not display cumulative packet totals'
 Assert-Contains $readme 'Uninstall.log' 'README documents the separate uninstall log'
 Assert-Contains $readme 'Recovery.log' 'README documents the separate recovery log'
