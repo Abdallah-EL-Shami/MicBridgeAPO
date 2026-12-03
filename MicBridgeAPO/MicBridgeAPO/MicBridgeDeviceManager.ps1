@@ -466,8 +466,8 @@ $header.Controls.Add($subtitle)
 
 $refresh = New-Object Windows.Forms.Button
 $refresh.Text = 'تحديث القائمة'
-$refresh.Location = New-Object Drawing.Point(18,166)
-$refresh.Size = New-Object Drawing.Size(125,36)
+$refresh.Location = New-Object Drawing.Point(520,162)
+$refresh.Size = New-Object Drawing.Size(125,34)
 $refresh.FlatStyle = 'Flat'
 $refresh.FlatAppearance.BorderSize = 0
 $refresh.BackColor = [Drawing.Color]::FromArgb(28,48,78)
@@ -477,16 +477,31 @@ $refresh.FlatAppearance.MouseOverBackColor = [Drawing.Color]::FromArgb(38,64,104
 New-RoundedRegion $refresh 10
 $deviceTab.Controls.Add($refresh)
 
+$deviceCountBar = New-Object Windows.Forms.Panel
+$deviceCountBar.Location = New-Object Drawing.Point(18,158)
+$deviceCountBar.Size = New-Object Drawing.Size(638,42)
+$deviceCountBar.BackColor = [Drawing.Color]::FromArgb(16,27,45)
+New-RoundedRegion $deviceCountBar 12
+$deviceTab.Controls.Add($deviceCountBar)
+$deviceSectionTitle = New-Object Windows.Forms.Label
+$deviceSectionTitle.Location = New-Object Drawing.Point(18,6)
+$deviceSectionTitle.Size = New-Object Drawing.Size(240,29)
+$deviceSectionTitle.Text = 'أجهزة الالتقاط المكتشفة'
+$deviceSectionTitle.Font = $script:headFont
+$deviceSectionTitle.ForeColor = [Drawing.Color]::FromArgb(220,232,250)
+$deviceSectionTitle.TextAlign = 'MiddleRight'
+$deviceCountBar.Controls.Add($deviceSectionTitle)
 $countLabel = New-Object Windows.Forms.Label
-$countLabel.Location = New-Object Drawing.Point(151,168)
-$countLabel.Size = New-Object Drawing.Size(504,32)
+$countLabel.Location = New-Object Drawing.Point(265,6)
+$countLabel.Size = New-Object Drawing.Size(235,29)
 $countLabel.TextAlign = 'MiddleRight'
-$countLabel.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
-$deviceTab.Controls.Add($countLabel)
+$countLabel.ForeColor = [Drawing.Color]::FromArgb(110,177,255)
+$countLabel.Font = $script:smallFont
+$deviceCountBar.Controls.Add($countLabel)
 
 $list = New-Object Windows.Forms.FlowLayoutPanel
-$list.Location = New-Object Drawing.Point(18,212)
-$list.Size = New-Object Drawing.Size(638,360)
+$list.Location = New-Object Drawing.Point(18,210)
+$list.Size = New-Object Drawing.Size(638,362)
 $list.Anchor = 'Top,Bottom,Left,Right'
 $list.AutoScroll = $true
 $list.WrapContents = $false
@@ -520,10 +535,10 @@ $apply.Anchor = 'Bottom,Left,Right'
 $apply.Enabled = $false
 $apply.FlatStyle = 'Flat'
 $apply.FlatAppearance.BorderSize = 0
-$apply.BackColor = [Drawing.Color]::FromArgb(20,112,238)
+$apply.BackColor = [Drawing.Color]::FromArgb(20,139,101)
 $apply.ForeColor = [Drawing.Color]::White
-$apply.FlatAppearance.MouseOverBackColor = [Drawing.Color]::FromArgb(38,135,255)
-$apply.FlatAppearance.MouseDownBackColor = [Drawing.Color]::FromArgb(12,91,205)
+$apply.FlatAppearance.MouseOverBackColor = [Drawing.Color]::FromArgb(29,164,119)
+$apply.FlatAppearance.MouseDownBackColor = [Drawing.Color]::FromArgb(14,111,80)
 $apply.Font = New-Object Drawing.Font('Segoe UI Semibold',10)
 New-RoundedRegion $apply 12
 $deviceTab.Controls.Add($apply)
