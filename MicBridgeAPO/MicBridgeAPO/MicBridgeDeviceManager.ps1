@@ -924,6 +924,58 @@ $apply.FlatAppearance.MouseOverBackColor = [Drawing.Color]::FromArgb(29,164,119)
 $apply.FlatAppearance.MouseDownBackColor = [Drawing.Color]::FromArgb(14,111,80)
 $apply.Font = New-Object Drawing.Font('Segoe UI Semibold',10)
 New-RoundedRegion $apply 12
+$apply.Tag = 'Normal'
+$apply.Add_MouseEnter({ $apply.Tag = 'Hover'; $apply.Invalidate() })
+$apply.Add_MouseLeave({ $apply.Tag = 'Normal'; $apply.Invalidate() })
+$apply.Add_MouseDown({ param($sender,$args) if ($args.Button -eq [Windows.Forms.MouseButtons]::Left) { $apply.Tag = 'Pressed'; $apply.Invalidate() } })
+$apply.Add_MouseUp({ $apply.Tag = 'Hover'; $apply.Invalidate() })
+$apply.Add_EnabledChanged({ $apply.Invalidate() })
+$apply.Add_Paint({
+    param($sender,$paintArgs)
+    $g = $paintArgs.Graphics
+    $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $rect = New-Object Drawing.Rectangle(1,1,($sender.Width - 3),($sender.Height - 3))
+    if ($rect.Width -le 0 -or $rect.Height -le 0) { return }
+    $path = New-Object Drawing.Drawing2D.GraphicsPath
+    $radius = 12
+    $diameter = $radius * 2
+    $path.AddArc($rect.Left,$rect.Top,$diameter,$diameter,180,90)
+    $path.AddArc(($rect.Right - $diameter),$rect.Top,$diameter,$diameter,270,90)
+    $path.AddArc(($rect.Right - $diameter),($rect.Bottom - $diameter),$diameter,$diameter,0,90)
+    $path.AddArc($rect.Left,($rect.Bottom - $diameter),$diameter,$diameter,90,90)
+    $path.CloseFigure()
+    $state = [string]$sender.Tag
+    if (-not $sender.Enabled) {
+        $top = [Drawing.Color]::FromArgb(42,57,70)
+        $bottom = [Drawing.Color]::FromArgb(29,40,52)
+        $edge = [Drawing.Color]::FromArgb(62,82,96)
+        $textColor = [Drawing.Color]::FromArgb(137,157,171)
+    } elseif ($state -eq 'Pressed') {
+        $top = [Drawing.Color]::FromArgb(12,105,77)
+        $bottom = [Drawing.Color]::FromArgb(9,78,61)
+        $edge = [Drawing.Color]::FromArgb(67,202,151)
+        $textColor = [Drawing.Color]::White
+    } elseif ($state -eq 'Hover') {
+        $top = [Drawing.Color]::FromArgb(38,177,128)
+        $bottom = [Drawing.Color]::FromArgb(17,132,96)
+        $edge = [Drawing.Color]::FromArgb(112,247,193)
+        $textColor = [Drawing.Color]::White
+    } else {
+        $top = [Drawing.Color]::FromArgb(28,158,113)
+        $bottom = [Drawing.Color]::FromArgb(14,112,83)
+        $edge = [Drawing.Color]::FromArgb(73,210,158)
+        $textColor = [Drawing.Color]::White
+    }
+    $brush = New-Object Drawing.Drawing2D.LinearGradientBrush($rect,$top,$bottom,[Drawing.Drawing2D.LinearGradientMode]::Vertical)
+    $pen = New-Object Drawing.Pen($edge,1.2)
+    $g.FillPath($brush,$path)
+    $g.DrawPath($pen,$path)
+    $brush.Dispose()
+    $pen.Dispose()
+    $path.Dispose()
+    $flags = [Windows.Forms.TextFormatFlags]::HorizontalCenter -bor [Windows.Forms.TextFormatFlags]::VerticalCenter -bor [Windows.Forms.TextFormatFlags]::RightToLeft -bor [Windows.Forms.TextFormatFlags]::NoPadding
+    [Windows.Forms.TextRenderer]::DrawText($g,$sender.Text,$sender.Font,$rect,$textColor,$flags)
+})
 $deviceTab.Controls.Add($apply)
 
 function Refresh-Devices {
