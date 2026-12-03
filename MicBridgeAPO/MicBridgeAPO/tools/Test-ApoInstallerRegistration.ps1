@@ -56,7 +56,7 @@ Assert-Contains $rollbackModule 'Test-MBNoReparsePath.{0,200}BackupPath' 'Rollba
 Assert-Contains $rollbackModule 'Restored DLL hash does not match the durable pre-transaction snapshot' 'Rollback verifies the restored DLL bytes against the durable snapshot'
 Assert-Contains $installer '\$backupHash\s*=\s*\(Get-FileHash\s+-LiteralPath\s+\$backupPath' 'Installer records SHA-256 for each existing UI and uninstaller file snapshot'
 Assert-Contains $installer 'ShortcutBackupSha256\s*=\s*\$shortcutBackupSha256' 'Installer records the original desktop shortcut hash'
-Assert-Contains $installer '# ---- 8) No additional generic MicBridge shortcut is created.' 'Full install does not create a redundant third desktop shortcut'
+Assert-Contains $installer '# ---- 8\) No additional generic MicBridge shortcut is created\.' 'Full install does not create a redundant third desktop shortcut'
 Assert-NotContains $installer 'desktop-shortcut.sha256' 'Full install does not create ownership metadata for a redundant generic shortcut'
 Assert-Contains $installer 'ShortcutExisted = $shortcutExisted' 'Installer retains the legacy shortcut snapshot needed for transaction rollback'
 Assert-Contains $uninstaller 'user-modified shortcut' 'Uninstaller preserves a desktop shortcut modified after installation'
