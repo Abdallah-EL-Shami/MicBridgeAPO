@@ -1414,6 +1414,8 @@ $apply.Add_Click({
             Write-UiLog -Stage 'Apply.PublisherConsent' -Outcome 'DECLINED' -Detail ('endpointId="{0}"' -f $requestedId)
             return
         }
+        $script:lastApplyResult = $null
+        Update-VerificationCard
         $apply.Enabled = $false
         $refresh.Enabled = $false
         $notice.Text = 'جارٍ تطبيق ربط EFX وتفعيل APO…'
