@@ -1996,6 +1996,7 @@ $btn.Add_MouseLeave({ $btn.BackColor = [Drawing.Color]::FromArgb(20,112,238) })
 function Refresh-Ui {
     $connectedBadge.Visible = $false
     $script:waveActive = $false
+    $stateIcon.Invalidate()
     $stateCard.Invalidate()
     Update-AudioDgCpu
     $cpuEstimateText = if ($null -ne $script:cpuPercent) { ('AudioDG التقريبي: {0:N1}%' -f $script:cpuPercent) } else { 'AudioDG التقريبي: غير متاح حالياً' }
@@ -2106,6 +2107,7 @@ function Refresh-Ui {
     # The waveform and completed-path description represent the full audio
     # route: the engine is PROCESSING and both TX and RX activity are recent.
     $script:waveActive = (($h['state'] -eq 'PROCESSING') -and $sendOk -and $receiveOk)
+    $stateIcon.Invalidate()
     if ($script:waveActive) {
         $lblStateDetail.Text = 'الصوت يمر عبر مسار المعالجة الحالي'
     } elseif ($h['state'] -eq 'PROCESSING') {
