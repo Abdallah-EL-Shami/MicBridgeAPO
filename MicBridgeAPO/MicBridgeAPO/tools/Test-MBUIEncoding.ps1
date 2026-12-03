@@ -81,18 +81,10 @@ if ($parseErrors.Count -gt 0) { throw "Windows PowerShell 5.1 parser rejected no
     }
     # Dark rounded Windows 10 visual contract: use literal checks so
     # PowerShell does not expand UI variable names while parsing regex strings.
-    $statusVisualMarkers = @(
-        '$form.FormBorderStyle = ''None''',
-        'MicBridgeWindowDrag',
-        '$form.Add_Resize',
-        'AddArc(0,0',
-        'FromArgb(8,14,27)',
-        'FromArgb(235,242,255)'
-    )
-    foreach ($marker in $statusVisualMarkers) {
-        if (-not $uiScript.Contains($marker)) {
-            throw "Status UI is missing required dark rounded window marker: $marker"
-        }
+    if ($uiScript -notmatch "\$appVersion\s*=\s*'[^']+'" -or
+        $uiScript -notmatch "MicBridgeDeviceManager[.]ps1" -or
+        $uiScript -notmatch "&\s*\$manager") {
+        throw 'Legacy UI entry point must retain one version marker and launch the unified Device Manager.'
     }
     $deviceVisualMarkers = @(
         '$form.FormBorderStyle = ''None''',
@@ -108,16 +100,13 @@ if ($parseErrors.Count -gt 0) { throw "Windows PowerShell 5.1 parser rejected no
             throw "Device manager is missing required dark rounded window marker: $marker"
         }
     }
-    if ($managerText -notmatch 'function Show-StatusWindow' -or
-        $managerText -notmatch '\$statusButton\.Add_Click\(\{ Show-StatusWindow \}\)' -or
-        $managerText -notmatch 'MicBridge · حالة الأجهزة' -or
-        $managerText -notmatch '\$form\.Add_Shown\(\{ Refresh-Devices \}\)' -or
-        $managerText -match '\$form\.Add_Shown\(\{[^}]*Show-StatusWindow') {
-        throw 'Device manager must keep the status dashboard independent and open it only through its explicit status button.'
+    if ($managerText -notmatch '\$tabs\s*=\s*New-Object Windows[.]Forms[.]TabControl' -or
+        $managerText -notmatch "\$statusTab[.]Text\s*=\s*'الحالة'" -or
+        $managerText -notmatch "\$deviceTab[.]Text\s*=\s*'اختيار الأجهزة'") {
+        throw 'Unified device manager must expose the live status and device selection as two tabs in one form.'
     }
-    if ($managerText -notmatch '\$script:statusForm\.Show\(\)' -or
-        $managerText -match '\$script:statusForm\.Show\(\$form\)') {
-        throw 'Status dashboard must be an independent top-level window, not owned by the device manager.'
+    if ($managerText -notmatch '\$form[.]Add_Shown\(\{ Refresh-Devices \}\)') {
+        throw 'Unified UI must preserve the device discovery startup flow.'
     }
     if ($managerText -notmatch 'Show-TransientNotice' -or
         $managerText -notmatch 'تم التحقق بنجاح') {
@@ -131,12 +120,13 @@ if ($parseErrors.Count -gt 0) { throw "Windows PowerShell 5.1 parser rejected no
     }
     if ($managerText -notmatch 'function Update-StatusWindow' -or
         $managerText -notmatch '\$script:lastVerificationResult = \$result' -or
-        $managerText -notmatch 'حالة APO: لم يتم تطبيقه أو تأكيد تشغيله') {
-        throw 'Separate status window does not track verification independently from actual APO processing.'
+        $managerText -notmatch 'حالة APO: لم يتم تطبيقه أو تأكيد تشغيله' -or
+        $managerText -notmatch '\$statusTab[.]Controls[.]Add') {
+        throw 'Unified status tab must retain endpoint verification and actual APO processing status.'
     }
     if ($managerText -notmatch 'Update-StatusWindow' -or
-        $managerText -notmatch 'New-RoundedRegion \$script:statusSummaryLabel') {
-        throw 'Separate status window does not refresh its view or apply rounded visual treatment.'
+        $managerText -notmatch '\$statusTab[.]Controls[.]Add\(\$p\)') {
+        throw 'Unified status tab does not refresh its view or render its dashboard cards.'
     }
     if ($managerText -notmatch '\$script:selectedIds\.Count\s+-eq\s+0' -or $managerText -notmatch 'عدم اختيار أي جهاز') {
         throw 'Device manager does not provide an explicit empty-selection path for detaching all endpoints.'
@@ -153,8 +143,8 @@ if ($parseErrors.Count -gt 0) { throw "Windows PowerShell 5.1 parser rejected no
         -not $engineText.Contains("endpointIdUtf8[0] = '\0';")) {
         throw 'APO status serialization must use real C++ newline escapes and a valid NUL terminator; literal backslash sequences corrupt status parsing.'
     }
-    if ($uiScript -notmatch '\$h\[''endpointId''\]' -or
-        $uiScript -notmatch 'الجهاز المرتبط فعلياً') {
+    if ($managerText -notmatch '\$h\[''endpointId''\]' -or
+        $managerText -notmatch 'الجهاز المرتبط فعلياً') {
         throw 'Status UI must display the engine-reported endpoint identity, never infer it from the selected device.'
     }
     $managerTemp = Join-Path $tempRoot 'MicBridgeDeviceManager.ps1'
