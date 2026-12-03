@@ -464,22 +464,9 @@ $refresh.FlatAppearance.MouseOverBackColor = [Drawing.Color]::FromArgb(38,64,104
 New-RoundedRegion $refresh 10
 $deviceTab.Controls.Add($refresh)
 
-$statusButton = New-Object Windows.Forms.Button
-$statusButton.Text = 'لوحة الحالة'
-$statusButton.Location = New-Object Drawing.Point(151,166)
-$statusButton.Size = New-Object Drawing.Size(125,36)
-$statusButton.FlatStyle = 'Flat'
-$statusButton.FlatAppearance.BorderSize = 0
-$statusButton.BackColor = [Drawing.Color]::FromArgb(28,48,78)
-$statusButton.ForeColor = [Drawing.Color]::FromArgb(110,177,255)
-$statusButton.Cursor = 'Hand'
-$statusButton.FlatAppearance.MouseOverBackColor = [Drawing.Color]::FromArgb(38,64,104)
-New-RoundedRegion $statusButton 10
-$deviceTab.Controls.Add($statusButton)
-
 $countLabel = New-Object Windows.Forms.Label
-$countLabel.Location = New-Object Drawing.Point(290,168)
-$countLabel.Size = New-Object Drawing.Size(365,32)
+$countLabel.Location = New-Object Drawing.Point(151,168)
+$countLabel.Size = New-Object Drawing.Size(504,32)
 $countLabel.TextAlign = 'MiddleRight'
 $countLabel.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
 $deviceTab.Controls.Add($countLabel)
@@ -702,7 +689,6 @@ function Start-EndpointVerification {
     # Progress and result are shown in the Device Manager itself; no modal dialog blocks verification.
 }
 $refresh.Add_Click({ Refresh-Devices })
-$statusButton.Add_Click({ $tabs.SelectedTab = $statusTab })
 function Test-AppliedEndpointBinding([string]$EndpointId) {
     $separator = $EndpointId.LastIndexOf('#')
     if ($separator -lt 0 -or $separator -ge ($EndpointId.Length - 1)) {
