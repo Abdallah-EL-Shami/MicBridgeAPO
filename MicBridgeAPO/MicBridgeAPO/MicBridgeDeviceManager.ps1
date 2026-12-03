@@ -530,7 +530,7 @@ $deviceCountBar.Controls.Add($countLabel)
 
 $list = New-Object Windows.Forms.FlowLayoutPanel
 $list.Location = New-Object Drawing.Point(18,210)
-$list.Size = New-Object Drawing.Size(638,300)
+$list.Size = New-Object Drawing.Size(638,270)
 $list.Anchor = 'Top,Bottom,Left,Right'
 $list.AutoScroll = $true
 $list.WrapContents = $false
@@ -557,36 +557,51 @@ $deviceListScrollBarTimer.Add_Tick({
 $deviceListScrollBarTimer.Start()
 
 $verificationCard = New-Object Windows.Forms.Panel
-$verificationCard.Location = New-Object Drawing.Point(18,520)
-$verificationCard.Size = New-Object Drawing.Size(638,52)
+$verificationCard.Location = New-Object Drawing.Point(18,492)
+$verificationCard.Size = New-Object Drawing.Size(638,80)
 $verificationCard.BackColor = [Drawing.Color]::FromArgb(23,39,57)
-New-RoundedRegion $verificationCard 12
+New-RoundedRegion $verificationCard 16
+$verificationCard.Add_Paint({
+    param($sender,$paintArgs)
+    $state = if ($null -eq $script:lastVerificationResult) { 'Initial' } else { [string]$script:lastVerificationResult.Status }
+    $borderColor = switch ($state) {
+        'Verified' { [Drawing.Color]::FromArgb(39,190,139); break }
+        'Verifying' { [Drawing.Color]::FromArgb(65,145,230); break }
+        'Initial' { [Drawing.Color]::FromArgb(55,75,105); break }
+        default { [Drawing.Color]::FromArgb(190,75,91) }
+    }
+    $pen = New-Object Drawing.Pen($borderColor,1.5)
+    $rect = New-Object Drawing.Rectangle(1,1,($sender.Width - 3),($sender.Height - 3))
+    $paintArgs.Graphics.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $paintArgs.Graphics.DrawRectangle($pen,$rect)
+    $pen.Dispose()
+})
 $deviceTab.Controls.Add($verificationCard)
 $verificationIconCircle = New-Object Windows.Forms.Panel
-$verificationIconCircle.Location = New-Object Drawing.Point(12,7)
-$verificationIconCircle.Size = New-Object Drawing.Size(38,38)
+$verificationIconCircle.Location = New-Object Drawing.Point(16,14)
+$verificationIconCircle.Size = New-Object Drawing.Size(52,52)
 $verificationIconCircle.BackColor = [Drawing.Color]::FromArgb(37,61,78)
-New-RoundedRegion $verificationIconCircle 19
+New-RoundedRegion $verificationIconCircle 26
 $verificationCard.Controls.Add($verificationIconCircle)
 $verificationCardIcon = New-Object Windows.Forms.Label
 $verificationCardIcon.Location = New-Object Drawing.Point(0,0)
-$verificationCardIcon.Size = New-Object Drawing.Size(38,38)
+$verificationCardIcon.Size = New-Object Drawing.Size(52,52)
 $verificationCardIcon.Text = '○'
-$verificationCardIcon.Font = New-Object Drawing.Font('Segoe UI Symbol',20)
+$verificationCardIcon.Font = New-Object Drawing.Font('Segoe UI Symbol',25)
 $verificationCardIcon.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
 $verificationCardIcon.TextAlign = 'MiddleCenter'
 $verificationIconCircle.Controls.Add($verificationCardIcon)
 $verificationCardTitle = New-Object Windows.Forms.Label
-$verificationCardTitle.Location = New-Object Drawing.Point(58,5)
-$verificationCardTitle.Size = New-Object Drawing.Size(560,23)
+$verificationCardTitle.Location = New-Object Drawing.Point(82,12)
+$verificationCardTitle.Size = New-Object Drawing.Size(536,30)
 $verificationCardTitle.Text = 'لم يتم التحقق بعد'
 $verificationCardTitle.Font = $script:headFont
 $verificationCardTitle.ForeColor = [Drawing.Color]::FromArgb(220,232,250)
 $verificationCardTitle.TextAlign = 'MiddleRight'
 $verificationCard.Controls.Add($verificationCardTitle)
 $verificationCardSubtitle = New-Object Windows.Forms.Label
-$verificationCardSubtitle.Location = New-Object Drawing.Point(58,28)
-$verificationCardSubtitle.Size = New-Object Drawing.Size(560,19)
+$verificationCardSubtitle.Location = New-Object Drawing.Point(82,43)
+$verificationCardSubtitle.Size = New-Object Drawing.Size(536,25)
 $verificationCardSubtitle.Text = 'حدد ميكروفونًا لبدء فحص هويته وحالته'
 $verificationCardSubtitle.Font = $script:smallFont
 $verificationCardSubtitle.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
@@ -629,6 +644,7 @@ function Update-VerificationCard {
             $verificationCardTitle.Text = 'لم يتم التحقق بعد'
             $verificationCardSubtitle.Text = 'حدد ميكروفونًا لبدء فحص هويته وحالته'
             $verificationCardTitle.ForeColor = [Drawing.Color]::FromArgb(220,232,250)
+            $verificationCardSubtitle.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
         }
         default {
             $verificationCard.BackColor = [Drawing.Color]::FromArgb(62,31,42)
@@ -640,6 +656,7 @@ function Update-VerificationCard {
             if ([string]::IsNullOrWhiteSpace($detail)) { $detail = [string]$result.Status }
             $verificationCardSubtitle.Text = $detail
             $verificationCardTitle.ForeColor = [Drawing.Color]::FromArgb(255,220,225)
+            $verificationCardSubtitle.ForeColor = [Drawing.Color]::FromArgb(255,190,198)
         }
     }
 }
