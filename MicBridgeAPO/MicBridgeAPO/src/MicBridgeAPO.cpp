@@ -1055,12 +1055,14 @@ private:
             strcmp(m_cfg.sendId, m_cfg.recvId) == 0) {
             Log("Invalid bridge configuration: port=%d sendId='%s' receiveId='%s'",
                 m_cfg.port, m_cfg.sendId, m_cfg.recvId);
+            WriteStatus();
             return;
         }
         WSADATA wsa;
         int wsaRc = WSAStartup(MAKEWORD(2, 2), &wsa);
         if (wsaRc != 0) {
             Log("WSAStartup failed: rc=%d", wsaRc);
+            WriteStatus();
             return;
         }
         m_wsa = true;
@@ -1083,6 +1085,7 @@ private:
             WSACleanup();
             m_wsa = false;
             m_latencyHns.store(0, std::memory_order_release);
+            WriteStatus();
             return;
         }
         m_resampler.Reset();
