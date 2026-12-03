@@ -531,16 +531,58 @@ $tabs.Add_DrawItem({
     $bounds = $e.Bounds
     $g = $e.Graphics
     $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+
+    # Paint one shared rounded capsule behind both tab headers.
+    # The inactive tab remains the capsule surface; only the active tab gets
+    # its own blue gradient and restrained edge glow.
+    if ($e.Index -eq 0) {
+        $first = $sender.GetTabRect(0)
+        $second = $sender.GetTabRect(1)
+        $left = [Math]::Min($first.Left,$second.Left) + 1
+        $top = [Math]::Min($first.Top,$second.Top) + 1
+        $right = [Math]::Max($first.Right,$second.Right) - 1
+        $bottom = [Math]::Max($first.Bottom,$second.Bottom) - 1
+        $capsule = New-Object Drawing.Rectangle($left,$top,($right-$left),($bottom-$top))
+        $capsulePath = New-Object Drawing.Drawing2D.GraphicsPath
+        $diameter = [Math]::Min(18,[Math]::Min($capsule.Width,$capsule.Height))
+        $capsulePath.AddArc($capsule.Left,$capsule.Top,$diameter,$diameter,180,90)
+        $capsulePath.AddArc(($capsule.Right-$diameter),$capsule.Top,$diameter,$diameter,270,90)
+        $capsulePath.AddArc(($capsule.Right-$diameter),($capsule.Bottom-$diameter),$diameter,$diameter,0,90)
+        $capsulePath.AddArc($capsule.Left,($capsule.Bottom-$diameter),$diameter,$diameter,90,90)
+        $capsulePath.CloseFigure()
+        $capsuleBrush = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(9,17,31))
+        $g.FillPath($capsuleBrush,$capsulePath)
+        $capsuleBrush.Dispose()
+        $capsulePath.Dispose()
+    }
+
     $selected = ($sender.SelectedIndex -eq $e.Index)
-    $surface = if ($selected) { [Drawing.Color]::FromArgb(25,42,66) } else { [Drawing.Color]::FromArgb(11,19,34) }
-    $tabBrush = New-Object Drawing.SolidBrush($surface)
-    $g.FillRectangle($tabBrush,$bounds)
-    $tabBrush.Dispose()
+    if ($selected) {
+        $activeRect = New-Object Drawing.Rectangle(($bounds.Left+2),($bounds.Top+2),($bounds.Width-4),($bounds.Height-4))
+        $activePath = New-Object Drawing.Drawing2D.GraphicsPath
+        $radius = [Math]::Min(10,[int]($activeRect.Height/2))
+        $d = $radius * 2
+        $activePath.AddArc($activeRect.Left,$activeRect.Top,$d,$d,180,90)
+        $activePath.AddArc(($activeRect.Right-$d),$activeRect.Top,$d,$d,270,90)
+        $activePath.AddArc(($activeRect.Right-$d),($activeRect.Bottom-$d),$d,$d,0,90)
+        $activePath.AddArc($activeRect.Left,($activeRect.Bottom-$d),$d,$d,90,90)
+        $activePath.CloseFigure()
+        foreach ($glow in @(@{A=28;W=6},@{A=48;W=3},@{A=95;W=1.2})) {
+            $glowPen = New-Object Drawing.Pen([Drawing.Color]::FromArgb($glow.A,55,145,255),[single]$glow.W)
+            $g.DrawPath($glowPen,$activePath)
+            $glowPen.Dispose()
+        }
+        $gradient = New-Object Drawing.Drawing2D.LinearGradientBrush($activeRect,[Drawing.Color]::FromArgb(37,112,218),[Drawing.Color]::FromArgb(20,67,145),[Drawing.Drawing2D.LinearGradientMode]::Vertical)
+        $g.FillPath($gradient,$activePath)
+        $gradient.Dispose()
+        $activePath.Dispose()
+    }
 
     $iconX = $bounds.Right - 27
     $iconY = $bounds.Top + [int]($bounds.Height / 2)
+    $iconColor = if ($selected) { [Drawing.Color]::White } else { [Drawing.Color]::FromArgb(151,165,185) }
     if ($page.Text -eq 'الحالة') {
-        $wavePen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(93,202,255),2.5)
+        $wavePen = New-Object Drawing.Pen($iconColor,2.5)
         $wavePen.StartCap = [Drawing.Drawing2D.LineCap]::Round
         $wavePen.EndCap = [Drawing.Drawing2D.LineCap]::Round
         $wavePoints = [Drawing.Point[]]@(
@@ -568,7 +610,7 @@ $tabs.Add_DrawItem({
         }
         $gearPath.AddPolygon($gearPoints.ToArray())
         $gearPath.AddEllipse([single]($iconX-4.4),[single]($iconY-4.4),[single]8.8,[single]8.8)
-        $gearBrush = New-Object Drawing.SolidBrush([Drawing.Color]::White)
+        $gearBrush = New-Object Drawing.SolidBrush($iconColor)
         $g.FillPath($gearBrush,$gearPath)
         $gearBrush.Dispose()
         $gearPath.Dispose()
@@ -579,7 +621,8 @@ $tabs.Add_DrawItem({
     $format.Alignment = [Drawing.StringAlignment]::Far
     $format.LineAlignment = [Drawing.StringAlignment]::Center
     $format.FormatFlags = [Drawing.StringFormatFlags]::DirectionRightToLeft
-    $textBrush = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(235,242,255))
+    $textColor = if ($selected) { [Drawing.Color]::White } else { [Drawing.Color]::FromArgb(151,165,185) }
+    $textBrush = New-Object Drawing.SolidBrush($textColor)
     $g.DrawString($page.Text,$sender.Font,$textBrush,$textRect,$format)
     $textBrush.Dispose()
     $format.Dispose()
