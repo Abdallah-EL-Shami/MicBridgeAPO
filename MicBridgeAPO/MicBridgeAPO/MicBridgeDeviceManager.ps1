@@ -272,6 +272,19 @@ $script:normalFont = New-Object Drawing.Font('Segoe UI', 9)
 $script:smallFont = New-Object Drawing.Font('Segoe UI', 8)
 $script:headFont = New-Object Drawing.Font('Segoe UI Semibold', 10)
 
+function Set-DeviceCardSelectionVisual($Card,[bool]$Selected) {
+    if ($null -eq $Card -or $Card.IsDisposed) { return }
+    $Card.Tag = $Selected
+    if ($Selected) { $Card.BackColor = [Drawing.Color]::FromArgb(18,54,48) }
+    else { $Card.BackColor = [Drawing.Color]::FromArgb(22,32,51) }
+    $badge = $Card.Controls['selectedBadge']
+    if ($null -ne $badge) {
+        $badge.Visible = $Selected
+        $badge.Text = if ($Selected) { '✓  محدد' } else { '' }
+    }
+    $Card.Invalidate()
+}
+
 $form = New-Object Windows.Forms.Form
 $form.Text = 'MicBridge · مدير الأجهزة'
 $form.Size = New-Object Drawing.Size(690, 730)
@@ -437,7 +450,7 @@ $deviceTab.Controls.Add($header)
 $title = New-Object Windows.Forms.Label
 $title.Location = New-Object Drawing.Point(18,12)
 $title.Size = New-Object Drawing.Size(590,30)
-$title.Text = 'اختر أجهزة الميكروفون'
+$title.Text = 'اختر الميكروفون'
 $title.Font = New-Object Drawing.Font('Segoe UI Semibold',13)
 $title.ForeColor = [Drawing.Color]::FromArgb(235,242,255)
 $title.TextAlign = 'MiddleRight'
@@ -446,7 +459,7 @@ $header.Controls.Add($title)
 $subtitle = New-Object Windows.Forms.Label
 $subtitle.Location = New-Object Drawing.Point(18,45)
 $subtitle.Size = New-Object Drawing.Size(590,24)
-$subtitle.Text = 'حدد الجهاز يدوياً؛ لا يتم اختيار أي جهاز تلقائياً.'
+$subtitle.Text = 'حدد جهاز الالتقاط الذي تريد استخدامه، ثم تحقق من صلاحيته قبل تطبيق المعالجة.'
 $subtitle.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
 $subtitle.TextAlign = 'MiddleRight'
 $header.Controls.Add($subtitle)
@@ -500,7 +513,7 @@ function Show-TransientNotice([string]$message) {
 }
 
 $apply = New-Object Windows.Forms.Button
-$apply.Text = 'تطبيق الاختيار'
+$apply.Text = '✓  تطبيق المعالجة على الجهاز'
 $apply.Location = New-Object Drawing.Point(18,644)
 $apply.Size = New-Object Drawing.Size(638,54)
 $apply.Anchor = 'Bottom,Left,Right'
@@ -547,6 +560,17 @@ function Refresh-Devices {
             $card.Margin = New-Object Windows.Forms.Padding(5,5,5,3)
             $card.BackColor = [Drawing.Color]::FromArgb(22,32,51)
             New-RoundedRegion $card 14
+            $card.Add_Paint({
+                param($sender,$paintArgs)
+                $selected = ($sender.Tag -eq $true)
+                $borderColor = if ($selected) { [Drawing.Color]::FromArgb(65,224,174) } else { [Drawing.Color]::FromArgb(55,75,105) }
+                $borderWidth = if ($selected) { 2.0 } else { 1.0 }
+                $borderPen = New-Object Drawing.Pen($borderColor,$borderWidth)
+                $borderRect = New-Object Drawing.Rectangle(1,1,($sender.Width - 3),($sender.Height - 3))
+                $paintArgs.Graphics.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+                $paintArgs.Graphics.DrawRectangle($borderPen,$borderRect)
+                $borderPen.Dispose()
+            })
 
             $check = New-Object Windows.Forms.CheckBox
             $check.Location = New-Object Drawing.Point(555,18)
@@ -557,6 +581,7 @@ function Refresh-Devices {
                 param($sender,$args)
                 if ($sender.Checked) { [void]$script:selectedIds.Add([string]$sender.Tag) }
                 else { [void]$script:selectedIds.Remove([string]$sender.Tag) }
+                Set-DeviceCardSelectionVisual -Card $sender.Parent -Selected ([bool]$sender.Checked)
                 # Any selection change invalidates the previous verification. The
                 # Apply action stays hidden until this exact endpoint is re-verified.
                 $script:lastVerificationResult = $null
@@ -579,7 +604,7 @@ function Refresh-Devices {
 
             $name = New-Object Windows.Forms.Label
             $name.Location = New-Object Drawing.Point(18,10)
-            $name.Size = New-Object Drawing.Size(520,27)
+            $name.Size = New-Object Drawing.Size(410,27)
             $name.Text = [string]$device.Name
             $name.Font = $script:headFont
             $name.ForeColor = [Drawing.Color]::FromArgb(235,242,255)
@@ -588,7 +613,7 @@ function Refresh-Devices {
 
             $identity = New-Object Windows.Forms.Label
             $identity.Location = New-Object Drawing.Point(18,39)
-            $identity.Size = New-Object Drawing.Size(440,25)
+            $identity.Size = New-Object Drawing.Size(400,25)
             $identity.Text = [string]$device.Id
             $identity.Font = $script:smallFont
             $identity.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
@@ -610,6 +635,18 @@ function Refresh-Devices {
             $tip = New-Object Windows.Forms.ToolTip
             $tip.SetToolTip($identity,[string]$device.Id)
             $card.Controls.Add($identity)
+
+            $selectedBadge = New-Object Windows.Forms.Label
+            $selectedBadge.Name = 'selectedBadge'
+            $selectedBadge.Location = New-Object Drawing.Point(438,8)
+            $selectedBadge.Size = New-Object Drawing.Size(104,25)
+            $selectedBadge.Font = $script:smallFont
+            $selectedBadge.ForeColor = [Drawing.Color]::FromArgb(225,255,245)
+            $selectedBadge.BackColor = [Drawing.Color]::FromArgb(24,116,86)
+            $selectedBadge.TextAlign = 'MiddleCenter'
+            $selectedBadge.Visible = $false
+            $card.Controls.Add($selectedBadge)
+            Set-DeviceCardSelectionVisual -Card $card -Selected ([bool]$check.Checked)
 
             $list.Controls.Add($card)
             $script:deviceCards += [pscustomobject]@{ Id=$device.Id; CheckBox=$check }
