@@ -6,7 +6,7 @@ $rollbackModule = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'MicBridge.I
 $fullExecutor = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'MicBridge.FullInstallRollbackExecutor.psm1') -Raw
 $rollbackValidationModule = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'MicBridge.InstallRollbackValidation.psm1') -Raw
 $legacyAuditModule = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'MicBridge.LegacyInstallAudit.psm1') -Raw
-$ui = Get-Content -LiteralPath (Join-Path $root 'MicBridgeUI.ps1') -Raw
+$ui = Get-Content -LiteralPath (Join-Path $root 'MicBridgeDeviceManager.ps1') -Raw
 $readme = Get-Content -LiteralPath (Join-Path $root 'README.md') -Raw
 
 function Assert-Contains([string]$Text, [string]$Pattern, [string]$Message) {
@@ -99,7 +99,7 @@ Assert-Contains $uninstaller 'RegistryValueKind]::MultiString' 'Uninstaller rest
 Assert-Contains $uninstaller 'Remove-Item -LiteralPath \$apoRegistrationPath -Recurse -Force -ErrorAction Stop' 'Uninstaller stops if AudioEngine registration removal fails'
 Assert-Contains $uninstaller 'Remove-Item -LiteralPath \$comRegistrationPath -Recurse -Force -ErrorAction Stop' 'Uninstaller stops if COM registration removal fails'
 
-$uiSource = Get-Content -LiteralPath (Join-Path $root 'MicBridgeUI.ps1') -Raw
+$uiSource = Get-Content -LiteralPath (Join-Path $root 'MicBridgeDeviceManager.ps1') -Raw
 $uiLauncher = Get-Content -LiteralPath (Join-Path $root 'MicBridgeUI.bat') -Raw
 $installLauncher = Get-Content -LiteralPath (Join-Path $root 'install.bat') -Raw
 $uninstallLauncher = Get-Content -LiteralPath (Join-Path $root 'uninstall.bat') -Raw
