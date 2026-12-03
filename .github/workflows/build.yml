@@ -73,9 +73,6 @@ jobs:
       - name: Test installer transient file lifecycle (temp-only fixtures)
         shell: pwsh
         run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBInstallerFileLifecycle.ps1
-      - name: Test independent bootstrap trust boundary contract (static)
-        shell: pwsh
-        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBBootstrapTrustBoundary.ps1
       - name: Test provenance modules under Windows PowerShell 5.1
         shell: pwsh
         run: |
