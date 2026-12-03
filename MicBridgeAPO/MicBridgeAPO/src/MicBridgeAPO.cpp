@@ -1202,7 +1202,13 @@ private:
         uint8_t pkt[sizeof(ReaHdr) + 1200];
         ReaHdr* h = reinterpret_cast<ReaHdr*>(pkt);
         float samples[300];
+        ULONGLONG nextStatusWrite = 0;
         while (!m_stop) {
+            const ULONGLONG now = GetTickCount64();
+            if (now >= nextStatusWrite) {
+                WriteStatus();
+                nextStatusWrite = now + 500;
+            }
             // Bounded polling avoids a SetEvent call from APOProcess.
             WaitForSingleObject(m_sendEvt, 5);
             for (;;) {
@@ -1279,7 +1285,6 @@ private:
         else
             Log("recv: enumerated %u local IPv4 addresses", (unsigned)localAddresses.size());
         ULONGLONG nextControlPoll = 0;
-        ULONGLONG nextStatusWrite = 0;
         while (!m_stop) {
             const ULONGLONG now = GetTickCount64();
             if (now >= nextControlPoll) {
@@ -1292,10 +1297,6 @@ private:
                     Log("UI control changed: Enabled=%d", requestedEnabled);
                 }
                 nextControlPoll = now + 250;
-            }
-            if (now >= nextStatusWrite) {
-                WriteStatus();
-                nextStatusWrite = now + 500;
             }
             if (m_resetRecvRequested.exchange(false, std::memory_order_acq_rel)) {
                 m_resampler.Reset();
