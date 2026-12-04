@@ -97,20 +97,46 @@ $script:mbApplicationSetupCurrentStage = 'ApplicationSetup.Initialize'
 function Write-MBApplicationSetupLog {
     param([Parameter(Mandatory=$true)][string]$Stage,[Parameter(Mandatory=$true)][string]$Outcome,[string]$Detail='')
     if ([string]::IsNullOrWhiteSpace($script:mbApplicationSetupLogPath)) { throw 'ApplicationSetup log path has not been initialized.' }
-    $sequence = [System.Threading.Interlocked]::Increment([ref]$script:mbApplicationSetupLogSequence)
     $safeDetail = (($Detail -replace '[\r\n\t]+',' ').Trim() -replace '"','\"')
-    $line = '{0} seq={1} [PID={2}] stage="{3}" outcome="{4}" detail="{5}"' -f [DateTimeOffset]::Now.ToString('o'),$sequence,$PID,($Stage -replace '"','\"'),($Outcome -replace '"','\"'),$safeDetail
-    $stream = $null
-    $writer = $null
-    try {
-        $stream = New-Object IO.FileStream($script:mbApplicationSetupLogPath,[IO.FileMode]::Append,[IO.FileAccess]::Write,[IO.FileShare]::ReadWrite)
-        $writer = New-Object IO.StreamWriter($stream,(New-Object Text.UTF8Encoding($false)))
-        $writer.WriteLine($line)
-        $writer.Flush()
-    } finally {
-        if ($null -ne $writer) { $writer.Dispose() }
-        elseif ($null -ne $stream) { $stream.Dispose() }
+    $candidatePaths = if ($script:mbApplicationSetupLogPath -eq $script:mbApplicationSetupLogPrimary) {
+        @($script:mbApplicationSetupLogPrimary,$script:mbApplicationSetupLogFallback)
+    } else { @($script:mbApplicationSetupLogFallback) }
+    $primaryWriteError = $null
+    foreach ($candidatePath in $candidatePaths) {
+        $stream = $null
+        $writer = $null
+        try {
+            $parent = Split-Path -Parent $candidatePath
+            if (-not (Test-Path -LiteralPath $parent -PathType Container)) { [void](New-Item -ItemType Directory -Path $parent -Force -ErrorAction Stop) }
+            $stream = New-Object IO.FileStream($candidatePath,[IO.FileMode]::Append,[IO.FileAccess]::Write,[IO.FileShare]::ReadWrite)
+            $writer = New-Object IO.StreamWriter($stream,(New-Object Text.UTF8Encoding($false)))
+            if ($primaryWriteError) {
+                $fallbackSequence = [System.Threading.Interlocked]::Increment([ref]$script:mbApplicationSetupLogSequence)
+                $fallbackLine = '{0} seq={1} [PID={2}] stage="Logging.Failover" outcome="FALLBACK" detail="Primary log write failed; switched to TEMP. Error: {3}"' -f [DateTimeOffset]::Now.ToString('o'),$fallbackSequence,$PID,($primaryWriteError -replace '[\r\n\t]+',' ' -replace '"','\"')
+                $writer.WriteLine($fallbackLine)
+                $script:mbApplicationSetupLogPath = $candidatePath
+            }
+            $sequence = [System.Threading.Interlocked]::Increment([ref]$script:mbApplicationSetupLogSequence)
+            $line = '{0} seq={1} [PID={2}] stage="{3}" outcome="{4}" detail="{5}"' -f [DateTimeOffset]::Now.ToString('o'),$sequence,$PID,($Stage -replace '"','\"'),($Outcome -replace '"','\"'),$safeDetail
+            $writer.WriteLine($line)
+            $writer.Flush()
+            $script:mbApplicationSetupLogPath = $candidatePath
+            return
+        } catch {
+            $writeError = $_.Exception.ToString()
+            if ($null -ne $writer) { $writer.Dispose(); $writer = $null; $stream = $null }
+            elseif ($null -ne $stream) { $stream.Dispose(); $stream = $null }
+            if ($candidatePath -eq $script:mbApplicationSetupLogPrimary -and $script:mbApplicationSetupLogPath -eq $script:mbApplicationSetupLogPrimary) {
+                $primaryWriteError = $writeError
+                continue
+            }
+            throw "ApplicationSetup log write failed at '$candidatePath'. $writeError"
+        } finally {
+            if ($null -ne $writer) { $writer.Dispose() }
+            elseif ($null -ne $stream) { $stream.Dispose() }
+        }
     }
+    throw "ApplicationSetup log write failed at both destinations. PrimaryError='$primaryWriteError'."
 }
 function Initialize-MBApplicationSetupLog {
     $primaryError = $null
