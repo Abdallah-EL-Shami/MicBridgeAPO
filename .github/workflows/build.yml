@@ -8,6 +8,11 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Parse every PowerShell source file with Windows PowerShell 5.1
+        shell: pwsh
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBPowerShellSyntax.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'Windows PowerShell 5.1 syntax validation failed.' }
       - name: Test independent bootstrap trust boundary contract (static)
         shell: pwsh
         run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBBootstrapTrustBoundary.ps1
