@@ -414,8 +414,18 @@ function Set-DeviceCardSelectionVisual($Card,[bool]$Selected) {
     $Card.Invalidate()
 }
 
+$manifestPath = Join-Path $PSScriptRoot 'install-manifest.json'
+if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
+    throw "MicBridge signed package version manifest is missing: $manifestPath"
+}
+$releaseManifest = Get-Content -LiteralPath $manifestPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+$appVersion = [string]$releaseManifest.ProductVersion
+if ([string]::IsNullOrWhiteSpace($appVersion)) {
+    throw 'MicBridge signed package manifest does not declare ProductVersion.'
+}
+
 $form = New-Object Windows.Forms.Form
-$form.Text = 'MicBridge · مدير الأجهزة'
+$form.Text = ('MicBridge · ' + $appVersion)
 $workingArea = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
 $initialHeight = [Math]::Min(970,[Math]::Max(600,$workingArea.Height - 40))
 $form.Size = New-Object Drawing.Size(690, $initialHeight)
@@ -476,7 +486,7 @@ $titleBar.Size = New-Object Drawing.Size(690,48)
 $titleBar.BackColor = [Drawing.Color]::FromArgb(10,18,34)
 $form.Controls.Add($titleBar)
 $titleText = New-Object Windows.Forms.Label
-$titleText.Text = '◉  MicBridge APO'
+$titleText.Text = ('◉  MicBridge APO · ' + $appVersion)
 $titleText.Location = [Drawing.Point]::new(18,7)
 $titleText.Size = New-Object Drawing.Size(520,34)
 $titleText.Font = New-Object Drawing.Font('Segoe UI Semibold',11)
