@@ -155,15 +155,22 @@ function Restore-MBInstallMetadataSnapshot {
             }
             if($restoreControl) {
                 $controlStage=Join-Path $data ('.control.rollback.'+[guid]::NewGuid().ToString('N')+'.tmp')
+                $controlSwapBackup=$null
                 try {
                     Copy-Item -LiteralPath (Join-Path $tx 'control.ini') -Destination $controlStage -ErrorAction Stop
                     if((Get-MBMetadataHash $controlStage) -ne [string]$State.ControlBackupSha256) { throw 'Staged control.ini rollback backup hash mismatch.' }
                     if(Test-Path -LiteralPath $control) {
-                        [IO.File]::Replace($controlStage,$control,$null,$false)
+                        $controlSwapBackup=Join-Path $data ('.control.rollback-replaced.'+[guid]::NewGuid().ToString('N')+'.bak')
+                        [IO.File]::Replace($controlStage,$control,$controlSwapBackup,$false)
+                        if((Get-MBMetadataHash $control) -ne [string]$State.ControlBackupSha256) { throw 'Restored control.ini hash mismatch after atomic replacement.' }
+                        if((Get-MBMetadataHash $controlSwapBackup) -ne [string]$State.ControlNewSha256) { throw 'Replaced control.ini did not match the expected installed version.' }
+                        Remove-Item -LiteralPath $controlSwapBackup -Force -ErrorAction Stop
+                        $controlSwapBackup=$null
                     } else {
                         [IO.File]::Move($controlStage,$control)
                     }
                 } finally {
+                    if($controlSwapBackup -and (Test-Path -LiteralPath $controlSwapBackup -PathType Leaf)) { Remove-Item -LiteralPath $controlSwapBackup -Force -ErrorAction SilentlyContinue }
                     if(Test-Path -LiteralPath $controlStage -PathType Leaf) { Remove-Item -LiteralPath $controlStage -Force -ErrorAction SilentlyContinue }
                 }
             }

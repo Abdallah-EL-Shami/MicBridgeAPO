@@ -907,7 +907,7 @@ if ($controlExisted) {
     $controlBackupSha256 = (Get-FileHash -LiteralPath $controlBackup -Algorithm SHA256 -ErrorAction Stop).Hash
     $existingControlText = [IO.File]::ReadAllText($controlPath)
     # Preserve an explicit disabled state; normalize malformed syntax without silently enabling it.
-    if ([regex]::IsMatch($existingControlText,'(?im)^\s*Enabled\s*=\s*0\s*$')) { $controlEnabled = 0 }
+    if ([regex]::IsMatch($existingControlText,'(?im)^\s*Enabled\s*=\s*0\\*\s*$')) { $controlEnabled = 0 }
 }
 $iniPackageSource = Join-Path $PSScriptRoot 'MicBridge.ini'
 if (-not (Test-Path -LiteralPath $iniPackageSource -PathType Leaf)) { throw "Required MicBridge.ini package file is missing: $iniPackageSource" }
@@ -917,7 +917,7 @@ $controlTemplateBytes = [Text.Encoding]::ASCII.GetBytes($controlTemplate)
 $sha256Provider = [Security.Cryptography.SHA256]::Create()
 try { $controlNewSha256 = [BitConverter]::ToString($sha256Provider.ComputeHash($controlTemplateBytes)).Replace('-','') } finally { $sha256Provider.Dispose() }
 $iniOriginalSha256 = if (Test-Path -LiteralPath (Join-Path $dataDir 'MicBridge.ini') -PathType Leaf) { (Get-FileHash -LiteralPath (Join-Path $dataDir 'MicBridge.ini') -Algorithm SHA256).Hash } else { $null }
-$controlOriginalSha256 = if (Test-Path -LiteralPath $controlPath -PathType Leaf) { (Get-FileHash -LiteralPath $controlPath -Algorithm SHA256).Hash } else { $null }
+$controlOriginalSha256 = if ($controlExisted) { $controlBackupSha256 } else { $null }
 $dataDirSddl = (Get-Acl -LiteralPath $dataDir).Sddl
 $installTransactionId = [guid]::NewGuid()
 $transactionState = [pscustomobject]@{
