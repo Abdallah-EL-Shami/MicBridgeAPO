@@ -124,8 +124,20 @@ $lockIndex = $installer.IndexOf('Enter-MBRecoveryOperationLock',[StringCompariso
 foreach ($required in @('ApplicationSetupOnly','Join-Path $env:ProgramFiles ''MicBridgeAPO''','MicBridge - الحالة.lnk','MicBridge - اختيار الأجهزة.lnk','Get-FileHash -LiteralPath $destination','Close-MBInstallProvenanceLeases -Verification $verifiedPackage','[IO.File]::Move($temporaryPath,$shortcutPath)','MicBridge application and both UIs installed in the same folder')) {
     if (-not $installer.Contains($required)) { throw "FAIL: application setup contract is missing: $required" }
 }
-foreach ($required in @('install.ps1','MicBridgeAPO.dll','install-manifest.json','install-manifest.p7s','tools/MicBridge.InstallProvenanceManifest.psm1','Copy-Item -LiteralPath ([string]$record.Path)','Test-MBInstallProvenanceManifest -ManifestPath (Join-Path $installDir','Close-MBInstallProvenanceLeases -Verification $copiedPackageVerification')) {
-    if (-not $installer.Contains($required)) { throw "FAIL: application package preservation/verification contract is missing: $required" }
+foreach ($required in @('install.ps1','MicBridgeAPO.dll','install-manifest.json','install-manifest.p7s','tools/MicBridge.InstallProvenanceManifest.psm1','Copy-Item -LiteralPath ([string]$record.Path)','Test-MBInstallProvenanceManifest -ManifestPath (Join-Path $packageInstallDir','Close-MBInstallProvenanceLeases -Verification $copiedPackageVerification','Join-Path $installDir ''packages''','Join-Path $packageRoot $packageIdentity')) {
+    if (-not $installer.Contains($required)) { throw "FAIL: versioned application package preservation/verification contract is missing: $required" }
+}
+if ($installer -match '(?s)if \(\$ApplicationSetupOnly\).*?\$destination\s*=\s*Join-Path\s+\$installDir\s+\$relativePath') {
+    throw 'FAIL: Application setup must not copy a newer package over receipt-bound active install files.'
+}
+if ($installer -notmatch '(?s)\$packageDirectoryCreated\s*=\s*\$true.*?foreach\s*\(\$record\s+in\s+@\(\$verifiedPackage\.VerifiedFiles\)\).*?\$destination\s*=\s*Join-Path\s+\$packageInstallDir\s+\$relativePath') {
+    throw 'FAIL: package files must be copied only into a newly created version-specific directory.'
+}
+if ($installer -notmatch '(?s)\$shortcut\.WorkingDirectory\s*=\s*\$packageInstallDir.*?\$replacedFiles\.Add\(\[pscustomobject\]@\{ Destination=\$shortcutPath.*?Remove-Item\s+-LiteralPath\s+\$shortcutPath.*?\[IO\.File\]::Move\(\$temporaryPath,\$shortcutPath\)') {
+    throw 'FAIL: shortcuts must target the verified versioned package and persist their rollback record before replacement.'
+}
+if ($installer -notmatch '(?s)if \(\$packageDirectoryCreated.*?Remove-Item\s+-LiteralPath\s+\$packageInstallDir\s+-Recurse\s+-Force') {
+    throw 'FAIL: a failed application setup must remove only its newly created versioned package directory.'
 }
 if ($installer -notmatch '(?s)foreach\s*\(\$record\s+in\s+@\(\$verifiedPackage\.VerifiedFiles\)\).*?Copy-Item\s+-LiteralPath\s+\(\[string\]\$record\.Path\).*?Get-FileHash\s+-LiteralPath\s+\$destination') {
     throw 'FAIL: Application setup must copy and hash-check every manifest-listed package file.'
