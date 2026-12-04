@@ -170,7 +170,7 @@ function Set-MBApplicationSetupStage {
 
 # Application package setup is deliberately completed before installer diagnostics,
 # recovery locks, endpoint discovery, or any APO/Registry transaction is entered.
-# The complete signed package and both UIs live together under Program Files.
+# The complete signed package lives in a versioned directory under Program Files; one desktop shortcut opens the unified UI.
 if ($ApplicationSetupOnly) {
     Initialize-MBApplicationSetupLog
     Write-MBApplicationSetupLog -Stage 'ApplicationSetup.Start' -Outcome 'START' -Detail ("version='{0}'; transactionId='{1}'; source='{2}'" -f $verifiedPackage.ProductVersion,$verifiedPackage.InstallTransactionId,$PSScriptRoot)
@@ -190,8 +190,7 @@ if ($ApplicationSetupOnly) {
     try {
         Set-MBApplicationSetupStage -Stage 'ApplicationSetup.Preflight' -Detail ("installRoot='{0}'; packageRoot='{1}'; package='{2}'" -f $installDir,$packageRoot,$packageInstallDir)
         $uiFiles = @(
-            @{ RelativePath='MicBridgeUI.ps1'; ShortcutName='MicBridge - الحالة.lnk'; Description='Open MicBridge status window' },
-            @{ RelativePath='MicBridgeDeviceManager.ps1'; ShortcutName='MicBridge - اختيار الأجهزة.lnk'; Description='Open MicBridge capture-device selection' }
+            @{ RelativePath='MicBridgeUI.ps1'; ShortcutName=('MicBridge ' + [string]$verifiedPackage.ProductVersion + '.lnk'); Description=('MicBridge ' + [string]$verifiedPackage.ProductVersion + ' unified audio control') }
         )
         if ([string]::IsNullOrWhiteSpace($desktop) -or -not (Test-Path -LiteralPath $desktop -PathType Container)) {
             throw 'The common desktop directory is unavailable; UI shortcuts were not created.'
@@ -204,6 +203,23 @@ if ($ApplicationSetupOnly) {
         }
         # The device manager launches this adjacent installer when the user later
         # selects and verifies a microphone. Preserve the full signed package here.
+        function Test-MBManagedDesktopShortcut {
+            param([Parameter(Mandatory=$true)][string]$Path,[Parameter(Mandatory=$true)][object]$Shell,[Parameter(Mandatory=$true)][string]$InstallRoot)
+            if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
+            try {
+                $entry = $Shell.CreateShortcut($Path)
+                $expectedPowerShell = [IO.Path]::GetFullPath((Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'))
+                $actualTarget = [IO.Path]::GetFullPath([string]$entry.TargetPath)
+                if (-not $actualTarget.Equals($expectedPowerShell,[StringComparison]::OrdinalIgnoreCase)) { return $false }
+                $argumentMatch = [regex]::Match([string]$entry.Arguments,'(?i)-File\s+"([^"]+\.ps1)"')
+                if (-not $argumentMatch.Success) { return $false }
+                $scriptTarget = [IO.Path]::GetFullPath($argumentMatch.Groups[1].Value)
+                $rootFull = [IO.Path]::GetFullPath($InstallRoot).TrimEnd('\')
+                if (-not $scriptTarget.StartsWith($rootFull + '\',[StringComparison]::OrdinalIgnoreCase)) { return $false }
+                $relativeTarget = $scriptTarget.Substring($rootFull.Length + 1).Replace('/','\')
+                return ($relativeTarget -match '^(?:packages\[^\]+\)?(?:MicBridgeUI|MicBridgeDeviceManager)\.ps1$')
+            } catch { return $false }
+        }
         $requiredApplyFiles = @('install.ps1','MicBridgeAPO.dll','MicBridgeUI.ps1','MicBridgeDeviceManager.ps1','install-manifest.json','install-manifest.p7s','tools/MicBridge.InstallProvenanceManifest.psm1')
         foreach ($requiredPath in $requiredApplyFiles) {
             if ($requiredPath -in @('install-manifest.json','install-manifest.p7s')) { continue }
@@ -308,6 +324,9 @@ if ($ApplicationSetupOnly) {
             Write-MBApplicationSetupLog -Stage 'ApplicationSetup.Shortcut' -Outcome 'START' -Detail ("name='{0}'; target='{1}'" -f $uiFile.ShortcutName,(Join-Path $packageInstallDir $uiFile.RelativePath))
             $destination = Join-Path $packageInstallDir $uiFile.RelativePath
             $shortcutPath = Join-Path $desktop $uiFile.ShortcutName
+            if ((Test-Path -LiteralPath $shortcutPath -PathType Leaf) -and -not (Test-MBManagedDesktopShortcut -Path $shortcutPath -Shell $shell -InstallRoot $installDir)) {
+                throw "A non-MicBridge desktop shortcut already uses the versioned application name; preserving it: $shortcutPath"
+            }
             $temporaryPath = Join-Path $desktop ('.MicBridge-' + [guid]::NewGuid().ToString('N') + '.lnk')
             [void]$temporaryShortcuts.Add($temporaryPath)
             $shortcut = $shell.CreateShortcut($temporaryPath)
@@ -333,9 +352,25 @@ if ($ApplicationSetupOnly) {
             [void]$temporaryShortcuts.Remove($temporaryPath)
             Write-MBApplicationSetupLog -Stage 'ApplicationSetup.Shortcut' -Outcome 'SUCCESS' -Detail ("name='{0}'; path='{1}'; target='{2}'" -f $uiFile.ShortcutName,$shortcutPath,(Join-Path $packageInstallDir $uiFile.RelativePath))
         }
-        Write-MBApplicationSetupLog -Stage 'ApplicationSetup.UpdateShortcuts' -Outcome 'SUCCESS' -Detail ("created={0}" -f $createdShortcuts.Count)
-        Write-MBApplicationSetupLog -Stage 'ApplicationSetup.Complete' -Outcome 'SUCCESS' -Detail ("package='{0}'; shortcuts={1}; no APO/Registry changes" -f $packageInstallDir,$createdShortcuts.Count)
-        Write-Host "MicBridge application and both UIs installed in the same folder: $packageInstallDir"
+        # Retire only recognized MicBridge-managed desktop entry points. Unknown
+        # shortcuts with these legacy names are preserved and reported.
+        foreach ($legacyName in @('MicBridge - الحالة.lnk','MicBridge - اختيار الأجهزة.lnk','MicBridge.lnk')) {
+            $legacyPath = Join-Path $desktop $legacyName
+            if (-not (Test-Path -LiteralPath $legacyPath -PathType Leaf)) { continue }
+            if (-not (Test-MBManagedDesktopShortcut -Path $legacyPath -Shell $shell -InstallRoot $installDir)) {
+                Write-MBApplicationSetupLog -Stage 'ApplicationSetup.LegacyShortcut' -Outcome 'PRESERVED' -Detail ("unrecognized shortcut left untouched: {0}" -f $legacyPath)
+                continue
+            }
+            $legacyBackup = Join-Path $backupRoot ('legacy-shortcut-' + [guid]::NewGuid().ToString('N') + '.lnk')
+            Copy-Item -LiteralPath $legacyPath -Destination $legacyBackup -ErrorAction Stop
+            [void]$replacedFiles.Add([pscustomobject]@{ Destination=$legacyPath; Backup=$legacyBackup; Existed=$true; IsShortcut=$true })
+            Remove-Item -LiteralPath $legacyPath -Force -ErrorAction Stop
+            Write-MBApplicationSetupLog -Stage 'ApplicationSetup.LegacyShortcut' -Outcome 'REMOVED' -Detail ("replaced by unified versioned shortcut: {0}" -f $legacyPath)
+        }
+        Write-MBApplicationSetupLog -Stage 'ApplicationSetup.UpdateShortcuts' -Outcome 'SUCCESS' -Detail ("created={0}; unifiedShortcut='{1}'" -f $createdShortcuts.Count,$shortcutPath)
+        Write-MBApplicationSetupLog -Stage 'ApplicationSetup.Complete' -Outcome 'SUCCESS' -Detail ("package='{0}'; unifiedShortcut='{1}'; no APO/Registry changes" -f $packageInstallDir,$shortcutPath)
+        Write-Host "MicBridge unified application installed in: $packageInstallDir"
+        Write-Host "Desktop shortcut: $shortcutPath"
         Write-Host "Versioned signed package retained at: $packageInstallDir"
         Write-Host 'The active APO install root and its transaction-receipt-covered files were not overwritten by application setup.'
         Write-Host 'No microphone discovery, APO binding, endpoint Registry modification, or Audio service restart was performed.'
@@ -1350,8 +1385,7 @@ if (-not $efxReadBackMatches) {
 Write-InstallLog 'INFO' ("Composite EFX write/read-back verified. DeviceId='{0}'; EFX list: {1}" -f $dev.Id,($efxList -join '; '))
 
 # ---- 8) No additional generic MicBridge shortcut is created.
-# The application setup already provides the two dedicated desktop shortcuts:
-# status window and device selection. Keep the desktop entry points unambiguous.
+# Application setup provides one versioned desktop shortcut to the unified status/device-selection window.
 
 # ---- 9) إعادة تشغيل خدمة الصوت
 Write-InstallLog 'INFO' 'Restarting Audiosrv.'
@@ -1402,7 +1436,7 @@ if (-not $preserveTransactionSnapshot) {
 }
 Write-Host ""
 Write-Host "تم التثبيت. أغلق Chrome وأي برنامج يستخدم المايك ثم افتحه من جديد."
-Write-Host "الواجهتان متاحتان من اختصاري الحالة واختيار الأجهزة على سطح المكتب."
+Write-Host "واجهة MicBridge الموحدة متاحة من اختصار سطح المكتب ذي رقم الإصدار."
 Write-Host "الإعدادات: $ini   |   سجل الصوت: $(Join-Path $dataDir 'MicBridge.log')"
 Write-Host "سجل التثبيت: $installLog"
 Write-Host "إن لم يعمل فأعد تشغيل الجهاز مرة واحدة."
