@@ -87,10 +87,68 @@ if (-not $isAdmin) {
     exit ([int]$elevatedProcess.ExitCode)
 }
 
+# ApplicationSetupOnly has its own synchronous diagnostic stream because it exits
+# before the full APO installer diagnostics are initialized.
+$script:mbApplicationSetupLogSequence = [long]0
+$script:mbApplicationSetupLogPrimary = Join-Path (Join-Path $env:ProgramData 'MicBridgeAPO') 'Install.log'
+$script:mbApplicationSetupLogFallback = Join-Path $env:TEMP 'MicBridgeAPO-Install.log'
+$script:mbApplicationSetupLogPath = $null
+$script:mbApplicationSetupCurrentStage = 'ApplicationSetup.Initialize'
+function Write-MBApplicationSetupLog {
+    param([Parameter(Mandatory=$true)][string]$Stage,[Parameter(Mandatory=$true)][string]$Outcome,[string]$Detail='')
+    if ([string]::IsNullOrWhiteSpace($script:mbApplicationSetupLogPath)) { throw 'ApplicationSetup log path has not been initialized.' }
+    $sequence = [System.Threading.Interlocked]::Increment([ref]$script:mbApplicationSetupLogSequence)
+    $safeDetail = (($Detail -replace '[\r\n\t]+',' ').Trim() -replace '"','\"')
+    $line = '{0} seq={1} [PID={2}] stage="{3}" outcome="{4}" detail="{5}"' -f [DateTimeOffset]::Now.ToString('o'),$sequence,$PID,($Stage -replace '"','\"'),($Outcome -replace '"','\"'),$safeDetail
+    $stream = $null
+    $writer = $null
+    try {
+        $stream = New-Object IO.FileStream($script:mbApplicationSetupLogPath,[IO.FileMode]::Append,[IO.FileAccess]::Write,[IO.FileShare]::ReadWrite)
+        $writer = New-Object IO.StreamWriter($stream,(New-Object Text.UTF8Encoding($false)))
+        $writer.WriteLine($line)
+        $writer.Flush()
+    } finally {
+        if ($null -ne $writer) { $writer.Dispose() }
+        elseif ($null -ne $stream) { $stream.Dispose() }
+    }
+}
+function Initialize-MBApplicationSetupLog {
+    $primaryError = $null
+    foreach ($candidate in @(
+        [pscustomobject]@{ Path=$script:mbApplicationSetupLogPrimary; IsFallback=$false },
+        [pscustomobject]@{ Path=$script:mbApplicationSetupLogFallback; IsFallback=$true }
+    )) {
+        try {
+            $parent = Split-Path -Parent $candidate.Path
+            if (-not (Test-Path -LiteralPath $parent -PathType Container)) { [void](New-Item -ItemType Directory -Path $parent -Force -ErrorAction Stop) }
+            $stream = New-Object IO.FileStream($candidate.Path,[IO.FileMode]::Append,[IO.FileAccess]::Write,[IO.FileShare]::ReadWrite)
+            $stream.Dispose()
+            $script:mbApplicationSetupLogPath = $candidate.Path
+            break
+        } catch {
+            if (-not $candidate.IsFallback) { $primaryError = $_.Exception.ToString() }
+            else { throw "ApplicationSetup logging is unavailable at both destinations. ProgramData='$($script:mbApplicationSetupLogPrimary)' error='$primaryError'; TEMP='$($script:mbApplicationSetupLogFallback)' error='$($_.Exception.ToString())'. No application setup changes were started." }
+        }
+    }
+    if ([string]::IsNullOrWhiteSpace($script:mbApplicationSetupLogPath)) { throw 'ApplicationSetup logging could not select a writable destination. No application setup changes were started.' }
+    Write-MBApplicationSetupLog -Stage 'Logging.PathSelected' -Outcome 'INFO' -Detail ("path='{0}'; destination='{1}'; primary='{2}'; fallback='{3}'" -f $script:mbApplicationSetupLogPath,$(if ($script:mbApplicationSetupLogPath -eq $script:mbApplicationSetupLogFallback) {'TEMP'} else {'ProgramData'}),$script:mbApplicationSetupLogPrimary,$script:mbApplicationSetupLogFallback)
+    if ($script:mbApplicationSetupLogPath -eq $script:mbApplicationSetupLogFallback) {
+        Write-MBApplicationSetupLog -Stage 'Logging.Failover' -Outcome 'FALLBACK' -Detail ("ProgramData log could not be opened; TEMP selected. PrimaryError='{0}'" -f ($primaryError -replace '[\r\n\t]+',' '))
+    }
+}
+function Set-MBApplicationSetupStage {
+    param([Parameter(Mandatory=$true)][string]$Stage,[string]$Detail='')
+    $script:mbApplicationSetupCurrentStage = $Stage
+    Write-MBApplicationSetupLog -Stage $Stage -Outcome 'START' -Detail $Detail
+}
+
 # Application package setup is deliberately completed before installer diagnostics,
 # recovery locks, endpoint discovery, or any APO/Registry transaction is entered.
 # The complete signed package and both UIs live together under Program Files.
 if ($ApplicationSetupOnly) {
+    Initialize-MBApplicationSetupLog
+    Write-MBApplicationSetupLog -Stage 'ApplicationSetup.Start' -Outcome 'START' -Detail ("version='{0}'; transactionId='{1}'; source='{2}'" -f $verifiedPackage.ProductVersion,$verifiedPackage.InstallTransactionId,$PSScriptRoot)
+    Write-Host "Application setup log: $script:mbApplicationSetupLogPath"
     $installDir = Join-Path $env:ProgramFiles 'MicBridgeAPO'
     $packageRoot = Join-Path $installDir 'packages'
     $packageIdentity = ([guid]::Parse([string]$verifiedPackage.InstallTransactionId)).ToString('N') + '-' + [guid]::NewGuid().ToString('N')
@@ -104,6 +162,7 @@ if ($ApplicationSetupOnly) {
     $backupRoot = Join-Path $env:TEMP ('MicBridgeAPO-setup-' + [guid]::NewGuid().ToString('N'))
     $shell = $null
     try {
+        Set-MBApplicationSetupStage -Stage 'ApplicationSetup.Preflight' -Detail ("installRoot='{0}'; packageRoot='{1}'; package='{2}'" -f $installDir,$packageRoot,$packageInstallDir)
         $uiFiles = @(
             @{ RelativePath='MicBridgeUI.ps1'; ShortcutName='MicBridge - الحالة.lnk'; Description='Open MicBridge status window' },
             @{ RelativePath='MicBridgeDeviceManager.ps1'; ShortcutName='MicBridge - اختيار الأجهزة.lnk'; Description='Open MicBridge capture-device selection' }
@@ -127,6 +186,7 @@ if ($ApplicationSetupOnly) {
             })
             if ($requiredRecord.Count -ne 1) { throw "The verified package is missing required application dependency: $requiredPath" }
         }
+        Set-MBApplicationSetupStage -Stage 'ApplicationSetup.InstallRoot' -Detail $installDir
         if (Test-Path -LiteralPath $installDir) {
             $installRootItem = Get-Item -LiteralPath $installDir -Force -ErrorAction Stop
             if (-not $installRootItem.PSIsContainer -or (($installRootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
@@ -135,6 +195,8 @@ if ($ApplicationSetupOnly) {
         } else {
             [void](New-Item -ItemType Directory -Path $installDir -Force:$false -ErrorAction Stop)
         }
+        Write-MBApplicationSetupLog -Stage 'ApplicationSetup.InstallRoot' -Outcome 'SUCCESS' -Detail $installDir
+        Set-MBApplicationSetupStage -Stage 'ApplicationSetup.PackageRoot' -Detail $packageRoot
         if (Test-Path -LiteralPath $packageRoot) {
             $packageRootItem = Get-Item -LiteralPath $packageRoot -Force -ErrorAction Stop
             if (-not $packageRootItem.PSIsContainer -or (($packageRootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
@@ -144,10 +206,16 @@ if ($ApplicationSetupOnly) {
             [void](New-Item -ItemType Directory -Path $packageRoot -Force:$false -ErrorAction Stop)
             $packageRootCreated = $true
         }
+        Write-MBApplicationSetupLog -Stage 'ApplicationSetup.PackageRoot' -Outcome 'SUCCESS' -Detail ("path='{0}'; created={1}" -f $packageRoot,$packageRootCreated)
+        Set-MBApplicationSetupStage -Stage 'ApplicationSetup.CreatePackageDirectory' -Detail $packageInstallDir
         [void](New-Item -ItemType Directory -Path $packageInstallDir -Force:$false -ErrorAction Stop)
         $packageDirectoryCreated = $true
+        Write-MBApplicationSetupLog -Stage 'ApplicationSetup.CreatePackageDirectory' -Outcome 'SUCCESS' -Detail $packageInstallDir
+        Set-MBApplicationSetupStage -Stage 'ApplicationSetup.CreateBackupDirectory' -Detail $backupRoot
         [void](New-Item -ItemType Directory -Path $backupRoot -Force:$false -ErrorAction Stop)
+        Write-MBApplicationSetupLog -Stage 'ApplicationSetup.CreateBackupDirectory' -Outcome 'SUCCESS' -Detail $backupRoot
         foreach ($record in @($verifiedPackage.VerifiedFiles)) {
+            Set-MBApplicationSetupStage -Stage 'ApplicationSetup.CopyFile' -Detail ("relativePath='{0}'; expectedSha256='{1}'" -f $record.RelativePath,$record.Sha256)
             $relativePath = ([string]$record.RelativePath).Replace('/',[IO.Path]::DirectorySeparatorChar)
             $destination = Join-Path $packageInstallDir $relativePath
             $destinationDirectory = Split-Path -Parent $destination
@@ -173,7 +241,9 @@ if ($ApplicationSetupOnly) {
             if (-not [string]::Equals($actualHash,[string]$record.Sha256,[StringComparison]::OrdinalIgnoreCase)) {
                 throw "Installed signed-package file failed SHA-256 verification: $relativePath"
             }
+            Write-MBApplicationSetupLog -Stage 'ApplicationSetup.CopyFile' -Outcome 'SUCCESS' -Detail ("relativePath='{0}'; sha256='{1}'" -f $relativePath,$actualHash)
         }
+        Set-MBApplicationSetupStage -Stage 'ApplicationSetup.CopyManifestMetadata' -Detail 'install-manifest.json; install-manifest.p7s'
         foreach ($metadataName in @('install-manifest.json','install-manifest.p7s')) {
             $sourceMetadata = Join-Path $PSScriptRoot $metadataName
             if (-not (Test-Path -LiteralPath $sourceMetadata -PathType Leaf)) { throw "Required signed package metadata is missing: $metadataName" }
@@ -187,7 +257,9 @@ if ($ApplicationSetupOnly) {
             }
             Copy-Item -LiteralPath $sourceMetadata -Destination $destinationMetadata -Force -ErrorAction Stop
         }
+        Write-MBApplicationSetupLog -Stage 'ApplicationSetup.CopyManifestMetadata' -Outcome 'SUCCESS' -Detail 'Both manifest metadata files copied.'
         # Verify the installed package in its final, shared application directory.
+        Set-MBApplicationSetupStage -Stage 'ApplicationSetup.VerifyCopiedPackage' -Detail $packageInstallDir
         $copiedPackageVerification = $null
         try {
             $copiedPackageVerification = Test-MBInstallProvenanceManifest -ManifestPath (Join-Path $packageInstallDir 'install-manifest.json') -SignaturePath (Join-Path $packageInstallDir 'install-manifest.p7s') -InstallDirectory $packageInstallDir -TrustedSignerThumbprints @($trustedReleaseThumbprint) -PinFiles
@@ -203,8 +275,11 @@ if ($ApplicationSetupOnly) {
                 Close-MBInstallProvenanceLeases -Verification $copiedPackageVerification
             }
         }
+        Write-MBApplicationSetupLog -Stage 'ApplicationSetup.VerifyCopiedPackage' -Outcome 'SUCCESS' -Detail ("version='{0}'; package='{1}'" -f $copiedPackageVerification.ProductVersion,$packageInstallDir)
+        Set-MBApplicationSetupStage -Stage 'ApplicationSetup.UpdateShortcuts' -Detail ("desktop='{0}'; count={1}" -f $desktop,$uiFiles.Count)
         $shell = New-Object -ComObject WScript.Shell
         foreach ($uiFile in $uiFiles) {
+            Write-MBApplicationSetupLog -Stage 'ApplicationSetup.Shortcut' -Outcome 'START' -Detail ("name='{0}'; target='{1}'" -f $uiFile.ShortcutName,(Join-Path $packageInstallDir $uiFile.RelativePath))
             $destination = Join-Path $packageInstallDir $uiFile.RelativePath
             $shortcutPath = Join-Path $desktop $uiFile.ShortcutName
             $temporaryPath = Join-Path $desktop ('.MicBridge-' + [guid]::NewGuid().ToString('N') + '.lnk')
@@ -230,7 +305,10 @@ if ($ApplicationSetupOnly) {
             [IO.File]::Move($temporaryPath,$shortcutPath)
             [void]$createdShortcuts.Add($shortcutPath)
             [void]$temporaryShortcuts.Remove($temporaryPath)
+            Write-MBApplicationSetupLog -Stage 'ApplicationSetup.Shortcut' -Outcome 'SUCCESS' -Detail ("name='{0}'; path='{1}'; target='{2}'" -f $uiFile.ShortcutName,$shortcutPath,(Join-Path $packageInstallDir $uiFile.RelativePath))
         }
+        Write-MBApplicationSetupLog -Stage 'ApplicationSetup.UpdateShortcuts' -Outcome 'SUCCESS' -Detail ("created={0}" -f $createdShortcuts.Count)
+        Write-MBApplicationSetupLog -Stage 'ApplicationSetup.Complete' -Outcome 'SUCCESS' -Detail ("package='{0}'; shortcuts={1}; no APO/Registry changes" -f $packageInstallDir,$createdShortcuts.Count)
         Write-Host "MicBridge application and both UIs installed in the same folder: $packageInstallDir"
         Write-Host "Versioned signed package retained at: $packageInstallDir"
         Write-Host 'The active APO install root and its transaction-receipt-covered files were not overwritten by application setup.'
@@ -238,6 +316,9 @@ if ($ApplicationSetupOnly) {
         exit 0
     }
     catch {
+        $applicationSetupFailure = $_
+        try { Write-MBApplicationSetupLog -Stage $script:mbApplicationSetupCurrentStage -Outcome 'FAILED' -Detail $applicationSetupFailure.Exception.ToString() } catch { Write-Warning "ApplicationSetup log write failed: $($_.Exception.Message)" }
+        try { Write-MBApplicationSetupLog -Stage 'ApplicationSetup.Rollback' -Outcome 'START' -Detail ("replacedEntries={0}; packageDirectoryCreated={1}" -f $replacedFiles.Count,$packageDirectoryCreated) } catch {}
         foreach ($temporaryPath in $temporaryShortcuts) {
             if (Test-Path -LiteralPath $temporaryPath -PathType Leaf) { Remove-Item -LiteralPath $temporaryPath -Force -ErrorAction SilentlyContinue }
         }
@@ -257,14 +338,17 @@ if ($ApplicationSetupOnly) {
             $remaining = @(Get-ChildItem -LiteralPath $packageRoot -Force -ErrorAction SilentlyContinue)
             if ($remaining.Count -eq 0) { Remove-Item -LiteralPath $packageRoot -Force -ErrorAction SilentlyContinue }
         }
+        try { Write-MBApplicationSetupLog -Stage 'ApplicationSetup.Rollback' -Outcome 'FINISHED' -Detail 'Rollback cleanup attempted; inspect preceding failure and file state.' } catch {}
         throw
     }
     finally {
         if ($null -ne $shell) { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($shell) }
         if (Test-Path -LiteralPath $backupRoot -PathType Container) {
+            try { Write-MBApplicationSetupLog -Stage 'ApplicationSetup.CleanupTemporaryBackup' -Outcome 'START' -Detail $backupRoot } catch {}
             Remove-Item -LiteralPath $backupRoot -Recurse -Force -ErrorAction SilentlyContinue
+            try { Write-MBApplicationSetupLog -Stage 'ApplicationSetup.CleanupTemporaryBackup' -Outcome 'FINISHED' -Detail $backupRoot } catch {}
         }
-        Close-MBInstallProvenanceLeases -Verification $verifiedPackage
+        try { Close-MBInstallProvenanceLeases -Verification $verifiedPackage; Write-MBApplicationSetupLog -Stage 'ApplicationSetup.ReleaseSourceLeases' -Outcome 'SUCCESS' -Detail 'Source package handles released.' } catch { try { Write-MBApplicationSetupLog -Stage 'ApplicationSetup.ReleaseSourceLeases' -Outcome 'FAILED' -Detail $_.Exception.ToString() } catch {}; throw }
     }
 }
 
