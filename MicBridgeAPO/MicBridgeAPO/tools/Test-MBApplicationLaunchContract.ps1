@@ -132,12 +132,12 @@ $uiFilesStart = $installer.IndexOf('$uiFiles = @(',[StringComparison]::Ordinal)
 $uiFilesEnd = if ($uiFilesStart -ge 0) { $installer.IndexOf('foreach ($uiFile in $uiFiles)', $uiFilesStart, [StringComparison]::Ordinal) } else { -1 }
 $uiFilesBlock = if ($uiFilesStart -ge 0 -and $uiFilesEnd -gt $uiFilesStart) { $installer.Substring($uiFilesStart,$uiFilesEnd-$uiFilesStart) } else { '' }
 if (-not $uiFilesBlock.Contains("RelativePath='MicBridgeUI.ps1'") -or
-    -not $uiFilesBlock.Contains("ShortcutName=('MicBridge ' + [string]$verifiedPackage.ProductVersion + '.lnk')") -or
+    -not $uiFilesBlock.Contains('ShortcutName=(''MicBridge '' + [string]$verifiedPackage.ProductVersion + ''.lnk'')') -or
     ([regex]::Matches($uiFilesBlock,'RelativePath=')).Count -ne 1) {
     throw 'FAIL: application setup must define exactly one version-tagged shortcut to the unified MicBridgeUI entrypoint.'
 }
 if (-not $installer.Contains('$shortcut.Arguments = ''-NoProfile -ExecutionPolicy AllSigned -WindowStyle Hidden -File "'' + $destination + ''"''') -or
-    -not $installer.Contains("foreach ($legacyName in @(''MicBridge - الحالة.lnk'',''MicBridge - اختيار الأجهزة.lnk'',''MicBridge.lnk''))")) {
+    -not $installer.Contains('foreach ($legacyName in @(''MicBridge - الحالة.lnk'',''MicBridge - اختيار الأجهزة.lnk'',''MicBridge.lnk''))')) {
     throw 'FAIL: the unified shortcut must launch the verified UI with AllSigned and retire only recognized legacy shortcuts.'
 }
 if ($installer -match '(?s)if \(\$ApplicationSetupOnly\).*?\$destination\s*=\s*Join-Path\s+\$installDir\s+\$relativePath') {
