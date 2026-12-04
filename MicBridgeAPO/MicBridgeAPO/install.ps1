@@ -92,6 +92,11 @@ if (-not $isAdmin) {
 # The complete signed package and both UIs live together under Program Files.
 if ($ApplicationSetupOnly) {
     $installDir = Join-Path $env:ProgramFiles 'MicBridgeAPO'
+    $packageRoot = Join-Path $installDir 'packages'
+    $packageIdentity = ([guid]::Parse([string]$verifiedPackage.InstallTransactionId)).ToString('N') + '-' + [guid]::NewGuid().ToString('N')
+    $packageInstallDir = Join-Path $packageRoot $packageIdentity
+    $packageRootCreated = $false
+    $packageDirectoryCreated = $false
     $desktop = [Environment]::GetFolderPath([Environment+SpecialFolder]::CommonDesktopDirectory)
     $createdShortcuts = New-Object 'System.Collections.Generic.List[string]'
     $temporaryShortcuts = New-Object 'System.Collections.Generic.List[string]'
@@ -122,13 +127,29 @@ if ($ApplicationSetupOnly) {
             })
             if ($requiredRecord.Count -ne 1) { throw "The verified package is missing required application dependency: $requiredPath" }
         }
-        if (-not (Test-Path -LiteralPath $installDir -PathType Container)) {
+        if (Test-Path -LiteralPath $installDir) {
+            $installRootItem = Get-Item -LiteralPath $installDir -Force -ErrorAction Stop
+            if (-not $installRootItem.PSIsContainer -or (($installRootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+                throw 'Application install root is not a regular directory; preserving it.'
+            }
+        } else {
             [void](New-Item -ItemType Directory -Path $installDir -Force:$false -ErrorAction Stop)
         }
+        if (Test-Path -LiteralPath $packageRoot) {
+            $packageRootItem = Get-Item -LiteralPath $packageRoot -Force -ErrorAction Stop
+            if (-not $packageRootItem.PSIsContainer -or (($packageRootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+                throw 'Versioned package root is not a regular directory; preserving it.'
+            }
+        } else {
+            [void](New-Item -ItemType Directory -Path $packageRoot -Force:$false -ErrorAction Stop)
+            $packageRootCreated = $true
+        }
+        [void](New-Item -ItemType Directory -Path $packageInstallDir -Force:$false -ErrorAction Stop)
+        $packageDirectoryCreated = $true
         [void](New-Item -ItemType Directory -Path $backupRoot -Force:$false -ErrorAction Stop)
         foreach ($record in @($verifiedPackage.VerifiedFiles)) {
             $relativePath = ([string]$record.RelativePath).Replace('/',[IO.Path]::DirectorySeparatorChar)
-            $destination = Join-Path $installDir $relativePath
+            $destination = Join-Path $packageInstallDir $relativePath
             $destinationDirectory = Split-Path -Parent $destination
             if (-not (Test-Path -LiteralPath $destinationDirectory -PathType Container)) {
                 [void](New-Item -ItemType Directory -Path $destinationDirectory -Force -ErrorAction Stop)
@@ -156,7 +177,7 @@ if ($ApplicationSetupOnly) {
         foreach ($metadataName in @('install-manifest.json','install-manifest.p7s')) {
             $sourceMetadata = Join-Path $PSScriptRoot $metadataName
             if (-not (Test-Path -LiteralPath $sourceMetadata -PathType Leaf)) { throw "Required signed package metadata is missing: $metadataName" }
-            $destinationMetadata = Join-Path $installDir $metadataName
+            $destinationMetadata = Join-Path $packageInstallDir $metadataName
             if (Test-Path -LiteralPath $destinationMetadata -PathType Leaf) {
                 $backupMetadata = Join-Path $backupRoot $metadataName
                 Copy-Item -LiteralPath $destinationMetadata -Destination $backupMetadata -Force -ErrorAction Stop
@@ -169,7 +190,7 @@ if ($ApplicationSetupOnly) {
         # Verify the installed package in its final, shared application directory.
         $copiedPackageVerification = $null
         try {
-            $copiedPackageVerification = Test-MBInstallProvenanceManifest -ManifestPath (Join-Path $installDir 'install-manifest.json') -SignaturePath (Join-Path $installDir 'install-manifest.p7s') -InstallDirectory $installDir -TrustedSignerThumbprints @($trustedReleaseThumbprint) -PinFiles
+            $copiedPackageVerification = Test-MBInstallProvenanceManifest -ManifestPath (Join-Path $packageInstallDir 'install-manifest.json') -SignaturePath (Join-Path $packageInstallDir 'install-manifest.p7s') -InstallDirectory $packageInstallDir -TrustedSignerThumbprints @($trustedReleaseThumbprint) -PinFiles
             if (-not $copiedPackageVerification.SignatureVerified -or -not $copiedPackageVerification.ManifestVerified -or
                 -not $copiedPackageVerification.FileProvenanceVerified -or
                 $copiedPackageVerification.SignerThumbprint -ne $trustedReleaseThumbprint -or
@@ -184,14 +205,14 @@ if ($ApplicationSetupOnly) {
         }
         $shell = New-Object -ComObject WScript.Shell
         foreach ($uiFile in $uiFiles) {
-            $destination = Join-Path $installDir $uiFile.RelativePath
+            $destination = Join-Path $packageInstallDir $uiFile.RelativePath
             $shortcutPath = Join-Path $desktop $uiFile.ShortcutName
             $temporaryPath = Join-Path $desktop ('.MicBridge-' + [guid]::NewGuid().ToString('N') + '.lnk')
             [void]$temporaryShortcuts.Add($temporaryPath)
             $shortcut = $shell.CreateShortcut($temporaryPath)
             $shortcut.TargetPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
             $shortcut.Arguments = '-NoProfile -ExecutionPolicy AllSigned -WindowStyle Hidden -File "' + $destination + '"'
-            $shortcut.WorkingDirectory = $installDir
+            $shortcut.WorkingDirectory = $packageInstallDir
             $shortcut.Description = $uiFile.Description
             $shortcut.Save()
             $existingShortcutBackup = $null
@@ -199,18 +220,20 @@ if ($ApplicationSetupOnly) {
                 $existingShortcutBackup = Join-Path $backupRoot ([IO.Path]::GetFileName($shortcutPath))
                 Copy-Item -LiteralPath $shortcutPath -Destination $existingShortcutBackup -Force -ErrorAction Stop
             }
-            if (Test-Path -LiteralPath $shortcutPath) { Remove-Item -LiteralPath $shortcutPath -Force -ErrorAction Stop }
-            [IO.File]::Move($temporaryPath,$shortcutPath)
-            [void]$createdShortcuts.Add($shortcutPath)
-            [void]$temporaryShortcuts.Remove($temporaryPath)
+            # Persist rollback intent before removing or replacing the user's current shortcut.
             if ($existingShortcutBackup) {
-                # Track the original shortcut so a later failure can restore it.
                 [void]$replacedFiles.Add([pscustomobject]@{ Destination=$shortcutPath; Backup=$existingShortcutBackup; Existed=$true; IsShortcut=$true })
             } else {
                 [void]$replacedFiles.Add([pscustomobject]@{ Destination=$shortcutPath; Backup=$null; Existed=$false; IsShortcut=$true })
             }
+            if (Test-Path -LiteralPath $shortcutPath) { Remove-Item -LiteralPath $shortcutPath -Force -ErrorAction Stop }
+            [IO.File]::Move($temporaryPath,$shortcutPath)
+            [void]$createdShortcuts.Add($shortcutPath)
+            [void]$temporaryShortcuts.Remove($temporaryPath)
         }
-        Write-Host "MicBridge application and both UIs installed in the same folder: $installDir"
+        Write-Host "MicBridge application and both UIs installed in the same folder: $packageInstallDir"
+        Write-Host "Versioned signed package retained at: $packageInstallDir"
+        Write-Host 'The active APO install root and its transaction-receipt-covered files were not overwritten by application setup.'
         Write-Host 'No microphone discovery, APO binding, endpoint Registry modification, or Audio service restart was performed.'
         exit 0
     }
@@ -226,6 +249,13 @@ if ($ApplicationSetupOnly) {
                 if (-not (Test-Path -LiteralPath $parent -PathType Container)) { [void](New-Item -ItemType Directory -Path $parent -Force -ErrorAction SilentlyContinue) }
                 Copy-Item -LiteralPath $item.Backup -Destination $item.Destination -Force -ErrorAction SilentlyContinue
             }
+        }
+        if ($packageDirectoryCreated -and (Test-Path -LiteralPath $packageInstallDir -PathType Container)) {
+            Remove-Item -LiteralPath $packageInstallDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        if ($packageRootCreated -and (Test-Path -LiteralPath $packageRoot -PathType Container)) {
+            $remaining = @(Get-ChildItem -LiteralPath $packageRoot -Force -ErrorAction SilentlyContinue)
+            if ($remaining.Count -eq 0) { Remove-Item -LiteralPath $packageRoot -Force -ErrorAction SilentlyContinue }
         }
         throw
     }
