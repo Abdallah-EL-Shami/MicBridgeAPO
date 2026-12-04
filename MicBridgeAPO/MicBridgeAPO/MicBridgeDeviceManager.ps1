@@ -1140,7 +1140,7 @@ function Refresh-Devices {
     $script:cachedDevices = @()
     $refresh.Enabled = $false
     $apply.Enabled = $false
-    $apply.Visible = $true
+    $apply.Visible = $false
     $list.Controls.Clear()
     $script:deviceCards = @()
     $notice.Text = 'جارٍ تعداد أجهزة الالتقاط…'
@@ -1269,7 +1269,7 @@ function Refresh-Devices {
                 Update-VerificationCard
                 $script:lastApplyResult = $null
                 $apply.Enabled = $false
-                $apply.Visible = $true
+                $apply.Visible = $false
                 $countLabel.Text = ('تم تحديد {0} جهاز' -f $script:selectedIds.Count)
                 Write-UiLog -Stage 'DeviceSelection.Change' -Outcome $(if ($sender.Checked) {'SELECTED'} else {'DESELECTED'}) -Detail ('endpointId="{0}" selectedCount={1}' -f ([string]$sender.Tag -replace '"','\"'),$script:selectedIds.Count)
                 if ($script:selectedIds.Count -eq 0) {
@@ -1478,7 +1478,7 @@ function Start-EndpointVerification {
     Write-UiLog -Stage 'DeviceVerification.Request' -Outcome 'ENTER' -Detail ('endpointId="{0}" selectedCount=1' -f ($requestedId -replace '"','\"'))
     $refresh.Enabled = $false
     $apply.Enabled = $false
-    $apply.Visible = $true
+    $apply.Visible = $false
     foreach ($card in $script:deviceCards) { $card.CheckBox.Enabled = $false }
     $progress.Visible = $true
     $notice.Text = 'جارٍ التحميل والتحقق من هوية الميكروفون وحالته…'
