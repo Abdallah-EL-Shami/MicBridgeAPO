@@ -1084,7 +1084,14 @@ try {
             throw 'Staged control.ini does not match the transaction template hash.'
         }
         if ($controlCurrentExists) {
-            [IO.File]::Replace($controlStage,$ctrl,$null,$false)
+            $controlSwapBackup = Join-Path $dataDir ('.control.ini.replace-backup.' + [guid]::NewGuid().ToString('N') + '.bak')
+            [IO.File]::Replace($controlStage,$ctrl,$controlSwapBackup,$false)
+            $swapBackupHash = (Get-FileHash -LiteralPath $controlSwapBackup -Algorithm SHA256 -ErrorAction Stop).Hash
+            if ($swapBackupHash -ne [string]$transactionState.ControlOriginalSha256) {
+                throw 'Atomic control.ini replacement backup does not match the pre-install snapshot.'
+            }
+            Remove-Item -LiteralPath $controlSwapBackup -Force -ErrorAction Stop
+            $controlSwapBackup = $null
         } else {
             [IO.File]::Move($controlStage,$ctrl)
         }
@@ -1096,6 +1103,9 @@ try {
     Write-InstallLog 'INFO' "control.ini canonicalized and verified. Existing=$($transactionState.ControlExisted); Enabled=$controlEnabled; SHA256=$actualControlHash."
 }
 finally {
+    if ($controlSwapBackup -and (Test-Path -LiteralPath $controlSwapBackup -PathType Leaf)) {
+        Remove-Item -LiteralPath $controlSwapBackup -Force -ErrorAction SilentlyContinue
+    }
     if (Test-Path -LiteralPath $controlStage -PathType Leaf) {
         Remove-Item -LiteralPath $controlStage -Force -ErrorAction SilentlyContinue
     }
