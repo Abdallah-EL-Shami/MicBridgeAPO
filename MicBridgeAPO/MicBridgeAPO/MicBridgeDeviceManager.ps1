@@ -2403,6 +2403,7 @@ $timer.Add_Tick({ Refresh-Ui })
 $timer.Start()
 Refresh-Ui
 
-$form.Add_Shown({ if ($null -ne $script:layoutDevicePage) { & $script:layoutDevicePage }; Refresh-Devices })
+$form.Add_Shown({ Refresh-Devices })
+$form.Add_Shown({ if ($null -ne $script:layoutDevicePage) { & $script:layoutDevicePage } })
 $form.Add_FormClosed({ $verificationTimer.Stop(); $noticeTimer.Stop(); $deviceListScrollBarTimer.Stop(); $timer.Stop() })
 [void]$form.ShowDialog()
