@@ -110,8 +110,9 @@ if ($uiSetupLauncher -notmatch '(?im)^\s*powershell(?:\.exe)?\s+-NoProfile\s+-Ex
 
 $installerPath = Join-Path $packageRoot 'install.ps1'
 $installer = [IO.File]::ReadAllText($installerPath)
-$uiModeMatch = [regex]::Match($installer,'(?m)^if \(\$ApplicationSetupOnly\) \{\r?\n\s*\$installDir\s*=')
+$uiModeMatch = [regex]::Match($installer,'(?m)^if \(\$ApplicationSetupOnly\) \{')
 $uiModeIndex = if ($uiModeMatch.Success) { $uiModeMatch.Index } else { -1 }
+$uiInstallDirIndex = if ($uiModeIndex -ge 0) { $installer.IndexOf("`$installDir = Join-Path `$env:ProgramFiles 'MicBridgeAPO'",$uiModeIndex,[StringComparison]::Ordinal) } else { -1 }
 $manifestIndex = $installer.IndexOf('Test-MBInstallProvenanceManifest',[StringComparison]::Ordinal)
 $elevationIndex = $installer.IndexOf('Start-Process -FilePath',[StringComparison]::Ordinal)
 $uiCopyIndex = $installer.IndexOf('foreach ($record in @($verifiedPackage.VerifiedFiles))',[StringComparison]::Ordinal)
@@ -143,9 +144,49 @@ if ($installer -notmatch '(?s)foreach\s*\(\$record\s+in\s+@\(\$verifiedPackage\.
     throw 'FAIL: Application setup must copy and hash-check every manifest-listed package file.'
 }
 if ($manifestIndex -lt 0 -or $elevationIndex -le $manifestIndex -or $uiModeIndex -le $elevationIndex -or
-    $uiCopyIndex -le $uiModeIndex -or $shortcutIndex -le $uiCopyIndex -or $uiExitIndex -le $shortcutIndex -or $lockIndex -le $uiExitIndex) {
+    $uiInstallDirIndex -le $uiModeIndex -or $uiCopyIndex -le $uiModeIndex -or $shortcutIndex -le $uiCopyIndex -or $uiExitIndex -le $shortcutIndex -or $lockIndex -le $uiExitIndex) {
     throw 'FAIL: Application setup must verify the signed package, elevate, copy/hash-check the complete signed package and create shortcuts before exiting without entering the APO recovery lock.'
 }
+$setupLoggerStart = $installer.IndexOf('function Write-MBApplicationSetupLog',[StringComparison]::Ordinal)
+$setupLoggerInit = $installer.IndexOf('function Initialize-MBApplicationSetupLog',[StringComparison]::Ordinal)
+$setupLogFlush = $installer.IndexOf('$writer.Flush()',$setupLoggerStart,[StringComparison]::Ordinal)
+$setupLogDispose = $installer.IndexOf('$writer.Dispose()',$setupLoggerStart,[StringComparison]::Ordinal)
+foreach ($required in @(
+    'Install.log',
+    'MicBridgeAPO-Install.log',
+    'Logging.PathSelected',
+    'Logging.Failover',
+    'ApplicationSetup.Start',
+    'ApplicationSetup.Preflight',
+    'ApplicationSetup.CopyFile',
+    'ApplicationSetup.CopyManifestMetadata',
+    'ApplicationSetup.VerifyCopiedPackage',
+    'ApplicationSetup.UpdateShortcuts',
+    'ApplicationSetup.Shortcut',
+    'ApplicationSetup.Complete',
+    'ApplicationSetup.Rollback',
+    'ApplicationSetup.CleanupTemporaryBackup',
+    'ApplicationSetup.ReleaseSourceLeases',
+    'WriteLine($line)',
+    'ApplicationSetup log write failed at both destinations'
+)) {
+    if (-not $installer.Contains($required)) { throw "FAIL: ApplicationSetup diagnostic contract is missing: $required" }
+}
+if ($setupLoggerStart -lt 0 -or $setupLoggerInit -le $setupLoggerStart -or
+    $uiModeIndex -le $setupLoggerInit -or $setupLogFlush -le $setupLoggerStart -or
+    $setupLogDispose -le $setupLogFlush) {
+    throw 'FAIL: ApplicationSetup logging must be defined before use and synchronously flushed/disposed for each event.'
+}
+if ($installer -notmatch '(?s)function Initialize-MBApplicationSetupLog.*?ProgramData.*?TEMP.*?Write-MBApplicationSetupLog\s+-Stage\s+''Logging\.PathSelected''.*?Logging.Failover') {
+    throw 'FAIL: ApplicationSetup must record its selected log path and explicit TEMP failover.'
+}
+if ($installer -notmatch '(?s)Set-MBApplicationSetupStage\s+-Stage\s+''ApplicationSetup\.CopyFile''.*?Get-FileHash.*?Write-MBApplicationSetupLog\s+-Stage\s+''ApplicationSetup\.CopyFile''\s+-Outcome\s+''SUCCESS''') {
+    throw 'FAIL: every copied package file must have a start event and a hash-verified success event.'
+}
+if ($installer -notmatch '(?s)catch\s*\{\s*\$applicationSetupFailure\s*=\s*\$_.*?ApplicationSetup\.Rollback.*?throw\s*\}') {
+    throw 'FAIL: ApplicationSetup failures must be logged before the existing rollback is rethrown.'
+}
+
 Write-Host 'PASS: both UI launchers are package-relative and AllSigned; the legacy status entrypoint forwards to the unified manager.'
 Write-Host 'PASS: the unified manager hosts status and device selection in one two-tab form using native TabControl navigation.'
 Write-Host 'PASS: device manager opens even when discovery fails or returns no endpoints; Apply is hidden and disabled until the selected endpoint is verified.'
