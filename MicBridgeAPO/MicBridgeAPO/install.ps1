@@ -414,7 +414,11 @@ if (-not (Test-Path -LiteralPath $legacyAuditModule -PathType Leaf)) {
 }
 try {
     Import-Module -Name $legacyAuditModule -Force -ErrorAction Stop
-    $legacyAudit = Test-MBLegacyInstallationState -InstallDirectory $installDir -DataDirectory $dataDir -RegistryRoot 'HKLM:\' -IgnoreLegacyRecoveryBackups
+    # The package verifier has already validated these exact relative paths and
+    # pinned their files. Pass only that verified inventory to the read-only audit.
+    $verifiedAuditPaths = @($verifiedPackage.VerifiedFiles | ForEach-Object { [string]$_.RelativePath }) +
+        @('install-manifest.json','install-manifest.p7s')
+    $legacyAudit = Test-MBLegacyInstallationState -InstallDirectory $installDir -DataDirectory $dataDir -RegistryRoot 'HKLM:\' -VerifiedPackageRelativePaths $verifiedAuditPaths -IgnoreLegacyRecoveryBackups
     Write-EarlyInstallLog 'INFO' "Read-only legacy audit outcome='$($legacyAudit.Outcome)'; findings=$(@($legacyAudit.Findings).Count)."
     # Product-looking live state is deferred until device discovery: a valid receipt may
     # authorize the managed-upgrade path, while receipt-free product state is blocked
@@ -642,7 +646,7 @@ if (-not (Test-Path -LiteralPath $legacyAuditModule -PathType Leaf)) {
     throw "Legacy installation audit module is missing; refusing to upgrade an existing installation: $legacyAuditModule"
 }
 Import-Module -Name $legacyAuditModule -Force -ErrorAction Stop
-$legacyAudit = Test-MBLegacyInstallationState -InstallDirectory $installDir -DataDirectory $dataDir -RegistryRoot 'HKLM:\' -ExpectedDeviceId ([guid]$dev.Id) -IgnoreLegacyRecoveryBackups
+$legacyAudit = Test-MBLegacyInstallationState -InstallDirectory $installDir -DataDirectory $dataDir -RegistryRoot 'HKLM:\' -ExpectedDeviceId ([guid]$dev.Id) -VerifiedPackageRelativePaths $verifiedAuditPaths -IgnoreLegacyRecoveryBackups
 Write-UpgradeLog 'INFO' "Read-only legacy audit completed. Outcome=$($legacyAudit.Outcome); BaselineAssessment=$($legacyAudit.BaselineAssessment)."
 foreach ($finding in @($legacyAudit.Findings)) { Write-UpgradeLog 'INFO' "Finding: Kind=$($finding.Kind); Name=$($finding.Name); Classification=$($finding.Classification); Path=$($finding.Path); Detail=$($finding.Detail)" }
 $receiptFiles = @()
