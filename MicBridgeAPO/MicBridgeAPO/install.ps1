@@ -590,15 +590,23 @@ if (-not (Test-Path -LiteralPath $legacyAuditModule -PathType Leaf)) {
 }
 try {
     Import-Module -Name $legacyAuditModule -Force -ErrorAction Stop
-    # The package verifier has already validated these exact relative paths and
-    # pinned their files. Pass only that verified inventory to the read-only audit.
+    # The package verifier has already validated and pinned these files.
+    # Convert its package-relative inventory to paths relative to the audit root.
     $verifiedPackageInstallRoot = [IO.Path]::GetFullPath($PSScriptRoot)
-    $verifiedInstallRootFull = [IO.Path]::GetFullPath($installDir).TrimEnd('\\')
-    if (-not $verifiedPackageInstallRoot.StartsWith($verifiedInstallRootFull + '\\',[StringComparison]::OrdinalIgnoreCase)) {
+    $verifiedInstallRootFull = [IO.Path]::GetFullPath($installDir).TrimEnd('\')
+    if (-not $verifiedPackageInstallRoot.StartsWith(($verifiedInstallRootFull + '\'),[StringComparison]::OrdinalIgnoreCase)) {
         throw 'The verified signed package directory is not contained by the MicBridge installation root.'
     }
-    $verifiedPackageInstallRelativeRoot = $verifiedPackageInstallRoot.Substring($verifiedInstallRootFull.Length + 1).Replace('\\','/')
-    if ($verifiedPackageInstallRelativeRoot -notmatch '^packages/[^/]+
+    $verifiedPackageInstallRelativeRoot = $verifiedPackageInstallRoot.Substring($verifiedInstallRootFull.Length + 1).Replace('\','/')
+    if ($verifiedPackageInstallRelativeRoot -notmatch '^packages/[^/]+$') {
+        throw 'The verified signed package is not located in its dedicated versioned packages directory.'
+    }
+    $verifiedAuditPaths = @($verifiedPackage.VerifiedFiles | ForEach-Object {
+        $verifiedPackageInstallRelativeRoot + '/' + [string]$_.RelativePath
+    }) + @(
+        $verifiedPackageInstallRelativeRoot + '/install-manifest.json',
+        $verifiedPackageInstallRelativeRoot + '/install-manifest.p7s'
+    )
     $legacyAudit = Test-MBLegacyInstallationState -InstallDirectory $installDir -DataDirectory $dataDir -RegistryRoot 'HKLM:\' -VerifiedPackageRelativePaths $verifiedAuditPaths -IgnoreLegacyRecoveryBackups
     Write-EarlyInstallLog 'INFO' "Read-only legacy audit outcome='$($legacyAudit.Outcome)'; findings=$(@($legacyAudit.Findings).Count)."
     # Product-looking live state is deferred until device discovery: a valid receipt may
