@@ -1501,44 +1501,6 @@ Write-Host "إن لم يعمل فأعد تشغيل الجهاز مرة واحد�
         catch { Write-Warning "Could not release one or more package provenance leases cleanly: $($_.Exception.Message)" }
     }
     if ($operationLock) { $operationLock.Dispose() }
-}) {
-        throw 'The verified signed package is not located in its dedicated versioned packages directory.'
-    }
-    $verifiedAuditPaths = @($verifiedPackage.VerifiedFiles | ForEach-Object {
-        $verifiedPackageInstallRelativeRoot + '/' + [string]$_.RelativePath
-    }) + @(
-        $verifiedPackageInstallRelativeRoot + '/install-manifest.json',
-        $verifiedPackageInstallRelativeRoot + '/install-manifest.p7s'
-    )
-    $legacyAudit = Test-MBLegacyInstallationState -InstallDirectory $installDir -DataDirectory $dataDir -RegistryRoot 'HKLM:\' -VerifiedPackageRelativePaths $verifiedAuditPaths -IgnoreLegacyRecoveryBackups
-    Write-EarlyInstallLog 'INFO' "Read-only legacy audit outcome='$($legacyAudit.Outcome)'; findings=$(@($legacyAudit.Findings).Count)."
-    # Product-looking live state is deferred until device discovery: a valid receipt may
-    # authorize the managed-upgrade path, while receipt-free product state is blocked
-    # by the later partial-baseline gate. Unknown/foreign state remains blocked here.
-    # Recovery evidence from the retired installer is preserved and ignored:
-    # it is neither restored nor used as the new install baseline. Only live
-    # registrations, old binaries/support files, unknown install files, foreign
-    # COM servers, unreadable state, and reparse points block a clean install.
-    $blockingLegacyClasses = @(
-        'Ambiguous','Unreadable','MissingOrUnresolvedServer','InvalidServerPath',
-        'ForeignOrSharedServer','UnclassifiedFile','ReparsePointPreserved',
-        'InvalidOrInsufficient','MissingPermanentBackup'
-    )
-    $blockingLegacy = @($legacyAudit.Findings | Where-Object { $_.Classification -in $blockingLegacyClasses })
-    if (-not $legacyAudit.IsReadOnly -or $legacyAudit.CleanupAllowed -ne $false -or
-        $legacyAudit.OriginalWindowsBaselineProven -ne $false -or
-        $legacyAudit.OwnershipProven -ne $false -or
-        $legacyAudit.OwnershipEvidenceStatus -ne 'NotEstablished' -or
-        $blockingLegacy.Count -gt 0) {
-        $details = @($blockingLegacy | ForEach-Object { "$($_.Name): $($_.Classification) [$($_.Path)]" }) -join '; '
-        throw "Clean install blocked by live/ambiguous legacy state. Old recovery files were not restored or changed. No installation was attempted. Review findings: $details"
-    }
-    Write-EarlyInstallLog 'INFO' 'Clean-install gate accepted preserved legacy recovery evidence only; it will not be restored or reused.'
-} catch {
-    Close-MBInstallProvenanceLeases -Verification $verifiedPackage
-    Write-EarlyInstallLog 'ERROR' "Read-only legacy audit gate blocked installation. $($_.Exception.ToString())"
-    throw
-}
 
 $compositeBackupFile = Join-Path $dataDir 'install-composite-baseline-v2.json'
 $backupFile = Join-Path $dataDir 'install-baseline-v2.json'
