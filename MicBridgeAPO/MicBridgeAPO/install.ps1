@@ -248,7 +248,8 @@ function Resolve-MBLogPath([string]$PrimaryPath, [string]$FallbackPath) {
     try {
         $parent = Split-Path -Parent $PrimaryPath
         if (-not (Test-Path -LiteralPath $parent -PathType Container)) { New-Item -ItemType Directory -Force -Path $parent -ErrorAction Stop | Out-Null }
-        $stream = New-Object IO.FileStream($PrimaryPath, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::Read)        $stream.Dispose()
+        $stream = New-Object IO.FileStream($PrimaryPath, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::Read)
+        $stream.Dispose()
         return $PrimaryPath
     } catch {
         try {
