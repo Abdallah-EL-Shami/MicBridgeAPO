@@ -668,7 +668,10 @@ function New-RoundedRegion($control, [int]$radius) {
 function Update-StatusWindow {
     if ($null -eq $script:verificationSummaryLabel -or $script:verificationSummaryLabel.IsDisposed) { return }
     $result = $script:lastVerificationResult
-    if ($null -eq $result) {
+    if ($null -ne $result -and [string]$result.Status -eq 'Disconnected') {
+        $script:verificationSummaryLabel.Text = 'التحقق من الجهاز: الميكروفون غير متصل'
+        $script:verificationSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(245,125,135)
+    } elseif ($null -eq $result) {
         $script:verificationSummaryLabel.Text = 'التحقق من الجهاز: لم يبدأ بعد'
         $script:verificationSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
     } elseif ([string]$result.Status -eq 'Verifying') {
@@ -683,7 +686,10 @@ function Update-StatusWindow {
         $script:verificationSummaryLabel.Text = ('التحقق من الجهاز: {0} · {1}' -f [string]$result.Status,$detail)
         $script:verificationSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(245,125,135)
     }
-    if ($null -ne $script:lastApplyResult -and [string]$script:lastApplyResult.Status -eq 'Applied') {
+    if ($null -ne $result -and [string]$result.Status -eq 'Disconnected') {
+        $script:apoStatusSummaryLabel.Text = if ($null -ne $script:lastApplyResult -and [string]$script:lastApplyResult.Status -eq 'Applied') { 'حالة APO: الارتباط محفوظ؛ الميكروفون غير متصل حالياً' } else { 'حالة APO: لا يمكن فحص الجهاز أثناء عدم اتصاله' }
+        $script:apoStatusSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(245,125,135)
+    } elseif ($null -ne $script:lastApplyResult -and [string]$script:lastApplyResult.Status -eq 'Applied') {
         $script:verificationSummaryLabel.Text = 'التحقق من الجهاز وربط APO: تم التأكيد بنجاح'
         $script:verificationSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(65,224,174)
         $script:apoStatusSummaryLabel.Text = 'حالة APO: تم تطبيقه وتأكيد ربطه بالجهاز'
@@ -998,6 +1004,16 @@ function Update-VerificationCard {
             $verificationCardSubtitle.Text = 'يتم فحص هوية الميكروفون وحالة تشغيله'
             $verificationCardTitle.ForeColor = [Drawing.Color]::FromArgb(220,236,255)
         }
+        'Disconnected' {
+            $verificationCard.BackColor = [Drawing.Color]::FromArgb(67,35,43)
+            $verificationIconCircle.BackColor = [Drawing.Color]::FromArgb(115,48,58)
+            $verificationCardIcon.Tag = 'Failed'
+            $verificationCardIcon.Invalidate()
+            $verificationCardIcon.ForeColor = [Drawing.Color]::FromArgb(255,145,155)
+            $verificationCardTitle.Text = 'الميكروفون المحدد غير متصل'
+            $verificationCardSubtitle.Text = 'تم الاحتفاظ بالاختيار؛ أعد توصيل الميكروفون لتجديد التحقق'
+            $verificationCardTitle.ForeColor = [Drawing.Color]::FromArgb(255,220,224)
+        }
         'Verified' {
             if ($null -ne $script:lastApplyResult -and [string]$script:lastApplyResult.Status -eq 'Applied') {
                 $verificationCardTitle.Text = 'تم التحقق وتطبيق APO بنجاح'
@@ -1133,9 +1149,9 @@ $apply.Add_Paint({
 $deviceTab.Controls.Add($apply)
 
 function Refresh-Devices {
-    Write-UiLog -Stage 'DeviceDiscovery.Refresh' -Outcome 'ENTER' -Detail 'Enumerating capture endpoints; no system settings are modified.'
-    $script:lastVerificationResult = $null
-    $script:lastApplyResult = $null
+    Write-UiLog -Stage 'DeviceDiscovery.Refresh' -Outcome 'ENTER' -Detail 'Enumerating capture endpoints; preserving endpoint selection and matching verification state.'
+    $previousVerification = $script:lastVerificationResult
+    $previousApplyResult = $script:lastApplyResult
     Update-VerificationCard
     $script:cachedDevices = @()
     $refresh.Enabled = $false
@@ -1158,13 +1174,39 @@ function Refresh-Devices {
         foreach ($device in $devices) { [void]$newAvailable.Add([string]$device.Id) }
         $script:activeIds = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
         foreach ($activeDevice in @($devices | Where-Object { [uint32]$_.State -eq 1 })) { [void]$script:activeIds.Add([string]$activeDevice.Id) }
-        foreach ($oldId in @($script:selectedIds)) {
-            if (-not $script:activeIds.Contains($oldId)) {
-                [void]$script:selectedIds.Remove($oldId)
-                Write-UiLog -Stage 'DeviceDiscovery.Selection' -Outcome 'CLEARED' -Detail ('Previously selected endpoint is no longer active: endpointId="{0}"' -f $oldId)
-            }
-        }
+        # Refresh is observational: never erase the user's selection merely
+        # because an endpoint is temporarily absent or inactive. The same ID is
+        # restored to its checkbox when Windows enumerates it again.
         $script:availableIds = $newAvailable
+        if ($script:selectedIds.Count -eq 1) {
+            $selectedEndpointId = [string]@($script:selectedIds)[0]
+            if (-not $script:activeIds.Contains($selectedEndpointId)) {
+                $previousName = if ($null -ne $previousVerification -and
+                    [string]::Equals([string]$previousVerification.EndpointId,$selectedEndpointId,[StringComparison]::OrdinalIgnoreCase)) { [string]$previousVerification.Name } else { '' }
+                $script:lastVerificationResult = [pscustomobject]@{
+                    Status='Disconnected'
+                    EndpointId=$selectedEndpointId
+                    Name=$previousName
+                    Detail='الميكروفون المحدد غير ظاهر كجهاز التقاط نشط. تم الاحتفاظ بالاختيار وارتباط APO دون إجراء تغييرات على Registry.'
+                    FailureStage='DeviceDiscovery.EndpointUnavailable'
+                    HResult=0
+                }
+                $script:lastApplyResult = $previousApplyResult
+                Write-UiLog -Stage 'DeviceDiscovery.Selection' -Outcome 'DISCONNECTED_PRESERVED' -Detail ('Selected endpoint remains remembered but is not active: endpointId="{0}"' -f $selectedEndpointId)
+            } elseif ($null -ne $previousVerification -and
+                [string]::Equals([string]$previousVerification.EndpointId,$selectedEndpointId,[StringComparison]::OrdinalIgnoreCase) -and
+                [string]$previousVerification.Status -eq 'Verified') {
+                $script:lastVerificationResult = $previousVerification
+                $script:lastApplyResult = $previousApplyResult
+                Write-UiLog -Stage 'DeviceDiscovery.Verification' -Outcome 'PRESERVED' -Detail ('Retained successful verification for unchanged active endpointId="{0}"' -f $selectedEndpointId)
+            } else {
+                $script:lastVerificationResult = $null
+                $script:lastApplyResult = $previousApplyResult
+            }
+        } else {
+            $script:lastVerificationResult = $null
+            $script:lastApplyResult = $null
+        }
         foreach ($device in @($devices | Where-Object { [uint32]$_.State -eq 1 })) {
             $card = New-Object Windows.Forms.Panel
             $card.Size = New-Object Drawing.Size(600,76)
@@ -1354,9 +1396,11 @@ function Refresh-Devices {
         }
         $activeDeviceCount = @($devices | Where-Object { [uint32]$_.State -eq 1 }).Count
         $countLabel.Text = ('تم العثور على {0} جهاز نشط · المحدد: {1}' -f $activeDeviceCount,$script:selectedIds.Count)
-        if ($activeDeviceCount -eq 0) {
+        if ($script:selectedIds.Count -eq 1 -and -not $script:activeIds.Contains([string]@($script:selectedIds)[0])) {
+            $notice.Text = 'الميكروفون المحدد غير متصل. تم الاحتفاظ بالاختيار؛ أعد توصيله لإكمال التحقق.'
+        } elseif ($activeDeviceCount -eq 0) {
             if ($devices.Count -eq 0) { $notice.Text = 'لم يتم العثور على أجهزة التقاط.' }
-            else { $notice.Text = 'لا توجد أجهزة التقاط نشطة حالياً؛ الأجهزة المعطلة أو غير المتصلة لا تظهر في القائمة.' }
+            else { $notice.Text = 'لا توجد أجهزة التقاط نشطة حالياً؛ تم الاحتفاظ بأي اختيار سابق.' }
         } else {
             $notice.Text = 'اختر الجهاز يدوياً. لا توجد اختيارات افتراضية.'
         }
@@ -1368,11 +1412,20 @@ function Refresh-Devices {
         $countLabel.Text = 'فشل اكتشاف الأجهزة'
     } finally {
         $refresh.Enabled = $true
-        # Discovery is not verification. Keep Apply unavailable until the
-        # asynchronous Endpoint ID re-check returns Verified.
-        $apply.Enabled = $false
-        $apply.Visible = $true
+        $apply.Visible = ($null -ne $script:lastVerificationResult -and [string]$script:lastVerificationResult.Status -eq 'Verified')
+        $apply.Enabled = ($apply.Visible -and $script:selectedIds.Count -eq 1 -and
+            [string]::Equals([string]@($script:selectedIds)[0],[string]$script:lastVerificationResult.EndpointId,[StringComparison]::OrdinalIgnoreCase))
+        Update-VerificationCard
         Update-StatusWindow
+    }
+    if ($enumerationSucceeded -and $script:selectedIds.Count -eq 1) {
+        $selectedEndpointId = [string]@($script:selectedIds)[0]
+        if ($script:activeIds.Contains($selectedEndpointId) -and
+            ($null -eq $script:lastVerificationResult -or [string]$script:lastVerificationResult.Status -ne 'Verified' -or
+             -not [string]::Equals([string]$script:lastVerificationResult.EndpointId,$selectedEndpointId,[StringComparison]::OrdinalIgnoreCase))) {
+            $notice.Text = 'تم العثور على الميكروفون المحدد مجدداً؛ جارٍ تجديد التحقق…'
+            Start-EndpointVerification
+        }
     }
 }
 $progress = New-Object Windows.Forms.ProgressBar
