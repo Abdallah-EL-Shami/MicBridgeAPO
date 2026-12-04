@@ -423,8 +423,8 @@ $form.MinimumSize = New-Object Drawing.Size(690, 600)
 $form.StartPosition = 'CenterScreen'
 $form.BackColor = [Drawing.Color]::FromArgb(8,14,27)
 $form.Font = $script:normalFont
-$form.RightToLeft = 'Yes'
-$form.RightToLeftLayout = $true
+$form.RightToLeft = 'No'
+$form.RightToLeftLayout = $false
 $form.FormBorderStyle = 'None'
 $form.MaximizeBox = $false
 $doubleBufferedProperty = [Windows.Forms.Control].GetProperty('DoubleBuffered',([Reflection.BindingFlags]::Instance -bor [Reflection.BindingFlags]::NonPublic))
@@ -747,6 +747,7 @@ $refresh = New-Object Windows.Forms.Label
 $refresh.Text = '⟳  تحديث القائمة'
 $refresh.Location = [Drawing.Point]::new(18,820)
 $refresh.Size = New-Object Drawing.Size(170,28)
+$refresh.Anchor = 'Bottom,Left'
 $refresh.Font = New-Object Drawing.Font('Segoe UI Symbol',9)
 $refresh.BackColor = [Drawing.Color]::Transparent
 $refresh.ForeColor = [Drawing.Color]::FromArgb(110,177,255)
@@ -864,6 +865,7 @@ $deviceListScrollBarTimer.Start()
 $verificationCard = New-Object Windows.Forms.Panel
 $verificationCard.Location = [Drawing.Point]::new(18,492)
 $verificationCard.Size = New-Object Drawing.Size(638,80)
+$verificationCard.Anchor = 'Bottom,Left,Right'
 $verificationCard.BackColor = [Drawing.Color]::FromArgb(23,39,57)
 New-RoundedRegion $verificationCard 16
 $verificationCard.Add_Paint({
@@ -1065,10 +1067,11 @@ $apply = New-Object Windows.Forms.Button
 $apply.Text = '✓  تطبيق المعالجة على الجهاز'
 $apply.Location = [Drawing.Point]::new(18,604)
 $apply.Size = New-Object Drawing.Size(638,54)
-$apply.Anchor = 'Top,Left,Right'
+$apply.Anchor = 'Bottom,Left,Right'
 $apply.Enabled = $false
 $apply.FlatStyle = 'Flat'
 $apply.FlatAppearance.BorderSize = 0
+$apply.UseVisualStyleBackColor = $false
 $apply.BackColor = [Drawing.Color]::FromArgb(20,139,101)
 $apply.ForeColor = [Drawing.Color]::White
 $apply.FlatAppearance.MouseOverBackColor = [Drawing.Color]::FromArgb(29,164,119)
@@ -1379,6 +1382,24 @@ $progress.Anchor = 'Bottom,Left,Right'
 $progress.Style = 'Marquee'
 $progress.MarqueeAnimationSpeed = 28
 $progress.Visible = $false
+$deviceTab.Controls.Add($progress)
+
+# Keep the device page usable at different Windows work-area heights. The list
+# expands/contracts above the fixed verification/apply footer instead of
+# allowing the footer actions to drift below the visible page.
+$script:layoutDevicePage = {
+    $pageHeight = [int]$deviceTab.ClientSize.Height
+    if ($pageHeight -lt 1) { return }
+    $refreshY = [Math]::Max(0,$pageHeight - 34)
+    $applyY = [Math]::Max(210,$refreshY - 54 - 10)
+    $verificationY = [Math]::Max(210,$applyY - 80 - 12)
+    $refresh.Location = [Drawing.Point]::new(18,$refreshY)
+    $apply.Location = [Drawing.Point]::new(18,$applyY)
+    $verificationCard.Location = [Drawing.Point]::new(18,$verificationY)
+    $listHeight = [Math]::Max(120,$verificationY - 226)
+    $list.Height = $listHeight
+}
+$deviceTab.Add_Resize({ if ($null -ne $script:layoutDevicePage) { & $script:layoutDevicePage } })
 $deviceTab.Controls.Add($progress)
 
 $verificationTimer = New-Object Windows.Forms.Timer
@@ -2382,6 +2403,6 @@ $timer.Add_Tick({ Refresh-Ui })
 $timer.Start()
 Refresh-Ui
 
-$form.Add_Shown({ Refresh-Devices })
+$form.Add_Shown({ if ($null -ne $script:layoutDevicePage) { & $script:layoutDevicePage }; Refresh-Devices })
 $form.Add_FormClosed({ $verificationTimer.Stop(); $noticeTimer.Stop(); $deviceListScrollBarTimer.Stop(); $timer.Stop() })
 [void]$form.ShowDialog()
