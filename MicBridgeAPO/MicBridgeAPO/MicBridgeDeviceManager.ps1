@@ -1547,13 +1547,24 @@ function Start-EndpointVerification {
     # Progress and result are shown in the Device Manager itself; no modal dialog blocks verification.
 }
 $refresh.Add_Click({ Refresh-Devices })
-function Test-AppliedEndpointBinding([string]$EndpointId) {
-    $separator = $EndpointId.LastIndexOf('#')
-    if ($separator -lt 0 -or $separator -ge ($EndpointId.Length - 1)) {
-        return [pscustomobject]@{ Success=$false; Detail='Endpoint ID format is not recognized.'; RegistryDeviceId='' }
-    }
+function ConvertTo-MBMMDeviceCaptureRegistryId {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$EndpointId)
+    # Canonical Windows MMDevice capture endpoint: {0.0.1.XXXXXXXX}.{GUID}
+    $pattern = '^\{0\.0\.1\.[0-9A-Fa-f]{8}\}\.\{(?<guid>[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})\}$'
+    $match = [regex]::Match($EndpointId,$pattern,[Text.RegularExpressions.RegexOptions]::CultureInvariant)
+    if (-not $match.Success) { throw "EndpointId is not a canonical Windows MMDevice capture endpoint identifier: '$EndpointId'." }
+    $parsedGuid = [guid]::Empty
+    if (-not [guid]::TryParse($match.Groups['guid'].Value,[ref]$parsedGuid)) { throw "EndpointId contains an invalid capture endpoint GUID: '$EndpointId'." }
+    return $parsedGuid.ToString('B')
+}
 
-    $registryDeviceId = $EndpointId.Substring($separator + 1)
+function Test-AppliedEndpointBinding([string]$EndpointId) {
+    try {
+        $registryDeviceId = ConvertTo-MBMMDeviceCaptureRegistryId -EndpointId $EndpointId
+    } catch {
+        return [pscustomobject]@{ Success=$false; Detail=$_.Exception.Message; RegistryDeviceId='' }
+    }
     $captureKey = Join-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture' $registryDeviceId
     $fxKey = Join-Path $captureKey 'FxProperties'
     $comClsid = '{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}'
@@ -1757,7 +1768,11 @@ function Read-Status {
 function Get-Enabled {
     try { return -not ((Get-Content $ctrlFile -Raw) -match 'Enabled\s*=\s*0') } catch { return $true }
 }
-function Set-Enabled([int]$v) { [IO.File]::WriteAllText($ctrlFile, "[Control]\`r\`nEnabled=$v\`r\`n") }
+function Set-Enabled([int]$v) {
+    if ($v -notin @(0,1)) { throw 'Enabled must be either 0 or 1.' }
+    $content = '[Control]' + [char]13 + [char]10 + "Enabled=$v" + [char]13 + [char]10
+    [IO.File]::WriteAllText($ctrlFile,$content,[Text.Encoding]::ASCII)
+}
 function Num($h, $k) { try { return [double]::Parse($h[$k], $inv) } catch { return 0 } }
 
 function Update-AudioDgCpu {

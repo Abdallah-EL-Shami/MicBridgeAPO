@@ -35,16 +35,23 @@ try {
     $iniOriginal=Join-Path $data 'MicBridge.ini';$controlOriginal=Join-Path $data 'control.ini'
     [IO.File]::WriteAllText($iniOriginal,'old ini')
     [IO.File]::WriteAllText($controlOriginal,'old control')
+    $controlOriginalHash=(Get-FileHash $controlOriginal -Algorithm SHA256).Hash
+    $controlBackup=Join-Path $tx 'control.ini'
+    Copy-Item -LiteralPath $controlOriginal -Destination $controlBackup
+    $controlBackupHash=(Get-FileHash $controlBackup -Algorithm SHA256).Hash
+    [IO.File]::WriteAllText($controlOriginal,$controlText)
     $shortcutBackup=Join-Path $tx 'MicBridge.lnk'
     [IO.File]::WriteAllText($shortcutBackup,'old shortcut')
     $shortcutHash=(Get-FileHash $shortcutBackup -Algorithm SHA256).Hash
     $existing=[pscustomobject]@{
         IniExisted=$true;IniOriginalSha256=(Get-FileHash $iniOriginal -Algorithm SHA256).Hash;IniNewSha256=$state.IniNewSha256
-        ControlExisted=$true;ControlOriginalSha256=(Get-FileHash $controlOriginal -Algorithm SHA256).Hash;ControlNewSha256=$state.ControlNewSha256
+        ControlExisted=$true;ControlOriginalSha256=$controlOriginalHash;ControlNewSha256=$state.ControlNewSha256
+        ControlBackupPath=$controlBackup;ControlBackupSha256=$controlBackupHash
         DataDirSddl=(Get-Acl $data).Sddl;ControlSddl=(Get-Acl $controlOriginal).Sddl
         ShortcutExisted=$true;ShortcutBackup=$shortcutBackup;ShortcutBackupSha256=$shortcutHash;ShortcutNewSha256=$null
     }
     Restore-MBInstallMetadataSnapshot -State $existing -TransactionDirectory $tx -DataDirectory $data -DesktopDirectory $desktop | Out-Null
+    if([IO.File]::ReadAllText($controlOriginal) -ne 'old control') { throw 'FAIL: replaced pre-existing control.ini was not restored from its transaction backup' }
     if(-not (Test-MBInstallMetadataRestored -State $existing -DataDirectory $data -DesktopDirectory $desktop)) { throw 'FAIL: pre-existing shortcut or configuration state was not restored' }
 
     [IO.File]::WriteAllText($iniOriginal,'third-party edit')

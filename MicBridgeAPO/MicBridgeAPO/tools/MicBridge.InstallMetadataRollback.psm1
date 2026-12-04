@@ -59,6 +59,28 @@ function Test-MBInstallMetadataSnapshot {
         if([string]$State.$name -notmatch '^[A-Fa-f0-9]{64}$') { [void]$errors.Add("$name is missing or malformed.") }
     }
     if($State.ControlExisted -and [string]::IsNullOrWhiteSpace([string]$State.ControlSddl)) { [void]$errors.Add('ControlSddl is required for a pre-existing control.ini.') }
+    $hasControlBackupPath = $State.PSObject.Properties.Name -contains 'ControlBackupPath'
+    $hasControlBackupHash = $State.PSObject.Properties.Name -contains 'ControlBackupSha256'
+    if($hasControlBackupPath -ne $hasControlBackupHash) { [void]$errors.Add('Control backup path/hash metadata must be supplied together.') }
+    if($State.ControlExisted -and $hasControlBackupPath) {
+        $expectedControlBackup=Join-Path $tx 'control.ini'
+        try { $recordedControlBackup=[IO.Path]::GetFullPath([string]$State.ControlBackupPath) } catch { $recordedControlBackup='' }
+        if(-not $recordedControlBackup.Equals([IO.Path]::GetFullPath($expectedControlBackup),[StringComparison]::OrdinalIgnoreCase)) {
+            [void]$errors.Add('control.ini backup path is not transaction-owned.')
+        }
+        if([string]$State.ControlBackupSha256 -notmatch '^[A-Fa-f0-9]{64}$' -or -not (Test-Path -LiteralPath $expectedControlBackup -PathType Leaf)) {
+            [void]$errors.Add('control.ini transaction backup or hash is missing.')
+        } elseif((Get-Item -LiteralPath $expectedControlBackup -Force -ErrorAction Stop).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+            [void]$errors.Add('control.ini transaction backup is a reparse point.')
+        } elseif((Get-MBMetadataHash $expectedControlBackup) -ne [string]$State.ControlBackupSha256 -or
+                 [string]$State.ControlBackupSha256 -ne [string]$State.ControlOriginalSha256) {
+            [void]$errors.Add('control.ini transaction backup hash does not match the original snapshot.')
+        }
+    } elseif(-not $State.ControlExisted -and $hasControlBackupPath -and
+        (-not [string]::IsNullOrWhiteSpace([string]$State.ControlBackupPath) -or
+         -not [string]::IsNullOrWhiteSpace([string]$State.ControlBackupSha256))) {
+        [void]$errors.Add('control.ini backup metadata must be empty when the file was originally absent.')
+    }
 
     $shortcutBackup=Join-Path $tx 'MicBridge.lnk'
     if($State.ShortcutExisted) {
@@ -97,22 +119,60 @@ function Restore-MBInstallMetadataSnapshot {
     $ini=Join-Path $data 'MicBridge.ini'
     $control=Join-Path $data 'control.ini'
 
-    foreach($spec in @(
-        [pscustomobject]@{Path=$ini;Existed=[bool]$State.IniExisted;NewHash=[string]$State.IniNewSha256;OriginalHash=[string]$State.IniOriginalSha256;Name='MicBridge.ini'},
-        [pscustomobject]@{Path=$control;Existed=[bool]$State.ControlExisted;NewHash=[string]$State.ControlNewSha256;OriginalHash=[string]$State.ControlOriginalSha256;Name='control.ini'}
-    )) {
-        if($spec.Existed) {
-            if(-not (Test-Path -LiteralPath $spec.Path -PathType Leaf) -or (Get-MBMetadataHash $spec.Path) -ne $spec.OriginalHash) {
-                throw "$($spec.Name) changed after the transaction snapshot; refusing to overwrite it."
+    if($State.IniExisted) {
+        if(-not (Test-Path -LiteralPath $ini -PathType Leaf) -or (Get-MBMetadataHash $ini) -ne [string]$State.IniOriginalSha256) {
+            throw 'MicBridge.ini changed after the transaction snapshot; refusing to overwrite it.'
+        }
+    } elseif(Test-Path -LiteralPath $ini) {
+        $item=Get-Item -LiteralPath $ini -Force -ErrorAction Stop
+        if($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'MicBridge.ini is not a regular file; refusing removal.' }
+        if((Get-MBMetadataHash $ini) -ne [string]$State.IniNewSha256) { throw 'MicBridge.ini changed after installation; refusing to delete an unowned file.' }
+        Remove-Item -LiteralPath $ini -Force -ErrorAction Stop
+    }
+
+    if($State.ControlExisted) {
+        $hasControlBackup = $State.PSObject.Properties.Name -contains 'ControlBackupPath'
+        if(-not $hasControlBackup) {
+            # Backward compatibility for transactions created before existing control.ini was replaceable.
+            if(-not (Test-Path -LiteralPath $control -PathType Leaf) -or (Get-MBMetadataHash $control) -ne [string]$State.ControlOriginalSha256) {
+                throw 'Legacy transaction has no control.ini backup; the pre-existing file changed and cannot be safely restored.'
             }
-            continue
+        } else {
+            $restoreControl=$false
+            if(Test-Path -LiteralPath $control) {
+                $controlItem=Get-Item -LiteralPath $control -Force -ErrorAction Stop
+                if($controlItem.PSIsContainer -or ($controlItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'control.ini destination is not a regular file; refusing restoration.' }
+                $currentControlHash=Get-MBMetadataHash $control
+                if($currentControlHash -eq [string]$State.ControlOriginalSha256) {
+                    $restoreControl=$false
+                } elseif($currentControlHash -eq [string]$State.ControlNewSha256) {
+                    $restoreControl=$true
+                } else {
+                    throw 'control.ini changed after installation; refusing to overwrite an external modification.'
+                }
+            } else {
+                $restoreControl=$true
+            }
+            if($restoreControl) {
+                $controlStage=Join-Path $data ('.control.rollback.'+[guid]::NewGuid().ToString('N')+'.tmp')
+                try {
+                    Copy-Item -LiteralPath (Join-Path $tx 'control.ini') -Destination $controlStage -ErrorAction Stop
+                    if((Get-MBMetadataHash $controlStage) -ne [string]$State.ControlBackupSha256) { throw 'Staged control.ini rollback backup hash mismatch.' }
+                    if(Test-Path -LiteralPath $control) {
+                        [IO.File]::Replace($controlStage,$control,$null,$false)
+                    } else {
+                        [IO.File]::Move($controlStage,$control)
+                    }
+                } finally {
+                    if(Test-Path -LiteralPath $controlStage -PathType Leaf) { Remove-Item -LiteralPath $controlStage -Force -ErrorAction SilentlyContinue }
+                }
+            }
         }
-        if(Test-Path -LiteralPath $spec.Path) {
-            $item=Get-Item -LiteralPath $spec.Path -Force -ErrorAction Stop
-            if($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw "$($spec.Name) is not a regular file; refusing removal." }
-            if((Get-MBMetadataHash $spec.Path) -ne $spec.NewHash) { throw "$($spec.Name) changed after installation; refusing to delete an unowned file." }
-            Remove-Item -LiteralPath $spec.Path -Force -ErrorAction Stop
-        }
+    } elseif(Test-Path -LiteralPath $control) {
+        $item=Get-Item -LiteralPath $control -Force -ErrorAction Stop
+        if($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'control.ini is not a regular file; refusing removal.' }
+        if((Get-MBMetadataHash $control) -ne [string]$State.ControlNewSha256) { throw 'control.ini changed after installation; refusing to delete an unowned file.' }
+        Remove-Item -LiteralPath $control -Force -ErrorAction Stop
     }
 
     $shortcut=Join-Path $desktop 'MicBridge.lnk'

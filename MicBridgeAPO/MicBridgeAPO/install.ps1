@@ -576,18 +576,32 @@ function Get-MBTransactionFxRegistrySnapshot($tx) {
     }
 }
 
+function ConvertTo-MBMMDeviceCaptureRegistryId {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$EndpointId)
+    # Canonical Windows MMDevice capture endpoint: {0.0.1.XXXXXXXX}.{GUID}
+    $pattern = '^\{0\.0\.1\.[0-9A-Fa-f]{8}\}\.\{(?<guid>[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})\}$'
+    $match = [regex]::Match($EndpointId,$pattern,[Text.RegularExpressions.RegexOptions]::CultureInvariant)
+    if (-not $match.Success) { throw "EndpointId is not a canonical Windows MMDevice capture endpoint identifier: '$EndpointId'." }
+    $parsedGuid = [guid]::Empty
+    if (-not [guid]::TryParse($match.Groups['guid'].Value,[ref]$parsedGuid)) { throw "EndpointId contains an invalid capture endpoint GUID: '$EndpointId'." }
+    return $parsedGuid.ToString('B')
+}
+
 try {
 if (-not (Test-Path $DllSource)) { throw "لم أجد $DllSource . ضع MicBridgeAPO.dll بجانب هذا السكربت." }
 
 # ---- 1) Resolve the selected capture endpoint. EndpointId takes precedence over names.
 $found = @()
+$registryEndpointId = $null
 if (-not [string]::IsNullOrWhiteSpace($EndpointId)) {
-    $separator = $EndpointId.LastIndexOf('#')
-    if ($separator -lt 0 -or $separator -ge ($EndpointId.Length - 1)) {
-        throw "EndpointId is not a recognized MMDevice endpoint identifier. No installation changes were started. EndpointId='$EndpointId'."
+    try {
+        $registryEndpointId = ConvertTo-MBMMDeviceCaptureRegistryId -EndpointId $EndpointId
+    } catch {
+        Write-InstallLog 'ERROR' "Endpoint identity validation failed before mutation. EndpointId='$EndpointId'; Detail='$($_.Exception.Message)'"
+        throw "The selected EndpointId is invalid. No installation changes were started. $($_.Exception.Message)"
     }
-    $registryEndpointId = $EndpointId.Substring($separator + 1)
-    Write-InstallLog 'INFO' "Resolving exact EndpointId='$EndpointId' to MMDevices registry identity '$registryEndpointId'."
+    Write-InstallLog 'INFO' "Resolving exact capture EndpointId='$EndpointId' to MMDevices registry identity '$registryEndpointId'."
     foreach ($k in Get-ChildItem -LiteralPath $capRoot -ErrorAction Stop) {
         if (-not [string]::Equals([string]$k.PSChildName,$registryEndpointId,[StringComparison]::OrdinalIgnoreCase)) { continue }
         $state = (Get-ItemProperty -LiteralPath $k.PSPath -Name DeviceState -ErrorAction SilentlyContinue).DeviceState
@@ -878,11 +892,27 @@ if ($shortcutExisted) {
     $shortcutBackupSha256 = (Get-FileHash -LiteralPath $shortcutBackup -Algorithm SHA256 -ErrorAction Stop).Hash
 }
 $controlPath = Join-Path $dataDir 'control.ini'
-$controlSddl = if (Test-Path -LiteralPath $controlPath) { (Get-Acl -LiteralPath $controlPath).Sddl } else { $null }
+$controlExisted = Test-Path -LiteralPath $controlPath
+$controlBackup = Join-Path $transactionDir 'control.ini'
+$controlBackupSha256 = $null
+$controlSddl = $null
+$controlEnabled = 1
+if ($controlExisted) {
+    $controlItem = Get-Item -LiteralPath $controlPath -Force -ErrorAction Stop
+    if ($controlItem.PSIsContainer -or (($controlItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+        throw 'Existing control.ini is not a regular file; refusing to replace it.'
+    }
+    $controlSddl = (Get-Acl -LiteralPath $controlPath -ErrorAction Stop).Sddl
+    Copy-Item -LiteralPath $controlPath -Destination $controlBackup -ErrorAction Stop
+    $controlBackupSha256 = (Get-FileHash -LiteralPath $controlBackup -Algorithm SHA256 -ErrorAction Stop).Hash
+    $existingControlText = [IO.File]::ReadAllText($controlPath)
+    # Preserve an explicit disabled state; normalize malformed syntax without silently enabling it.
+    if ([regex]::IsMatch($existingControlText,'(?im)^\s*Enabled\s*=\s*0\s*$')) { $controlEnabled = 0 }
+}
 $iniPackageSource = Join-Path $PSScriptRoot 'MicBridge.ini'
 if (-not (Test-Path -LiteralPath $iniPackageSource -PathType Leaf)) { throw "Required MicBridge.ini package file is missing: $iniPackageSource" }
 $iniNewSha256 = (Get-FileHash -LiteralPath $iniPackageSource -Algorithm SHA256 -ErrorAction Stop).Hash
-$controlTemplate = "[Control]`r`nEnabled=1`r`n"
+$controlTemplate = '[Control]' + [char]13 + [char]10 + "Enabled=$controlEnabled" + [char]13 + [char]10
 $controlTemplateBytes = [Text.Encoding]::ASCII.GetBytes($controlTemplate)
 $sha256Provider = [Security.Cryptography.SHA256]::Create()
 try { $controlNewSha256 = [BitConverter]::ToString($sha256Provider.ComputeHash($controlTemplateBytes)).Replace('-','') } finally { $sha256Provider.Dispose() }
@@ -916,9 +946,11 @@ $transactionState = [pscustomobject]@{
     IniExisted = (Test-Path -LiteralPath (Join-Path $dataDir 'MicBridge.ini'))
     IniOriginalSha256 = $iniOriginalSha256
     IniNewSha256 = $iniNewSha256
-    ControlExisted = (Test-Path -LiteralPath (Join-Path $dataDir 'control.ini'))
+    ControlExisted = $controlExisted
     ControlOriginalSha256 = $controlOriginalSha256
     ControlNewSha256 = $controlNewSha256
+    ControlBackupPath = if ($controlExisted) { $controlBackup } else { $null }
+    ControlBackupSha256 = $controlBackupSha256
     DataDirSddl = $dataDirSddl
     ControlSddl = $controlSddl
     InstallFiles = $installFilesBackup
@@ -1027,9 +1059,46 @@ if (-not (Test-Path -LiteralPath $ini)) {
     if ((Get-FileHash -LiteralPath $ini -Algorithm SHA256).Hash -ne [string]$transactionState.IniNewSha256) { throw 'Installed MicBridge.ini does not match the transaction package hash.' }
 }
 $ctrl = Join-Path $dataDir 'control.ini'
-if (-not (Test-Path -LiteralPath $ctrl)) {
-    [IO.File]::WriteAllBytes($ctrl,$controlTemplateBytes)
-    if ((Get-FileHash -LiteralPath $ctrl -Algorithm SHA256).Hash -ne [string]$transactionState.ControlNewSha256) { throw 'Created control.ini does not match the transaction template hash.' }
+$controlStage = Join-Path $dataDir ('.control.ini.' + [guid]::NewGuid().ToString('N') + '.tmp')
+try {
+    $controlCurrentExists = Test-Path -LiteralPath $ctrl
+    $currentControlHash = $null
+    if ($controlCurrentExists) {
+        $currentControlItem = Get-Item -LiteralPath $ctrl -Force -ErrorAction Stop
+        if ($currentControlItem.PSIsContainer -or (($currentControlItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+            throw 'control.ini destination is not a regular file; refusing replacement.'
+        }
+        $currentControlHash = (Get-FileHash -LiteralPath $ctrl -Algorithm SHA256 -ErrorAction Stop).Hash
+        if ($currentControlHash -ne [string]$transactionState.ControlOriginalSha256 -and
+            $currentControlHash -ne [string]$transactionState.ControlNewSha256) {
+            throw 'control.ini changed after the transaction snapshot; refusing to overwrite an external modification.'
+        }
+    } elseif ($transactionState.ControlExisted) {
+        throw 'Pre-existing control.ini disappeared after the transaction snapshot; refusing to recreate it over an unknown state.'
+    }
+
+    if (-not $controlCurrentExists -or $currentControlHash -ne [string]$transactionState.ControlNewSha256) {
+        [IO.File]::WriteAllBytes($controlStage,$controlTemplateBytes)
+        $stagedControlHash = (Get-FileHash -LiteralPath $controlStage -Algorithm SHA256 -ErrorAction Stop).Hash
+        if ($stagedControlHash -ne [string]$transactionState.ControlNewSha256) {
+            throw 'Staged control.ini does not match the transaction template hash.'
+        }
+        if ($controlCurrentExists) {
+            [IO.File]::Replace($controlStage,$ctrl,$null,$false)
+        } else {
+            [IO.File]::Move($controlStage,$ctrl)
+        }
+    }
+    $actualControlHash = (Get-FileHash -LiteralPath $ctrl -Algorithm SHA256 -ErrorAction Stop).Hash
+    if ($actualControlHash -ne [string]$transactionState.ControlNewSha256) {
+        throw 'Installed control.ini does not match the canonical transaction template.'
+    }
+    Write-InstallLog 'INFO' "control.ini canonicalized and verified. Existing=$($transactionState.ControlExisted); Enabled=$controlEnabled; SHA256=$actualControlHash."
+}
+finally {
+    if (Test-Path -LiteralPath $controlStage -PathType Leaf) {
+        Remove-Item -LiteralPath $controlStage -Force -ErrorAction SilentlyContinue
+    }
 }
 & icacls.exe $dataDir /grant '*S-1-5-19:(OI)(CI)M' | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "icacls failed for $dataDir with exit code $LASTEXITCODE" }
@@ -1063,7 +1132,7 @@ if ($preWriteState -ne 1) {
     throw 'The selected microphone is no longer active. Endpoint Registry was not modified.'
 }
 if (-not [string]::IsNullOrWhiteSpace($EndpointId)) {
-    $expectedRegistryId = $EndpointId.Substring($EndpointId.LastIndexOf('#') + 1)
+    $expectedRegistryId = ConvertTo-MBMMDeviceCaptureRegistryId -EndpointId $EndpointId
     if (-not [string]::Equals([string]$dev.Id,$expectedRegistryId,[StringComparison]::OrdinalIgnoreCase)) {
         throw 'Endpoint identity changed before EFX binding. Endpoint Registry was not modified.'
     }
