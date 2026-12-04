@@ -128,6 +128,7 @@ function Test-MBLegacyInstallationState {
         [Parameter(Mandatory)][string]$DataDirectory,
         [string]$RegistryRoot = 'HKLM:\',
         [guid]$ExpectedDeviceId = [guid]::Empty,
+        [string[]]$VerifiedPackageRelativePaths = @(),
         [switch]$IgnoreLegacyRecoveryBackups
     )
 
@@ -137,6 +138,17 @@ function Test-MBLegacyInstallationState {
     $installFull=[IO.Path]::GetFullPath($InstallDirectory).TrimEnd('\')
     $dataFull=[IO.Path]::GetFullPath($DataDirectory).TrimEnd('\')
     $verifiedPublishBackupHashes=Get-MBLegacyVerifiedPublishBackupHashes -DataDirectory $dataFull -InstallDirectory $installFull
+    # These relative paths are supplied only by the installer after its signed
+    # package verifier has validated the package in this exact install directory.
+    $verifiedPackagePaths=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach($relativePath in @($VerifiedPackageRelativePaths)) {
+        $normalizedRelative=([string]$relativePath).Replace('\','/').TrimStart('/')
+        if([string]::IsNullOrWhiteSpace($normalizedRelative) -or
+            [IO.Path]::IsPathRooted($normalizedRelative) -or
+            $normalizedRelative -match '(^|/)\.\.?(/|$)' -or
+            $normalizedRelative.Contains(':')) { continue }
+        [void]$verifiedPackagePaths.Add($normalizedRelative)
+    }
     $clsid='{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}'
     $registryHiveName=if($RegistryRoot.StartsWith('HKLM:',[StringComparison]::OrdinalIgnoreCase)) {'HKEY_LOCAL_MACHINE'} else {'HKEY_CURRENT_USER'}
     $registrySubRoot=$RegistryRoot.Substring(5).Trim('\')
@@ -294,8 +306,15 @@ function Test-MBLegacyInstallationState {
                     continue
                 }
                 $classification='UnclassifiedFile'
+                $relativeInstallPath=$null
+                if($directory.Name -eq 'InstallDirectory') {
+                    $relativeInstallPath=$item.FullName.Substring($installFull.Length).TrimStart('\').Replace('\','/')
+                }
                 if($directory.Name -eq 'InstallDirectory' -and $item.Name -ieq 'MicBridgeAPO.dll') {
                     $classification='MicBridgeBinaryCandidate'
+                } elseif($directory.Name -eq 'InstallDirectory' -and
+                    $verifiedPackagePaths.Contains([string]$relativeInstallPath)) {
+                    $classification='MicBridgeSupportFileCandidate'
                 } elseif($directory.Name -eq 'InstallDirectory' -and
                     $item.Name -match '^\.MicBridgeAPO\.publish\.[0-9a-fA-F]{32}\.bak$' -and
                     ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0) {
