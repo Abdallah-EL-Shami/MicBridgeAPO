@@ -122,11 +122,24 @@ if ($uiModeIndex -ge 0) {
     $uiExitIndex = $installer.IndexOf('No microphone discovery, APO binding', $uiModeIndex, [StringComparison]::Ordinal)
 }
 $lockIndex = $installer.IndexOf('Enter-MBRecoveryOperationLock',[StringComparison]::Ordinal)
-foreach ($required in @('ApplicationSetupOnly','Join-Path $env:ProgramFiles ''MicBridgeAPO''','MicBridge - الحالة.lnk','MicBridge - اختيار الأجهزة.lnk','Get-FileHash -LiteralPath $destination','Close-MBInstallProvenanceLeases -Verification $verifiedPackage','[IO.File]::Move($temporaryPath,$shortcutPath)','MicBridge application and both UIs installed in the same folder')) {
+foreach ($required in @('ApplicationSetupOnly','Join-Path $env:ProgramFiles ''MicBridgeAPO''',"ShortcutName=('MicBridge ' + [string]`$verifiedPackage.ProductVersion + '.lnk')",'MicBridgeUI.ps1','Get-FileHash -LiteralPath $destination','Close-MBInstallProvenanceLeases -Verification $verifiedPackage','[IO.File]::Move($temporaryPath,$shortcutPath)','one desktop shortcut opens the unified UI')) {
     if (-not $installer.Contains($required)) { throw "FAIL: application setup contract is missing: $required" }
 }
 foreach ($required in @('install.ps1','MicBridgeAPO.dll','install-manifest.json','install-manifest.p7s','tools/MicBridge.InstallProvenanceManifest.psm1','Copy-Item -LiteralPath ([string]$record.Path)','Test-MBInstallProvenanceManifest -ManifestPath (Join-Path $packageInstallDir','Close-MBInstallProvenanceLeases -Verification $copiedPackageVerification','Join-Path $installDir ''packages''','Join-Path $packageRoot $packageIdentity')) {
     if (-not $installer.Contains($required)) { throw "FAIL: versioned application package preservation/verification contract is missing: $required" }
+}
+if ($installer -notmatch "(?s)\$uiFiles\s*=\s*@\(\s*@\{\s*RelativePath='MicBridgeUI\.ps1';\s*ShortcutName=\('MicBridge '\s*\+\s*\[string\]\$verifiedPackage\.ProductVersion\s*\+\s*'\.lnk'\)") {
+    throw 'FAIL: application setup must create exactly one version-tagged desktop shortcut to the unified MicBridgeUI entrypoint.'
+}
+if ($installer -notmatch '(?s)\$shortcut\.Arguments\s*=.*?MicBridgeUI\.ps1' -or
+    $installer -notmatch '(?s)foreach \(\$legacyName in @\(''MicBridge - الحالة\.lnk'',''MicBridge - اختيار الأجهزة\.lnk'',''MicBridge\.lnk''\)\)') {
+    throw 'FAIL: unified shortcut must target MicBridgeUI and retire only recognized legacy MicBridge shortcuts.'
+}
+if ($device -notmatch '(?s)\$releaseManifest\s*=\s*Get-Content.*?ConvertFrom-Json.*?\$appVersion\s*=\s*\[string\]\$releaseManifest\.ProductVersion.*?\$form\.Text\s*=\s*\(''MicBridge · ''\s*\+\s*\$appVersion\)') {
+    throw 'FAIL: main window title must display the ProductVersion from its signed package manifest.'
+}
+if ($device -notmatch '(?s)\$titleText\.Text\s*=\s*\(''◉  MicBridge APO · ''\s*\+\s*\$appVersion\)') {
+    throw 'FAIL: visible custom title bar must display the package version beside MicBridge.'
 }
 if ($installer -match '(?s)if \(\$ApplicationSetupOnly\).*?\$destination\s*=\s*Join-Path\s+\$installDir\s+\$relativePath') {
     throw 'FAIL: Application setup must not copy a newer package over receipt-bound active install files.'
@@ -190,4 +203,5 @@ if ($installer -notmatch '(?s)catch\s*\{\s*\$applicationSetupFailure\s*=\s*\$_.*
 Write-Host 'PASS: both UI launchers are package-relative and AllSigned; the legacy status entrypoint forwards to the unified manager.'
 Write-Host 'PASS: the unified manager hosts status and device selection in one two-tab form using native TabControl navigation.'
 Write-Host 'PASS: device manager opens even when discovery fails or returns no endpoints; Apply is hidden and disabled until the selected endpoint is verified.'
-Write-Host 'PASS: Application setup installs both UIs beside the complete signed package and re-verifies it for the later Apply action.'
+Write-Host 'PASS: Application setup installs the complete signed package, creates one versioned unified-UI shortcut, retires recognized legacy shortcuts, and re-verifies the package for Apply.'
+Write-Host 'PASS: the main window and visible custom title bar display ProductVersion from the signed package manifest.'
