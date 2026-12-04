@@ -1452,7 +1452,7 @@ $verificationTimer.Add_Tick({
     foreach ($card in $script:deviceCards) { $card.CheckBox.Enabled = $true }
     $script:lastVerificationResult = $result
     Update-VerificationCard
-    $apply.Visible = $true
+    $apply.Visible = ([string]$result.Status -eq 'Verified')
     $apply.Enabled = ([string]$result.Status -eq 'Verified' -and $script:selectedIds.Count -eq 1 -and
         [string]::Equals([string]@($script:selectedIds)[0],[string]$result.EndpointId,[StringComparison]::OrdinalIgnoreCase))
     Write-UiLog -Stage ([string]$result.FailureStage) -Outcome ([string]$result.Status) -Detail ('endpointId="{0}" name="{1}" HRESULT=0x{2:X8} detail="{3}"' -f ([string]$result.EndpointId -replace '"','\\"'),([string]$result.Name -replace '"','\\"'),[int]$result.HResult,([string]$result.Detail -replace '"','\\"'))
