@@ -113,4 +113,11 @@ function Invoke-MBInstallMutation {
     }
 }
 
-Export-ModuleMember -Function New-MBInstallMutationJournal,Write-MBInstallMutationEvent,Invoke-MBInstallMutation
+function Test-MBInstallMutationJournal {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path,[Parameter(Mandatory)][guid]$TransactionId,[Parameter(Mandatory)][guid]$DeviceId)
+    $lines = Get-MBInstallMutationJournalLines -Path $Path -TransactionId $TransactionId -DeviceId $DeviceId
+    return [pscustomobject]@{ Valid=$true; RecordCount=$lines.Count; TransactionId=$TransactionId.ToString('D'); DeviceId=$DeviceId.ToString('D') }
+}
+
+Export-ModuleMember -Function New-MBInstallMutationJournal,Test-MBInstallMutationJournal,Write-MBInstallMutationEvent,Invoke-MBInstallMutation
