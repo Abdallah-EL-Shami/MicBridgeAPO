@@ -26,6 +26,54 @@ function Test-MBApplicationFileSafePath {
         return $true
     } catch { return $false }
 }
+function Set-MBApplicationTransactionAcl {
+    param([Parameter(Mandatory)][string]$Path)
+    $full=[IO.Path]::GetFullPath($Path)
+    $item=Get-Item -LiteralPath $full -Force -ErrorAction Stop
+    if(-not $item.PSIsContainer -or (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+        throw 'Application transaction root must be a regular directory.'
+    }
+    $security=New-Object Security.AccessControl.DirectorySecurity
+    $security.SetAccessRuleProtection($true,$false)
+    $principals=@(
+        New-Object Security.Principal.SecurityIdentifier('S-1-5-18'),
+        New-Object Security.Principal.SecurityIdentifier('S-1-5-32-544'),
+        [Security.Principal.WindowsIdentity]::GetCurrent().User
+    )
+    foreach($sid in $principals) {
+        $rule=New-Object Security.AccessControl.FileSystemAccessRule($sid,[Security.AccessControl.FileSystemRights]::FullControl,[Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit',[Security.AccessControl.PropagationFlags]::None,[Security.AccessControl.AccessControlType]::Allow)
+        [void]$security.AddAccessRule($rule)
+    }
+    Set-Acl -LiteralPath $full -AclObject $security -ErrorAction Stop
+    $verified=Get-Acl -LiteralPath $full -ErrorAction Stop
+    if(-not $verified.AreAccessRulesProtected) { throw 'Application transaction ACL inheritance was not disabled.' }
+    $allowed=@($verified.Access | Where-Object { $_.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow -and $_.FileSystemRights -band [Security.AccessControl.FileSystemRights]::FullControl })
+    foreach($sid in $principals) {
+        if(-not (@($allowed | Where-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value -eq $sid.Value }).Count)) {
+            throw 'Application transaction ACL is missing a required trusted principal.'
+        }
+    }
+    return $true
+}
+function Test-MBApplicationTransactionAcl {
+    param([Parameter(Mandatory)][string]$Path)
+    $item=Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+    if(-not $item.PSIsContainer -or (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) { return $false }
+    $acl=Get-Acl -LiteralPath $Path -ErrorAction Stop
+    if(-not $acl.AreAccessRulesProtected) { return $false }
+    $required=@('S-1-5-18','S-1-5-32-544',[Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
+    $allowed=@($acl.Access | Where-Object { $_.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow -and (($_.FileSystemRights -band [Security.AccessControl.FileSystemRights]::FullControl) -eq [Security.AccessControl.FileSystemRights]::FullControl) })
+    foreach($sid in $required) {
+        if(-not (@($allowed | Where-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value -eq $sid }).Count)) { return $false }
+    }
+    foreach($ace in $acl.Access) {
+        if($ace.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow) {
+            $sid=$ace.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value
+            if($sid -notin $required -and ($ace.FileSystemRights -band [Security.AccessControl.FileSystemRights]::Write)) { return $false }
+        }
+    }
+    return $true
+}
 function Write-MBApplicationFileDurable {
     param([Parameter(Mandatory)][string]$Path,[Parameter(Mandatory)][byte[]]$Bytes)
     $stream=[IO.File]::Open($Path,[IO.FileMode]::Create,[IO.FileAccess]::Write,[IO.FileShare]::None)
@@ -81,6 +129,7 @@ function Get-MBApplicationFileJournal {
     param([Parameter(Mandatory)][string]$TransactionDirectory)
     $tx=[IO.Path]::GetFullPath($TransactionDirectory)
     if([IO.Path]::GetFileName($tx) -notmatch '^application-files-[A-Fa-f0-9-]{36}$') { throw 'Transaction directory name is not application-transaction-owned.' }
+    if(-not (Test-MBApplicationTransactionAcl -Path $tx)) { throw 'Application transaction directory ACL is unsafe.' }
     $path=Join-Path $tx 'transaction.json'
     if(-not (Test-Path -LiteralPath $path -PathType Leaf) -or -not (Test-MBApplicationFileSafePath -Path $path -Root $tx)) { throw 'Application file transaction journal is missing or unsafe.' }
     $j=Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
@@ -126,6 +175,7 @@ function New-MBApplicationFileTransaction {
     }
     if($plan.Count -eq 0) { throw 'Application file transaction cannot be empty.' }
     New-Item -ItemType Directory -Path $tx -ErrorAction Stop | Out-Null
+    Set-MBApplicationTransactionAcl -Path $tx | Out-Null
     $stage=Join-Path $tx 'stage'; $backup=Join-Path $tx 'backup'
     New-Item -ItemType Directory -Path $stage,$backup -ErrorAction Stop | Out-Null
     $entries=@()
