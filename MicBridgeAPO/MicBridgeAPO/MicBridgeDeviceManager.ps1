@@ -1706,6 +1706,12 @@ function Update-ApplyButtonState {
         return
     }
 
+    # A failed fresh read-back invalidates any cached "Applied" claim for this endpoint.
+    if ($null -ne $script:lastApplyResult -and
+        [string]::Equals([string]$script:lastApplyResult.EndpointId,$endpointId,[StringComparison]::OrdinalIgnoreCase)) {
+        $script:lastApplyResult = $null
+    }
+
     # Present-but-inconsistent or unreadable state must not invite a second install.
     $apply.Text = 'حالة APO غير مؤكدة — تم إيقاف التطبيق'
     $apply.BackColor = [Drawing.Color]::FromArgb(91,65,34)
