@@ -90,8 +90,14 @@ try {
     $tx5=New-TxPath
     New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $tx5 -Files $files | Out-Null
     $restoreInterrupted=$false
-    try { Restore-MBApplicationFileTransaction -TransactionDirectory $tx5 -InstallDirectory $install -FaultAfterFirstRestore | Out-Null } catch {$restoreInterrupted=$true}
-    if(-not $restoreInterrupted){throw 'FAIL: rollback interruption injection did not fire.'}
+    try { Restore-MBApplicationFileTransaction -TransactionDirectory $tx5 -InstallDirectory $install -FaultAfterFirstRestoreBeforeJournal | Out-Null } catch {$restoreInterrupted=$_.Exception.Message -match 'before journal update'}
+    $interruptedJournal=Get-Content -LiteralPath (Join-Path $tx5 'transaction.json') -Raw | ConvertFrom-Json
+    if(-not $restoreInterrupted -or
+        (Test-Path -LiteralPath (Join-Path $install 'nested/new.txt')) -or
+        [IO.File]::ReadAllText((Join-Path $install 'existing.txt')) -ne 'replacement' -or
+        @($interruptedJournal.Entries | Where-Object { $_.State -eq 'Restored' }).Count -ne 0) {
+        throw 'FAIL: pre-journal rollback fault did not leave the expected recoverable mixed state.'
+    }
     Restore-MBApplicationFileTransaction -TransactionDirectory $tx5 -InstallDirectory $install | Out-Null
     if([IO.File]::ReadAllText((Join-Path $install 'existing.txt')) -ne 'original' -or (Test-Path (Join-Path $install 'nested/new.txt'))){$actualExisting=[IO.File]::ReadAllText((Join-Path $install 'existing.txt')); $newStillExists=Test-Path (Join-Path $install 'nested/new.txt'); throw "FAIL: interrupted rollback could not be resumed. existing=[$actualExisting]; newFileExists=[$newStillExists]"}
 
