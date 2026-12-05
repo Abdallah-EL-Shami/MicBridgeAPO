@@ -101,7 +101,7 @@ $reconnectVerifyIndex = $refreshBody.IndexOf('Start-EndpointVerification',$recon
 if ($reconnectRefreshIndex -lt 0 -or $reconnectActiveIndex -le $reconnectRefreshIndex -or
     $reconnectVerifyIndex -le $reconnectActiveIndex -or
     $refreshBody.IndexOf('Status=''Disconnected''',[StringComparison]::Ordinal) -lt 0 -or
-    $refreshBody.IndexOf('Status=''Verified''',[StringComparison]::Ordinal) -lt 0 -or
+    -not $refreshBody.Contains("-ne 'Verified'") -or
     $refreshBody.IndexOf('تم العثور على الميكروفون المحدد مجدداً؛ جارٍ تجديد التحقق',[StringComparison]::Ordinal) -lt 0) {
     throw 'FAIL: a reconnected selected endpoint must trigger fresh verification instead of retaining a stale disconnected/applied confirmation.'
 }
