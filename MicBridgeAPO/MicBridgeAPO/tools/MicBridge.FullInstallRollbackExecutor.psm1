@@ -183,8 +183,10 @@ function Invoke-MBInstallFullRollback {
         }.GetNewClosure()
         Invoke-MBRecoveryStep -Path $journalPath -StepId 'RestoreEndpointAcl' -ExpectedOperation InstallRollback -ExpectedDeviceId $device -ExpectedStepIds $stepIds -Action $aclAction -Verify $aclVerify
 
-        $rollbackState = $state
         $previousStateAction={
+            # Rehydrate the durable snapshot inside the deferred action scope.
+            # Do not depend on a PowerShell object captured across nested closures.
+            $rollbackState = Get-Content -LiteralPath $statePath -Raw -ErrorAction Stop | ConvertFrom-Json
             $restoreClsid = { Restore-MBComRegistrySnapshot -Target CLSID -State $rollbackState -TransactionDirectory $tx -InstallDirectory $install -RegistryHive $RegistryHive | Out-Null }.GetNewClosure()
             $restoreApo = { Restore-MBComRegistrySnapshot -Target AudioEngineAPO -State $rollbackState -TransactionDirectory $tx -InstallDirectory $install -RegistryHive $RegistryHive | Out-Null }.GetNewClosure()
             if ($mutationEnabled) {
