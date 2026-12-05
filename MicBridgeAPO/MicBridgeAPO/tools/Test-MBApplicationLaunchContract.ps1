@@ -70,9 +70,30 @@ if ($device -notmatch '(?s)Status\s*-ne\s*''Verified''') {
 if ($device -notmatch '(?s)\$script:lastVerificationResult\s*=\s*\$null.*?\$apply\.Enabled\s*=\s*\$false.*?\$apply\.Visible\s*=\s*\$false') {
     throw 'FAIL: changing device selection must invalidate prior verification and hide/disable Apply.'
 }
-if ($device -notmatch '(?s)function Update-ApplyButtonState.*?Status''\s*-ne\s*''Verified''.*?Test-AppliedEndpointBinding.*?\$binding\.Success.*?ALREADY_APPLIED.*?READY_TO_APPLY.*?BLOCKED_UNCERTAIN' -or
-    $device -notmatch '(?s)Update-ApplyButtonState\s*\n\s*Write-UiLog -Stage \(\[string\]\$result\.FailureStage\)') {
-    throw 'FAIL: Apply button must reflect a fresh selected-endpoint APO read-back: disabled when applied or uncertain, enabled only when verified and absent.'
+$applyStateStart = $device.IndexOf('function Update-ApplyButtonState',[StringComparison]::Ordinal)
+$applyStateEnd = $device.IndexOf('$apply.Add_Click({',$applyStateStart,[StringComparison]::Ordinal)
+if ($applyStateStart -lt 0 -or $applyStateEnd -le $applyStateStart) {
+    throw 'FAIL: Apply button state routine could not be isolated.'
+}
+$applyStateBody = $device.Substring($applyStateStart,$applyStateEnd-$applyStateStart)
+$requiredApplyState = @(
+    'Test-AppliedEndpointBinding -EndpointId $endpointId',
+    'if ($binding.Success)',
+    "Outcome 'ALREADY_APPLIED'",
+    "if ($presence.State -eq 'Absent')",
+    "Outcome 'READY_TO_APPLY'",
+    "Outcome 'BLOCKED_UNCERTAIN'",
+    '$apply.Enabled = $false',
+    'حالة APO غير مؤكدة',
+    'APO مطبق على هذا الميكروفون'
+)
+foreach ($required in $requiredApplyState) {
+    if (-not $applyStateBody.Contains($required)) {
+        throw "FAIL: Apply button state routine is missing required behavior: $required"
+    }
+}
+if ($device -notmatch '(?s)Update-ApplyButtonState\s*\n\s*Write-UiLog -Stage \(\[string\]\$result\.FailureStage\)') {
+    throw 'FAIL: verification completion must refresh the Apply button state.'
 }
 
 $selectionStart = $device.IndexOf('$check.Add_CheckedChanged({',[StringComparison]::Ordinal)
