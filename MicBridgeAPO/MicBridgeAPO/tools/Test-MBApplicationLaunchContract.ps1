@@ -77,7 +77,7 @@ $disconnectIndex = $watchBody.IndexOf('DeviceDisconnected',[StringComparison]::O
 $reconnectIndex = $watchBody.IndexOf('DeviceReconnected',[StringComparison]::Ordinal)
 $refreshIndex = $watchBody.IndexOf('Refresh-Devices',[StringComparison]::Ordinal)
 if (-not $watchBody.Contains($baselineMarker) -or
-    -not $watchBody.Contains('Establish a baseline') -or
+    -not $watchBody.Contains('Establish both baselines') -or
     $disconnectIndex -lt 0 -or
     $reconnectIndex -le $disconnectIndex -or
     $refreshIndex -le $reconnectIndex) {
