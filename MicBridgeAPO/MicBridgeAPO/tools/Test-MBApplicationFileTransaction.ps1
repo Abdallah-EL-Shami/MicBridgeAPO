@@ -19,6 +19,23 @@ try {
     $r=New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $tx -Files $files
     if(-not $r.Success -or [IO.File]::ReadAllText((Join-Path $install 'existing.txt')) -ne 'replacement' -or [IO.File]::ReadAllText((Join-Path $install 'nested/new.txt')) -ne 'new-content'){throw 'FAIL: publish and hash verification.'}
 
+    # The append-only event log must record successful creation and rollback with parseable UTC records.
+    $eventPath=Join-Path $tx 'events.jsonl'
+    if(-not (Test-Path -LiteralPath $eventPath -PathType Leaf)){throw 'FAIL: successful transaction did not create events.jsonl.'}
+    $events=@(Get-Content -LiteralPath $eventPath | ForEach-Object { $_ | ConvertFrom-Json })
+    if($events.Count -lt 4 -or
+        @($events | Where-Object { $_.Status -eq 'Started' }).Count -lt 1 -or
+        @($events | Where-Object { $_.Status -eq 'Succeeded' }).Count -lt 1 -or
+        @($events | Where-Object { [string]$_.TransactionId -ne [IO.Path]::GetFileName($tx).Substring(18) }).Count -gt 0) {
+        throw 'FAIL: successful transaction event log is incomplete or has invalid transaction identity.'
+    }
+    foreach($event in $events) {
+        $parsedTime=[DateTime]::MinValue
+        if(-not [DateTime]::TryParse([string]$event.TimestampUtc,[ref]$parsedTime) -or $parsedTime.Kind -ne [DateTimeKind]::Utc) {
+            throw 'FAIL: transaction event timestamp is not a valid UTC timestamp.'
+        }
+    }
+
     # The transaction root must have a protected ACL with only the trusted principals.
     $aclCheck=& (Get-Module MicBridge.ApplicationFileTransaction) { param($p) Test-MBApplicationTransactionAcl -Path $p } $tx
     if(-not $aclCheck){throw 'FAIL: newly created transaction root ACL is not trusted.'}
@@ -42,6 +59,10 @@ try {
     $faulted=$false
     try { New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $tx2 -Files $files -FaultAt AfterPublish | Out-Null } catch {$faulted=$true}
     if(-not $faulted){throw 'FAIL: publication fault injection did not fire.'}
+    $faultEvents=@(Get-Content -LiteralPath (Join-Path $tx2 'events.jsonl') | ForEach-Object { $_ | ConvertFrom-Json })
+    if(@($faultEvents | Where-Object { $_.Status -eq 'Failed' -and $_.Operation -eq 'Create' }).Count -lt 1) {
+        throw 'FAIL: injected publication failure was not recorded in events.jsonl.'
+    }
     $resumed=Resume-MBApplicationFileTransaction -TransactionDirectory $tx2 -InstallDirectory $install
     if(-not $resumed.Success -or $resumed.State -ne 'Published' -or
         [IO.File]::ReadAllText((Join-Path $install 'existing.txt')) -ne 'replacement' -or
