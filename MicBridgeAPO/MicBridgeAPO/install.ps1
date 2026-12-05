@@ -1311,6 +1311,22 @@ Write-InstallLog 'INFO' 'Restarting Audiosrv.'
 Restart-Service -Name Audiosrv -Force
 Write-InstallLog 'INFO' 'Audio service restart completed.'
 
+$postStateModule = Join-Path $PSScriptRoot 'tools\MicBridge.EndpointPostInstallEvidence.psm1'
+if (-not (Test-Path -LiteralPath $postStateModule -PathType Leaf)) {
+    throw "Endpoint post-install evidence module is missing: $postStateModule"
+}
+Import-Module -Name $postStateModule -Force -ErrorAction Stop
+$postStatePath = Join-Path $dataDir ('endpoint-post-state-' + [guid]::NewGuid().ToString('N') + '.json')
+$postState = New-MBEndpointPostInstallEvidence -DeviceId ([guid]::Parse([string]$dev.Id)) -EvidencePath $postStatePath
+if (-not $postState.Created -or $postState.OwnershipProven -or $postState.IsExecutionAuthorized) {
+    throw 'Endpoint post-install evidence was not safely captured.'
+}
+$postStateCheck = Test-MBEndpointPostInstallEvidence -EvidencePath $postStatePath -ExpectedSha256 $postState.EvidenceSha256 -ExpectedDeviceId ([guid]::Parse([string]$dev.Id))
+if (-not $postStateCheck.EvidenceIntegrityVerified -or -not $postStateCheck.EndpointIdentityVerified -or $postStateCheck.OwnershipProven -or $postStateCheck.IsExecutionAuthorized) {
+    throw 'Endpoint post-install evidence failed independent verification.'
+}
+Write-InstallLog 'INFO' ("Endpoint post-install Registry/ACL state captured and authenticated. DeviceId='{0}'; EvidenceSha256='{1}'; ownership and execution authorization remain false." -f $dev.Id,$postState.EvidenceSha256)
+
 # Persist a machine-bound receipt only after all installed files and registrations
 # have reached their successful post-install state. Use a unique path per transaction.
 $receiptModule = Join-Path $PSScriptRoot 'tools\\MicBridge.InstallTransactionReceipt.psm1'
@@ -1333,7 +1349,7 @@ $receiptPath = Join-Path $dataDir ('install-transaction-' + [guid]::NewGuid().To
 $manifestSha256 = (Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256 -ErrorAction Stop).Hash
 $baselineSha256 = (Get-FileHash -LiteralPath $backupFile -Algorithm SHA256 -ErrorAction Stop).Hash
 $compositeBaselineSha256 = (Get-FileHash -LiteralPath $compositeBackupFile -Algorithm SHA256 -ErrorAction Stop).Hash
-$receiptResult = New-MBInstallTransactionReceipt -ReceiptPath $receiptPath -InstallRoot $installDir -ProductVersion $verifiedPackage.ProductVersion -ReleaseManifestSha256 $manifestSha256 -BaselineEvidenceSha256 $baselineSha256 -CompositeBaselineEvidenceSha256 $compositeBaselineSha256 -SignerThumbprint $verifiedPackage.SignerThumbprint -TransactionId ([guid]::Parse([string]$rollbackJournal.TransactionId)) -ReleaseManifestTransactionId ([guid]::Parse([string]$verifiedPackage.InstallTransactionId)) -InstalledFiles @($receiptFiles.ToArray())
+$receiptResult = New-MBInstallTransactionReceipt -ReceiptPath $receiptPath -InstallRoot $installDir -ProductVersion $verifiedPackage.ProductVersion -ReleaseManifestSha256 $manifestSha256 -BaselineEvidenceSha256 $baselineSha256 -CompositeBaselineEvidenceSha256 $compositeBaselineSha256 -PostInstallStateEvidenceSha256 $postState.EvidenceSha256 -SignerThumbprint $verifiedPackage.SignerThumbprint -TransactionId ([guid]::Parse([string]$rollbackJournal.TransactionId)) -ReleaseManifestTransactionId ([guid]::Parse([string]$verifiedPackage.InstallTransactionId)) -InstalledFiles @($receiptFiles.ToArray())
 $receiptCheck = Test-MBInstallTransactionReceipt -ReceiptPath $receiptPath -VerifyInstalledFiles
 if (-not $receiptResult.Created -or -not $receiptCheck.ReceiptIntegrityVerified -or
     -not $receiptCheck.InstalledFilesVerified -or $receiptCheck.OwnershipProven -or
