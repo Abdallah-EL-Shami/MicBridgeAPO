@@ -98,6 +98,49 @@ if ($applyBody -notmatch '\[MicBridge\.DeviceDiscovery\]::GetCaptureEndpoints\('
 }
 
 
+
+# Selected-endpoint lifecycle logging and checkbox transition safety.
+foreach ($required in @(
+    '$script:suppressSelectionEvents = $false',
+    'function Get-MBEndpointMicBridgePresence',
+    "Write-UiLog -Stage 'Detach.Request'",
+    "Write-UiLog -Stage 'Detach.Refusal' -Outcome 'BLOCKED'",
+    "Write-UiLog -Stage 'DeviceSelection.AutoDeselect' -Outcome 'SELECTION_ONLY'",
+    "Write-UiLog -Stage 'Apply.Operation' -Outcome 'START'",
+    "Write-UiLog -Stage 'Apply.Exception' -Outcome 'FAIL'",
+    'MicBridge-UI.log',
+    'Install.log'
+)) {
+    if (-not $device.Contains($required)) { throw "FAIL: selected microphone lifecycle diagnostic contract is missing: $required" }
+}
+$selectionStart = $device.IndexOf('$check.Add_CheckedChanged({',[StringComparison]::Ordinal)
+$selectionEnd = $device.IndexOf('$card.Controls.Add($check)',$selectionStart,[StringComparison]::Ordinal)
+if ($selectionStart -lt 0 -or $selectionEnd -le $selectionStart) { throw 'FAIL: selection event handler cannot be isolated for lifecycle review.' }
+$selectionBody = $device.Substring($selectionStart,$selectionEnd-$selectionStart)
+if ($selectionBody -notmatch '\$script:suppressSelectionEvents\s*\)\s*\{\s*return\s*\}' -or
+    $selectionBody -notmatch 'Get-MBEndpointMicBridgePresence' -or
+    $selectionBody -notmatch 'Detach.Refusal' -or
+    $selectionBody -notmatch 'Safe endpoint detach executor is not implemented' -or
+    $selectionBody -notmatch '\$sender\.Checked\s*=\s*\$true') {
+    throw 'FAIL: unchecking a microphone with present/unknown MicBridge state must be logged, refused, and visually restored until safe detach exists.'
+}
+if ($selectionBody -match '(?i)uninstall\.ps1|Start-Process|install\.ps1') {
+    throw 'FAIL: checkbox deselection must not invoke application uninstall or a non-existent detach executor.'
+}
+if ($selectionBody -notmatch 'DeviceSelection\.AutoDeselect' -or
+    $selectionBody -notmatch '\$script:suppressSelectionEvents\s*=\s*\$true.*?CheckBox\.Checked\s*=\s*\$false.*?\$script:suppressSelectionEvents\s*=\s*\$false') {
+    throw 'FAIL: automatic uncheck while switching microphones must be suppressed and logged as selection-only, never detach.'
+}
+$applyStart = $device.IndexOf('$apply.Add_Click({',[StringComparison]::Ordinal)
+$applyEnd = $device.IndexOf('$form.Add_Shown',$applyStart,[StringComparison]::Ordinal)
+$applyBody = $device.Substring($applyStart,$applyEnd-$applyStart)
+foreach ($required in @('Apply.Operation','Apply.Preflight','Apply.LaunchInstaller','Apply.Installer','Apply.PostInstallVerification','Apply.Exception','operationId=')) {
+    if (-not $applyBody.Contains($required)) { throw "FAIL: apply lifecycle log is missing stage/correlation field: $required" }
+}
+if ($device -notmatch '(?s)function Write-UiLog.*?Add-Content\s+-LiteralPath\s+\$script:uiLogPath.*?throw\s+"MicBridge diagnostic logging failed') {
+    throw 'FAIL: UI lifecycle log must fail closed if both primary and fallback logging destinations fail.'
+}
+
 $signedWorkflowPath = Join-Path $repoRoot '.github/workflows/signed-release.yml'
 $signedWorkflow = [IO.File]::ReadAllText($signedWorkflowPath)
 if ($signedWorkflow -notmatch "'setup-ui\.bat'") {
