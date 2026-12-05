@@ -43,7 +43,7 @@ try {
         if([string]$event.TimeZone -ne [TimeZoneInfo]::Local.Id -or
             $parsedTime.Offset -ne $expectedOffset -or
             [string]$event.UtcOffset -ne $parsedTime.Offset.ToString() -or
-            $null -ne $event.TimestampUtc) {
+            $null -ne $event.PSObject.Properties['TimestampUtc']) {
             throw 'FAIL: transaction event timestamp does not match the active Windows local time zone and offset.'
         }
     }
