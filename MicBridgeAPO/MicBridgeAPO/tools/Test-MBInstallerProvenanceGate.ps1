@@ -33,11 +33,11 @@ $verifierImportIndex = $installer.IndexOf('Import-Module -Name $provenanceVerifi
 $manifestVerifyIndex = $installer.IndexOf('Test-MBInstallProvenanceManifest',[StringComparison]::Ordinal)
 $elevationIndex = $installer.IndexOf('Start-Process -FilePath',[StringComparison]::Ordinal)
 $elevatedWaitIndex = $installer.IndexOf('-Verb RunAs -ArgumentList $a -Wait -PassThru',[StringComparison]::Ordinal)
-$diagnosticsIndex = $installer.IndexOf('# Establish operation-specific diagnostics',[StringComparison]::Ordinal)
+$diagnosticsIndex = $installer.IndexOf('# ApplicationSetupOnly has its own synchronous diagnostic stream',[StringComparison]::Ordinal)
 if ($manualTrustIndex -lt 0 -or $scriptSignatureIndex -le $manualTrustIndex -or
     $verifierImportIndex -le $scriptSignatureIndex -or $manifestVerifyIndex -le $verifierImportIndex -or
     $elevationIndex -le $manifestVerifyIndex -or $elevatedWaitIndex -le $elevationIndex -or $diagnosticsIndex -le $manifestVerifyIndex) {
-    throw 'FAIL: manual pinned-publisher confirmation, all script signatures, manifest verification, and pre-elevation ordering are not enforced.'
+    throw 'FAIL: manual pinned-publisher confirmation, all script signatures, manifest verification, and post-verification application-setup diagnostics are not enforced.'
 }
 foreach ($pattern in @(
     'PublisherSignatureVerified',
