@@ -75,6 +75,9 @@ jobs:
       - name: Test machine-bound install transaction provenance receipt (temp-only)
         shell: pwsh
         run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBInstallTransactionReceipt.ps1
+      - name: Test machine-bound application installation receipt (temp-only)
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBApplicationInstallReceipt.ps1
       - name: Test installer signed-package gate and post-install receipt ordering (static)
         shell: pwsh
         run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBInstallerProvenanceGate.ps1
@@ -88,6 +91,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Windows PowerShell 5.1 manifest verifier test failed.' }
           powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBInstallTransactionReceipt.ps1
           if ($LASTEXITCODE -ne 0) { throw 'Windows PowerShell 5.1 transaction receipt test failed.' }
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBApplicationInstallReceipt.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'Windows PowerShell 5.1 application receipt test failed.' }
       - name: Test MicBridgeUI UTF-16LE packaging and Windows PowerShell 5.1 parsing
         shell: pwsh
         run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBUIEncoding.ps1
@@ -171,6 +176,10 @@ jobs:
           if (-not (Test-Path -LiteralPath $fileLifecycleModule -PathType Leaf)) { throw "Required installer file lifecycle module missing: $fileLifecycleModule" }
           Copy-Item -LiteralPath $fileLifecycleModule -Destination $toolsPackage
           if (-not (Test-Path -LiteralPath (Join-Path $toolsPackage 'MicBridge.InstallerFileLifecycle.psm1') -PathType Leaf)) { throw 'Installer file lifecycle module was not staged in the required tools directory.' }
+          $applicationReceiptModule = Join-Path $source 'tools/MicBridge.ApplicationInstallReceipt.psm1'
+          if (-not (Test-Path -LiteralPath $applicationReceiptModule -PathType Leaf)) { throw "Required application receipt module missing: $applicationReceiptModule" }
+          Copy-Item -LiteralPath $applicationReceiptModule -Destination $toolsPackage
+          if (-not (Test-Path -LiteralPath (Join-Path $toolsPackage 'MicBridge.ApplicationInstallReceipt.psm1') -PathType Leaf)) { throw 'Application receipt module was not staged in the required tools directory.' }
           $receiptModule = Join-Path $source 'tools/MicBridge.InstallTransactionReceipt.psm1'
           if (-not (Test-Path -LiteralPath $receiptModule -PathType Leaf)) { throw "Required transaction receipt module missing: $receiptModule" }
           Copy-Item -LiteralPath $receiptModule -Destination $toolsPackage
