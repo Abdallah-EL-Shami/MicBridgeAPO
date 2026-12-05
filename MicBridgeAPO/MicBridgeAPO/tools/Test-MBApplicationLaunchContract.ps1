@@ -92,6 +92,22 @@ $refreshBody = $device.Substring($refreshStart,$refreshEnd-$refreshStart)
 if ($refreshBody -notmatch '(?s)try\s*\{.*GetCaptureEndpoints.*\}\s*catch\s*\{.*\$notice\.Text\s*=.*\}\s*finally\s*\{') {
     throw 'FAIL: device discovery failures must be caught and reported without terminating the UI.'
 }
+
+# Reconnection must preserve the selected endpoint, invalidate stale confirmation,
+# and automatically start a fresh verification after the active endpoint is rebuilt.
+$reconnectRefreshIndex = $refreshBody.IndexOf('if ($enumerationSucceeded -and $script:selectedIds.Count -eq 1)',[StringComparison]::Ordinal)
+$reconnectActiveIndex = $refreshBody.IndexOf('$script:activeIds.Contains($selectedEndpointId)',$reconnectRefreshIndex,[StringComparison]::Ordinal)
+$reconnectVerifyIndex = $refreshBody.IndexOf('Start-EndpointVerification',$reconnectRefreshIndex,[StringComparison]::Ordinal)
+if ($reconnectRefreshIndex -lt 0 -or $reconnectActiveIndex -le $reconnectRefreshIndex -or
+    $reconnectVerifyIndex -le $reconnectActiveIndex -or
+    $refreshBody.IndexOf('Status=''Disconnected''',[StringComparison]::Ordinal) -lt 0 -or
+    $refreshBody.IndexOf('Status=''Verified''',[StringComparison]::Ordinal) -lt 0 -or
+    $refreshBody.IndexOf('تم العثور على الميكروفون المحدد مجدداً؛ جارٍ تجديد التحقق',[StringComparison]::Ordinal) -lt 0) {
+    throw 'FAIL: a reconnected selected endpoint must trigger fresh verification instead of retaining a stale disconnected/applied confirmation.'
+}
+if ($refreshBody -match '(?i)Set-ItemProperty|New-ItemProperty|Remove-ItemProperty|Set-Acl|RegistryKey\\]::OpenSubKey\([^\r\n]*Writable') {
+    throw 'FAIL: device inventory refresh and reconnect handling must remain read-only; no Registry or ACL mutation is allowed.'
+}
 if ($device -notmatch '(?s)\$apply\.Enabled\s*=\s*\$false') {
     throw 'FAIL: apply control must default to disabled.'
 }
