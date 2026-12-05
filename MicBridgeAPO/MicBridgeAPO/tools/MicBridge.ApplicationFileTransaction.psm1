@@ -128,12 +128,13 @@ function Save-MBApplicationFileJournal {
 function Get-MBApplicationFileJournal {
     param([Parameter(Mandatory)][string]$TransactionDirectory)
     $tx=[IO.Path]::GetFullPath($TransactionDirectory)
-    if([IO.Path]::GetFileName($tx) -notmatch '^application-files-[A-Fa-f0-9-]{36}$') { throw 'Transaction directory name is not application-transaction-owned.' }
+    $txName=[IO.Path]::GetFileName($tx)
+    if($txName -notmatch '^application-files-[A-Fa-f0-9-]{36}$') { throw 'Transaction directory name is not application-transaction-owned.' }
     if(-not (Test-MBApplicationTransactionAcl -Path $tx)) { throw 'Application transaction directory ACL is unsafe.' }
     $path=Join-Path $tx 'transaction.json'
     if(-not (Test-Path -LiteralPath $path -PathType Leaf) -or -not (Test-MBApplicationFileSafePath -Path $path -Root $tx)) { throw 'Application file transaction journal is missing or unsafe.' }
-    $j=Get-Content -LiteralPath $path -Raw | ConvertFrom-Json -ErrorAction Stop
-    if($j.SchemaVersion -ne 1 -or [string]$j.TransactionId -ne [IO.Path]::GetFileName($tx).Substring(18) -or
+    $j=Get-Content -LiteralPath $path -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+    if($j.SchemaVersion -ne 1 -or [string]$j.TransactionId -ne $txName.Substring(18) -or
         [string]$j.State -notin @('Staged','BackedUp','Published','RolledBack') -or
         -not [IO.Path]::IsPathRooted([string]$j.InstallRoot) -or @($j.Entries).Count -eq 0) {
         throw 'Application file transaction identity, state or schema is invalid.'
@@ -143,7 +144,40 @@ function Get-MBApplicationFileJournal {
     foreach($e in @($j.Entries)) {
         $rel=[string]$e.RelativePath
         $segments=$rel -split '[\\/]'
-        $reservedPattern='^(?i:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?
+        $reservedPattern='^(?i:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$'
+        if([string]::IsNullOrWhiteSpace($rel) -or $rel.Contains(':') -or $rel.StartsWith('/') -or $rel.StartsWith('\') -or $rel -match '[*?]' -or
+            @($segments | Where-Object { $_ -eq '' -or $_ -eq '.' -or $_ -eq '..' -or $_.EndsWith('.') -or $_.EndsWith(' ') -or $_ -match $reservedPattern }).Count -gt 0 -or
+            -not $seen.Add(($segments -join '\'))) {
+            throw 'Application transaction journal contains an unsafe or duplicate relative path.'
+        }
+        if([string]$e.NewSha256 -notmatch '^[A-Fa-f0-9]{64}$' -or [string]$e.State -notin @('Staged','Published','Restored')) {
+            throw "Application transaction journal entry metadata is invalid: $rel"
+        }
+        $expectedStage=[IO.Path]::GetFullPath((Join-Path (Join-Path $tx 'stage') $rel))
+        $actualStage=[IO.Path]::GetFullPath([string]$e.StagedPath)
+        if(-not $actualStage.Equals($expectedStage,[StringComparison]::OrdinalIgnoreCase) -or
+            -not (Test-MBApplicationFileSafePath -Path $actualStage -Root (Join-Path $tx 'stage'))) {
+            throw "Application transaction staged path is invalid: $rel"
+        }
+        if([bool]$e.Existed) {
+            $expectedBackup=[IO.Path]::GetFullPath((Join-Path (Join-Path $tx 'backup') $rel))
+            $actualBackup=[IO.Path]::GetFullPath([string]$e.BackupPath)
+            if([string]$e.OriginalSha256 -notmatch '^[A-Fa-f0-9]{64}$' -or
+                [string]$e.BackupSha256 -notmatch '^[A-Fa-f0-9]{64}$' -or
+                -not $actualBackup.Equals($expectedBackup,[StringComparison]::OrdinalIgnoreCase) -or
+                -not (Test-MBApplicationFileSafePath -Path $actualBackup -Root (Join-Path $tx 'backup'))) {
+                throw "Application transaction backup metadata is invalid: $rel"
+            }
+        } elseif($null -ne $e.BackupPath -or $null -ne $e.OriginalSha256 -or $null -ne $e.BackupSha256) {
+            throw "Application transaction unexpectedly records a backup for a new file: $rel"
+        }
+        $destination=Join-Path $install $rel
+        if(-not (Test-MBApplicationFileSafePath -Path $destination -Root $install)) {
+            throw "Application transaction destination path is unsafe: $rel"
+        }
+    }
+    return $j
+}
 function New-MBApplicationFileTransaction {
     [CmdletBinding()]
     param(
