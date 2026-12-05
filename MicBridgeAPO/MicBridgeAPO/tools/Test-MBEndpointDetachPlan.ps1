@@ -21,7 +21,7 @@ $baseline = [pscustomobject]@{
     DevKeySddl='D:P'; FxKeySddl='D:P'; CreatedFx=$false
 }
 $compositeBaseline = [pscustomobject]@{ DeviceId=$device.ToString('D'); Exists=$false; Kind='MultiString'; Value=@() }
-$path = 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture\{00000000-0000-0000-0000-000000000001}\FxProperties'
+$path = 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture\{' + $device.ToString('D') + '}\FxProperties'
 function New-TestSnapshot($association,$entries,$effectExists=$false,$effectValue=$null) {
     return [pscustomobject]@{
         RegistryPath=$path; KeyExists=$true
