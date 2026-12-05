@@ -28,12 +28,22 @@ try {
     $device = [guid]::NewGuid()
     $detachTransaction = [guid]::NewGuid()
     $journal = Join-Path $data 'detach.json'
-    $journalPayload = [ordered]@{SchemaVersion=1;Operation='EndpointDetach';DeviceId=$device.ToString('D');TransactionId=$detachTransaction.ToString('D');Steps=@()}
+    $journalPayload = [ordered]@{SchemaVersion=1;Operation='EndpointDetach';DeviceId=$device.ToString('D');TransactionId=$detachTransaction.ToString('D');Steps=@(@{Id='RestoreEndpointValues';State='Pending';Attempts=0;LastError=$null},@{Id='RestoreEndpointAcl';State='Pending';Attempts=0;LastError=$null})}
     [IO.File]::WriteAllText($journal,(ConvertTo-Json -InputObject ([pscustomobject]$journalPayload) -Depth 5 -Compress))
     $created = New-MBEndpointDetachJournalBinding -JournalPath $journal -DetachTransactionId $detachTransaction -DeviceId $device -ReceiptPath $receiptPath -BaselinePath $baseline -CompositeBaselinePath $composite -PostInstallStatePath $postInstall
     if (-not $created.Created -or $created.OwnershipProven -or $created.IsExecutionAuthorized -or $created.Protection -ne 'DPAPI-LocalMachine') { throw 'FAIL: binding creation returned invalid or unsafe capability flags.' }
     $verified = Test-MBEndpointDetachJournalBinding -JournalPath $journal -ExpectedDeviceId $device -ExpectedDetachTransactionId $detachTransaction -ReceiptPath $receiptPath
     if (-not $verified.IsReadOnly -or -not $verified.BindingIntegrityVerified -or -not $verified.JournalIdentityVerified -or -not $verified.InstallTransactionBound -or -not $verified.DeviceIdentityVerified -or $verified.OwnershipProven -or $verified.IsExecutionAuthorized) { throw 'FAIL: valid journal binding did not verify with fail-closed capability flags.' }
+    $resumed = Read-MBEndpointDetachJournalForResume -JournalPath $journal -ExpectedDeviceId $device -ExpectedDetachTransactionId $detachTransaction -ReceiptPath $receiptPath
+    if (-not $resumed.BindingVerified -or $resumed.OwnershipProven -or $resumed.IsExecutionAuthorized -or @($resumed.Steps).Count -ne 2) {
+        throw 'FAIL: resume reader did not validate the binding before returning the journal in a fail-closed state.'
+    }
+    $resumeWrongDeviceRejected = $false
+    try { Read-MBEndpointDetachJournalForResume -JournalPath $journal -ExpectedDeviceId ([guid]::NewGuid()) -ExpectedDetachTransactionId $detachTransaction -ReceiptPath $receiptPath | Out-Null } catch { $resumeWrongDeviceRejected = $true }
+    if (-not $resumeWrongDeviceRejected) { throw 'FAIL: resume reader accepted a mismatched endpoint.' }
+    $resumeWrongTransactionRejected = $false
+    try { Read-MBEndpointDetachJournalForResume -JournalPath $journal -ExpectedDeviceId $device -ExpectedDetachTransactionId ([guid]::NewGuid()) -ReceiptPath $receiptPath | Out-Null } catch { $resumeWrongTransactionRejected = $true }
+    if (-not $resumeWrongTransactionRejected) { throw 'FAIL: resume reader accepted a mismatched detach transaction.' }
     $wrongDeviceRejected = $false
     try { Test-MBEndpointDetachJournalBinding -JournalPath $journal -ExpectedDeviceId ([guid]::NewGuid()) -ExpectedDetachTransactionId $detachTransaction -ReceiptPath $receiptPath | Out-Null } catch { $wrongDeviceRejected = $true }
     if (-not $wrongDeviceRejected) { throw 'FAIL: binding accepted a different endpoint identity.' }
@@ -44,6 +54,10 @@ try {
     $evidenceTamperRejected = $false
     try { Test-MBEndpointDetachJournalBinding -JournalPath $journal -ExpectedDeviceId $device -ExpectedDetachTransactionId $detachTransaction -ReceiptPath $receiptPath | Out-Null } catch { $evidenceTamperRejected = $true }
     if (-not $evidenceTamperRejected) { throw 'FAIL: binding accepted modified baseline evidence.' }
+    $resumeTamperRejected = $false
+    try { Read-MBEndpointDetachJournalForResume -JournalPath $journal -ExpectedDeviceId $device -ExpectedDetachTransactionId $detachTransaction -ReceiptPath $receiptPath | Out-Null } catch { $resumeTamperRejected = $true }
+    if (-not $resumeTamperRejected) { throw 'FAIL: resume reader accepted modified evidence.' }
+
     $missingBinding = Join-Path $data 'missing.json'
     [IO.File]::WriteAllText($missingBinding,(ConvertTo-Json -InputObject ([pscustomobject]$journalPayload) -Compress))
     $missingRejected = $false
