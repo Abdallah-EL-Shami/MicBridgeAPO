@@ -147,9 +147,15 @@ function Invoke-MBInstallFullRollback {
         $dllArgs=Get-MBFullRollbackDllArguments -State $state -DataDirectory $data -InstallDirectory $install
 
         $endpointAction={
-            Invoke-MBInstallMutation -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -Operation 'Registry.EndpointFx.Restore' -Action {
+            [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Intent -Operation 'Registry.EndpointFx.Restore')
+            try {
                 Restore-MBEndpointRegistrySnapshot -Snapshot $endpointSnapshot | Out-Null
-            }.GetNewClosure() | Out-Null
+                [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Succeeded -Operation 'Registry.EndpointFx.Restore')
+            } catch {
+                $failure=$_
+                [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Failed -Operation 'Registry.EndpointFx.Restore' -Detail $failure.Exception.Message)
+                throw $failure
+            }
         }.GetNewClosure()
         $endpointVerify={ Test-MBEndpointRegistrySnapshot -Snapshot $endpointSnapshot }.GetNewClosure()
         Invoke-MBRecoveryStep -Path $journalPath -StepId 'RestoreEndpointFxValues' -ExpectedOperation InstallRollback -ExpectedDeviceId $device -ExpectedStepIds $stepIds -Action $endpointAction -Verify $endpointVerify
