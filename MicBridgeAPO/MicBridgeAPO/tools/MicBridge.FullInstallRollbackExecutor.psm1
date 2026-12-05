@@ -187,8 +187,9 @@ function Invoke-MBInstallFullRollback {
             # Rehydrate the durable snapshot inside the deferred action scope.
             # Do not depend on a PowerShell object captured across nested closures.
             $rollbackState = Get-Content -LiteralPath $statePath -Raw -ErrorAction Stop | ConvertFrom-Json
-            $restoreClsid = { Restore-MBComRegistrySnapshot -Target CLSID -State $rollbackState -TransactionDirectory $tx -InstallDirectory $install -RegistryHive $RegistryHive | Out-Null }.GetNewClosure()
-            $restoreApo = { Restore-MBComRegistrySnapshot -Target AudioEngineAPO -State $rollbackState -TransactionDirectory $tx -InstallDirectory $install -RegistryHive $RegistryHive | Out-Null }.GetNewClosure()
+            $rollbackTransactionDirectory = Split-Path -Parent $statePath
+            $restoreClsid = { Restore-MBComRegistrySnapshot -Target CLSID -State $rollbackState -TransactionDirectory $rollbackTransactionDirectory -InstallDirectory $install -RegistryHive $RegistryHive | Out-Null }.GetNewClosure()
+            $restoreApo = { Restore-MBComRegistrySnapshot -Target AudioEngineAPO -State $rollbackState -TransactionDirectory $rollbackTransactionDirectory -InstallDirectory $install -RegistryHive $RegistryHive | Out-Null }.GetNewClosure()
             if ($mutationEnabled) {
                 Invoke-MBInstallMutation -JournalPath $MutationJournalPath -TransactionId $MutationTransactionId -DeviceId $device -Operation 'Rollback.RestoreComClsid' -Action $restoreClsid | Out-Null
                 Invoke-MBInstallMutation -JournalPath $MutationJournalPath -TransactionId $MutationTransactionId -DeviceId $device -Operation 'Rollback.RestoreAudioEngineApo' -Action $restoreApo | Out-Null
@@ -198,10 +199,10 @@ function Invoke-MBInstallFullRollback {
                 if ($mutationEnabled) { Invoke-MBInstallMutation -JournalPath $MutationJournalPath -TransactionId $MutationTransactionId -DeviceId $device -Operation 'Rollback.RestoreInstalledDll' -Action $restoreDll | Out-Null }
                 else { & $restoreDll }
             }
-            $restoreFiles = { Restore-MBInstallSupportFiles -State $rollbackState -TransactionDirectory $tx -InstallDirectory $install | Out-Null }.GetNewClosure()
+            $restoreFiles = { Restore-MBInstallSupportFiles -State $rollbackState -TransactionDirectory $rollbackTransactionDirectory -InstallDirectory $install | Out-Null }.GetNewClosure()
             if ($mutationEnabled) { Invoke-MBInstallMutation -JournalPath $MutationJournalPath -TransactionId $MutationTransactionId -DeviceId $device -Operation 'Rollback.RestoreSupportFiles' -Action $restoreFiles | Out-Null }
             else { & $restoreFiles }
-            $restoreMetadata = { Restore-MBInstallMetadataSnapshot -State $rollbackState -TransactionDirectory $tx -DataDirectory $data -DesktopDirectory $desktop | Out-Null }.GetNewClosure()
+            $restoreMetadata = { Restore-MBInstallMetadataSnapshot -State $rollbackState -TransactionDirectory $rollbackTransactionDirectory -DataDirectory $data -DesktopDirectory $desktop | Out-Null }.GetNewClosure()
             if ($mutationEnabled) { Invoke-MBInstallMutation -JournalPath $MutationJournalPath -TransactionId $MutationTransactionId -DeviceId $device -Operation 'Rollback.RestoreInstallMetadata' -Action $restoreMetadata | Out-Null }
             else { & $restoreMetadata }
             if(-not [bool]$rollbackState.InstallDirExisted -and (Test-Path -LiteralPath $install -PathType Container)) {
