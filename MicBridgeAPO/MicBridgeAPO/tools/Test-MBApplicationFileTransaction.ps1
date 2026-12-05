@@ -50,6 +50,15 @@ try {
     Restore-MBApplicationFileTransaction -TransactionDirectory $tx5 -InstallDirectory $install | Out-Null
     if([IO.File]::ReadAllText((Join-Path $install 'existing.txt')) -ne 'original' -or (Test-Path (Join-Path $install 'nested/new.txt'))){$actualExisting=[IO.File]::ReadAllText((Join-Path $install 'existing.txt')); $newStillExists=Test-Path (Join-Path $install 'nested/new.txt'); throw "FAIL: interrupted rollback could not be resumed. existing=[$actualExisting]; newFileExists=[$newStillExists]"}
 
+    # Ambiguous Windows path segments and reserved device names are rejected before transaction creation.
+    foreach($unsafeRelative in @('nested/./alias.txt','nested/../escape.txt','nested/trailing./file.txt','nested/CON.txt')) {
+        $unsafePayload=New-Payload 'valid-path-probe.txt' 'probe'
+        $unsafePayload.RelativePath=$unsafeRelative
+        $unsafeTx=New-TxPath; $unsafeRejected=$false
+        try { New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $unsafeTx -Files @($unsafePayload) | Out-Null } catch {$unsafeRejected=$true}
+        if(-not $unsafeRejected -or (Test-Path $unsafeTx)){throw "FAIL: ambiguous or reserved relative path was accepted: $unsafeRelative"}
+    }
+
     # Source hash tampering is rejected before transaction directory creation.
     $bad=New-Payload 'tampered.txt' 'actual'
     $bad.Sha256=('0'*64)

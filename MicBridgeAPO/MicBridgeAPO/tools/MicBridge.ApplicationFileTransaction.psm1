@@ -8,17 +8,20 @@ function Test-MBApplicationFileSafePath {
     param([Parameter(Mandatory)][string]$Path,[Parameter(Mandatory)][string]$Root)
     try {
         $full=[IO.Path]::GetFullPath($Path)
-        $base=[IO.Path]::GetFullPath($Root).TrimEnd('\','/')+[IO.Path]::DirectorySeparatorChar
+        $rootFull=[IO.Path]::GetFullPath($Root).TrimEnd('\','/')
+        $base=$rootFull+[IO.Path]::DirectorySeparatorChar
         if(-not $full.StartsWith($base,[StringComparison]::OrdinalIgnoreCase)) { return $false }
         $current=$full
-        while($current.StartsWith($base,[StringComparison]::OrdinalIgnoreCase)) {
+        while($true) {
             if(Test-Path -LiteralPath $current) {
                 $item=Get-Item -LiteralPath $current -Force -ErrorAction Stop
                 if(($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { return $false }
             }
+            if($current.Equals($rootFull,[StringComparison]::OrdinalIgnoreCase)) { break }
             $parent=[IO.Directory]::GetParent($current)
-            if($null -eq $parent) { break }
-            $current=$parent.FullName
+            if($null -eq $parent) { return $false }
+            $current=$parent.FullName.TrimEnd('\','/')
+            if(-not ($current.Equals($rootFull,[StringComparison]::OrdinalIgnoreCase) -or $current.StartsWith($base,[StringComparison]::OrdinalIgnoreCase))) { return $false }
         }
         return $true
     } catch { return $false }
@@ -104,9 +107,13 @@ function New-MBApplicationFileTransaction {
     $plan=@()
     foreach($f in $Files) {
         $rel=[string]$f.RelativePath
-        if([string]::IsNullOrWhiteSpace($rel) -or $rel.Contains(':') -or $rel.StartsWith('/') -or $rel.StartsWith('\') -or $rel -match '(^|[\\/])[.][.]([\\/]|$)' -or $rel -match '[*?]') { throw "Unsafe relative payload path: $rel" }
-        $key=$rel.Replace('/','\').ToLowerInvariant()
-        if($seen.ContainsKey($key)) { throw "Duplicate payload path: $rel" }; $seen[$key]=$true
+        $segments=$rel -split '[\\/]'
+        $reservedPattern='^(?i:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$'
+        if([string]::IsNullOrWhiteSpace($rel) -or $rel.Contains(':') -or $rel.StartsWith('/') -or $rel.StartsWith('\') -or $rel -match '[*?]' -or
+            @($segments | Where-Object { $_ -eq '' -or $_ -eq '.' -or $_ -eq '..' -or $_.EndsWith('.') -or $_.EndsWith(' ') -or $_ -match $reservedPattern }).Count -gt 0) {
+            throw "Unsafe relative payload path: $rel"
+        }
+        $key=($segments -join '\').ToLowerInvariant()
         $src=Join-Path $source $rel
         if(-not (Test-MBApplicationFileSafePath -Path $src -Root $source) -or -not (Test-Path -LiteralPath $src -PathType Leaf)) { throw "Payload file is missing or unsafe: $rel" }
         $hash=Get-MBApplicationFileHash $src
