@@ -40,8 +40,30 @@ try {
         Invoke-MBEndpointDetachTransaction -Plan $plan -JournalPath (Join-Path $root 'forged.json') -ExpectedDeviceId $device -ExpectedTransactionId $transaction
     } catch { $blocked = $true }
     if (-not $blocked) { throw 'FAIL: executor accepted a plan without proven ownership and authorization.' }
+# Static security contract: all journal-path and ACL checks must precede creation.
+$transactionSource = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'MicBridge.EndpointDetachTransaction.psm1') -Raw
+foreach ($requiredText in @(
+    'journal already exists; refusing to overwrite',
+    'journal directory cannot be a reparse point',
+    'must have protected inheritance and the Administrators owner',
+    'grants access to an unapproved principal',
+    'requires explicit Administrators and SYSTEM FullControl rules'
+)) {
+    if (-not $transactionSource.Contains($requiredText)) {
+        throw "FAIL: detach journal security contract is missing '$requiredText'."
+    }
+}
+$journalGuard = $transactionSource.IndexOf('journal already exists; refusing to overwrite',[StringComparison]::Ordinal)
+$journalCreate = $transactionSource.IndexOf('New-MBRecoveryJournal -Path $JournalPath',[StringComparison]::Ordinal)
+if ($journalGuard -lt 0 -or $journalCreate -lt 0 -or $journalGuard -ge $journalCreate) {
+    throw 'FAIL: journal overwrite protection must run before journal creation.'
+}
+$aclGuard = $transactionSource.IndexOf('requires explicit Administrators and SYSTEM FullControl rules',[StringComparison]::Ordinal)
+if ($aclGuard -lt 0 -or $aclGuard -ge $journalCreate) {
+    throw 'FAIL: journal ACL validation must run before journal creation.'
+}
 
-    Write-Host 'PASS: transaction boundary requires authenticated receipt/evidence paths, rejects forged plans, and keeps execution fail-closed.'
+Write-Host 'PASS: authenticated transaction boundary, forged-plan rejection, protected journal path, and fail-closed execution.'
 } finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
 }
