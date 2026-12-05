@@ -1,5 +1,34 @@
 Set-StrictMode -Version Latest
 
+function Write-MBApplicationTransactionEvent {
+    param(
+        [Parameter(Mandatory)][string]$TransactionDirectory,
+        [Parameter(Mandatory)][string]$Operation,
+        [Parameter(Mandatory)][string]$Phase,
+        [Parameter(Mandatory)][ValidateSet('Started','Succeeded','Failed','Checkpoint','Warning')][string]$Status,
+        [string]$Message='',
+        [string]$ErrorType=''
+    )
+    $tx=[IO.Path]::GetFullPath($TransactionDirectory)
+    if(-not (Test-Path -LiteralPath $tx -PathType Container) -or -not (Test-MBApplicationTransactionAcl -Path $tx)) {
+        throw 'Cannot write transaction diagnostics: transaction directory is missing or its ACL is unsafe.'
+    }
+    $id=[IO.Path]::GetFileName($tx).Substring(18)
+    $record=[ordered]@{
+        TimestampUtc=[DateTime]::UtcNow.ToString('o')
+        TransactionId=$id
+        Operation=$Operation
+        Phase=$Phase
+        Status=$Status
+        Message=$Message
+        ErrorType=$ErrorType
+    }
+    $line=(ConvertTo-Json -InputObject $record -Compress -Depth 4)+[Environment]::NewLine
+    $bytes=[Text.UTF8Encoding]::new($false).GetBytes($line)
+    $path=Join-Path $tx 'events.jsonl'
+    $stream=[IO.File]::Open($path,[IO.FileMode]::Append,[IO.FileAccess]::Write,[IO.FileShare]::Read)
+    try { $stream.Write($bytes,0,$bytes.Length); $stream.Flush($true) } finally { $stream.Dispose() }
+}
 function Get-MBApplicationFileHash {
     param([Parameter(Mandatory)][string]$Path)
     return (Get-FileHash -LiteralPath $Path -Algorithm SHA256 -ErrorAction Stop).Hash.ToUpperInvariant()
@@ -136,7 +165,7 @@ function Get-MBApplicationFileJournal {
     if($j.SchemaVersion -ne 1 -or [string]$j.TransactionId -ne [IO.Path]::GetFileName($tx).Substring(18)) { throw 'Application file transaction identity or schema is invalid.' }
     return $j
 }
-function New-MBApplicationFileTransaction {
+function Invoke-MBApplicationFileTransactionCore {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$SourceDirectory,
@@ -223,7 +252,7 @@ function New-MBApplicationFileTransaction {
         return [pscustomobject]@{Success=$true;TransactionId=$id;TransactionDirectory=$tx;FileCount=$journal.Entries.Count;State=$journal.State}
     } catch { throw }
 }
-function Resume-MBApplicationFileTransaction {
+function Invoke-MBApplicationFileTransactionResumeCore {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$TransactionDirectory,[Parameter(Mandatory)][string]$InstallDirectory)
     $tx=[IO.Path]::GetFullPath($TransactionDirectory).TrimEnd('\','/')
@@ -278,7 +307,7 @@ function Resume-MBApplicationFileTransaction {
     Save-MBApplicationFileJournal -Path (Join-Path $tx 'transaction.json') -Journal $journal
     return [pscustomobject]@{Success=$true;TransactionId=$journal.TransactionId;TransactionDirectory=$tx;FileCount=$journal.Entries.Count;State=$journal.State}
 }
-function Restore-MBApplicationFileTransaction {
+function Invoke-MBApplicationFileTransactionRestoreCore {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$TransactionDirectory,[Parameter(Mandatory)][string]$InstallDirectory,[switch]$FaultAfterFirstRestore,[switch]$FaultAfterFirstRestoreBeforeJournal)
     $tx=[IO.Path]::GetFullPath($TransactionDirectory).TrimEnd('\','/')
@@ -314,5 +343,58 @@ function Restore-MBApplicationFileTransaction {
     }
     $journal.State='RolledBack'; Save-MBApplicationFileJournal -Path (Join-Path $tx 'transaction.json') -Journal $journal
     return [pscustomobject]@{Success=$true;State=$journal.State;FileCount=$journal.Entries.Count}
+}
+function New-MBApplicationFileTransaction {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$SourceDirectory,
+        [Parameter(Mandatory)][string]$InstallDirectory,
+        [Parameter(Mandatory)][string]$TransactionDirectory,
+        [Parameter(Mandatory)][object[]]$Files,
+        [ValidateSet('AfterStage','AfterBackup','AfterPublish')][string]$FaultAt
+    )
+    $tx=[IO.Path]::GetFullPath($TransactionDirectory).TrimEnd('\\','/')
+    try {
+        $result=Invoke-MBApplicationFileTransactionCore @PSBoundParameters
+        Write-MBApplicationTransactionEvent -TransactionDirectory $tx -Operation 'Create' -Phase 'Publish' -Status 'Succeeded' -Message ("Published and verified {0} files." -f $result.FileCount)
+        return $result
+    } catch {
+        if(Test-Path -LiteralPath $tx -PathType Container) {
+            try { Write-MBApplicationTransactionEvent -TransactionDirectory $tx -Operation 'Create' -Phase 'Execution' -Status 'Failed' -Message $_.Exception.Message -ErrorType $_.Exception.GetType().FullName } catch { }
+        }
+        throw
+    }
+}
+function Resume-MBApplicationFileTransaction {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$TransactionDirectory,[Parameter(Mandatory)][string]$InstallDirectory)
+    $tx=[IO.Path]::GetFullPath($TransactionDirectory).TrimEnd('\\','/')
+    try {
+        Write-MBApplicationTransactionEvent -TransactionDirectory $tx -Operation 'Resume' -Phase 'Recovery' -Status 'Started' -Message 'Resume requested.'
+        $result=Invoke-MBApplicationFileTransactionResumeCore @PSBoundParameters
+        Write-MBApplicationTransactionEvent -TransactionDirectory $tx -Operation 'Resume' -Phase 'Recovery' -Status 'Succeeded' -Message ("Verified published state for {0} files." -f $result.FileCount)
+        return $result
+    } catch {
+        if(Test-Path -LiteralPath $tx -PathType Container) {
+            try { Write-MBApplicationTransactionEvent -TransactionDirectory $tx -Operation 'Resume' -Phase 'Recovery' -Status 'Failed' -Message $_.Exception.Message -ErrorType $_.Exception.GetType().FullName } catch { }
+        }
+        throw
+    }
+}
+function Restore-MBApplicationFileTransaction {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$TransactionDirectory,[Parameter(Mandatory)][string]$InstallDirectory,[switch]$FaultAfterFirstRestore,[switch]$FaultAfterFirstRestoreBeforeJournal)
+    $tx=[IO.Path]::GetFullPath($TransactionDirectory).TrimEnd('\\','/')
+    try {
+        Write-MBApplicationTransactionEvent -TransactionDirectory $tx -Operation 'Restore' -Phase 'Rollback' -Status 'Started' -Message 'Rollback requested.'
+        $result=Invoke-MBApplicationFileTransactionRestoreCore @PSBoundParameters
+        Write-MBApplicationTransactionEvent -TransactionDirectory $tx -Operation 'Restore' -Phase 'Rollback' -Status 'Succeeded' -Message ("Restored transaction state for {0} files." -f $result.FileCount)
+        return $result
+    } catch {
+        if(Test-Path -LiteralPath $tx -PathType Container) {
+            try { Write-MBApplicationTransactionEvent -TransactionDirectory $tx -Operation 'Restore' -Phase 'Rollback' -Status 'Failed' -Message $_.Exception.Message -ErrorType $_.Exception.GetType().FullName } catch { }
+        }
+        throw
+    }
 }
 Export-ModuleMember -Function New-MBApplicationFileTransaction,Resume-MBApplicationFileTransaction,Restore-MBApplicationFileTransaction
