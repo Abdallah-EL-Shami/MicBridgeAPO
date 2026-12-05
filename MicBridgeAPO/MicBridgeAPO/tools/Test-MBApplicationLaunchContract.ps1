@@ -127,8 +127,14 @@ if ($selectionBody -notmatch '\$script:suppressSelectionEvents\s*\)\s*\{\s*retur
 if ($selectionBody -match '(?i)uninstall\.ps1|Start-Process|install\.ps1') {
     throw 'FAIL: checkbox deselection must not invoke application uninstall or a non-existent detach executor.'
 }
-if ($selectionBody -notmatch 'DeviceSelection\.AutoDeselect' -or
-    $selectionBody -notmatch '\$script:suppressSelectionEvents\s*=\s*\$true.*?CheckBox\.Checked\s*=\s*\$false.*?\$script:suppressSelectionEvents\s*=\s*\$false') {
+$autoDeselectStart = $device.IndexOf("Write-UiLog -Stage 'DeviceSelection.AutoDeselect'",[StringComparison]::Ordinal)
+$autoDeselectEnd = $device.IndexOf('[void]$script:selectedIds.Add',[Math]::Max(0,$autoDeselectStart),[StringComparison]::Ordinal)
+if ($autoDeselectStart -lt 0 -or $autoDeselectEnd -le $autoDeselectStart) {
+    throw 'FAIL: automatic selection transition block cannot be isolated.'
+}
+$autoDeselectBody = $device.Substring($autoDeselectStart,$autoDeselectEnd-$autoDeselectStart)
+if ($autoDeselectBody -notmatch 'Outcome ''SELECTION_ONLY''' -or
+    $autoDeselectBody -notmatch '\$script:suppressSelectionEvents\s*=\s*\$true.*?CheckBox\.Checked\s*=\s*\$false.*?\$script:suppressSelectionEvents\s*=\s*\$false') {
     throw 'FAIL: automatic uncheck while switching microphones must be suppressed and logged as selection-only, never detach.'
 }
 $applyStart = $device.IndexOf('$apply.Add_Click({',[StringComparison]::Ordinal)
