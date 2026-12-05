@@ -52,6 +52,30 @@ if ($device -notmatch '(?s)\$form\.Add_Shown\(\{\s*Refresh-Devices\s*\}\)' -or
     $device -notmatch '(?s)\[void\]\$form\.ShowDialog\(\)') {
     throw 'FAIL: unified Device Manager must refresh devices when shown and display both tabs in its main form.'
 }
+
+$watchStart = $device.IndexOf('$deviceWatchTimer.Add_Tick({',[StringComparison]::Ordinal)
+$watchEnd = $device.IndexOf('$form.Add_Shown({ Refresh-Devices })',$watchStart,[StringComparison]::Ordinal)
+if ($watchStart -lt 0 -or $watchEnd -le $watchStart) {
+    throw 'FAIL: periodic device watcher callback could not be isolated.'
+}
+$watchBody = $device.Substring($watchStart,$watchEnd-$watchStart)
+foreach ($required in @(
+    'GetCaptureEndpoints(0xF)',
+    '$script:lastDeviceWatchActiveIds',
+    'DeviceDisconnected',
+    'DeviceReconnected',
+    'DeviceWatch.InventoryChanged',
+    'Refresh-Devices',
+    'registryChanged=false'
+)) {
+    if (-not $watchBody.Contains($required)) {
+        throw "FAIL: device watcher is missing hot-plug detection or safe logging behavior: $required"
+    }
+}
+if ($watchBody -notmatch '(?s)if ($null -eq $script:lastDeviceWatchActiveIds).*?Establish a baseline' -or
+    $watchBody -notmatch '(?s)DeviceDisconnected.*?DeviceReconnected.*?Refresh-Devices') {
+    throw 'FAIL: device watcher must establish a startup baseline and log selected endpoint disconnect/reconnect transitions before refresh.'
+}
 $refreshStart = $device.IndexOf('function Refresh-Devices',[StringComparison]::Ordinal)
 $refreshEnd = $device.IndexOf('$progress = New-Object Windows.Forms.ProgressBar',$refreshStart)
 if ($refreshStart -lt 0 -or $refreshEnd -le $refreshStart) {
