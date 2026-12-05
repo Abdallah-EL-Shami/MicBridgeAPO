@@ -15,6 +15,15 @@ $ErrorActionPreference = 'Stop'
 # signer of every PowerShell script/module in the staged package.
 $trustedReleaseThumbprint = '29BAC42BFC53F2586559A9B95D1FEEB658E8891A'
 $trustedReleaseCertificateSha256 = 'CF4104CA62A9A1384DE546B41B82E5C336462764AEA30488815922105EF7D369'
+# Signed package staging must remain outside Program Files. The verified source
+# package is temporary input; the application is published directly to the
+# canonical install root by the durable file transaction below.
+$packageSourceRoot = [IO.Path]::GetFullPath($PSScriptRoot).TrimEnd('\')
+$programFilesRoot = [IO.Path]::GetFullPath($env:ProgramFiles).TrimEnd('\')
+if ([string]::Equals($packageSourceRoot,$programFilesRoot,[StringComparison]::OrdinalIgnoreCase) -or
+    $packageSourceRoot.StartsWith(($programFilesRoot + '\'),[StringComparison]::OrdinalIgnoreCase)) {
+    throw 'The signed source package must be staged outside Program Files; no installation changes were attempted.'
+}
 if (-not $PublisherSignatureVerified) {
     Write-Host ''
     Write-Host 'Independent publisher verification is required before continuing.' -ForegroundColor Yellow
@@ -488,23 +497,12 @@ if (-not (Test-Path -LiteralPath $legacyAuditModule -PathType Leaf)) {
 }
 try {
     Import-Module -Name $legacyAuditModule -Force -ErrorAction Stop
-    # The package verifier has already validated and pinned these files.
-    # Convert its package-relative inventory to paths relative to the audit root.
-    $verifiedPackageInstallRoot = [IO.Path]::GetFullPath($PSScriptRoot)
-    $verifiedInstallRootFull = [IO.Path]::GetFullPath($installDir).TrimEnd('\')
-    if (-not $verifiedPackageInstallRoot.StartsWith(($verifiedInstallRootFull + '\'),[StringComparison]::OrdinalIgnoreCase)) {
-        throw 'The verified signed package directory is not contained by the MicBridge installation root.'
-    }
-    $verifiedPackageInstallRelativeRoot = $verifiedPackageInstallRoot.Substring($verifiedInstallRootFull.Length + 1).Replace('\','/')
-    if ($verifiedPackageInstallRelativeRoot -notmatch '^packages/[^/]+$') {
-        throw 'The verified signed package is not located in its dedicated versioned packages directory.'
-    }
+    # The source package is independently verified outside Program Files.
+    # The audit classifies expected destination-relative paths at the single
+    # install root; it must not assume that the source lives under packages\<version>.
     $verifiedAuditPaths = @($verifiedPackage.VerifiedFiles | ForEach-Object {
-        $verifiedPackageInstallRelativeRoot + '/' + [string]$_.RelativePath
-    }) + @(
-        $verifiedPackageInstallRelativeRoot + '/install-manifest.json',
-        $verifiedPackageInstallRelativeRoot + '/install-manifest.p7s'
-    )
+        ([string]$_.RelativePath).Replace('\','/')
+    }) + @('install-manifest.json','install-manifest.p7s')
     $legacyAudit = Test-MBLegacyInstallationState -InstallDirectory $installDir -DataDirectory $dataDir -RegistryRoot 'HKLM:\' -VerifiedPackageRelativePaths $verifiedAuditPaths
     Write-EarlyInstallLog 'INFO' "Read-only legacy audit outcome='$($legacyAudit.Outcome)'; findings=$(@($legacyAudit.Findings).Count)."
     # Product-looking live state is deferred until device discovery: a valid receipt may
