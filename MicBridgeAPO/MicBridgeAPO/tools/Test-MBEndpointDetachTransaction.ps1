@@ -13,6 +13,19 @@ if ($command.Parameters.Keys -contains 'Plan' -or $command.Parameters.Keys -cont
     throw 'FAIL: transaction boundary must not accept caller-supplied plan or comparison objects.'
 }
 
+$bindingSource = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'MicBridge.EndpointDetachTransaction.psm1') -Raw
+foreach ($requiredBindingText in @(
+    "Import-Module (Join-Path \$PSScriptRoot 'MicBridge.EndpointDetachJournalBinding.psm1')",
+    'New-MBEndpointDetachJournalBinding -JournalPath \$JournalPath',
+    'Test-MBEndpointDetachJournalBinding -JournalPath \$JournalPath',
+    'durable journal binding did not verify',
+    "Remove-Item -LiteralPath (\$JournalPath + '.binding')"
+)) {
+    if (-not $bindingSource.Contains($requiredBindingText)) {
+        throw "FAIL: transaction does not enforce journal binding contract '$requiredBindingText'."
+    }
+}
+
 $root = Join-Path ([IO.Path]::GetTempPath()) ('MicBridgeEndpointDetachTransaction-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $root -Force | Out-Null
 try {
