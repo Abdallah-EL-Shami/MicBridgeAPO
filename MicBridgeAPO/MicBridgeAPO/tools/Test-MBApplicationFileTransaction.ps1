@@ -28,7 +28,8 @@ try {
         @($events | Where-Object { $_.Status -eq 'Succeeded' }).Count -lt 1 -or
         @($events | Where-Object { [string]$_.TransactionId -ne [IO.Path]::GetFileName($tx).Substring(18) }).Count -gt 0) {
         throw 'FAIL: successful transaction event log is incomplete or has invalid transaction identity.'
-     # Event timestamps must use the active Windows local time zone and preserve its actual UTC offset.
+    }
+    # Event timestamps must use the active Windows local time zone and preserve its actual UTC offset.
     foreach($event in $events) {
         $parsedTime=[DateTimeOffset]::MinValue
         $styles=[Globalization.DateTimeStyles]::RoundtripKind
@@ -46,8 +47,6 @@ try {
             throw 'FAIL: transaction event timestamp does not match the active Windows local time zone and offset.'
         }
     }
-
-  }
 
     # The transaction root must have a protected ACL with only the trusted principals.
     $aclCheck=& (Get-Module MicBridge.ApplicationFileTransaction) { param($p) Test-MBApplicationTransactionAcl -Path $p } $tx
