@@ -215,7 +215,18 @@ function Invoke-MBInstallFullRollback {
                 [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Failed -Operation $operation -Detail $failure.Exception.Message)
                 throw $failure
             }
-            if([bool]$state.DllReplacementStarted) { Restore-MBDllSnapshot @dllArgs | Out-Null }
+            if([bool]$state.DllReplacementStarted) {
+                $operation='Files.DLL.Restore'
+                [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Intent -Operation $operation)
+                try {
+                    Restore-MBDllSnapshot @dllArgs | Out-Null
+                    [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Succeeded -Operation $operation)
+                } catch {
+                    $failure=$_
+                    [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Failed -Operation $operation -Detail $failure.Exception.Message)
+                    throw $failure
+                }
+            }
             Restore-MBInstallSupportFiles -State $state -TransactionDirectory $tx -InstallDirectory $install | Out-Null
             Restore-MBInstallMetadataSnapshot -State $state -TransactionDirectory $tx -DataDirectory $data -DesktopDirectory $desktop | Out-Null
             if(-not [bool]$state.InstallDirExisted -and (Test-Path -LiteralPath $install -PathType Container)) {
