@@ -31,7 +31,6 @@ try {
     $cms = [Security.Cryptography.Pkcs.SignedCms]::new([Security.Cryptography.Pkcs.ContentInfo]::new($manifestBytesForSignature),$false)
     $cmsSigner = [Security.Cryptography.Pkcs.CmsSigner]::new([Security.Cryptography.Pkcs.SubjectIdentifierType]::IssuerAndSerialNumber,$testCertificate)
     $cmsSigner.IncludeOption = [Security.Cryptography.X509Certificates.X509IncludeOption]::EndCertOnly
-    $cmsSigner.IncludeOption = [Security.Cryptography.X509Certificates.X509IncludeOption]::EndCertOnly
     $cmsSigner.DigestAlgorithm = [Security.Cryptography.Oid]::new('2.16.840.1.101.3.4.2.1')
     $cms.ComputeSignature($cmsSigner)
     [IO.File]::WriteAllBytes($signatureFile,$cms.Encode())
@@ -46,6 +45,18 @@ try {
     if (-not $created.Created -or $created.OwnershipProven -or $created.ComOwnershipProven -or $created.IsExecutionAuthorized) {
         throw 'FAIL: application receipt creation returned unsafe ownership or execution claims.'
     }
+
+    $wrongSignerRejected = $false
+    try {
+        New-MBApplicationInstallReceipt -ReceiptPath (Join-Path $root 'wrong-signer.receipt') -InstallRoot $root -ProductVersion '0.0.0-ci' -ReleaseManifestSha256 $manifestHash -SignerThumbprint ('0' * 40) -ReleaseManifestTransactionId $manifestId -InstalledFiles $files | Out-Null
+    } catch { $wrongSignerRejected = $_.Exception.Message -match 'signer does not match' }
+    if (-not $wrongSignerRejected) { throw 'FAIL: application receipt accepted a signer thumbprint that differs from the signed manifest CMS signer.' }
+
+    $wrongManifestHashRejected = $false
+    try {
+        New-MBApplicationInstallReceipt -ReceiptPath (Join-Path $root 'wrong-manifest.receipt') -InstallRoot $root -ProductVersion '0.0.0-ci' -ReleaseManifestSha256 ('A' * 64) -SignerThumbprint $signerThumbprint -ReleaseManifestTransactionId $manifestId -InstalledFiles $files | Out-Null
+    } catch { $wrongManifestHashRejected = $_.Exception.Message -match 'manifest digest differs' }
+    if (-not $wrongManifestHashRejected) { throw 'FAIL: application receipt accepted a manifest digest that differs from the installed signed manifest.' }
     $verified = Test-MBApplicationInstallReceipt -ReceiptPath $receiptFile -ExpectedInstallRoot $root -ExpectedReleaseManifestSha256 $manifestHash -ExpectedSignerThumbprint $signerThumbprint -VerifyInstalledFiles
     if (-not $verified.ReceiptIntegrityVerified -or -not $verified.MachineBound -or -not $verified.InstalledFilesVerified -or $verified.InstalledFiles.Count -ne 3) {
         throw 'FAIL: application receipt did not verify all signed payload records.'
