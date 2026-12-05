@@ -143,6 +143,9 @@ jobs:
       - name: Test fail-closed EndpointDetach transaction preparation
         shell: pwsh
         run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBEndpointDetachTransaction.ps1
+      - name: Test machine-bound EndpointDetach journal binding (temp-only)
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBEndpointDetachJournalBinding.ps1
       - name: Test isolated endpoint registry rollback and crash recovery
         shell: pwsh
         run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBEndpointRegistryRollback.ps1
