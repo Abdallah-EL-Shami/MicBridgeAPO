@@ -70,4 +70,109 @@ function Test-MBEndpointPostInstallEvidence {
     foreach($name in @('DeviceKeySddl','FxKeySddl')) {if ([string]::IsNullOrWhiteSpace([string]$data.Acl.$name)) {throw "Post-install evidence is missing ACL '$name'."}}
     [pscustomobject]@{IsReadOnly=$true;EvidenceIntegrityVerified=$true;EndpointIdentityVerified=$true;DeviceId=$id.ToString('D');Evidence=$data;OwnershipProven=$false;IsExecutionAuthorized=$false;Note='This authenticates observed post-install Registry and ACL state only; it does not prove historical ownership or authorize restoration.'}
 }
-Export-ModuleMember -Function New-MBEndpointPostInstallEvidence,Test-MBEndpointPostInstallEvidence
+
+function Test-MBPostInstallValueEqual {
+    param([Parameter(Mandatory)][object]$Expected,[Parameter(Mandatory)][object]$Actual)
+    if ([bool]$Expected.Exists -ne [bool]$Actual.Exists) { return $false }
+    if (-not [bool]$Expected.Exists) { return $true }
+    if (-not [string]::Equals([string]$Expected.Kind,[string]$Actual.Kind,[StringComparison]::Ordinal)) { return $false }
+    if ($Expected.Value -is [array] -or $Actual.Value -is [array]) {
+        if ($Expected.Value -isnot [array] -or $Actual.Value -isnot [array]) { return $false }
+        if ($Expected.Value.Count -ne $Actual.Value.Count) { return $false }
+        for ($i=0; $i -lt $Expected.Value.Count; $i++) {
+            if (-not [string]::Equals([string]$Expected.Value[$i],[string]$Actual.Value[$i],[StringComparison]::Ordinal)) { return $false }
+        }
+        return $true
+    }
+    return [string]::Equals([string]$Expected.Value,[string]$Actual.Value,[StringComparison]::Ordinal)
+}
+
+function Compare-MBEndpointPostInstallSnapshots {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][object]$ExpectedEvidence,[Parameter(Mandatory)][object]$CurrentSnapshot)
+    $differences=New-Object 'System.Collections.Generic.List[string]'
+    $deviceId=[guid]::Empty
+    if (-not [guid]::TryParse([string]$ExpectedEvidence.DeviceId,[ref]$deviceId) -or $deviceId -eq [guid]::Empty) { throw 'Post-install comparison: expected endpoint identity is invalid.' }
+    $expectedDevicePath="SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture\$($deviceId.ToString('B'))"
+    $expectedFxPath="$expectedDevicePath\FxProperties"
+    if (-not [string]::Equals([string]$ExpectedEvidence.DeviceRegistryPath,$expectedDevicePath,[StringComparison]::OrdinalIgnoreCase) -or
+        -not [string]::Equals([string]$ExpectedEvidence.FxRegistryPath,$expectedFxPath,[StringComparison]::OrdinalIgnoreCase)) {
+        throw 'Post-install comparison: evidence Registry paths do not match the authenticated endpoint identity.'
+    }
+    if (-not [string]::Equals([string]$CurrentSnapshot.DeviceId,$deviceId.ToString('D'),[StringComparison]::OrdinalIgnoreCase)) { throw 'Post-install comparison: current snapshot endpoint identity mismatch.' }
+    foreach ($name in @('EndpointEffect','FxAssociation','CompositeFx')) {
+        if ($ExpectedEvidence.Values.PSObject.Properties.Name -notcontains $name -or $CurrentSnapshot.Values.PSObject.Properties.Name -notcontains $name) {
+            $differences.Add("RegistryValueMissing:$name")
+            continue
+        }
+        if (-not (Test-MBPostInstallValueEqual -Expected $ExpectedEvidence.Values.$name -Actual $CurrentSnapshot.Values.$name)) {
+            $differences.Add("RegistryValueChanged:$name")
+        }
+    }
+    foreach ($name in @('DeviceKeySddl','FxKeySddl')) {
+        if ([string]::IsNullOrWhiteSpace([string]$ExpectedEvidence.Acl.$name) -or [string]::IsNullOrWhiteSpace([string]$CurrentSnapshot.Acl.$name)) {
+            $differences.Add("AclUnavailable:$name")
+            continue
+        }
+        $expectedAcl=([string]$ExpectedEvidence.Acl.$name).Replace('D:AI(','D:(')
+        $currentAcl=([string]$CurrentSnapshot.Acl.$name).Replace('D:AI(','D:(')
+        if (-not [string]::Equals($expectedAcl,$currentAcl,[StringComparison]::Ordinal)) { $differences.Add("AclChanged:$name") }
+    }
+    [pscustomobject]@{
+        IsReadOnly=$true
+        EndpointIdentityVerified=$true
+        PostInstallStateMatches=($differences.Count -eq 0)
+        Differences=[string[]]$differences.ToArray()
+        OwnershipProven=$false
+        IsExecutionAuthorized=$false
+    }
+}
+
+function Get-MBEndpointPostInstallCurrentSnapshot {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][guid]$DeviceId)
+    if ($DeviceId -eq [guid]::Empty) { throw 'Current endpoint snapshot identity is empty.' }
+    $devicePath="SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture\$($DeviceId.ToString('B'))"
+    $fxPath="$devicePath\FxProperties"
+    Import-Module (Join-Path $PSScriptRoot 'MicBridge.RegistryAclRollback.psm1') -Force -ErrorAction Stop
+    $deviceKey=[Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($devicePath,[Microsoft.Win32.RegistryKeyPermissionCheck]::ReadSubTree,[Microsoft.Win32.RegistryRights]::ReadKey)
+    if (-not $deviceKey) { throw 'Current endpoint device Registry key is missing; refusing detach preflight.' }
+    $deviceKey.Close()
+    $fxKey=[Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($fxPath,[Microsoft.Win32.RegistryKeyPermissionCheck]::ReadSubTree,[Microsoft.Win32.RegistryRights]::ReadKey)
+    if (-not $fxKey) { throw 'Current endpoint FxProperties key is missing; refusing detach preflight.' }
+    $fxKey.Close()
+    [pscustomobject]@{
+        DeviceId=$DeviceId.ToString('D')
+        DeviceRegistryPath=$devicePath
+        FxRegistryPath=$fxPath
+        Values=[ordered]@{
+            EndpointEffect=(Get-MBPostInstallValueSnapshot -SubKeyPath $fxPath -Name '{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},7')
+            FxAssociation=(Get-MBPostInstallValueSnapshot -SubKeyPath $fxPath -Name '{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},0')
+            CompositeFx=(Get-MBPostInstallValueSnapshot -SubKeyPath $fxPath -Name '{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},15')
+        }
+        Acl=[ordered]@{
+            DeviceKeySddl=(Get-MBRegistryAclSddl -Hive HKLM -SubKeyPath $devicePath)
+            FxKeySddl=(Get-MBRegistryAclSddl -Hive HKLM -SubKeyPath $fxPath)
+        }
+    }
+}
+
+function Compare-MBEndpointPostInstallCurrentState {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$EvidencePath,[Parameter(Mandatory)][string]$ExpectedSha256,[Parameter(Mandatory)][guid]$ExpectedDeviceId)
+    $verified=Test-MBEndpointPostInstallEvidence -EvidencePath $EvidencePath -ExpectedSha256 $ExpectedSha256 -ExpectedDeviceId $ExpectedDeviceId
+    $current=Get-MBEndpointPostInstallCurrentSnapshot -DeviceId $ExpectedDeviceId
+    $comparison=Compare-MBEndpointPostInstallSnapshots -ExpectedEvidence $verified.Evidence -CurrentSnapshot $current
+    [pscustomobject]@{
+        IsReadOnly=$true
+        EvidenceIntegrityVerified=$verified.EvidenceIntegrityVerified
+        EndpointIdentityVerified=$verified.EndpointIdentityVerified
+        PostInstallStateMatches=$comparison.PostInstallStateMatches
+        Differences=$comparison.Differences
+        OwnershipProven=$false
+        IsExecutionAuthorized=$false
+        Note='Any changed or unavailable Registry value or ACL blocks detach; matching state alone does not prove historical ownership or authorize restoration.'
+    }
+}
+
+Export-ModuleMember -Function New-MBEndpointPostInstallEvidence,Test-MBEndpointPostInstallEvidence,Compare-MBEndpointPostInstallSnapshots,Get-MBEndpointPostInstallCurrentSnapshot,Compare-MBEndpointPostInstallCurrentState
