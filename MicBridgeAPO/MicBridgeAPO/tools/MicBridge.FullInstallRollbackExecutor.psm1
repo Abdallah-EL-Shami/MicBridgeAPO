@@ -249,7 +249,18 @@ function Invoke-MBInstallFullRollback {
             }
             if(-not [bool]$state.InstallDirExisted -and (Test-Path -LiteralPath $install -PathType Container)) {
                 $remaining=@(Get-ChildItem -LiteralPath $install -Force -ErrorAction Stop)
-                if($remaining.Count -eq 0) { Remove-Item -LiteralPath $install -Force -ErrorAction Stop }
+                if($remaining.Count -eq 0) {
+                    $operation='Directory.InstallRoot.Remove'
+                    [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Intent -Operation $operation)
+                    try {
+                        Remove-Item -LiteralPath $install -Force -ErrorAction Stop
+                        [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Succeeded -Operation $operation)
+                    } catch {
+                        $failure=$_
+                        [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Failed -Operation $operation -Detail $failure.Exception.Message)
+                        throw $failure
+                    }
+                }
             }
         }.GetNewClosure()
         $previousStateVerify={
