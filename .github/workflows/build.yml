@@ -140,6 +140,9 @@ jobs:
       - name: Test EndpointDetach recovery journal
         shell: pwsh
         run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBEndpointDetachJournal.ps1
+      - name: Test fail-closed EndpointDetach transaction preparation
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBEndpointDetachTransaction.ps1
       - name: Test isolated endpoint registry rollback and crash recovery
         shell: pwsh
         run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBEndpointRegistryRollback.ps1
@@ -222,6 +225,10 @@ jobs:
           if (-not (Test-Path -LiteralPath $detachEvidenceModule -PathType Leaf)) { throw "Required endpoint detach evidence module missing: $detachEvidenceModule" }
           Copy-Item -LiteralPath $detachEvidenceModule -Destination $toolsPackage
           if (-not (Test-Path -LiteralPath (Join-Path $toolsPackage 'MicBridge.EndpointDetachEvidence.psm1') -PathType Leaf)) { throw 'Endpoint detach evidence module was not staged in the required tools directory.' }
+          $detachTransactionModule = Join-Path $source 'tools/MicBridge.EndpointDetachTransaction.psm1'
+          if (-not (Test-Path -LiteralPath $detachTransactionModule -PathType Leaf)) { throw "Required endpoint detach transaction module missing: $detachTransactionModule" }
+          Copy-Item -LiteralPath $detachTransactionModule -Destination $toolsPackage
+          if (-not (Test-Path -LiteralPath (Join-Path $toolsPackage 'MicBridge.EndpointDetachTransaction.psm1') -PathType Leaf)) { throw 'Endpoint detach transaction module was not staged in the required tools directory.' }
           $detachPlanModule = Join-Path $source 'tools/MicBridge.EndpointDetachPlan.psm1'
           if (-not (Test-Path -LiteralPath $detachPlanModule -PathType Leaf)) { throw "Required endpoint detach preflight module missing: $detachPlanModule" }
           Copy-Item -LiteralPath $detachPlanModule -Destination $toolsPackage
