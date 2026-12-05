@@ -8,6 +8,7 @@ Import-Module (Join-Path $PSScriptRoot 'MicBridge.ComRegistrationRollback.psm1')
 Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallRollbackActions.psm1') -Force -ErrorAction Stop
 Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallFileRollback.psm1') -Force -ErrorAction Stop
 Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallMetadataRollback.psm1') -Force -ErrorAction Stop
+Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallMutationJournal.psm1') -Force -ErrorAction Stop
 
 # Recovery ScriptBlocks are reconstructed from transaction state on every
 # invocation. Publish action commands into the caller scope for deferred blocks.
@@ -100,6 +101,8 @@ function Invoke-MBInstallFullRollback {
         [Parameter(Mandatory)][string]$InstallDirectory,
         [string]$DesktopDirectory=[Environment]::GetFolderPath('CommonDesktopDirectory'),
         [Parameter(Mandatory)][guid]$ExpectedDeviceId,
+        [string]$MutationJournalPath,
+        [guid]$MutationTransactionId,
         [ValidateSet('HKLM','HKCU')][string]$RegistryHive='HKLM'
     )
     $ErrorActionPreference='Stop'
@@ -132,20 +135,43 @@ function Invoke-MBInstallFullRollback {
             throw 'Installation directory traverses a reparse point; refusing full rollback.'
         }
         $device=[guid]$state.DeviceId
+        $mutationEnabled = -not [string]::IsNullOrWhiteSpace($MutationJournalPath)
+        if ($mutationEnabled) {
+            if ($MutationTransactionId -eq [guid]::Empty -or $MutationTransactionId -ne [guid]::Parse([string]$state.TransactionId)) {
+                throw 'Rollback mutation journal transaction identity does not match the durable install snapshot.'
+            }
+            $mutationJournalItem = Get-Item -LiteralPath $MutationJournalPath -Force -ErrorAction Stop
+            if ($mutationJournalItem.PSIsContainer -or (($mutationJournalItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+                throw 'Rollback mutation journal must be a regular non-reparse file.'
+            }
+        } elseif ($MutationTransactionId -ne [guid]::Empty) {
+            throw 'Rollback mutation transaction identity was supplied without its journal path.'
+        }
         $endpointSnapshot=Get-MBFullRollbackEndpointSnapshot -State $state -RegistryHive $RegistryHive
         $captureSub="SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture\{$($device.ToString('D'))}"
         $fxSub="$captureSub\FxProperties"
         $dllArgs=Get-MBFullRollbackDllArguments -State $state -DataDirectory $data -InstallDirectory $install
 
-        $endpointAction={ Restore-MBEndpointRegistrySnapshot -Snapshot $endpointSnapshot | Out-Null }.GetNewClosure()
+        $endpointAction={
+            if ($mutationEnabled) {
+                Invoke-MBInstallMutation -JournalPath $MutationJournalPath -TransactionId $MutationTransactionId -DeviceId $device -Operation 'Rollback.RestoreEndpointFxValues' -Action {
+                    Restore-MBEndpointRegistrySnapshot -Snapshot $endpointSnapshot | Out-Null
+                } | Out-Null
+            } else { Restore-MBEndpointRegistrySnapshot -Snapshot $endpointSnapshot | Out-Null }
+        }.GetNewClosure()
         $endpointVerify={ Test-MBEndpointRegistrySnapshot -Snapshot $endpointSnapshot }.GetNewClosure()
         Invoke-MBRecoveryStep -Path $journalPath -StepId 'RestoreEndpointFxValues' -ExpectedOperation InstallRollback -ExpectedDeviceId $device -ExpectedStepIds $stepIds -Action $endpointAction -Verify $endpointVerify
 
         $aclAction={
-            if(-not [string]::IsNullOrWhiteSpace([string]$state.FxSddl)) {
-                Restore-MBRegistryAclSddl -Hive $RegistryHive -SubKeyPath $fxSub -Sddl ([string]$state.FxSddl)
-            }
-            Restore-MBRegistryAclSddl -Hive $RegistryHive -SubKeyPath $captureSub -Sddl ([string]$state.DevSddl)
+            $restoreAcl = {
+                if(-not [string]::IsNullOrWhiteSpace([string]$state.FxSddl)) {
+                    Restore-MBRegistryAclSddl -Hive $RegistryHive -SubKeyPath $fxSub -Sddl ([string]$state.FxSddl)
+                }
+                Restore-MBRegistryAclSddl -Hive $RegistryHive -SubKeyPath $captureSub -Sddl ([string]$state.DevSddl)
+            }.GetNewClosure()
+            if ($mutationEnabled) {
+                Invoke-MBInstallMutation -JournalPath $MutationJournalPath -TransactionId $MutationTransactionId -DeviceId $device -Operation 'Rollback.RestoreEndpointAcl' -Action $restoreAcl | Out-Null
+            } else { & $restoreAcl }
         }.GetNewClosure()
         $aclVerify={
             $deviceAcl=Test-MBRegistryAclSddl -Hive $RegistryHive -SubKeyPath $captureSub -ExpectedSddl ([string]$state.DevSddl)
@@ -158,14 +184,30 @@ function Invoke-MBInstallFullRollback {
         Invoke-MBRecoveryStep -Path $journalPath -StepId 'RestoreEndpointAcl' -ExpectedOperation InstallRollback -ExpectedDeviceId $device -ExpectedStepIds $stepIds -Action $aclAction -Verify $aclVerify
 
         $previousStateAction={
-            Restore-MBComRegistrySnapshot -Target CLSID -State $state -TransactionDirectory $tx -InstallDirectory $install -RegistryHive $RegistryHive | Out-Null
-            Restore-MBComRegistrySnapshot -Target AudioEngineAPO -State $state -TransactionDirectory $tx -InstallDirectory $install -RegistryHive $RegistryHive | Out-Null
-            if([bool]$state.DllReplacementStarted) { Restore-MBDllSnapshot @dllArgs | Out-Null }
-            Restore-MBInstallSupportFiles -State $state -TransactionDirectory $tx -InstallDirectory $install | Out-Null
-            Restore-MBInstallMetadataSnapshot -State $state -TransactionDirectory $tx -DataDirectory $data -DesktopDirectory $desktop | Out-Null
+            $restoreClsid = { Restore-MBComRegistrySnapshot -Target CLSID -State $state -TransactionDirectory $tx -InstallDirectory $install -RegistryHive $RegistryHive | Out-Null }.GetNewClosure()
+            $restoreApo = { Restore-MBComRegistrySnapshot -Target AudioEngineAPO -State $state -TransactionDirectory $tx -InstallDirectory $install -RegistryHive $RegistryHive | Out-Null }.GetNewClosure()
+            if ($mutationEnabled) {
+                Invoke-MBInstallMutation -JournalPath $MutationJournalPath -TransactionId $MutationTransactionId -DeviceId $device -Operation 'Rollback.RestoreComClsid' -Action $restoreClsid | Out-Null
+                Invoke-MBInstallMutation -JournalPath $MutationJournalPath -TransactionId $MutationTransactionId -DeviceId $device -Operation 'Rollback.RestoreAudioEngineApo' -Action $restoreApo | Out-Null
+            } else { & $restoreClsid; & $restoreApo }
+            if([bool]$state.DllReplacementStarted) {
+                $restoreDll = { Restore-MBDllSnapshot @dllArgs | Out-Null }.GetNewClosure()
+                if ($mutationEnabled) { Invoke-MBInstallMutation -JournalPath $MutationJournalPath -TransactionId $MutationTransactionId -DeviceId $device -Operation 'Rollback.RestoreInstalledDll' -Action $restoreDll | Out-Null }
+                else { & $restoreDll }
+            }
+            $restoreFiles = { Restore-MBInstallSupportFiles -State $state -TransactionDirectory $tx -InstallDirectory $install | Out-Null }.GetNewClosure()
+            if ($mutationEnabled) { Invoke-MBInstallMutation -JournalPath $MutationJournalPath -TransactionId $MutationTransactionId -DeviceId $device -Operation 'Rollback.RestoreSupportFiles' -Action $restoreFiles | Out-Null }
+            else { & $restoreFiles }
+            $restoreMetadata = { Restore-MBInstallMetadataSnapshot -State $state -TransactionDirectory $tx -DataDirectory $data -DesktopDirectory $desktop | Out-Null }.GetNewClosure()
+            if ($mutationEnabled) { Invoke-MBInstallMutation -JournalPath $MutationJournalPath -TransactionId $MutationTransactionId -DeviceId $device -Operation 'Rollback.RestoreInstallMetadata' -Action $restoreMetadata | Out-Null }
+            else { & $restoreMetadata }
             if(-not [bool]$state.InstallDirExisted -and (Test-Path -LiteralPath $install -PathType Container)) {
                 $remaining=@(Get-ChildItem -LiteralPath $install -Force -ErrorAction Stop)
-                if($remaining.Count -eq 0) { Remove-Item -LiteralPath $install -Force -ErrorAction Stop }
+                if($remaining.Count -eq 0) {
+                    $removeInstallDirectory = { Remove-Item -LiteralPath $install -Force -ErrorAction Stop }.GetNewClosure()
+                    if ($mutationEnabled) { Invoke-MBInstallMutation -JournalPath $MutationJournalPath -TransactionId $MutationTransactionId -DeviceId $device -Operation 'Rollback.RemoveNewInstallDirectory' -Action $removeInstallDirectory | Out-Null }
+                    else { & $removeInstallDirectory }
+                }
             }
         }.GetNewClosure()
         $previousStateVerify={
