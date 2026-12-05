@@ -39,6 +39,7 @@ try {
     if (-not $resumed.BindingVerified -or $resumed.OwnershipProven -or $resumed.IsExecutionAuthorized -or @($resumed.Steps).Count -ne 2) {
         throw 'FAIL: resume reader did not validate the binding before returning the journal in a fail-closed state.'
     }
+    if (-not (Get-Command -Name New-MBRecoveryJournal -CommandType Function -ErrorAction SilentlyContinue)) { throw 'FAIL: bound resume reader unexpectedly unloaded the caller recovery-journal module.' }
     $resumeWrongDeviceRejected = $false
     try { Read-MBEndpointDetachJournalForResume -JournalPath $journal -ExpectedDeviceId ([guid]::NewGuid()) -ExpectedDetachTransactionId $detachTransaction -ReceiptPath $receiptPath | Out-Null } catch { $resumeWrongDeviceRejected = $true }
     if (-not $resumeWrongDeviceRejected) { throw 'FAIL: resume reader accepted a mismatched endpoint.' }
