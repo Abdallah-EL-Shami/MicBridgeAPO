@@ -79,10 +79,10 @@ $applyStateBody = $device.Substring($applyStateStart,$applyStateEnd-$applyStateS
 $requiredApplyState = @(
     'Test-AppliedEndpointBinding -EndpointId $endpointId',
     'if ($binding.Success)',
-    "Outcome 'ALREADY_APPLIED'",
-    "if ($presence.State -eq 'Absent')",
-    "Outcome 'READY_TO_APPLY'",
-    "Outcome 'BLOCKED_UNCERTAIN'",
+    'Outcome ''ALREADY_APPLIED''',
+    'if ($presence.State -eq ''Absent'')',
+    'Outcome ''READY_TO_APPLY''',
+    'Outcome ''BLOCKED_UNCERTAIN''',
     '$apply.Enabled = $false',
     'حالة APO غير مؤكدة',
     'APO مطبق على هذا الميكروفون'
