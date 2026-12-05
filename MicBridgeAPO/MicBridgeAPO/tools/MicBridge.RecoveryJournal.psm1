@@ -55,7 +55,7 @@ function New-MBRecoveryJournal {
         if ($id -notmatch '^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$') { throw "Invalid recovery step ID: $id" }
         $steps += [pscustomobject]@{ Id=$id; State='Pending'; Attempts=0; LastError=$null }
     }
-    $now = [DateTime]::UtcNow.ToString('o')
+    $now = [DateTimeOffset]::Now.ToString('o')
     $journal = [pscustomobject]@{
         SchemaVersion=1
         TransactionId=$(if ($TransactionId -eq [guid]::Empty) { [guid]::NewGuid().ToString('D') } else { $TransactionId.ToString('D') })
@@ -252,7 +252,7 @@ function Invoke-MBRecoveryStep {
         if (& $Verify) {
             $step.State = 'Completed'
             $step.LastError = $null
-            $j.UpdatedUtc = [DateTime]::UtcNow.ToString('o')
+            $j.UpdatedUtc = [DateTimeOffset]::Now.ToString('o')
             Write-MBRecoveryJsonAtomic -Path $Path -Value $j
             return
         }
@@ -298,7 +298,7 @@ function Enter-MBRecoveryOperationLock {
     do {
         try {
             $stream = New-Object IO.FileStream($lockPath,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
-            $metadata = (New-Object Text.UTF8Encoding($false)).GetBytes(("PID={0};UTC={1}" -f $PID,[DateTime]::UtcNow.ToString('o')))
+            $metadata = (New-Object Text.UTF8Encoding($false)).GetBytes(("PID={0};LOCAL={1}" -f $PID,[DateTimeOffset]::Now.ToString('o')))
             $stream.SetLength(0)
             $stream.Write($metadata,0,$metadata.Length)
             $stream.Flush($true)
