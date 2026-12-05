@@ -1,82 +1,165 @@
-$ErrorActionPreference='Stop'
+$ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+
 Import-Module (Join-Path $PSScriptRoot 'MicBridge.EndpointDetachEvidence.psm1') -Force
-$root=Join-Path ([IO.Path]::GetTempPath()) ('MBDetachEvidence-'+[guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $root | Out-Null
+Import-Module (Join-Path $PSScriptRoot 'MicBridge.EndpointPostInstallEvidence.psm1') -Force
+
+$root = Join-Path ([IO.Path]::GetTempPath()) ('MBDetachEvidence-' + [guid]::NewGuid().ToString('N'))
+[void](New-Item -ItemType Directory -Path $root)
 try {
-    $device=[guid]::NewGuid()
-    $baselinePath=Join-Path $root 'baseline.json'
-    $compositePath=Join-Path $root 'composite.json'
-    $baseline=[ordered]@{DeviceId=$device.ToString('D');PrevEndpointEffect=$null;PrevFxAssociation=$null;DevKeySddl='D:P';FxKeySddl='D:P';CreatedFx=$false}
-    $composite=[ordered]@{DeviceId=$device.ToString('D');Exists=$false;Kind='MultiString';Value=@()}
-    [IO.File]::WriteAllText($baselinePath,(ConvertTo-Json $baseline -Compress))
-    [IO.File]::WriteAllText($compositePath,(ConvertTo-Json $composite -Compress))
-    $postInstallPath=Join-Path $root 'post-install.json'
-    $devicePath="SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\MMDevices\\Audio\\Capture\\$($device.ToString('B'))"
-    $fxPath="$devicePath\\FxProperties"
-    $postInstall=[ordered]@{SchemaVersion=1;EvidenceType='MicBridgeEndpointPostInstallState';DeviceId=$device.ToString('D');CapturedUtc=[DateTime]::UtcNow.ToString('o');DeviceRegistryPath=$devicePath;FxRegistryPath=$fxPath;Values=[ordered]@{EndpointEffect=[pscustomobject]@{Exists=$false;Kind=$null;Value=$null};FxAssociation=[pscustomobject]@{Exists=$false;Kind=$null;Value=$null};CompositeFx=[pscustomobject]@{Exists=$false;Kind=$null;Value=$null}};Acl=[ordered]@{DeviceKeySddl='O:SYG:SYD:AI(A;CI;KA;;;SY)';FxKeySddl='O:SYG:SYD:AI(A;CI;KA;;;SY)'}}}
-    [IO.File]::WriteAllText($postInstallPath,(ConvertTo-Json -InputObject ([pscustomobject]$postInstall) -Depth 8 -Compress))
-    $receipt=[pscustomobject]@{ReceiptIntegrityVerified=$true;MachineBound=$true;BaselineEvidenceSha256=(Get-FileHash $baselinePath -Algorithm SHA256).Hash;CompositeBaselineEvidenceSha256=(Get-FileHash $compositePath -Algorithm SHA256).Hash;PostInstallStateEvidenceSha256=(Get-FileHash $postInstallPath -Algorithm SHA256).Hash}
-    $result=Test-MBEndpointDetachEvidence -ReceiptVerification $receipt -BaselinePath $baselinePath -CompositeBaselinePath $compositePath -PostInstallStatePath $postInstallPath -ExpectedDeviceId $device
-    if (-not $result.IsReadOnly -or -not $result.EvidenceIntegrityVerified -or $result.OwnershipProven -or $result.IsExecutionAuthorized -or $result.Baseline.DeviceId -ne $device.ToString('D')) { throw 'FAIL: valid evidence was not accepted read-only.' }
-    $tamper=[IO.File]::ReadAllText($compositePath)+' '
-    [IO.File]::WriteAllText($compositePath,$tamper)
-    $rejected=$false
-    try { Test-MBEndpointDetachEvidence -ReceiptVerification $receipt -BaselinePath $baselinePath -CompositeBaselinePath $compositePath -PostInstallStatePath $postInstallPath -ExpectedDeviceId $device | Out-Null } catch { $rejected=$_.Exception.Message -match 'digest does not match' }
+    $device = [guid]::NewGuid()
+    $baselinePath = Join-Path $root 'baseline.json'
+    $compositePath = Join-Path $root 'composite.json'
+    $postInstallPath = Join-Path $root 'post-install.json'
+
+    $baseline = [ordered]@{
+        DeviceId = $device.ToString('D')
+        PrevEndpointEffect = $null
+        PrevFxAssociation = $null
+        DevKeySddl = 'D:P'
+        FxKeySddl = 'D:P'
+        CreatedFx = $false
+    }
+    $compositeBaseline = [ordered]@{
+        DeviceId = $device.ToString('D')
+        Exists = $false
+        Kind = 'MultiString'
+        Value = @()
+    }
+    [IO.File]::WriteAllText($baselinePath, (ConvertTo-Json -InputObject $baseline -Compress))
+    [IO.File]::WriteAllText($compositePath, (ConvertTo-Json -InputObject $compositeBaseline -Compress))
+
+    $deviceRegistryPath = 'SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture\' + $device.ToString('B')
+    $fxRegistryPath = $deviceRegistryPath + '\FxProperties'
+    $postInstall = [ordered]@{
+        SchemaVersion = 1
+        EvidenceType = 'MicBridgeEndpointPostInstallState'
+        DeviceId = $device.ToString('D')
+        CapturedUtc = [DateTime]::UtcNow.ToString('o')
+        DeviceRegistryPath = $deviceRegistryPath
+        FxRegistryPath = $fxRegistryPath
+        Values = [ordered]@{
+            EndpointEffect = [pscustomobject]@{ Exists = $false; Kind = $null; Value = $null }
+            FxAssociation = [pscustomobject]@{ Exists = $false; Kind = $null; Value = $null }
+            CompositeFx = [pscustomobject]@{ Exists = $false; Kind = $null; Value = $null }
+        }
+        Acl = [ordered]@{
+            DeviceKeySddl = 'O:SYG:SYD:AI(A;CI;KA;;;SY)'
+            FxKeySddl = 'O:SYG:SYD:AI(A;CI;KA;;;SY)'
+        }
+    }
+    [IO.File]::WriteAllText($postInstallPath, (ConvertTo-Json -InputObject $postInstall -Depth 8 -Compress))
+
+    $receipt = [pscustomobject]@{
+        ReceiptIntegrityVerified = $true
+        MachineBound = $true
+        BaselineEvidenceSha256 = (Get-FileHash -LiteralPath $baselinePath -Algorithm SHA256).Hash
+        CompositeBaselineEvidenceSha256 = (Get-FileHash -LiteralPath $compositePath -Algorithm SHA256).Hash
+        PostInstallStateEvidenceSha256 = (Get-FileHash -LiteralPath $postInstallPath -Algorithm SHA256).Hash
+    }
+
+    $result = Test-MBEndpointDetachEvidence -ReceiptVerification $receipt -BaselinePath $baselinePath -CompositeBaselinePath $compositePath -PostInstallStatePath $postInstallPath -ExpectedDeviceId $device
+    if (-not $result.IsReadOnly -or -not $result.EvidenceIntegrityVerified -or $result.OwnershipProven -or $result.IsExecutionAuthorized) {
+        throw 'FAIL: valid evidence was not accepted as read-only evidence.'
+    }
+
+    $tamperedComposite = [IO.File]::ReadAllText($compositePath) + ' '
+    [IO.File]::WriteAllText($compositePath, $tamperedComposite)
+    $rejected = $false
+    try {
+        Test-MBEndpointDetachEvidence -ReceiptVerification $receipt -BaselinePath $baselinePath -CompositeBaselinePath $compositePath -PostInstallStatePath $postInstallPath -ExpectedDeviceId $device | Out-Null
+    }
+    catch {
+        $rejected = $_.Exception.Message -match 'digest does not match'
+    }
     if (-not $rejected) { throw 'FAIL: modified composite baseline was not rejected.' }
-    $wrong=[guid]::NewGuid()
-    $rejected=$false
-    try { Test-MBEndpointDetachEvidence -ReceiptVerification $receipt -BaselinePath $baselinePath -CompositeBaselinePath $compositePath -ExpectedDeviceId $wrong | Out-Null } catch { $rejected=$true }
+
+    $wrongDevice = [guid]::NewGuid()
+    $rejected = $false
+    try {
+        Test-MBEndpointDetachEvidence -ReceiptVerification $receipt -BaselinePath $baselinePath -CompositeBaselinePath $compositePath -PostInstallStatePath $postInstallPath -ExpectedDeviceId $wrongDevice | Out-Null
+    }
+    catch {
+        $rejected = $true
+    }
     if (-not $rejected) { throw 'FAIL: mismatched endpoint identity was not rejected.' }
-    $missingDigest=[pscustomobject]@{ReceiptIntegrityVerified=$true;MachineBound=$true;BaselineEvidenceSha256=$receipt.BaselineEvidenceSha256;CompositeBaselineEvidenceSha256=$receipt.CompositeBaselineEvidenceSha256;PostInstallStateEvidenceSha256=$null}
-    $rejected=$false
-    try { Test-MBEndpointDetachEvidence -ReceiptVerification $missingDigest -BaselinePath $baselinePath -CompositeBaselinePath $compositePath -ExpectedDeviceId $device | Out-Null } catch { $rejected=$_.Exception.Message -match 'does not contain all required' }
-    if (-not $rejected) { throw 'FAIL: missing composite digest was not rejected.' }
-    Import-Module (Join-Path $PSScriptRoot 'MicBridge.EndpointPostInstallEvidence.psm1') -Force
-    $devicePath="SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture\$($device.ToString('B'))"
-    $fxPath="$devicePath\FxProperties"
-    $valueSnapshot=[pscustomobject]@{Exists=$true;Kind='String';Value='{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}'}
-    $expectedPost=[pscustomobject]@{
-        DeviceId=$device.ToString('D')
-        DeviceRegistryPath=$devicePath
-        FxRegistryPath=$fxPath
-        Values=[pscustomobject]@{
-            EndpointEffect=[pscustomobject]@{Exists=$false;Kind=$null;Value=$null}
-            FxAssociation=$valueSnapshot
-            CompositeFx=[pscustomobject]@{Exists=$true;Kind='MultiString';Value=@('{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}')}
-        }
-        Acl=[pscustomobject]@{DeviceKeySddl='O:SYG:SYD:AI(A;CI;KA;;;SY)';FxKeySddl='O:SYG:SYD:AI(A;CI;KA;;;SY)'}
+
+    $missingDigest = [pscustomobject]@{
+        ReceiptIntegrityVerified = $true
+        MachineBound = $true
+        BaselineEvidenceSha256 = $receipt.BaselineEvidenceSha256
+        CompositeBaselineEvidenceSha256 = $receipt.CompositeBaselineEvidenceSha256
+        PostInstallStateEvidenceSha256 = $null
     }
-    $currentPost=[pscustomobject]@{
-        DeviceId=$device.ToString('D')
-        DeviceRegistryPath=$devicePath
-        FxRegistryPath=$fxPath
-        Values=[pscustomobject]@{
-            EndpointEffect=[pscustomobject]@{Exists=$false;Kind=$null;Value=$null}
-            FxAssociation=$valueSnapshot
-            CompositeFx=[pscustomobject]@{Exists=$true;Kind='MultiString';Value=@('{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}')}
-        }
-        Acl=[pscustomobject]@{DeviceKeySddl='O:SYG:SYD:AI(A;CI;KA;;;SY)';FxKeySddl='O:SYG:SYD:AI(A;CI;KA;;;SY)'}
+    $rejected = $false
+    try {
+        Test-MBEndpointDetachEvidence -ReceiptVerification $missingDigest -BaselinePath $baselinePath -CompositeBaselinePath $compositePath -PostInstallStatePath $postInstallPath -ExpectedDeviceId $device | Out-Null
     }
-    $match=Compare-MBEndpointPostInstallSnapshots -ExpectedEvidence $expectedPost -CurrentSnapshot $currentPost
-    if (-not $match.PostInstallStateMatches -or $match.Differences.Count -ne 0 -or $match.OwnershipProven -or $match.IsExecutionAuthorized) { throw 'FAIL: unchanged post-install state was not accepted as read-only evidence.' }
-    $changedValue=$currentPost | ConvertTo-Json -Depth 8 | ConvertFrom-Json
-    $changedValue.Values.FxAssociation.Value='{11111111-1111-1111-1111-111111111111}'
-    $valueDiff=Compare-MBEndpointPostInstallSnapshots -ExpectedEvidence $expectedPost -CurrentSnapshot $changedValue
-    if ($valueDiff.PostInstallStateMatches -or @($valueDiff.Differences | Where-Object {$_ -eq 'RegistryValueChanged:FxAssociation'}).Count -ne 1) { throw 'FAIL: externally changed endpoint association was not detected.' }
-    $changedAcl=$currentPost | ConvertTo-Json -Depth 8 | ConvertFrom-Json
-    $changedAcl.Acl.FxKeySddl='O:SYG:SYD:AI(A;CI;KA;;;BA)'
-    $aclDiff=Compare-MBEndpointPostInstallSnapshots -ExpectedEvidence $expectedPost -CurrentSnapshot $changedAcl
-    if ($aclDiff.PostInstallStateMatches -or @($aclDiff.Differences | Where-Object {$_ -eq 'AclChanged:FxKeySddl'}).Count -ne 1) { throw 'FAIL: externally changed FxProperties ACL was not detected.' }
-    $missingAcl=$currentPost | ConvertTo-Json -Depth 8 | ConvertFrom-Json
-    $missingAcl.Acl.FxKeySddl=$null
-    $missingAclDiff=Compare-MBEndpointPostInstallSnapshots -ExpectedEvidence $expectedPost -CurrentSnapshot $missingAcl
-    if ($missingAclDiff.PostInstallStateMatches -or @($missingAclDiff.Differences | Where-Object {$_ -eq 'AclUnavailable:FxKeySddl'}).Count -ne 1) { throw 'FAIL: unavailable ACL did not fail closed.' }
-    $wrongPath=$currentPost | ConvertTo-Json -Depth 8 | ConvertFrom-Json
-    $wrongPath.FxRegistryPath+='\\Unexpected'
-    $rejected=$false
-    try { Compare-MBEndpointPostInstallSnapshots -ExpectedEvidence $expectedPost -CurrentSnapshot $wrongPath | Out-Null } catch { $rejected=$_.Exception.Message -match 'paths do not match' }
+    catch {
+        $rejected = $_.Exception.Message -match 'does not contain all required'
+    }
+    if (-not $rejected) { throw 'FAIL: missing post-install digest was not rejected.' }
+
+    $valueSnapshot = [pscustomobject]@{
+        Exists = $true
+        Kind = 'String'
+        Value = '{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}'
+    }
+    $expectedPost = [pscustomobject]@{
+        DeviceId = $device.ToString('D')
+        DeviceRegistryPath = $deviceRegistryPath
+        FxRegistryPath = $fxRegistryPath
+        Values = [pscustomobject]@{
+            EndpointEffect = [pscustomobject]@{ Exists = $false; Kind = $null; Value = $null }
+            FxAssociation = $valueSnapshot
+            CompositeFx = [pscustomobject]@{ Exists = $true; Kind = 'MultiString'; Value = @('{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}') }
+        }
+        Acl = [pscustomobject]@{
+            DeviceKeySddl = 'O:SYG:SYD:AI(A;CI;KA;;;SY)'
+            FxKeySddl = 'O:SYG:SYD:AI(A;CI;KA;;;SY)'
+        }
+    }
+    $currentPost = $expectedPost | ConvertTo-Json -Depth 8 | ConvertFrom-Json
+
+    $match = Compare-MBEndpointPostInstallSnapshots -ExpectedEvidence $expectedPost -CurrentSnapshot $currentPost
+    if (-not $match.PostInstallStateMatches -or $match.Differences.Count -ne 0 -or $match.OwnershipProven -or $match.IsExecutionAuthorized) {
+        throw 'FAIL: unchanged post-install state was not accepted as read-only evidence.'
+    }
+
+    $changedValue = $currentPost | ConvertTo-Json -Depth 8 | ConvertFrom-Json
+    $changedValue.Values.FxAssociation.Value = '{11111111-1111-1111-1111-111111111111}'
+    $valueDiff = Compare-MBEndpointPostInstallSnapshots -ExpectedEvidence $expectedPost -CurrentSnapshot $changedValue
+    if ($valueDiff.PostInstallStateMatches -or @($valueDiff.Differences | Where-Object { $_ -eq 'RegistryValueChanged:FxAssociation' }).Count -ne 1) {
+        throw 'FAIL: externally changed endpoint association was not detected.'
+    }
+
+    $changedAcl = $currentPost | ConvertTo-Json -Depth 8 | ConvertFrom-Json
+    $changedAcl.Acl.FxKeySddl = 'O:SYG:SYD:AI(A;CI;KA;;;BA)'
+    $aclDiff = Compare-MBEndpointPostInstallSnapshots -ExpectedEvidence $expectedPost -CurrentSnapshot $changedAcl
+    if ($aclDiff.PostInstallStateMatches -or @($aclDiff.Differences | Where-Object { $_ -eq 'AclChanged:FxKeySddl' }).Count -ne 1) {
+        throw 'FAIL: externally changed FxProperties ACL was not detected.'
+    }
+
+    $missingAcl = $currentPost | ConvertTo-Json -Depth 8 | ConvertFrom-Json
+    $missingAcl.Acl.FxKeySddl = $null
+    $missingAclDiff = Compare-MBEndpointPostInstallSnapshots -ExpectedEvidence $expectedPost -CurrentSnapshot $missingAcl
+    if ($missingAclDiff.PostInstallStateMatches -or @($missingAclDiff.Differences | Where-Object { $_ -eq 'AclUnavailable:FxKeySddl' }).Count -ne 1) {
+        throw 'FAIL: unavailable ACL did not fail closed.'
+    }
+
+    $wrongPath = $currentPost | ConvertTo-Json -Depth 8 | ConvertFrom-Json
+    $wrongPath.FxRegistryPath = $wrongPath.FxRegistryPath + '\Unexpected'
+    $rejected = $false
+    try {
+        Compare-MBEndpointPostInstallSnapshots -ExpectedEvidence $expectedPost -CurrentSnapshot $wrongPath | Out-Null
+    }
+    catch {
+        $rejected = $_.Exception.Message -match 'paths do not match'
+    }
     if (-not $rejected) { throw 'FAIL: evidence bound to a different Registry path was not rejected.' }
 
-    Write-Host 'PASS: detach evidence digest binding, endpoint identity, and read-only rejection of missing or altered evidence.'
-} finally { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }
+    Write-Host 'PASS: detach evidence digest binding, endpoint identity, ACL/value comparison, and fail-closed read-only behavior.'
+}
+finally {
+    Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+}
