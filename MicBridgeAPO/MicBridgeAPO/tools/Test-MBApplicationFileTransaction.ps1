@@ -134,6 +134,32 @@ try {
     Restore-MBApplicationFileTransaction -TransactionDirectory $tx5 -InstallDirectory $install | Out-Null
     if([IO.File]::ReadAllText((Join-Path $install 'existing.txt')) -ne 'original' -or (Test-Path (Join-Path $install 'nested/new.txt'))){$actualExisting=[IO.File]::ReadAllText((Join-Path $install 'existing.txt')); $newStillExists=Test-Path (Join-Path $install 'nested/new.txt'); throw "FAIL: interrupted rollback could not be resumed. existing=[$actualExisting]; newFileExists=[$newStillExists]"}
 
+    # Duplicate paths are rejected after slash normalization and case folding, before transaction creation.
+    $duplicateSource=New-Payload 'duplicate-probe.txt' 'duplicate'
+    foreach($duplicateName in @('duplicate-probe.txt','DUPLICATE-PROBE.TXT')) {
+        $duplicateAlias=$duplicateSource.PSObject.Copy()
+        $duplicateAlias.RelativePath=$duplicateName
+        $duplicateTx=New-TxPath
+        $duplicateRejected=$false
+        try {
+            New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $duplicateTx -Files @($duplicateSource,$duplicateAlias) | Out-Null
+        } catch { $duplicateRejected=$_.Exception.Message -match 'Duplicate application payload path' }
+        if(-not $duplicateRejected -or (Test-Path -LiteralPath $duplicateTx)) {
+            throw "FAIL: duplicate application payload path was not rejected before transaction creation: $duplicateName"
+        }
+    }
+    $slashSource=New-Payload 'nested/slash-probe.txt' 'slash'
+    $slashAlias=$slashSource.PSObject.Copy()
+    $slashAlias.RelativePath='nested\slash-probe.txt'
+    $slashTx=New-TxPath
+    $slashRejected=$false
+    try {
+        New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $slashTx -Files @($slashSource,$slashAlias) | Out-Null
+    } catch { $slashRejected=$_.Exception.Message -match 'Duplicate application payload path' }
+    if(-not $slashRejected -or (Test-Path -LiteralPath $slashTx)) {
+        throw 'FAIL: slash/backslash path alias was not rejected before transaction creation.'
+    }
+
     # Ambiguous Windows path segments and reserved device names are rejected before transaction creation.
     foreach($unsafeRelative in @('nested/./alias.txt','nested/../escape.txt','nested/trailing./file.txt','nested/CON.txt')) {
         $unsafePayload=New-Payload 'valid-path-probe.txt' 'probe'
