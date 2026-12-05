@@ -19,9 +19,10 @@ function Test-MBEndpointDetachEvidence {
     $compositeDigest = [string]$ReceiptVerification.CompositeBaselineEvidenceSha256
     $postInstallDigest = [string]$ReceiptVerification.PostInstallStateEvidenceSha256
     if ($baselineDigest -notmatch '^[A-Fa-f0-9]{64}
+
     foreach ($file in @(
         [pscustomobject]@{Path=$BaselinePath;Expected=$baselineDigest;Label='endpoint baseline'},
-        [pscustomobject]@{Path=$CompositeBaselinePath;Expected=$compositeDigest;Label='composite baseline'}
+        [pscustomobject]@{Path=$CompositeBaselinePath;Expected=$compositeDigest;Label='composite baseline'},
         [pscustomobject]@{Path=$PostInstallStatePath;Expected=$postInstallDigest;Label='post-install endpoint state'}
     )) {
         $item = Get-Item -LiteralPath $file.Path -Force -ErrorAction Stop
@@ -36,6 +37,8 @@ function Test-MBEndpointDetachEvidence {
 
     $baseline = Get-Content -LiteralPath $BaselinePath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
     $composite = Get-Content -LiteralPath $CompositeBaselinePath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+    Import-Module (Join-Path $PSScriptRoot 'MicBridge.EndpointPostInstallEvidence.psm1') -Force -ErrorAction Stop
+    $postInstall = Test-MBEndpointPostInstallEvidence -EvidencePath $PostInstallStatePath -ExpectedSha256 $postInstallDigest -ExpectedDeviceId $ExpectedDeviceId
     $baselineDevice = [guid]::Empty
     $compositeDevice = [guid]::Empty
     if (-not [guid]::TryParse([string]$baseline.DeviceId,[ref]$baselineDevice) -or $baselineDevice -ne $ExpectedDeviceId) {
@@ -50,8 +53,6 @@ function Test-MBEndpointDetachEvidence {
     foreach ($field in @('Exists','Kind','Value')) {
         if ($composite.PSObject.Properties.Name -notcontains $field) { throw "Detach evidence: composite baseline is missing '$field'." }
     }
-    Import-Module (Join-Path $PSScriptRoot 'MicBridge.EndpointPostInstallEvidence.psm1') -Force -ErrorAction Stop
-    $postInstall = Test-MBEndpointPostInstallEvidence -EvidencePath $PostInstallStatePath -ExpectedSha256 $postInstallDigest -ExpectedDeviceId $ExpectedDeviceId
     if ($composite.Exists -isnot [bool] -or $composite.Value -isnot [array] -or
         ($composite.Exists -and [string]$composite.Kind -ne 'MultiString')) {
         throw 'Detach evidence: composite baseline schema is invalid.'
@@ -71,6 +72,7 @@ function Test-MBEndpointDetachEvidence {
 }
 Export-ModuleMember -Function Test-MBEndpointDetachEvidence
  -or $compositeDigest -notmatch '^[A-Fa-f0-9]{64}
+
     foreach ($file in @(
         [pscustomobject]@{Path=$BaselinePath;Expected=$baselineDigest;Label='endpoint baseline'},
         [pscustomobject]@{Path=$CompositeBaselinePath;Expected=$compositeDigest;Label='composite baseline'}
@@ -118,6 +120,7 @@ Export-ModuleMember -Function Test-MBEndpointDetachEvidence
 }
 Export-ModuleMember -Function Test-MBEndpointDetachEvidence
  -or $postInstallDigest -notmatch '^[A-Fa-f0-9]{64}
+
     foreach ($file in @(
         [pscustomobject]@{Path=$BaselinePath;Expected=$baselineDigest;Label='endpoint baseline'},
         [pscustomobject]@{Path=$CompositeBaselinePath;Expected=$compositeDigest;Label='composite baseline'}
@@ -165,7 +168,7 @@ Export-ModuleMember -Function Test-MBEndpointDetachEvidence
 }
 Export-ModuleMember -Function Test-MBEndpointDetachEvidence
 ) {
-        throw 'Detach evidence: authenticated receipt does not contain all three required baseline and post-install SHA-256 digests.'
+        throw 'Detach evidence: authenticated receipt does not contain all required baseline and post-install SHA-256 digests.'
     }
 
     foreach ($file in @(
