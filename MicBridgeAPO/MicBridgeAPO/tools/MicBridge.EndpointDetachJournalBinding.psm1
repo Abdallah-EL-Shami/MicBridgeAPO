@@ -14,13 +14,14 @@ function New-MBEndpointDetachJournalBinding {
         [Parameter(Mandatory)][string]$JournalPath,
         [Parameter(Mandatory)][guid]$DetachTransactionId,
         [Parameter(Mandatory)][guid]$DeviceId,
-        [Parameter(Mandatory)][object]$ReceiptVerification,
         [Parameter(Mandatory)][string]$ReceiptPath,
         [Parameter(Mandatory)][string]$BaselinePath,
         [Parameter(Mandatory)][string]$CompositeBaselinePath,
         [Parameter(Mandatory)][string]$PostInstallStatePath
     )
     Add-Type -AssemblyName System.Security
+    Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallTransactionReceipt.psm1') -Force -ErrorAction Stop
+    $ReceiptVerification = Test-MBInstallTransactionReceipt -ReceiptPath $ReceiptPath
     if ($DetachTransactionId -eq [guid]::Empty -or $DeviceId -eq [guid]::Empty) { throw 'Detach binding transaction and endpoint IDs must be non-empty.' }
     foreach ($name in @('ReceiptIntegrityVerified','MachineBound','TransactionId','ReleaseManifestSha256','BaselineEvidenceSha256','CompositeBaselineEvidenceSha256','PostInstallStateEvidenceSha256')) {
         if ($ReceiptVerification.PSObject.Properties.Name -notcontains $name) { throw "Authenticated receipt is missing '$name'." }
@@ -88,9 +89,12 @@ function Test-MBEndpointDetachJournalBinding {
         [Parameter(Mandatory)][string]$JournalPath,
         [Parameter(Mandatory)][guid]$ExpectedDeviceId,
         [Parameter(Mandatory)][guid]$ExpectedDetachTransactionId,
-        [Parameter(Mandatory)][object]$ReceiptVerification
+        [Parameter(Mandatory)][string]$ReceiptPath
     )
     Add-Type -AssemblyName System.Security
+    Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallTransactionReceipt.psm1') -Force -ErrorAction Stop
+    $ReceiptVerification = Test-MBInstallTransactionReceipt -ReceiptPath $ReceiptPath
+    if (-not $ReceiptVerification.ReceiptIntegrityVerified -or -not $ReceiptVerification.MachineBound) { throw 'Install receipt authentication failed.' }
     $journal = Get-Content -LiteralPath $JournalPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
     if ($journal.Operation -ne 'EndpointDetach' -or [guid]$journal.DeviceId -ne $ExpectedDeviceId -or [guid]$journal.TransactionId -ne $ExpectedDetachTransactionId) { throw 'Detach journal operation or identity does not match the requested transaction.' }
     $bindingPath = [IO.Path]::GetFullPath($JournalPath) + '.binding'
