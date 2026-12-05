@@ -8,6 +8,7 @@ Import-Module (Join-Path $PSScriptRoot 'MicBridge.ComRegistrationRollback.psm1')
 Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallRollbackActions.psm1') -Force -ErrorAction Stop
 Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallFileRollback.psm1') -Force -ErrorAction Stop
 Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallMetadataRollback.psm1') -Force -ErrorAction Stop
+Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallMutationJournal.psm1') -Force -ErrorAction Stop
 
 # Recovery ScriptBlocks are reconstructed from transaction state on every
 # invocation. Publish action commands into the caller scope for deferred blocks.
@@ -132,12 +133,24 @@ function Invoke-MBInstallFullRollback {
             throw 'Installation directory traverses a reparse point; refusing full rollback.'
         }
         $device=[guid]$state.DeviceId
+        $mutationTransactionId=[guid]$preflight.Journal.TransactionId
+        $mutationJournalPath=Join-Path $tx 'full-rollback-mutations.jsonl'
+        if(Test-Path -LiteralPath $mutationJournalPath) {
+            $mutationJournalState=Test-MBInstallMutationJournal -Path $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device
+            if(-not $mutationJournalState.Valid) { throw 'Full rollback mutation journal identity validation failed.' }
+        } else {
+            New-MBInstallMutationJournal -Path $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device | Out-Null
+        }
         $endpointSnapshot=Get-MBFullRollbackEndpointSnapshot -State $state -RegistryHive $RegistryHive
         $captureSub="SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture\{$($device.ToString('D'))}"
         $fxSub="$captureSub\FxProperties"
         $dllArgs=Get-MBFullRollbackDllArguments -State $state -DataDirectory $data -InstallDirectory $install
 
-        $endpointAction={ Restore-MBEndpointRegistrySnapshot -Snapshot $endpointSnapshot | Out-Null }.GetNewClosure()
+        $endpointAction={
+            Invoke-MBInstallMutation -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -Operation 'Registry.EndpointFx.Restore' -Action {
+                Restore-MBEndpointRegistrySnapshot -Snapshot $endpointSnapshot | Out-Null
+            }.GetNewClosure() | Out-Null
+        }.GetNewClosure()
         $endpointVerify={ Test-MBEndpointRegistrySnapshot -Snapshot $endpointSnapshot }.GetNewClosure()
         Invoke-MBRecoveryStep -Path $journalPath -StepId 'RestoreEndpointFxValues' -ExpectedOperation InstallRollback -ExpectedDeviceId $device -ExpectedStepIds $stepIds -Action $endpointAction -Verify $endpointVerify
 
