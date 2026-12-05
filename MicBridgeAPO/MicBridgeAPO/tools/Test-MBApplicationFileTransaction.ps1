@@ -18,6 +18,22 @@ try {
     $tx=New-TxPath
     $r=New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $tx -Files $files
     if(-not $r.Success -or [IO.File]::ReadAllText((Join-Path $install 'existing.txt')) -ne 'replacement' -or [IO.File]::ReadAllText((Join-Path $install 'nested/new.txt')) -ne 'new-content'){throw 'FAIL: publish and hash verification.'}
+
+    # The transaction root must have a protected ACL with only the trusted principals.
+    $aclCheck=& (Get-Module MicBridge.ApplicationFileTransaction) { param($p) Test-MBApplicationTransactionAcl -Path $p } $tx
+    if(-not $aclCheck){throw 'FAIL: newly created transaction root ACL is not trusted.'}
+    $txAclBefore=Get-Acl -LiteralPath $tx
+    try {
+        $everyone=[Security.Principal.SecurityIdentifier]::new('S-1-1-0')
+        $writeRule=[Security.AccessControl.FileSystemAccessRule]::new($everyone,[Security.AccessControl.FileSystemRights]::WriteData,[Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [Security.AccessControl.InheritanceFlags]::ObjectInherit,[Security.AccessControl.PropagationFlags]::None,[Security.AccessControl.AccessControlType]::Allow)
+        $txAclUnsafe=Get-Acl -LiteralPath $tx
+        [void]$txAclUnsafe.AddAccessRule($writeRule)
+        Set-Acl -LiteralPath $tx -AclObject $txAclUnsafe -ErrorAction Stop
+        $unsafeAclCheck=& (Get-Module MicBridge.ApplicationFileTransaction) { param($p) Test-MBApplicationTransactionAcl -Path $p } $tx
+        if($unsafeAclCheck){throw 'FAIL: transaction ACL accepted an untrusted writable principal.'}
+    } finally {
+        Set-Acl -LiteralPath $tx -AclObject $txAclBefore -ErrorAction Stop
+    }
     Restore-MBApplicationFileTransaction -TransactionDirectory $tx -InstallDirectory $install | Out-Null
     if([IO.File]::ReadAllText((Join-Path $install 'existing.txt')) -ne 'original' -or (Test-Path (Join-Path $install 'nested/new.txt'))){throw 'FAIL: rollback did not restore original state.'}
 
