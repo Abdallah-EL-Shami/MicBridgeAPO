@@ -14,8 +14,12 @@ function Write-MBApplicationTransactionEvent {
         throw 'Cannot write transaction diagnostics: transaction directory is missing or its ACL is unsafe.'
     }
     $id=[IO.Path]::GetFileName($tx).Substring(18)
+    $now=[DateTimeOffset]::Now
+    $zone=[TimeZoneInfo]::Local
     $record=[ordered]@{
-        TimestampUtc=[DateTime]::UtcNow.ToString('o')
+        TimestampLocal=$now.ToString('o')
+        TimeZone=$zone.Id
+        UtcOffset=$now.Offset.ToString()
         TransactionId=$id
         Operation=$Operation
         Phase=$Phase
