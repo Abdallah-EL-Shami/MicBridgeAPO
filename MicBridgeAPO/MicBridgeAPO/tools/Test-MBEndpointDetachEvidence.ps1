@@ -132,21 +132,21 @@ try {
 
     $changedValue = $currentPost | ConvertTo-Json -Depth 8 | ConvertFrom-Json
     $changedValue.Values.FxAssociation.Value = '{11111111-1111-1111-1111-111111111111}'
-    $valueDiff = Compare-MBEndpointPostInstallSnapshots -ExpectedEvidence $expectedPost -CurrentSnapshot $changedValue
+    $valueDiff = & $compareCommand -ExpectedEvidence $expectedPost -CurrentSnapshot $changedValue
     if ($valueDiff.PostInstallStateMatches -or @($valueDiff.Differences | Where-Object { $_ -eq 'RegistryValueChanged:FxAssociation' }).Count -ne 1) {
         throw 'FAIL: externally changed endpoint association was not detected.'
     }
 
     $changedAcl = $currentPost | ConvertTo-Json -Depth 8 | ConvertFrom-Json
     $changedAcl.Acl.FxKeySddl = 'O:SYG:SYD:AI(A;CI;KA;;;BA)'
-    $aclDiff = Compare-MBEndpointPostInstallSnapshots -ExpectedEvidence $expectedPost -CurrentSnapshot $changedAcl
+    $aclDiff = & $compareCommand -ExpectedEvidence $expectedPost -CurrentSnapshot $changedAcl
     if ($aclDiff.PostInstallStateMatches -or @($aclDiff.Differences | Where-Object { $_ -eq 'AclChanged:FxKeySddl' }).Count -ne 1) {
         throw 'FAIL: externally changed FxProperties ACL was not detected.'
     }
 
     $missingAcl = $currentPost | ConvertTo-Json -Depth 8 | ConvertFrom-Json
     $missingAcl.Acl.FxKeySddl = $null
-    $missingAclDiff = Compare-MBEndpointPostInstallSnapshots -ExpectedEvidence $expectedPost -CurrentSnapshot $missingAcl
+    $missingAclDiff = & $compareCommand -ExpectedEvidence $expectedPost -CurrentSnapshot $missingAcl
     if ($missingAclDiff.PostInstallStateMatches -or @($missingAclDiff.Differences | Where-Object { $_ -eq 'AclUnavailable:FxKeySddl' }).Count -ne 1) {
         throw 'FAIL: unavailable ACL did not fail closed.'
     }
@@ -155,7 +155,7 @@ try {
     $wrongPath.FxRegistryPath = $wrongPath.FxRegistryPath + '\Unexpected'
     $rejected = $false
     try {
-        Compare-MBEndpointPostInstallSnapshots -ExpectedEvidence $expectedPost -CurrentSnapshot $wrongPath | Out-Null
+        & $compareCommand -ExpectedEvidence $expectedPost -CurrentSnapshot $wrongPath | Out-Null
     }
     catch {
         $rejected = $_.Exception.Message -match 'paths do not match'
