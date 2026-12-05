@@ -20,9 +20,10 @@ $trustedReleaseCertificateSha256 = 'CF4104CA62A9A1384DE546B41B82E5C336462764AEA3
 # canonical install root by the durable file transaction below.
 $packageSourceRoot = [IO.Path]::GetFullPath($PSScriptRoot).TrimEnd('\')
 $programFilesRoot = [IO.Path]::GetFullPath($env:ProgramFiles).TrimEnd('\')
-if ([string]::Equals($packageSourceRoot,$programFilesRoot,[StringComparison]::OrdinalIgnoreCase) -or
-    $packageSourceRoot.StartsWith(($programFilesRoot + '\'),[StringComparison]::OrdinalIgnoreCase)) {
-    throw 'The signed source package must be staged outside Program Files; no installation changes were attempted.'
+if ($InstallApplication -and (
+    [string]::Equals($packageSourceRoot,$programFilesRoot,[StringComparison]::OrdinalIgnoreCase) -or
+    $packageSourceRoot.StartsWith(($programFilesRoot + '\\'),[StringComparison]::OrdinalIgnoreCase))) {
+    throw 'The signed source package must be staged outside Program Files for application installation; no installation changes were attempted.'
 }
 if (-not $PublisherSignatureVerified) {
     Write-Host ''
