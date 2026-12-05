@@ -196,6 +196,8 @@ function Invoke-MBApplicationFileTransactionCore {
             throw "Unsafe relative payload path: $rel"
         }
         $key=($segments -join '\').ToLowerInvariant()
+        if($seen.ContainsKey($key)) { throw "Duplicate application payload path (case/slash insensitive): $rel" }
+        $seen[$key]=$true
         $src=Join-Path $source $rel
         if(-not (Test-MBApplicationFileSafePath -Path $src -Root $source) -or -not (Test-Path -LiteralPath $src -PathType Leaf)) { throw "Payload file is missing or unsafe: $rel" }
         $hash=Get-MBApplicationFileHash $src
