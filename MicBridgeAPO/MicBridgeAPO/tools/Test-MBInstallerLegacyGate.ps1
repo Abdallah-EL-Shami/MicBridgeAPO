@@ -17,8 +17,8 @@ $workflow = [IO.File]::ReadAllText($workflowPath)
 
 # The signed source is a staging input outside Program Files, while audit
 # exemptions are destination-relative paths at the one canonical install root.
-if ($source -notmatch '(?s)\$packageSourceRoot\s*=\s*\[IO.Path\]::GetFullPath\(\$PSScriptRoot\).*?\$programFilesRoot\s*=\s*\[IO.Path\]::GetFullPath\(\$env:ProgramFiles\).*?must be staged outside Program Files') {
-    throw 'FAIL: signed source package must be rejected when staged inside Program Files.'
+if ($source -notmatch '(?s)if\s*\(\$InstallApplication\s+-and\s+\(.*?\$packageSourceRoot\s*=\s*\[IO.Path\]::GetFullPath\(\$PSScriptRoot\).*?\$programFilesRoot\s*=\s*\[IO.Path\]::GetFullPath\(\$env:ProgramFiles\).*?must be staged outside Program Files for application installation') {
+    throw 'FAIL: only application installation must reject a signed source package staged inside Program Files; APO-only operations must remain permitted.'
 }
 $auditPathsStart = $source.IndexOf('$verifiedAuditPaths = @($verifiedPackage.VerifiedFiles',[StringComparison]::Ordinal)
 $auditPathsEnd = $source.IndexOf('$legacyAudit = Test-MBLegacyInstallationState',$auditPathsStart,[StringComparison]::Ordinal)
