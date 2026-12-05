@@ -92,7 +92,29 @@ function New-MBEndpointDetachTransaction {
     }
 
     Import-Module (Join-Path $PSScriptRoot 'MicBridge.RecoveryJournal.psm1') -Force -ErrorAction Stop
+    Import-Module (Join-Path $PSScriptRoot 'MicBridge.EndpointDetachJournalBinding.psm1') -Force -ErrorAction Stop
     $journal = New-MBRecoveryJournal -Path $JournalPath -Operation EndpointDetach -DeviceId $ExpectedDeviceId -TransactionId $TransactionId -StepIds $script:MBEndpointDetachStepIds
+    try {
+        $binding = New-MBEndpointDetachJournalBinding -JournalPath $JournalPath -DetachTransactionId $TransactionId -DeviceId $ExpectedDeviceId -ReceiptPath $ReceiptPath -BaselinePath $BaselinePath -CompositeBaselinePath $CompositeBaselinePath -PostInstallStatePath $PostInstallStatePath
+        $verifiedBinding = Test-MBEndpointDetachJournalBinding -JournalPath $JournalPath -ExpectedDeviceId $ExpectedDeviceId -ExpectedDetachTransactionId $TransactionId -ReceiptPath $ReceiptPath
+        if (-not $binding.Created -or -not $verifiedBinding.BindingIntegrityVerified -or -not $verifiedBinding.JournalIdentityVerified -or -not $verifiedBinding.InstallTransactionBound -or -not $verifiedBinding.DeviceIdentityVerified -or [bool]$verifiedBinding.OwnershipProven -or [bool]$verifiedBinding.IsExecutionAuthorized) {
+            throw 'Endpoint detach transaction: durable journal binding did not verify or returned an unsafe capability state.'
+        }
+    } catch {
+        # No Registry/ACL operation has run yet. Remove only the journal and sidecar
+        # created for this exact transaction so a partial preparation cannot resume.
+        $journalItem = Get-Item -LiteralPath $JournalPath -Force -ErrorAction SilentlyContinue
+        if ($journalItem -and -not $journalItem.PSIsContainer -and (($journalItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0)) {
+            try {
+                $createdJournal = Get-Content -LiteralPath $JournalPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+                if ($createdJournal.Operation -eq 'EndpointDetach' -and [guid]$createdJournal.DeviceId -eq $ExpectedDeviceId -and [guid]$createdJournal.TransactionId -eq $TransactionId) {
+                    Remove-Item -LiteralPath ($JournalPath + '.binding') -Force -ErrorAction SilentlyContinue
+                    Remove-Item -LiteralPath $JournalPath -Force -ErrorAction Stop
+                }
+            } catch { }
+        }
+        throw
+    }
     [pscustomobject]@{
         IsReadOnly = $true
         Prepared = $true
