@@ -42,8 +42,17 @@ try {
     $faulted=$false
     try { New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $tx2 -Files $files -FaultAt AfterPublish | Out-Null } catch {$faulted=$true}
     if(-not $faulted){throw 'FAIL: publication fault injection did not fire.'}
+    $resumed=Resume-MBApplicationFileTransaction -TransactionDirectory $tx2 -InstallDirectory $install
+    if(-not $resumed.Success -or $resumed.State -ne 'Published' -or
+        [IO.File]::ReadAllText((Join-Path $install 'existing.txt')) -ne 'replacement' -or
+        [IO.File]::ReadAllText((Join-Path $install 'nested/new.txt')) -ne 'new-content') {
+        throw 'FAIL: interrupted publication could not be resumed to a complete published state.'
+    }
+    # Resume is idempotent once all files have been published.
+    $resumedAgain=Resume-MBApplicationFileTransaction -TransactionDirectory $tx2 -InstallDirectory $install
+    if(-not $resumedAgain.Success -or $resumedAgain.State -ne 'Published') { throw 'FAIL: completed publication resume was not idempotent.' }
     Restore-MBApplicationFileTransaction -TransactionDirectory $tx2 -InstallDirectory $install | Out-Null
-    if([IO.File]::ReadAllText((Join-Path $install 'existing.txt')) -ne 'original' -or (Test-Path (Join-Path $install 'nested/new.txt'))){throw 'FAIL: recovery after interrupted publication.'}
+    if([IO.File]::ReadAllText((Join-Path $install 'existing.txt')) -ne 'original' -or (Test-Path (Join-Path $install 'nested/new.txt'))){throw 'FAIL: rollback after resumed publication.'}
 
     # Foreign edits block the entire rollback preflight.
     $tx3=New-TxPath

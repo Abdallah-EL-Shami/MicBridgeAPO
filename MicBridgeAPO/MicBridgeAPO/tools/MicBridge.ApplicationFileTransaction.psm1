@@ -223,6 +223,61 @@ function New-MBApplicationFileTransaction {
         return [pscustomobject]@{Success=$true;TransactionId=$id;TransactionDirectory=$tx;FileCount=$journal.Entries.Count;State=$journal.State}
     } catch { throw }
 }
+function Resume-MBApplicationFileTransaction {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$TransactionDirectory,[Parameter(Mandatory)][string]$InstallDirectory)
+    $tx=[IO.Path]::GetFullPath($TransactionDirectory).TrimEnd('\','/')
+    $install=[IO.Path]::GetFullPath($InstallDirectory).TrimEnd('\','/')
+    $journal=Get-MBApplicationFileJournal -TransactionDirectory $tx
+    if(-not $install.Equals([string]$journal.InstallRoot,[StringComparison]::OrdinalIgnoreCase)) { throw 'Install root differs from transaction journal.' }
+    if([string]$journal.State -eq 'RolledBack') { throw 'A rolled-back application transaction cannot be resumed.' }
+    if([string]$journal.State -notin @('Staged','BackedUp','Published')) { throw 'Application transaction state cannot be resumed.' }
+
+    # Validate every staged file, backup and destination before publishing any file.
+    foreach($e in $journal.Entries) {
+        $staged=[string]$e.StagedPath
+        if(-not (Test-MBApplicationFileSafePath -Path $staged -Root (Join-Path $tx 'stage')) -or
+            -not (Test-Path -LiteralPath $staged -PathType Leaf) -or
+            (Get-MBApplicationFileHash $staged) -ne [string]$e.NewSha256) {
+            throw "Staged application file is missing or changed: $($e.RelativePath)"
+        }
+        if($e.Existed) {
+            if(-not (Test-MBApplicationFileSafePath -Path $e.BackupPath -Root (Join-Path $tx 'backup')) -or
+                -not (Test-Path -LiteralPath $e.BackupPath -PathType Leaf) -or
+                (Get-MBApplicationFileHash $e.BackupPath) -ne [string]$e.BackupSha256 -or
+                [string]$e.BackupSha256 -ne [string]$e.OriginalSha256) {
+                throw "Application backup is missing or changed: $($e.RelativePath)"
+            }
+        }
+        $dest=Join-Path $install $e.RelativePath
+        if(-not (Test-MBApplicationFileSafePath -Path $dest -Root $install)) { throw "Unsafe application destination: $($e.RelativePath)" }
+        if(Test-Path -LiteralPath $dest -PathType Leaf) {
+            $current=Get-MBApplicationFileHash $dest
+            if($current -ne [string]$e.NewSha256 -and (-not $e.Existed -or $current -ne [string]$e.OriginalSha256)) {
+                throw "Application destination changed outside this transaction: $($e.RelativePath)"
+            }
+        } elseif($e.Existed) {
+            throw "Original application destination is missing: $($e.RelativePath)"
+        }
+    }
+
+    foreach($e in $journal.Entries) {
+        $dest=Join-Path $install $e.RelativePath
+        $currentExists=Test-Path -LiteralPath $dest -PathType Leaf
+        $alreadyPublished=$false
+        if($currentExists) { $alreadyPublished=(Get-MBApplicationFileHash $dest) -eq [string]$e.NewSha256 }
+        if(-not $alreadyPublished) {
+            $parent=Split-Path -Parent $dest
+            if(-not (Test-Path -LiteralPath $parent -PathType Container)) { New-Item -ItemType Directory -Path $parent -Force -ErrorAction Stop | Out-Null }
+            Invoke-MBApplicationAtomicReplace -SourcePath $e.StagedPath -DestinationPath $dest -ExpectedSha256 $e.NewSha256
+        }
+        $e.State='Published'
+        Save-MBApplicationFileJournal -Path (Join-Path $tx 'transaction.json') -Journal $journal
+    }
+    $journal.State='Published'
+    Save-MBApplicationFileJournal -Path (Join-Path $tx 'transaction.json') -Journal $journal
+    return [pscustomobject]@{Success=$true;TransactionId=$journal.TransactionId;TransactionDirectory=$tx;FileCount=$journal.Entries.Count;State=$journal.State}
+}
 function Restore-MBApplicationFileTransaction {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$TransactionDirectory,[Parameter(Mandatory)][string]$InstallDirectory,[switch]$FaultAfterFirstRestore)
@@ -259,4 +314,4 @@ function Restore-MBApplicationFileTransaction {
     $journal.State='RolledBack'; Save-MBApplicationFileJournal -Path (Join-Path $tx 'transaction.json') -Journal $journal
     return [pscustomobject]@{Success=$true;State=$journal.State;FileCount=$journal.Entries.Count}
 }
-Export-ModuleMember -Function New-MBApplicationFileTransaction,Restore-MBApplicationFileTransaction
+Export-ModuleMember -Function New-MBApplicationFileTransaction,Resume-MBApplicationFileTransaction,Restore-MBApplicationFileTransaction
