@@ -33,21 +33,21 @@ function Set-MBApplicationTransactionAcl {
     if(-not $item.PSIsContainer -or (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
         throw 'Application transaction root must be a regular directory.'
     }
-    $security=New-Object Security.AccessControl.DirectorySecurity
+    $security=[Security.AccessControl.DirectorySecurity]::new()
     $security.SetAccessRuleProtection($true,$false)
     $principals=@(
-        New-Object Security.Principal.SecurityIdentifier('S-1-5-18'),
-        New-Object Security.Principal.SecurityIdentifier('S-1-5-32-544'),
+        [Security.Principal.SecurityIdentifier]::new('S-1-5-18'),
+        [Security.Principal.SecurityIdentifier]::new('S-1-5-32-544'),
         [Security.Principal.WindowsIdentity]::GetCurrent().User
     )
     foreach($sid in $principals) {
-        $rule=New-Object Security.AccessControl.FileSystemAccessRule($sid,[Security.AccessControl.FileSystemRights]::FullControl,[Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit',[Security.AccessControl.PropagationFlags]::None,[Security.AccessControl.AccessControlType]::Allow)
+        $rule=[Security.AccessControl.FileSystemAccessRule]::new($sid,[Security.AccessControl.FileSystemRights]::FullControl,([Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [Security.AccessControl.InheritanceFlags]::ObjectInherit),[Security.AccessControl.PropagationFlags]::None,[Security.AccessControl.AccessControlType]::Allow)
         [void]$security.AddAccessRule($rule)
     }
     Set-Acl -LiteralPath $full -AclObject $security -ErrorAction Stop
     $verified=Get-Acl -LiteralPath $full -ErrorAction Stop
     if(-not $verified.AreAccessRulesProtected) { throw 'Application transaction ACL inheritance was not disabled.' }
-    $allowed=@($verified.Access | Where-Object { $_.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow -and $_.FileSystemRights -band [Security.AccessControl.FileSystemRights]::FullControl })
+    $allowed=@($verified.Access | Where-Object { $_.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow -and (($_.FileSystemRights -band [Security.AccessControl.FileSystemRights]::FullControl) -eq [Security.AccessControl.FileSystemRights]::FullControl) })
     foreach($sid in $principals) {
         if(-not (@($allowed | Where-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value -eq $sid.Value }).Count)) {
             throw 'Application transaction ACL is missing a required trusted principal.'
