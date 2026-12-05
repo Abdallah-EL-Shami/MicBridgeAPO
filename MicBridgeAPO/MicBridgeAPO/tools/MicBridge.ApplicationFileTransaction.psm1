@@ -205,10 +205,12 @@ function Invoke-MBApplicationFileTransactionCore {
     if($plan.Count -eq 0) { throw 'Application file transaction cannot be empty.' }
     New-Item -ItemType Directory -Path $tx -ErrorAction Stop | Out-Null
     Set-MBApplicationTransactionAcl -Path $tx | Out-Null
+    Write-MBApplicationTransactionEvent -TransactionDirectory $tx -Operation 'Create' -Phase 'Initialize' -Status 'Started' -Message (\"Preparing {0} managed files.\" -f $plan.Count)
     $stage=Join-Path $tx 'stage'; $backup=Join-Path $tx 'backup'
     New-Item -ItemType Directory -Path $stage,$backup -ErrorAction Stop | Out-Null
     $entries=@()
     try {
+        Write-MBApplicationTransactionEvent -TransactionDirectory $tx -Operation 'Create' -Phase 'Stage' -Status 'Started' -Message 'Copying and verifying staged payload.'
         foreach($p in $plan) {
             $staged=Join-Path $stage $p.RelativePath
             $backupFile=Join-Path $backup $p.RelativePath
@@ -225,6 +227,8 @@ function Invoke-MBApplicationFileTransactionCore {
             }
             $entries += [pscustomobject]@{RelativePath=$p.RelativePath;StagedPath=$staged;BackupPath=$(if($p.Existed){$backupFile}else{$null});Existed=$p.Existed;OriginalSha256=$p.OriginalSha256;BackupSha256=$backupHash;NewSha256=$p.NewSha256;State='Staged'}
         }
+        Write-MBApplicationTransactionEvent -TransactionDirectory $tx -Operation 'Create' -Phase 'Stage' -Status 'Succeeded' -Message (\"Staged and hash-verified {0} files.\" -f $entries.Count)
+        Write-MBApplicationTransactionEvent -TransactionDirectory $tx -Operation 'Create' -Phase 'Backup' -Status 'Succeeded' -Message (\"Verified durable backups for {0} files.\" -f @($entries | Where-Object { $_.Existed }).Count)
         $journal=[pscustomobject]@{SchemaVersion=1;TransactionId=$id;State='Staged';InstallRoot=$install;Entries=@($entries)}
         Save-MBApplicationFileJournal -Path (Join-Path $tx 'transaction.json') -Journal $journal
         if($FaultAt -eq 'AfterStage') { throw 'Injected fault after staging.' }
@@ -235,6 +239,7 @@ function Invoke-MBApplicationFileTransactionCore {
         if($FaultAt -eq 'AfterBackup') { throw 'Injected fault after backup.' }
         foreach($e in $journal.Entries) {
             $dest=Join-Path $install $e.RelativePath
+            Write-MBApplicationTransactionEvent -TransactionDirectory $tx -Operation 'Create' -Phase 'PublishFile' -Status 'Started' -Message 'Publishing next verified file.'
             if(-not (Test-MBApplicationFileSafePath -Path $dest -Root $install)) { throw "Destination became unsafe: $($e.RelativePath)" }
             if($e.Existed) {
                 if((Get-MBApplicationFileHash $dest) -ne $e.OriginalSha256) { throw "Destination changed after snapshot: $($e.RelativePath)" }
@@ -245,9 +250,11 @@ function Invoke-MBApplicationFileTransactionCore {
                 Invoke-MBApplicationAtomicReplace -SourcePath $e.StagedPath -DestinationPath $dest -ExpectedSha256 $e.NewSha256
             }
             if((Get-MBApplicationFileHash $dest) -ne $e.NewSha256) { throw "Published file hash mismatch: $($e.RelativePath)" }
+            Write-MBApplicationTransactionEvent -TransactionDirectory $tx -Operation 'Create' -Phase 'PublishFile' -Status 'Succeeded' -Message 'File publication and destination hash verification succeeded.'
             $e.State='Published'; Save-MBApplicationFileJournal -Path (Join-Path $tx 'transaction.json') -Journal $journal
             if($FaultAt -eq 'AfterPublish') { throw 'Injected fault after file publication.' }
         }
+        Write-MBApplicationTransactionEvent -TransactionDirectory $tx -Operation 'Create' -Phase 'Publish' -Status 'Checkpoint' -Message 'All file publication checkpoints completed.'
         $journal.State='Published'; Save-MBApplicationFileJournal -Path (Join-Path $tx 'transaction.json') -Journal $journal
         return [pscustomobject]@{Success=$true;TransactionId=$id;TransactionDirectory=$tx;FileCount=$journal.Entries.Count;State=$journal.State}
     } catch { throw }
@@ -355,6 +362,7 @@ function New-MBApplicationFileTransaction {
     )
     $tx=[IO.Path]::GetFullPath($TransactionDirectory).TrimEnd('\\','/')
     try {
+        if(Test-Path -LiteralPath $tx -PathType Container) { Write-MBApplicationTransactionEvent -TransactionDirectory $tx -Operation 'Create' -Phase 'Execution' -Status 'Started' -Message 'Application file transaction requested.' }
         $result=Invoke-MBApplicationFileTransactionCore @PSBoundParameters
         Write-MBApplicationTransactionEvent -TransactionDirectory $tx -Operation 'Create' -Phase 'Publish' -Status 'Succeeded' -Message ("Published and verified {0} files." -f $result.FileCount)
         return $result
