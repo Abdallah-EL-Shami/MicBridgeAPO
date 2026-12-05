@@ -53,13 +53,42 @@ function New-MBEndpointDetachTransaction {
         throw 'Endpoint detach transaction: generated plan did not remain read-only and unauthorized.'
     }
 
-    $directory = Split-Path -Parent $JournalPath
+    $directory = Split-Path -Parent ([IO.Path]::GetFullPath($JournalPath))
     if ([string]::IsNullOrWhiteSpace($directory) -or -not (Test-Path -LiteralPath $directory -PathType Container)) {
         throw 'Endpoint detach transaction: journal directory must already exist and be protected.'
     }
+    $directoryItem = Get-Item -LiteralPath $directory -Force -ErrorAction Stop
+    if (($directoryItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw 'Endpoint detach transaction: journal directory cannot be a reparse point.'
+    }
+    if (Test-Path -LiteralPath $JournalPath) {
+        throw 'Endpoint detach transaction: journal already exists; refusing to overwrite or resume an unrelated transaction.'
+    }
     $acl = Get-Acl -LiteralPath $directory -ErrorAction Stop
-    if (-not $acl.AreAccessRulesProtected -or $acl.Owner -notmatch 'S-1-5-32-544|Administrators') {
-        throw 'Endpoint detach transaction: journal directory is not protected for Administrators and SYSTEM.'
+    $adminSid = 'S-1-5-32-544'
+    $systemSid = 'S-1-5-18'
+    $ownerSid = $null
+    try { $ownerSid = $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value } catch { }
+    if (-not $acl.AreAccessRulesProtected -or $ownerSid -ne $adminSid) {
+        throw 'Endpoint detach transaction: journal directory must have protected inheritance and the Administrators owner.'
+    }
+    $allowRules = @($acl.Access | Where-Object { $_.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow })
+    $hasAdminFullControl = $false
+    $hasSystemFullControl = $false
+    foreach ($rule in $allowRules) {
+        $sid = $null
+        try { $sid = $rule.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } catch { }
+        if ($sid -notin @($adminSid,$systemSid)) {
+            throw 'Endpoint detach transaction: journal directory grants access to an unapproved principal.'
+        }
+        if (($rule.FileSystemRights -band [Security.AccessControl.FileSystemRights]::FullControl) -ne [Security.AccessControl.FileSystemRights]::FullControl) {
+            throw 'Endpoint detach transaction: journal directory SYSTEM/Administrators rule is not FullControl.'
+        }
+        if ($sid -eq $adminSid) { $hasAdminFullControl = $true }
+        if ($sid -eq $systemSid) { $hasSystemFullControl = $true }
+    }
+    if (-not $hasAdminFullControl -or -not $hasSystemFullControl) {
+        throw 'Endpoint detach transaction: journal directory requires explicit Administrators and SYSTEM FullControl rules.'
     }
 
     Import-Module (Join-Path $PSScriptRoot 'MicBridge.RecoveryJournal.psm1') -Force -ErrorAction Stop
