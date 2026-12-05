@@ -144,7 +144,7 @@ function Invoke-MBInstallFullRollback {
             if ($mutationJournalItem.PSIsContainer -or (($mutationJournalItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
                 throw 'Rollback mutation journal must be a regular non-reparse file.'
             }
-        } elseif ($MutationTransactionId -ne [guid]::Empty) {
+        } elseif ($PSBoundParameters.ContainsKey('MutationTransactionId') -and $MutationTransactionId -ne [guid]::Empty) {
             throw 'Rollback mutation transaction identity was supplied without its journal path.'
         }
         $endpointSnapshot=Get-MBFullRollbackEndpointSnapshot -State $state -RegistryHive $RegistryHive
