@@ -66,6 +66,51 @@ try {
     Restore-MBApplicationFileTransaction -TransactionDirectory $tx -InstallDirectory $install | Out-Null
     if([IO.File]::ReadAllText((Join-Path $install 'existing.txt')) -ne 'original' -or (Test-Path (Join-Path $install 'nested/new.txt'))){throw 'FAIL: rollback did not restore original state.'}
 
+    # Fault injection at the staging and backup checkpoints must leave the install root untouched.
+    # Each interrupted transaction must retain its journal, staged payload and verified backup so recovery can resume.
+    foreach($faultCase in @(
+        [pscustomobject]@{FaultAt='AfterStage';ExpectedState='Staged'},
+        [pscustomobject]@{FaultAt='AfterBackup';ExpectedState='BackedUp'}
+    )) {
+        [IO.File]::WriteAllText((Join-Path $install 'existing.txt'),'original')
+        if(Test-Path -LiteralPath (Join-Path $install 'nested/new.txt')) { Remove-Item -LiteralPath (Join-Path $install 'nested/new.txt') -Force }
+        [IO.File]::WriteAllText((Join-Path $install 'unmanaged-sentinel.txt'),'must-remain-untouched')
+        $faultTx=New-TxPath
+        $injected=$false
+        try {
+            New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $faultTx -Files $files -FaultAt $faultCase.FaultAt | Out-Null
+        } catch { $injected=$_.Exception.Message -match ('Injected fault '+[regex]::Escape($faultCase.FaultAt)) }
+        if(-not $injected) { throw "FAIL: $($faultCase.FaultAt) fault injection did not fire." }
+        $faultJournal=Get-Content -LiteralPath (Join-Path $faultTx 'transaction.json') -Raw | ConvertFrom-Json
+        $faultBackup=Join-Path (Join-Path $faultTx 'backup') 'existing.txt'
+        $faultStage=Join-Path (Join-Path $faultTx 'stage') 'existing.txt'
+        $faultEvents=@(Get-Content -LiteralPath (Join-Path $faultTx 'events.jsonl') | ForEach-Object { $_ | ConvertFrom-Json })
+        if([string]$faultJournal.State -ne $faultCase.ExpectedState -or
+            [IO.File]::ReadAllText((Join-Path $install 'existing.txt')) -ne 'original' -or
+            (Test-Path -LiteralPath (Join-Path $install 'nested/new.txt')) -or
+            [IO.File]::ReadAllText((Join-Path $install 'unmanaged-sentinel.txt')) -ne 'must-remain-untouched' -or
+            -not (Test-Path -LiteralPath $faultStage -PathType Leaf) -or
+            -not (Test-Path -LiteralPath $faultBackup -PathType Leaf) -or
+            (Get-FileHash -LiteralPath $faultBackup -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath (Join-Path $install 'existing.txt') -Algorithm SHA256).Hash -or
+            @($faultEvents | Where-Object { $_.Status -eq 'Failed' -and $_.Operation -eq 'Create' }).Count -lt 1) {
+            throw "FAIL: $($faultCase.FaultAt) did not preserve the expected journal, durable backup, staged payload, untouched install root and failure log."
+        }
+        $faultResume=Resume-MBApplicationFileTransaction -TransactionDirectory $faultTx -InstallDirectory $install
+        if(-not $faultResume.Success -or $faultResume.State -ne 'Published' -or
+            [IO.File]::ReadAllText((Join-Path $install 'existing.txt')) -ne 'replacement' -or
+            [IO.File]::ReadAllText((Join-Path $install 'nested/new.txt')) -ne 'new-content' -or
+            [IO.File]::ReadAllText((Join-Path $install 'unmanaged-sentinel.txt')) -ne 'must-remain-untouched') {
+            throw "FAIL: recovery after $($faultCase.FaultAt) did not publish the verified payload without touching unmanaged files."
+        }
+        Restore-MBApplicationFileTransaction -TransactionDirectory $faultTx -InstallDirectory $install | Out-Null
+        if([IO.File]::ReadAllText((Join-Path $install 'existing.txt')) -ne 'original' -or
+            (Test-Path -LiteralPath (Join-Path $install 'nested/new.txt')) -or
+            [IO.File]::ReadAllText((Join-Path $install 'unmanaged-sentinel.txt')) -ne 'must-remain-untouched') {
+            throw "FAIL: rollback after recovery from $($faultCase.FaultAt) did not restore only transaction-owned files."
+        }
+    }
+    Remove-Item -LiteralPath (Join-Path $install 'unmanaged-sentinel.txt') -Force
+
     # Fault after first publish leaves a journal that can be replayed safely; recovery after interrupted publication is verified below.
     $tx2=New-TxPath
     $faulted=$false
