@@ -228,7 +228,9 @@ function Read-MBEndpointDetachJournalForResume {
         throw 'EndpointDetach resume: journal binding failed its read-only, identity, or fail-closed capability contract.'
     }
 
-    Import-Module (Join-Path $PSScriptRoot 'MicBridge.RecoveryJournal.psm1') -Force -ErrorAction Stop
+    if (-not (Get-Command -Name Read-MBRecoveryJournal -CommandType Function -ErrorAction SilentlyContinue)) {
+        throw 'EndpointDetach resume: recovery journal module must be imported by the caller before the binding-gated reader is used.'
+    }
     $stepIds = @('RestoreEndpointValues','RestoreEndpointAcl')
     $journal = Read-MBRecoveryJournal -Path $JournalPath -ExpectedOperation EndpointDetach -ExpectedDeviceId $ExpectedDeviceId -ExpectedStepIds $stepIds
     if ($journal.TransactionId -ne $ExpectedDetachTransactionId.ToString('D')) {
