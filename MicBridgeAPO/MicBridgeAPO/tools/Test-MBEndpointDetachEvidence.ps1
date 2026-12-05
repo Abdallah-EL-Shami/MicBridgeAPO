@@ -27,5 +27,51 @@ try {
     $rejected=$false
     try { Test-MBEndpointDetachEvidence -ReceiptVerification $missingDigest -BaselinePath $baselinePath -CompositeBaselinePath $compositePath -ExpectedDeviceId $device | Out-Null } catch { $rejected=$_.Exception.Message -match 'does not contain both' }
     if (-not $rejected) { throw 'FAIL: missing composite digest was not rejected.' }
+    Import-Module (Join-Path $PSScriptRoot 'MicBridge.EndpointPostInstallEvidence.psm1') -Force
+    $devicePath="SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture\$($device.ToString('B'))"
+    $fxPath="$devicePath\FxProperties"
+    $valueSnapshot=[pscustomobject]@{Exists=$true;Kind='String';Value='{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}'}
+    $expectedPost=[pscustomobject]@{
+        DeviceId=$device.ToString('D')
+        DeviceRegistryPath=$devicePath
+        FxRegistryPath=$fxPath
+        Values=[pscustomobject]@{
+            EndpointEffect=[pscustomobject]@{Exists=$false;Kind=$null;Value=$null}
+            FxAssociation=$valueSnapshot
+            CompositeFx=[pscustomobject]@{Exists=$true;Kind='MultiString';Value=@('{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}')}
+        }
+        Acl=[pscustomobject]@{DeviceKeySddl='O:SYG:SYD:AI(A;CI;KA;;;SY)';FxKeySddl='O:SYG:SYD:AI(A;CI;KA;;;SY)'}
+    }
+    $currentPost=[pscustomobject]@{
+        DeviceId=$device.ToString('D')
+        DeviceRegistryPath=$devicePath
+        FxRegistryPath=$fxPath
+        Values=[pscustomobject]@{
+            EndpointEffect=[pscustomobject]@{Exists=$false;Kind=$null;Value=$null}
+            FxAssociation=$valueSnapshot
+            CompositeFx=[pscustomobject]@{Exists=$true;Kind='MultiString';Value=@('{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}')}
+        }
+        Acl=[pscustomobject]@{DeviceKeySddl='O:SYG:SYD:AI(A;CI;KA;;;SY)';FxKeySddl='O:SYG:SYD:AI(A;CI;KA;;;SY)'}
+    }
+    $match=Compare-MBEndpointPostInstallSnapshots -ExpectedEvidence $expectedPost -CurrentSnapshot $currentPost
+    if (-not $match.PostInstallStateMatches -or $match.Differences.Count -ne 0 -or $match.OwnershipProven -or $match.IsExecutionAuthorized) { throw 'FAIL: unchanged post-install state was not accepted as read-only evidence.' }
+    $changedValue=$currentPost | ConvertTo-Json -Depth 8 | ConvertFrom-Json
+    $changedValue.Values.FxAssociation.Value='{11111111-1111-1111-1111-111111111111}'
+    $valueDiff=Compare-MBEndpointPostInstallSnapshots -ExpectedEvidence $expectedPost -CurrentSnapshot $changedValue
+    if ($valueDiff.PostInstallStateMatches -or @($valueDiff.Differences | Where-Object {$_ -eq 'RegistryValueChanged:FxAssociation'}).Count -ne 1) { throw 'FAIL: externally changed endpoint association was not detected.' }
+    $changedAcl=$currentPost | ConvertTo-Json -Depth 8 | ConvertFrom-Json
+    $changedAcl.Acl.FxKeySddl='O:SYG:SYD:(A;CI;KA;;;SY)'
+    $aclDiff=Compare-MBEndpointPostInstallSnapshots -ExpectedEvidence $expectedPost -CurrentSnapshot $changedAcl
+    if ($aclDiff.PostInstallStateMatches -or @($aclDiff.Differences | Where-Object {$_ -eq 'AclChanged:FxKeySddl'}).Count -ne 1) { throw 'FAIL: externally changed FxProperties ACL was not detected.' }
+    $missingAcl=$currentPost | ConvertTo-Json -Depth 8 | ConvertFrom-Json
+    $missingAcl.Acl.FxKeySddl=$null
+    $missingAclDiff=Compare-MBEndpointPostInstallSnapshots -ExpectedEvidence $expectedPost -CurrentSnapshot $missingAcl
+    if ($missingAclDiff.PostInstallStateMatches -or @($missingAclDiff.Differences | Where-Object {$_ -eq 'AclUnavailable:FxKeySddl'}).Count -ne 1) { throw 'FAIL: unavailable ACL did not fail closed.' }
+    $wrongPath=$currentPost | ConvertTo-Json -Depth 8 | ConvertFrom-Json
+    $wrongPath.FxRegistryPath+='\\Unexpected'
+    $rejected=$false
+    try { Compare-MBEndpointPostInstallSnapshots -ExpectedEvidence $expectedPost -CurrentSnapshot $wrongPath | Out-Null } catch { $rejected=$_.Exception.Message -match 'paths do not match' }
+    if (-not $rejected) { throw 'FAIL: evidence bound to a different Registry path was not rejected.' }
+
     Write-Host 'PASS: detach evidence digest binding, endpoint identity, and read-only rejection of missing or altered evidence.'
 } finally { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }
