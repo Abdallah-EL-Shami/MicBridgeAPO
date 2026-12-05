@@ -48,13 +48,13 @@ function Test-MBEndpointDetachEvidence {
     $composite = Get-Content -LiteralPath $CompositeBaselinePath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
     Import-Module (Join-Path $PSScriptRoot 'MicBridge.EndpointPostInstallEvidence.psm1') -Force -ErrorAction Stop
     $postInstall = Test-MBEndpointPostInstallEvidence -EvidencePath $PostInstallStatePath -ExpectedSha256 $postInstallDigest -ExpectedDeviceId $ExpectedDeviceId
+
     $receiptTransactionId = [guid]::Empty
     $receiptManifestSha256 = [string]$ReceiptVerification.ReleaseManifestSha256
     if ($ReceiptVerification.PSObject.Properties.Name -notcontains 'TransactionId' -or
         -not [guid]::TryParse([string]$ReceiptVerification.TransactionId,[ref]$receiptTransactionId) -or
         $receiptTransactionId -eq [guid]::Empty -or
         $receiptManifestSha256 -notmatch '^[A-Fa-f0-9]{64}
-    $baselineDevice = [guid]::Empty
     $compositeDevice = [guid]::Empty
     if (-not [guid]::TryParse([string]$baseline.DeviceId,[ref]$baselineDevice) -or $baselineDevice -ne $ExpectedDeviceId) {
         throw 'Detach evidence: endpoint baseline identity does not match the requested endpoint.'
@@ -102,7 +102,6 @@ Export-ModuleMember -Function Test-MBEndpointDetachEvidence
         -not [string]::Equals([string]$postInstall.Evidence.ReleaseManifestSha256,$receiptManifestSha256,[StringComparison]::OrdinalIgnoreCase)) {
         throw 'Detach evidence: post-install state is not bound to the authenticated install transaction and release manifest.'
     }
-
     $baselineDevice = [guid]::Empty
     $compositeDevice = [guid]::Empty
     if (-not [guid]::TryParse([string]$baseline.DeviceId,[ref]$baselineDevice) -or $baselineDevice -ne $ExpectedDeviceId) {
