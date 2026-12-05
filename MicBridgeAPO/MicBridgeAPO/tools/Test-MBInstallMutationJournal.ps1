@@ -11,13 +11,14 @@ try {
     $created = New-MBInstallMutationJournal -Path $journal -TransactionId $transactionId -DeviceId $deviceId
     if (-not $created.Created -or -not $created.Durable) { throw 'Mutation journal was not durably created.' }
 
-    $actionObservedIntent = $false
     $result = Invoke-MBInstallMutation -JournalPath $journal -TransactionId $transactionId -DeviceId $deviceId -Operation 'Test.Registry.Write' -Action {
-        $records = @([IO.File]::ReadAllLines($journal) | ForEach-Object { $_ | ConvertFrom-Json })
-        $actionObservedIntent = ($records.Count -eq 2 -and $records[1].State -eq 'Intent' -and $records[1].Sequence -eq 0)
+        $recordsInsideAction = @([IO.File]::ReadAllLines($journal) | ForEach-Object { $_ | ConvertFrom-Json })
+        if ($recordsInsideAction.Count -ne 2 -or $recordsInsideAction[1].State -ne 'Intent' -or $recordsInsideAction[1].Sequence -ne 0) {
+            throw 'Mutation action started before a durable Intent record was visible.'
+        }
         return 'action-result'
     }
-    if (-not $actionObservedIntent -or $result -ne 'action-result') { throw 'Mutation action ran without a durable Intent record or lost its return value.' }
+    if ($result -ne 'action-result') { throw 'Mutation action return value was not preserved.' }
 
     $records = @([IO.File]::ReadAllLines($journal) | ForEach-Object { $_ | ConvertFrom-Json })
     if ($records.Count -ne 3 -or $records[2].State -ne 'Succeeded' -or $records[2].Sequence -ne 1) {
