@@ -1,7 +1,9 @@
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'MicBridge.EndpointDetachTransaction.psm1') -Force
-Import-Module (Join-Path $PSScriptRoot 'MicBridge.RecoveryJournal.psm1') -Force
+$recoveryModule = Import-Module (Join-Path $PSScriptRoot 'MicBridge.RecoveryJournal.psm1') -Force -PassThru
+$readRecoveryJournal = $recoveryModule.ExportedFunctions['Read-MBRecoveryJournal']
+if ($null -eq $readRecoveryJournal) { throw 'FAIL: recovery journal reader was not exported by its module.' }
 
 $root = Join-Path ([IO.Path]::GetTempPath()) ('MicBridgeEndpointDetachTransaction-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $root -Force | Out-Null
@@ -22,7 +24,7 @@ try {
     if (-not $prepared.IsReadOnly -or -not $prepared.Prepared -or $prepared.ExecutionAuthorized -or $prepared.OwnershipProven) {
         throw 'FAIL: transaction preparation did not remain read-only and unauthorized.'
     }
-    $journal = Read-MBRecoveryJournal -Path $journalPath -ExpectedOperation EndpointDetach -ExpectedDeviceId $device -ExpectedStepIds @('RestoreEndpointValues','RestoreEndpointAcl')
+    $journal = & $readRecoveryJournal -Path $journalPath -ExpectedOperation EndpointDetach -ExpectedDeviceId $device -ExpectedStepIds @('RestoreEndpointValues','RestoreEndpointAcl')
     if ($journal.TransactionId -ne $transaction.ToString('D')) { throw 'FAIL: transaction identifier was not bound into the journal.' }
     if (@($journal.Steps | Where-Object { $_.State -ne 'Pending' }).Count -ne 2) { throw 'FAIL: prepared journal steps were not pending.' }
 
