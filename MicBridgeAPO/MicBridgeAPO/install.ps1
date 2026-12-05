@@ -1318,11 +1318,18 @@ if (-not (Test-Path -LiteralPath $postStateModule -PathType Leaf)) {
 Import-Module -Name $postStateModule -Force -ErrorAction Stop
 $postStatePath = Join-Path $dataDir ('endpoint-post-state-' + [guid]::NewGuid().ToString('N') + '.json')
 $postState = New-MBEndpointPostInstallEvidence -DeviceId ([guid]::Parse([string]$dev.Id)) -EvidencePath $postStatePath
+$postStatePayload = Get-Content -LiteralPath $postStatePath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+$postStatePayload | Add-Member -NotePropertyName TransactionId -NotePropertyValue ([guid]::Parse([string]$rollbackJournal.TransactionId).ToString('D')) -Force
+$postStatePayload | Add-Member -NotePropertyName ReleaseManifestSha256 -NotePropertyValue ([string]$manifestSha256).ToUpperInvariant() -Force
+[IO.File]::WriteAllText($postStatePath,(ConvertTo-Json -InputObject $postStatePayload -Depth 12),(New-Object Text.UTF8Encoding($false)))
+$postState.EvidenceSha256 = (Get-FileHash -LiteralPath $postStatePath -Algorithm SHA256 -ErrorAction Stop).Hash
+$postState.TransactionId = [guid]::Parse([string]$rollbackJournal.TransactionId).ToString('D')
+$postState.ReleaseManifestSha256 = ([string]$manifestSha256).ToUpperInvariant()
 if (-not $postState.Created -or $postState.OwnershipProven -or $postState.IsExecutionAuthorized) {
     throw 'Endpoint post-install evidence was not safely captured.'
 }
 $postStateCheck = Test-MBEndpointPostInstallEvidence -EvidencePath $postStatePath -ExpectedSha256 $postState.EvidenceSha256 -ExpectedDeviceId ([guid]::Parse([string]$dev.Id))
-if (-not $postStateCheck.EvidenceIntegrityVerified -or -not $postStateCheck.EndpointIdentityVerified -or $postStateCheck.OwnershipProven -or $postStateCheck.IsExecutionAuthorized) {
+if (-not $postStateCheck.EvidenceIntegrityVerified -or -not $postStateCheck.EndpointIdentityVerified -or [string]$postStatePayload.TransactionId -ne [guid]::Parse([string]$rollbackJournal.TransactionId).ToString('D') -or -not [string]::Equals([string]$postStatePayload.ReleaseManifestSha256,[string]$manifestSha256,[StringComparison]::OrdinalIgnoreCase) -or $postStateCheck.OwnershipProven -or $postStateCheck.IsExecutionAuthorized) {
     throw 'Endpoint post-install evidence failed independent verification.'
 }
 Write-InstallLog 'INFO' ("Endpoint post-install Registry/ACL state captured and authenticated. DeviceId='{0}'; EvidenceSha256='{1}'; ownership and execution authorization remain false." -f $dev.Id,$postState.EvidenceSha256)
