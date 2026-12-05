@@ -37,11 +37,20 @@ try {
     try { Restore-MBApplicationFileTransaction -TransactionDirectory $tx3 -InstallDirectory $install | Out-Null } catch {$blocked=$true}
     if(-not $blocked -or [IO.File]::ReadAllText((Join-Path $install 'existing.txt')) -ne 'foreign-edit' -or [IO.File]::ReadAllText((Join-Path $install 'nested/new.txt')) -ne 'new-content'){throw 'FAIL: foreign edit was overwritten or rollback was partially applied.'}
 
+    # An interruption during rollback must be safely resumable.
+    $tx5=New-TxPath
+    New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $tx5 -Files $files | Out-Null
+    $restoreInterrupted=$false
+    try { Restore-MBApplicationFileTransaction -TransactionDirectory $tx5 -InstallDirectory $install -FaultAfterFirstRestore | Out-Null } catch {$restoreInterrupted=$true}
+    if(-not $restoreInterrupted){throw 'FAIL: rollback interruption injection did not fire.'}
+    Restore-MBApplicationFileTransaction -TransactionDirectory $tx5 -InstallDirectory $install | Out-Null
+    if([IO.File]::ReadAllText((Join-Path $install 'existing.txt')) -ne 'original' -or (Test-Path (Join-Path $install 'nested/new.txt'))){throw 'FAIL: interrupted rollback could not be resumed.'}
+
     # Source hash tampering is rejected before transaction directory creation.
     $bad=New-Payload 'tampered.txt' 'actual'
     $bad.Sha256=('0'*64)
     $tx4=New-TxPath; $rejected=$false
     try { New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $tx4 -Files @($bad) | Out-Null } catch {$rejected=$true}
     if(-not $rejected -or (Test-Path $tx4)){throw 'FAIL: invalid source hash was not rejected before changes.'}
-    Write-Host 'PASS: staged hashes, durable backups, atomic publication, journal replay, foreign-edit preflight, and tamper rejection.'
+    Write-Host 'PASS: staged hashes, durable backups, same-volume atomic publication, journal replay, interrupted rollback resume, foreign-edit preflight, and tamper rejection.'
 } finally { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }

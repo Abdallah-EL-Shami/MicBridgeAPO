@@ -28,15 +28,51 @@ function Write-MBApplicationFileDurable {
     $stream=[IO.File]::Open($Path,[IO.FileMode]::Create,[IO.FileAccess]::Write,[IO.FileShare]::None)
     try { $stream.Write($Bytes,0,$Bytes.Length); $stream.Flush($true) } finally { $stream.Dispose() }
 }
+function Invoke-MBApplicationAtomicReplace {
+    param(
+        [Parameter(Mandatory)][string]$SourcePath,
+        [Parameter(Mandatory)][string]$DestinationPath,
+        [Parameter(Mandatory)][string]$ExpectedSha256
+    )
+    $destination=[IO.Path]::GetFullPath($DestinationPath)
+    $parent=[IO.Path]::GetDirectoryName($destination)
+    if(-not (Test-Path -LiteralPath $parent -PathType Container)) {
+        New-Item -ItemType Directory -Path $parent -Force -ErrorAction Stop | Out-Null
+    }
+    $temp=Join-Path $parent ('.'+[IO.Path]::GetFileName($destination)+'.'+[guid]::NewGuid().ToString('N')+'.publish')
+    $replaceBackup=$temp+'.previous'
+    try {
+        Copy-Item -LiteralPath $SourcePath -Destination $temp -ErrorAction Stop
+        $stream=[IO.File]::Open($temp,[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::Read)
+        try { $stream.Flush($true) } finally { $stream.Dispose() }
+        if((Get-MBApplicationFileHash $temp) -ne $ExpectedSha256) { throw 'Atomic publication staging hash mismatch.' }
+        if(Test-Path -LiteralPath $destination -PathType Leaf) {
+            [IO.File]::Replace($temp,$destination,$replaceBackup)
+            if(Test-Path -LiteralPath $replaceBackup) { Remove-Item -LiteralPath $replaceBackup -Force -ErrorAction Stop }
+        } elseif(Test-Path -LiteralPath $destination) {
+            throw 'Atomic publication destination is not a regular file.'
+        } else {
+            [IO.File]::Move($temp,$destination)
+        }
+        if((Get-MBApplicationFileHash $destination) -ne $ExpectedSha256) { throw 'Atomic publication destination hash mismatch.' }
+    } finally {
+        if(Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Force -ErrorAction SilentlyContinue }
+    }
+}
 function Save-MBApplicationFileJournal {
     param([Parameter(Mandatory)][string]$Path,[Parameter(Mandatory)][object]$Journal)
     $tmp=$Path+'.'+[guid]::NewGuid().ToString('N')+'.tmp'
+    $backup=$tmp+'.previous'
     $bytes=[Text.UTF8Encoding]::new($false).GetBytes((ConvertTo-Json -InputObject $Journal -Depth 12))
     try {
         Write-MBApplicationFileDurable -Path $tmp -Bytes $bytes
-        if(Test-Path -LiteralPath $Path -PathType Leaf) { [IO.File]::Replace($tmp,$Path,$null) }
-        else { [IO.File]::Move($tmp,$Path) }
-    } finally { if(Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue } }
+        if(Test-Path -LiteralPath $Path -PathType Leaf) {
+            [IO.File]::Replace($tmp,$Path,$backup)
+            if(Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Force -ErrorAction Stop }
+        } else { [IO.File]::Move($tmp,$Path) }
+    } finally {
+        if(Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+    }
 }
 function Get-MBApplicationFileJournal {
     param([Parameter(Mandatory)][string]$TransactionDirectory)
@@ -116,11 +152,11 @@ function New-MBApplicationFileTransaction {
             if(-not (Test-MBApplicationFileSafePath -Path $dest -Root $install)) { throw "Destination became unsafe: $($e.RelativePath)" }
             if($e.Existed) {
                 if((Get-MBApplicationFileHash $dest) -ne $e.OriginalSha256) { throw "Destination changed after snapshot: $($e.RelativePath)" }
-                [IO.File]::Replace($e.StagedPath,$dest,$null)
+                Invoke-MBApplicationAtomicReplace -SourcePath $e.StagedPath -DestinationPath $dest -ExpectedSha256 $e.NewSha256
             } else {
                 if(Test-Path -LiteralPath $dest) { throw "Destination appeared after snapshot: $($e.RelativePath)" }
                 $parent=Split-Path -Parent $dest; if(-not (Test-Path -LiteralPath $parent)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
-                [IO.File]::Move($e.StagedPath,$dest)
+                Invoke-MBApplicationAtomicReplace -SourcePath $e.StagedPath -DestinationPath $dest -ExpectedSha256 $e.NewSha256
             }
             if((Get-MBApplicationFileHash $dest) -ne $e.NewSha256) { throw "Published file hash mismatch: $($e.RelativePath)" }
             $e.State='Published'; Save-MBApplicationFileJournal -Path (Join-Path $tx 'transaction.json') -Journal $journal
@@ -155,10 +191,7 @@ function Restore-MBApplicationFileTransaction {
         $dest=Join-Path $install $e.RelativePath
         if($e.Existed) {
             if((Get-MBApplicationFileHash $dest) -ne $e.OriginalSha256) {
-                $tmp=$dest+'.'+[guid]::NewGuid().ToString('N')+'.restore'
-                Copy-Item -LiteralPath $e.BackupPath -Destination $tmp -ErrorAction Stop
-                if((Get-MBApplicationFileHash $tmp) -ne $e.OriginalSha256) { throw "Restore staging hash mismatch: $($e.RelativePath)" }
-                [IO.File]::Replace($tmp,$dest,$null)
+                Invoke-MBApplicationAtomicReplace -SourcePath $e.BackupPath -DestinationPath $dest -ExpectedSha256 $e.OriginalSha256
             }
         } elseif(Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Force -ErrorAction Stop }
         $e.State='Restored'; $restored++; Save-MBApplicationFileJournal -Path (Join-Path $tx 'transaction.json') -Journal $journal
