@@ -1328,6 +1328,7 @@ function Refresh-Devices {
                             Write-UiLog -Stage 'DeviceSelection.AutoDeselect' -Outcome 'SELECTION_ONLY' -Detail ('previousEndpointId="{0}" newEndpointId="{1}" reason="single-selection transition; detach must not run"' -f ($previousEndpointId -replace '"','\"'),($changedEndpointId -replace '"','\"'))
                             $script:suppressSelectionEvents = $true
                             try { $existingCard.CheckBox.Checked = $false } finally { $script:suppressSelectionEvents = $false }
+                            Set-DeviceCardSelectionVisual -Card $existingCard.CheckBox.Parent -Selected $false
                         }
                     }
                     [void]$script:selectedIds.Clear()
@@ -1644,12 +1645,18 @@ function Get-MBEndpointMicBridgePresence([string]$EndpointId) {
             return [pscustomobject]@{ State='Absent'; Detail='Selected endpoint has no FxProperties key.' }
         }
         $valueName = '{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},15'
-        $item = Get-ItemProperty -LiteralPath $fxKey -Name $valueName -ErrorAction SilentlyContinue
-        $property = if ($null -ne $item) { $item.PSObject.Properties[$valueName] } else { $null }
-        if ($null -eq $property) {
+        $fxRegistryKey = Get-Item -LiteralPath $fxKey -ErrorAction Stop
+        $valueNames = @($fxRegistryKey.GetValueNames())
+        if (-not @($valueNames | Where-Object { [string]::Equals([string]$_,$valueName,[StringComparison]::OrdinalIgnoreCase) }).Count) {
             return [pscustomobject]@{ State='Absent'; Detail='Selected endpoint has no CompositeFX value.' }
         }
-        $matches = @($property.Value | Where-Object { [string]::Equals([string]$_,'{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}',[StringComparison]::OrdinalIgnoreCase) })
+        $valueKind = $fxRegistryKey.GetValueKind($valueName)
+        if ($valueKind -ne [Microsoft.Win32.RegistryValueKind]::MultiString) {
+            return [pscustomobject]@{ State='Unknown'; Detail=('CompositeFX registry type is unexpected: {0}.' -f $valueKind) }
+        }
+        $valueData = @($fxRegistryKey.GetValue($valueName,$null,[Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames))
+        $matches = @($valueData | Where-Object { [string]::Equals([string]$_,'{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}',[StringComparison]::OrdinalIgnoreCase) })
+        $fxRegistryKey.Close()
         if ($matches.Count -gt 0) {
             return [pscustomobject]@{ State='Present'; Detail=('MicBridge CLSID is present in CompositeFX ({0} occurrence(s)).' -f $matches.Count) }
         }
