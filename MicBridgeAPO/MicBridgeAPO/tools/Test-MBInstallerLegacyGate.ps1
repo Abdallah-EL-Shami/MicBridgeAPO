@@ -26,7 +26,7 @@ if ($auditPathsStart -lt 0 -or $auditPathsEnd -le $auditPathsStart) {
     throw 'FAIL: verified source-relative audit path list is missing.'
 }
 $auditPathsBlock = $source.Substring($auditPathsStart,$auditPathsEnd-$auditPathsStart)
-foreach ($required in @("([string]$_.RelativePath).Replace('','/')", "@('install-manifest.json','install-manifest.p7s')")) {
+foreach ($required in @('$_.RelativePath','Replace(','install-manifest.json','install-manifest.p7s')) {
     if (-not $auditPathsBlock.Contains($required)) {
         throw "FAIL: signed payload audit paths must be derived from verified package-relative paths: $required"
     }
