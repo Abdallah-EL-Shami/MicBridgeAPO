@@ -120,9 +120,12 @@ if ($parseErrors.Count -gt 0) { throw "Windows PowerShell 5.1 parser rejected no
     }
     if ($managerText -notmatch 'function Update-StatusWindow' -or
         $managerText -notmatch '\$script:lastVerificationResult = \$result' -or
-        $managerText -notmatch 'حالة APO: لم يتم تطبيقه أو تأكيد تشغيله' -or
+        $managerText -notmatch 'حالة APO: غير مؤكد حالياً؛ لا يوجد تأكيد حديث لهذا الميكروفون' -or
+        $managerText -notmatch 'حالة APO: جارٍ إعادة قراءة ربط الجهاز؛ لم يصدر تأكيد جديد بعد' -or
+        $managerText -notmatch 'حالة APO: آخر تأكيد كان قبل انقطاع الميكروفون؛ يلزم فحص جديد عند عودته' -or
+        $managerText -notmatch 'حالة APO: تم تطبيقه وتأكيد ربطه بالجهاز المحدد' -or
         $managerText -notmatch '\$statusTab[.]Controls[.]Add') {
-        throw 'Unified status tab must retain endpoint verification and actual APO processing status.'
+        throw 'Unified status tab must retain current, verifying, disconnected, and confirmed APO binding states.'
     }
     if ($managerText -notmatch 'Update-StatusWindow' -or
         $managerText -notmatch '\$statusTab[.]Controls[.]Add\(\$p\)') {
