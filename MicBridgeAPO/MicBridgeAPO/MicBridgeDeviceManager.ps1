@@ -393,6 +393,7 @@ $script:deviceCards = @()
 $script:suppressSelectionEvents = $false
 $script:cachedDevices = @()
 $script:lastDeviceSnapshotSignature = $null
+$script:lastDeviceWatchActiveIds = $null
 $script:lastDeviceWatchError = $null
 $script:lastVerificationResult = $null
 $script:lastApplyResult = $null
@@ -2639,9 +2640,26 @@ $deviceWatchTimer.Add_Tick({
     try {
         $snapshot = @([MicBridge.DeviceDiscovery]::GetCaptureEndpoints(0xF))
         $signature = Get-MBDeviceSnapshotSignature -Devices $snapshot
+        $currentActiveIds = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+        foreach ($endpoint in @($snapshot | Where-Object { [uint32]$_.State -eq 1 })) {
+            [void]$currentActiveIds.Add([string]$endpoint.Id)
+        }
         $script:lastDeviceWatchError = $null
-        if ($null -eq $script:lastDeviceSnapshotSignature -or
-            -not [string]::Equals([string]$script:lastDeviceSnapshotSignature,$signature,[StringComparison]::Ordinal)) {
+        if ($null -eq $script:lastDeviceWatchActiveIds) {
+            # Establish a baseline on the first poll; startup enumeration is not a hot-plug event.
+            $script:lastDeviceWatchActiveIds = $currentActiveIds
+        } elseif (-not [string]::Equals([string]$script:lastDeviceSnapshotSignature,$signature,[StringComparison]::Ordinal)) {
+            foreach ($previousId in @($script:lastDeviceWatchActiveIds)) {
+                if (-not $currentActiveIds.Contains([string]$previousId) -and $script:selectedIds.Contains([string]$previousId)) {
+                    Write-UiLog -Stage 'DeviceDisconnected' -Outcome 'DETECTED' -Detail ('endpointId="{0}" source="periodic-device-watch" registryChanged=false' -f ([string]$previousId -replace '"','\"'))
+                }
+            }
+            foreach ($currentId in @($currentActiveIds)) {
+                if (-not $script:lastDeviceWatchActiveIds.Contains([string]$currentId) -and $script:selectedIds.Contains([string]$currentId)) {
+                    Write-UiLog -Stage 'DeviceReconnected' -Outcome 'DETECTED' -Detail ('endpointId="{0}" source="periodic-device-watch" registryChanged=false' -f ([string]$currentId -replace '"','\"'))
+                }
+            }
+            $script:lastDeviceWatchActiveIds = $currentActiveIds
             Write-UiLog -Stage 'DeviceWatch.InventoryChanged' -Outcome 'REFRESH' -Detail ('previousSignatureKnown={0} endpointCount={1}' -f ($null -ne $script:lastDeviceSnapshotSignature),$snapshot.Count)
             Refresh-Devices
         }
