@@ -2646,8 +2646,10 @@ $deviceWatchTimer.Add_Tick({
         }
         $script:lastDeviceWatchError = $null
         if ($null -eq $script:lastDeviceWatchActiveIds) {
-            # Establish a baseline on the first poll; startup enumeration is not a hot-plug event.
+            # Establish both baselines on the first poll; startup enumeration is not a hot-plug event.
             $script:lastDeviceWatchActiveIds = $currentActiveIds
+            $script:lastDeviceSnapshotSignature = $signature
+            Write-UiLog -Stage 'DeviceWatch.Baseline' -Outcome 'ESTABLISHED' -Detail ('endpointCount={0}; activeCount={1}; registryChanged=false' -f $snapshot.Count,$currentActiveIds.Count)
         } elseif (-not [string]::Equals([string]$script:lastDeviceSnapshotSignature,$signature,[StringComparison]::Ordinal)) {
             foreach ($previousId in @($script:lastDeviceWatchActiveIds)) {
                 if (-not $currentActiveIds.Contains([string]$previousId) -and $script:selectedIds.Contains([string]$previousId)) {
