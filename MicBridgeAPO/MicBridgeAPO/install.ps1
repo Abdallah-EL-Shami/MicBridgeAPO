@@ -1311,6 +1311,7 @@ Write-InstallLog 'INFO' 'Restarting Audiosrv.'
 Restart-Service -Name Audiosrv -Force
 Write-InstallLog 'INFO' 'Audio service restart completed.'
 
+$manifestSha256 = (Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256 -ErrorAction Stop).Hash
 $postStateModule = Join-Path $PSScriptRoot 'tools\MicBridge.EndpointPostInstallEvidence.psm1'
 if (-not (Test-Path -LiteralPath $postStateModule -PathType Leaf)) {
     throw "Endpoint post-install evidence module is missing: $postStateModule"
@@ -1353,7 +1354,6 @@ foreach ($name in @('MicBridgeAPO.dll','MicBridgeUI.ps1','MicBridgeUI.bat','unin
     })
 }
 $receiptPath = Join-Path $dataDir ('install-transaction-' + [guid]::NewGuid().ToString('N') + '.receipt')
-$manifestSha256 = (Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256 -ErrorAction Stop).Hash
 $baselineSha256 = (Get-FileHash -LiteralPath $backupFile -Algorithm SHA256 -ErrorAction Stop).Hash
 $compositeBaselineSha256 = (Get-FileHash -LiteralPath $compositeBackupFile -Algorithm SHA256 -ErrorAction Stop).Hash
 $receiptResult = New-MBInstallTransactionReceipt -ReceiptPath $receiptPath -InstallRoot $installDir -ProductVersion $verifiedPackage.ProductVersion -ReleaseManifestSha256 $manifestSha256 -BaselineEvidenceSha256 $baselineSha256 -CompositeBaselineEvidenceSha256 $compositeBaselineSha256 -PostInstallStateEvidenceSha256 $postState.EvidenceSha256 -SignerThumbprint $verifiedPackage.SignerThumbprint -TransactionId ([guid]::Parse([string]$rollbackJournal.TransactionId)) -ReleaseManifestTransactionId ([guid]::Parse([string]$verifiedPackage.InstallTransactionId)) -InstalledFiles @($receiptFiles.ToArray())
