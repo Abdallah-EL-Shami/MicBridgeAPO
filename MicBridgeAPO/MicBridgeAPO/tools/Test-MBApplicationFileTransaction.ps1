@@ -1,0 +1,47 @@
+$ErrorActionPreference='Stop'
+Set-StrictMode -Version Latest
+Import-Module (Join-Path $PSScriptRoot 'MicBridge.ApplicationFileTransaction.psm1') -Force
+$root=Join-Path ([IO.Path]::GetTempPath()) ('MBApplicationFileTx-'+[guid]::NewGuid().ToString('N'))
+$src=Join-Path $root 'source'; $install=Join-Path $root 'install'
+New-Item -ItemType Directory -Path $src,$install -Force | Out-Null
+function New-TxPath { Join-Path $root ('application-files-'+[guid]::NewGuid().ToString()) }
+function New-Payload {
+    param([string]$Name,[string]$Text)
+    $p=Join-Path $src $Name; $d=Split-Path -Parent $p
+    if(-not(Test-Path $d)){New-Item -ItemType Directory -Path $d -Force|Out-Null}
+    [IO.File]::WriteAllText($p,$Text)
+    return [pscustomobject]@{RelativePath=$Name;Sha256=(Get-FileHash $p -Algorithm SHA256).Hash}
+}
+try {
+    [IO.File]::WriteAllText((Join-Path $install 'existing.txt'),'original')
+    $files=@((New-Payload 'existing.txt' 'replacement'),(New-Payload 'nested/new.txt' 'new-content'))
+    $tx=New-TxPath
+    $r=New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $tx -Files $files
+    if(-not $r.Success -or [IO.File]::ReadAllText((Join-Path $install 'existing.txt')) -ne 'replacement' -or [IO.File]::ReadAllText((Join-Path $install 'nested/new.txt')) -ne 'new-content'){throw 'FAIL: publish and hash verification.'}
+    Restore-MBApplicationFileTransaction -TransactionDirectory $tx -InstallDirectory $install | Out-Null
+    if([IO.File]::ReadAllText((Join-Path $install 'existing.txt')) -ne 'original' -or (Test-Path (Join-Path $install 'nested/new.txt'))){throw 'FAIL: rollback did not restore original state.'}
+
+    # Fault after first publish leaves a journal that can be replayed safely.
+    $tx2=New-TxPath
+    $faulted=$false
+    try { New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $tx2 -Files $files -FaultAt AfterPublish | Out-Null } catch {$faulted=$true}
+    if(-not $faulted){throw 'FAIL: publication fault injection did not fire.'}
+    Restore-MBApplicationFileTransaction -TransactionDirectory $tx2 -InstallDirectory $install | Out-Null
+    if([IO.File]::ReadAllText((Join-Path $install 'existing.txt')) -ne 'original' -or (Test-Path (Join-Path $install 'nested/new.txt'))){throw 'FAIL: recovery after interrupted publication.'}
+
+    # Foreign edits block the entire rollback preflight.
+    $tx3=New-TxPath
+    New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $tx3 -Files $files | Out-Null
+    [IO.File]::WriteAllText((Join-Path $install 'existing.txt'),'foreign-edit')
+    $blocked=$false
+    try { Restore-MBApplicationFileTransaction -TransactionDirectory $tx3 -InstallDirectory $install | Out-Null } catch {$blocked=$true}
+    if(-not $blocked -or [IO.File]::ReadAllText((Join-Path $install 'existing.txt')) -ne 'foreign-edit' -or [IO.File]::ReadAllText((Join-Path $install 'nested/new.txt')) -ne 'new-content'){throw 'FAIL: foreign edit was overwritten or rollback was partially applied.'}
+
+    # Source hash tampering is rejected before transaction directory creation.
+    $bad=New-Payload 'tampered.txt' 'actual'
+    $bad.Sha256=('0'*64)
+    $tx4=New-TxPath; $rejected=$false
+    try { New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $tx4 -Files @($bad) | Out-Null } catch {$rejected=$true}
+    if(-not $rejected -or (Test-Path $tx4)){throw 'FAIL: invalid source hash was not rejected before changes.'}
+    Write-Host 'PASS: staged hashes, durable backups, atomic publication, journal replay, foreign-edit preflight, and tamper rejection.'
+} finally { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }

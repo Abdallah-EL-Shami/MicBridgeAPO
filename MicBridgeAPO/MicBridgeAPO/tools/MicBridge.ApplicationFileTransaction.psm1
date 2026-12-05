@@ -1,0 +1,170 @@
+Set-StrictMode -Version Latest
+
+function Get-MBApplicationFileHash {
+    param([Parameter(Mandatory)][string]$Path)
+    return (Get-FileHash -LiteralPath $Path -Algorithm SHA256 -ErrorAction Stop).Hash.ToUpperInvariant()
+}
+function Test-MBApplicationFileSafePath {
+    param([Parameter(Mandatory)][string]$Path,[Parameter(Mandatory)][string]$Root)
+    try {
+        $full=[IO.Path]::GetFullPath($Path)
+        $base=[IO.Path]::GetFullPath($Root).TrimEnd('\','/')+[IO.Path]::DirectorySeparatorChar
+        if(-not $full.StartsWith($base,[StringComparison]::OrdinalIgnoreCase)) { return $false }
+        $current=$full
+        while($current.StartsWith($base,[StringComparison]::OrdinalIgnoreCase)) {
+            if(Test-Path -LiteralPath $current) {
+                $item=Get-Item -LiteralPath $current -Force -ErrorAction Stop
+                if(($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { return $false }
+            }
+            $parent=[IO.Directory]::GetParent($current)
+            if($null -eq $parent) { break }
+            $current=$parent.FullName
+        }
+        return $true
+    } catch { return $false }
+}
+function Write-MBApplicationFileDurable {
+    param([Parameter(Mandatory)][string]$Path,[Parameter(Mandatory)][byte[]]$Bytes)
+    $stream=[IO.File]::Open($Path,[IO.FileMode]::Create,[IO.FileAccess]::Write,[IO.FileShare]::None)
+    try { $stream.Write($Bytes,0,$Bytes.Length); $stream.Flush($true) } finally { $stream.Dispose() }
+}
+function Save-MBApplicationFileJournal {
+    param([Parameter(Mandatory)][string]$Path,[Parameter(Mandatory)][object]$Journal)
+    $tmp=$Path+'.'+[guid]::NewGuid().ToString('N')+'.tmp'
+    $bytes=[Text.UTF8Encoding]::new($false).GetBytes((ConvertTo-Json -InputObject $Journal -Depth 12))
+    try {
+        Write-MBApplicationFileDurable -Path $tmp -Bytes $bytes
+        if(Test-Path -LiteralPath $Path -PathType Leaf) { [IO.File]::Replace($tmp,$Path,$null) }
+        else { [IO.File]::Move($tmp,$Path) }
+    } finally { if(Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue } }
+}
+function Get-MBApplicationFileJournal {
+    param([Parameter(Mandatory)][string]$TransactionDirectory)
+    $tx=[IO.Path]::GetFullPath($TransactionDirectory)
+    if([IO.Path]::GetFileName($tx) -notmatch '^application-files-[A-Fa-f0-9-]{36}$') { throw 'Transaction directory name is not application-transaction-owned.' }
+    $path=Join-Path $tx 'transaction.json'
+    if(-not (Test-Path -LiteralPath $path -PathType Leaf) -or -not (Test-MBApplicationFileSafePath -Path $path -Root $tx)) { throw 'Application file transaction journal is missing or unsafe.' }
+    $j=Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
+    if($j.SchemaVersion -ne 1 -or [string]$j.TransactionId -ne [IO.Path]::GetFileName($tx).Substring(18)) { throw 'Application file transaction identity or schema is invalid.' }
+    return $j
+}
+function New-MBApplicationFileTransaction {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$SourceDirectory,
+        [Parameter(Mandatory)][string]$InstallDirectory,
+        [Parameter(Mandatory)][string]$TransactionDirectory,
+        [Parameter(Mandatory)][object[]]$Files,
+        [ValidateSet('AfterStage','AfterBackup','AfterPublish')][string]$FaultAt
+    )
+    $source=[IO.Path]::GetFullPath($SourceDirectory).TrimEnd('\','/')
+    $install=[IO.Path]::GetFullPath($InstallDirectory).TrimEnd('\','/')
+    $tx=[IO.Path]::GetFullPath($TransactionDirectory).TrimEnd('\','/')
+    $id=[IO.Path]::GetFileName($tx).Substring(18)
+    if([IO.Path]::GetFileName($tx) -notmatch '^application-files-[A-Fa-f0-9-]{36}$' -or $id -notmatch '^[A-Fa-f0-9-]{36}$') { throw 'Invalid application transaction directory.' }
+    if(-not (Test-Path -LiteralPath $source -PathType Container) -or -not (Test-Path -LiteralPath $install -PathType Container)) { throw 'Source and install directories must already exist.' }
+    if(Test-Path -LiteralPath $tx) { throw 'Transaction directory already exists.' }
+    $seen=@{}
+    $plan=@()
+    foreach($f in $Files) {
+        $rel=[string]$f.RelativePath
+        if([string]::IsNullOrWhiteSpace($rel) -or $rel.Contains(':') -or $rel.StartsWith('/') -or $rel.StartsWith('\') -or $rel -match '(^|[\\/])[.][.]([\\/]|$)' -or $rel -match '[*?]') { throw "Unsafe relative payload path: $rel" }
+        $key=$rel.Replace('/','\').ToLowerInvariant()
+        if($seen.ContainsKey($key)) { throw "Duplicate payload path: $rel" }; $seen[$key]=$true
+        $src=Join-Path $source $rel
+        if(-not (Test-MBApplicationFileSafePath -Path $src -Root $source) -or -not (Test-Path -LiteralPath $src -PathType Leaf)) { throw "Payload file is missing or unsafe: $rel" }
+        $hash=Get-MBApplicationFileHash $src
+        if([string]$f.Sha256 -notmatch '^[A-Fa-f0-9]{64}$' -or $hash -ne ([string]$f.Sha256).ToUpperInvariant()) { throw "Payload hash mismatch: $rel" }
+        $dest=Join-Path $install $rel
+        if(-not (Test-MBApplicationFileSafePath -Path $dest -Root $install)) { throw "Install destination traverses a reparse point: $rel" }
+        $exists=Test-Path -LiteralPath $dest
+        if($exists -and -not (Test-Path -LiteralPath $dest -PathType Leaf)) { throw "Install destination is not a regular file: $rel" }
+        $plan += [pscustomobject]@{RelativePath=$rel;Source=$src;NewSha256=$hash;Existed=$exists;OriginalSha256=$(if($exists){Get-MBApplicationFileHash $dest}else{$null})}
+    }
+    if($plan.Count -eq 0) { throw 'Application file transaction cannot be empty.' }
+    New-Item -ItemType Directory -Path $tx -ErrorAction Stop | Out-Null
+    $stage=Join-Path $tx 'stage'; $backup=Join-Path $tx 'backup'
+    New-Item -ItemType Directory -Path $stage,$backup -ErrorAction Stop | Out-Null
+    $entries=@()
+    try {
+        foreach($p in $plan) {
+            $staged=Join-Path $stage $p.RelativePath
+            $backupFile=Join-Path $backup $p.RelativePath
+            $parent=Split-Path -Parent $staged; if(-not (Test-Path -LiteralPath $parent)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
+            $parent=Split-Path -Parent $backupFile; if(-not (Test-Path -LiteralPath $parent)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
+            Copy-Item -LiteralPath $p.Source -Destination $staged -ErrorAction Stop
+            if((Get-MBApplicationFileHash $staged) -ne $p.NewSha256) { throw "Staged payload hash mismatch: $($p.RelativePath)" }
+            $backupHash=$null
+            if($p.Existed) {
+                Copy-Item -LiteralPath (Join-Path $install $p.RelativePath) -Destination $backupFile -ErrorAction Stop
+                $backupHash=Get-MBApplicationFileHash $backupFile
+                if($backupHash -ne $p.OriginalSha256) { throw "Durable backup hash mismatch: $($p.RelativePath)" }
+                $stream=[IO.File]::Open($backupFile,[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::Read); try{$stream.Flush($true)}finally{$stream.Dispose()}
+            }
+            $entries += [pscustomobject]@{RelativePath=$p.RelativePath;StagedPath=$staged;BackupPath=$(if($p.Existed){$backupFile}else{$null});Existed=$p.Existed;OriginalSha256=$p.OriginalSha256;BackupSha256=$backupHash;NewSha256=$p.NewSha256;State='Staged'}
+        }
+        $journal=[pscustomobject]@{SchemaVersion=1;TransactionId=$id;State='Staged';InstallRoot=$install;Entries=@($entries)}
+        Save-MBApplicationFileJournal -Path (Join-Path $tx 'transaction.json') -Journal $journal
+        if($FaultAt -eq 'AfterStage') { throw 'Injected fault after staging.' }
+        foreach($e in $journal.Entries) {
+            if($e.Existed -and $e.BackupSha256 -ne $e.OriginalSha256) { throw "Backup verification failed: $($e.RelativePath)" }
+        }
+        $journal.State='BackedUp'; Save-MBApplicationFileJournal -Path (Join-Path $tx 'transaction.json') -Journal $journal
+        if($FaultAt -eq 'AfterBackup') { throw 'Injected fault after backup.' }
+        foreach($e in $journal.Entries) {
+            $dest=Join-Path $install $e.RelativePath
+            if(-not (Test-MBApplicationFileSafePath -Path $dest -Root $install)) { throw "Destination became unsafe: $($e.RelativePath)" }
+            if($e.Existed) {
+                if((Get-MBApplicationFileHash $dest) -ne $e.OriginalSha256) { throw "Destination changed after snapshot: $($e.RelativePath)" }
+                [IO.File]::Replace($e.StagedPath,$dest,$null)
+            } else {
+                if(Test-Path -LiteralPath $dest) { throw "Destination appeared after snapshot: $($e.RelativePath)" }
+                $parent=Split-Path -Parent $dest; if(-not (Test-Path -LiteralPath $parent)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
+                [IO.File]::Move($e.StagedPath,$dest)
+            }
+            if((Get-MBApplicationFileHash $dest) -ne $e.NewSha256) { throw "Published file hash mismatch: $($e.RelativePath)" }
+            $e.State='Published'; Save-MBApplicationFileJournal -Path (Join-Path $tx 'transaction.json') -Journal $journal
+            if($FaultAt -eq 'AfterPublish') { throw 'Injected fault after file publication.' }
+        }
+        $journal.State='Published'; Save-MBApplicationFileJournal -Path (Join-Path $tx 'transaction.json') -Journal $journal
+        return [pscustomobject]@{Success=$true;TransactionId=$id;TransactionDirectory=$tx;FileCount=$journal.Entries.Count;State=$journal.State}
+    } catch { throw }
+}
+function Restore-MBApplicationFileTransaction {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$TransactionDirectory,[Parameter(Mandatory)][string]$InstallDirectory,[switch]$FaultAfterFirstRestore)
+    $tx=[IO.Path]::GetFullPath($TransactionDirectory).TrimEnd('\','/')
+    $install=[IO.Path]::GetFullPath($InstallDirectory).TrimEnd('\','/')
+    $journal=Get-MBApplicationFileJournal -TransactionDirectory $tx
+    if(-not $install.Equals([string]$journal.InstallRoot,[StringComparison]::OrdinalIgnoreCase)) { throw 'Install root differs from transaction journal.' }
+    # Complete preflight before the first write: foreign edits and damaged backups block all rollback.
+    foreach($e in $journal.Entries) {
+        $dest=Join-Path $install $e.RelativePath
+        if(-not (Test-MBApplicationFileSafePath -Path $dest -Root $install)) { throw "Unsafe rollback destination: $($e.RelativePath)" }
+        if(Test-Path -LiteralPath $dest) {
+            if(-not (Test-Path -LiteralPath $dest -PathType Leaf)) { throw "Rollback destination is not a regular file: $($e.RelativePath)" }
+            $h=Get-MBApplicationFileHash $dest
+            if($h -ne $e.NewSha256 -and (-not $e.Existed -or $h -ne $e.OriginalSha256)) { throw "Foreign destination change; refusing rollback: $($e.RelativePath)" }
+        } elseif($e.Existed) { throw "Original destination unexpectedly missing: $($e.RelativePath)" }
+        if($e.Existed) {
+            if(-not (Test-MBApplicationFileSafePath -Path $e.BackupPath -Root (Join-Path $tx 'backup')) -or (Get-MBApplicationFileHash $e.BackupPath) -ne $e.BackupSha256) { throw "Backup missing, unsafe or corrupt: $($e.RelativePath)" }
+        }
+    }
+    $restored=0
+    foreach($e in @($journal.Entries)[($journal.Entries.Count-1)..0]) {
+        $dest=Join-Path $install $e.RelativePath
+        if($e.Existed) {
+            if((Get-MBApplicationFileHash $dest) -ne $e.OriginalSha256) {
+                $tmp=$dest+'.'+[guid]::NewGuid().ToString('N')+'.restore'
+                Copy-Item -LiteralPath $e.BackupPath -Destination $tmp -ErrorAction Stop
+                if((Get-MBApplicationFileHash $tmp) -ne $e.OriginalSha256) { throw "Restore staging hash mismatch: $($e.RelativePath)" }
+                [IO.File]::Replace($tmp,$dest,$null)
+            }
+        } elseif(Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Force -ErrorAction Stop }
+        $e.State='Restored'; $restored++; Save-MBApplicationFileJournal -Path (Join-Path $tx 'transaction.json') -Journal $journal
+        if($FaultAfterFirstRestore -and $restored -eq 1) { throw 'Injected fault after first restore.' }
+    }
+    $journal.State='RolledBack'; Save-MBApplicationFileJournal -Path (Join-Path $tx 'transaction.json') -Journal $journal
+    return [pscustomobject]@{Success=$true;State=$journal.State;FileCount=$journal.Entries.Count}
+}
+Export-ModuleMember -Function New-MBApplicationFileTransaction,Restore-MBApplicationFileTransaction

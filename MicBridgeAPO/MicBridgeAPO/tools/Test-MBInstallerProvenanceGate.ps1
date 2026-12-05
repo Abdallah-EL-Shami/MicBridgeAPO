@@ -7,9 +7,11 @@ $lifecycleModulePath = Join-Path $repoRoot 'MicBridgeAPO/MicBridgeAPO/tools/MicB
 $receiptModulePath = Join-Path $repoRoot 'MicBridgeAPO/MicBridgeAPO/tools/MicBridge.InstallTransactionReceipt.psm1'
 $applicationReceiptModulePath = Join-Path $repoRoot 'MicBridgeAPO/MicBridgeAPO/tools/MicBridge.ApplicationInstallReceipt.psm1'
 $applicationReceiptTestPath = Join-Path $repoRoot 'MicBridgeAPO/MicBridgeAPO/tools/Test-MBApplicationInstallReceipt.ps1'
+$applicationFileTransactionPath = Join-Path $repoRoot 'MicBridgeAPO/MicBridgeAPO/tools/MicBridge.ApplicationFileTransaction.psm1'
+$applicationFileTransactionTestPath = Join-Path $repoRoot 'MicBridgeAPO/MicBridgeAPO/tools/Test-MBApplicationFileTransaction.ps1'
 $buildWorkflowPath = Join-Path $repoRoot '.github/workflows/build.yml'
 $releaseWorkflowPath = Join-Path $repoRoot '.github/workflows/signed-release.yml'
-foreach ($path in @($installerPath,$buildWorkflowPath,$releaseWorkflowPath,$lifecycleModulePath,$receiptModulePath,$applicationReceiptModulePath,$applicationReceiptTestPath)) {
+foreach ($path in @($installerPath,$buildWorkflowPath,$releaseWorkflowPath,$lifecycleModulePath,$receiptModulePath,$applicationReceiptModulePath,$applicationReceiptTestPath,$applicationFileTransactionPath,$applicationFileTransactionTestPath)) {
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Required provenance integration file is missing: $path" }
 }
 $installer = Get-Content -LiteralPath $installerPath -Raw
@@ -90,6 +92,16 @@ foreach ($required in @('wrongSignerRejected','wrongManifestHashRejected','fileT
 if (-not $installer.Contains('pending-file-cleanup.json')) { throw 'FAIL: installer must persist deferred cleanup records outside the transaction snapshot.' }
 foreach ($required in @('Get-MBInstallerCleanupCandidate','ReparsePoint','OrdinalIgnoreCase','ExpectedSha256','Invoke-MBInstallerPendingFileCleanup')) {
     if (-not $moduleText.Contains($required)) { throw "FAIL: installer file lifecycle safety invariant is missing: $required" }
+}
+
+
+$applicationFileTransactionText = Get-Content -LiteralPath $applicationFileTransactionPath -Raw
+$applicationFileTransactionTestText = Get-Content -LiteralPath $applicationFileTransactionTestPath -Raw
+foreach ($required in @('New-MBApplicationFileTransaction','Restore-MBApplicationFileTransaction','Get-FileHash','Flush($true)','File]::Replace','Foreign destination change','SchemaVersion=1')) {
+    if (-not $applicationFileTransactionText.Contains($required)) { throw "FAIL: application file transaction safety invariant is missing: $required" }
+}
+foreach ($required in @('AfterPublish','foreign-edit','tampered.txt','durable backups','recovery after interrupted publication')) {
+    if (-not $applicationFileTransactionTestText.Contains($required)) { throw "FAIL: application file transaction test omits required fault/security case: $required" }
 }
 
 $rollbackInventoryIndex = $installer.IndexOf('$completedRollbackTransactionIds = [Collections.Generic.HashSet[string]]::new',[StringComparison]::Ordinal)
