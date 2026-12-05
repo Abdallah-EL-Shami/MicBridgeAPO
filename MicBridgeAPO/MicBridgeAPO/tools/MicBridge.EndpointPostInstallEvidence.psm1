@@ -100,6 +100,10 @@ function Compare-MBEndpointPostInstallSnapshots {
         throw 'Post-install comparison: evidence Registry paths do not match the authenticated endpoint identity.'
     }
     if (-not [string]::Equals([string]$CurrentSnapshot.DeviceId,$deviceId.ToString('D'),[StringComparison]::OrdinalIgnoreCase)) { throw 'Post-install comparison: current snapshot endpoint identity mismatch.' }
+    if (-not [string]::Equals([string]$CurrentSnapshot.DeviceRegistryPath,$expectedDevicePath,[StringComparison]::OrdinalIgnoreCase) -or
+        -not [string]::Equals([string]$CurrentSnapshot.FxRegistryPath,$expectedFxPath,[StringComparison]::OrdinalIgnoreCase)) {
+        throw 'Post-install comparison: current snapshot Registry paths do not match the authenticated endpoint identity.'
+    }
     foreach ($name in @('EndpointEffect','FxAssociation','CompositeFx')) {
         if ($ExpectedEvidence.Values.PSObject.Properties.Name -notcontains $name -or $CurrentSnapshot.Values.PSObject.Properties.Name -notcontains $name) {
             $differences.Add("RegistryValueMissing:$name")
