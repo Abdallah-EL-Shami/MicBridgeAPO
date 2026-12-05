@@ -26,7 +26,7 @@ try {
     }
     $journal = & $readRecoveryJournal -Path $journalPath -ExpectedOperation EndpointDetach -ExpectedDeviceId $device -ExpectedStepIds @('RestoreEndpointValues','RestoreEndpointAcl')
     if ($journal.TransactionId -ne $transaction.ToString('D')) { throw 'FAIL: transaction identifier was not bound into the journal.' }
-    if (@($journal.Steps | Where-Object { $_.State -ne 'Pending' }).Count -ne 2) { throw 'FAIL: prepared journal steps were not pending.' }
+    if (@($journal.Steps).Count -ne 2 -or @($journal.Steps | Where-Object { $_.State -ne 'Pending' }).Count -ne 0) { throw 'FAIL: prepared journal must contain exactly two Pending steps.' }
 
     $blocked = $false
     try {
