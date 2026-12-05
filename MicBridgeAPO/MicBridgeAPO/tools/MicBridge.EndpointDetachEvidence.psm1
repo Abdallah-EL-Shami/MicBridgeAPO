@@ -48,7 +48,6 @@ function Test-MBEndpointDetachEvidence {
     $composite = Get-Content -LiteralPath $CompositeBaselinePath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
     Import-Module (Join-Path $PSScriptRoot 'MicBridge.EndpointPostInstallEvidence.psm1') -Force -ErrorAction Stop
     $postInstall = Test-MBEndpointPostInstallEvidence -EvidencePath $PostInstallStatePath -ExpectedSha256 $postInstallDigest -ExpectedDeviceId $ExpectedDeviceId
-
     $receiptTransactionId = [guid]::Empty
     $receiptManifestSha256 = [string]$ReceiptVerification.ReleaseManifestSha256
     if ($ReceiptVerification.PSObject.Properties.Name -notcontains 'TransactionId' -or
