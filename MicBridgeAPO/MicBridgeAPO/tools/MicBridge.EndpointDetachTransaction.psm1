@@ -7,8 +7,6 @@ function New-MBEndpointDetachTransaction {
     param(
         [Parameter(Mandatory)][object]$Plan,
         [Parameter(Mandatory)][string]$JournalPath,
-        [Parameter(Mandatory)][string]$PostInstallEvidencePath,
-        [Parameter(Mandatory)][string]$ExpectedPostInstallEvidenceSha256,
         [Parameter(Mandatory)][guid]$TransactionId
     )
 
