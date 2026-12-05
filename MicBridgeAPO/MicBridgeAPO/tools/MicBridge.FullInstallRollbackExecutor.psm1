@@ -162,9 +162,27 @@ function Invoke-MBInstallFullRollback {
 
         $aclAction={
             if(-not [string]::IsNullOrWhiteSpace([string]$state.FxSddl)) {
-                Restore-MBRegistryAclSddl -Hive $RegistryHive -SubKeyPath $fxSub -Sddl ([string]$state.FxSddl)
+                $operation='RegistryAcl.FxProperties.Restore'
+                [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Intent -Operation $operation)
+                try {
+                    Restore-MBRegistryAclSddl -Hive $RegistryHive -SubKeyPath $fxSub -Sddl ([string]$state.FxSddl)
+                    [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Succeeded -Operation $operation)
+                } catch {
+                    $failure=$_
+                    [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Failed -Operation $operation -Detail $failure.Exception.Message)
+                    throw $failure
+                }
             }
-            Restore-MBRegistryAclSddl -Hive $RegistryHive -SubKeyPath $captureSub -Sddl ([string]$state.DevSddl)
+            $operation='RegistryAcl.CaptureEndpoint.Restore'
+            [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Intent -Operation $operation)
+            try {
+                Restore-MBRegistryAclSddl -Hive $RegistryHive -SubKeyPath $captureSub -Sddl ([string]$state.DevSddl)
+                [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Succeeded -Operation $operation)
+            } catch {
+                $failure=$_
+                [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Failed -Operation $operation -Detail $failure.Exception.Message)
+                throw $failure
+            }
         }.GetNewClosure()
         $aclVerify={
             $deviceAcl=Test-MBRegistryAclSddl -Hive $RegistryHive -SubKeyPath $captureSub -ExpectedSddl ([string]$state.DevSddl)
