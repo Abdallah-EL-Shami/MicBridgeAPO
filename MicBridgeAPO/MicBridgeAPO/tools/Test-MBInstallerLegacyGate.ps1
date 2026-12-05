@@ -14,6 +14,18 @@ if (@($parseErrors).Count -gt 0) { throw ("FAIL: install.ps1 parser errors: " + 
 
 $source = [IO.File]::ReadAllText($installerPath)
 $workflow = [IO.File]::ReadAllText($workflowPath)
+
+# The signed source is a staging input outside Program Files, while audit
+# exemptions are destination-relative paths at the one canonical install root.
+if ($source -notmatch '(?s)\$packageSourceRoot\s*=\s*\[IO.Path\]::GetFullPath\(\$PSScriptRoot\).*?\$programFilesRoot\s*=\s*\[IO.Path\]::GetFullPath\(\$env:ProgramFiles\).*?must be staged outside Program Files') {
+    throw 'FAIL: signed source package must be rejected when staged inside Program Files.'
+}
+if ($source -notmatch '(?s)\$verifiedAuditPaths\s*=\s*@\(\$verifiedPackage[.]VerifiedFiles\s*\|\s*ForEach-Object\s*\{\s*\([string\]\$_.RelativePath\)[.]Replace\(''\\\\'',''/'')\s*\}\)\s*\+\s*@\(''install-manifest[.]json'',''install-manifest[.]p7s''\)') {
+    throw 'FAIL: signed payload audit exemptions must be normalized directly from verified package-relative paths.'
+}
+if ($source -match '(?i)verifiedPackageInstallRelativeRoot|packages/\[\^/\]\+|versioned packages directory') {
+    throw 'FAIL: installer must not require or derive a packages/<version> installation subtree.'
+}
 $marker = '# Read-only legacy audit gate: never install over unidentified or legacy MicBridge state.'
 $start = $source.IndexOf($marker,[StringComparison]::Ordinal)
 $end = $source.IndexOf('$compositeBackupFile = Join-Path $dataDir',$start,[StringComparison]::Ordinal)
