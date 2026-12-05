@@ -11,6 +11,7 @@ $postInstallComparison = [pscustomobject]@{
     IsReadOnly=$true
     EvidenceIntegrityVerified=$true
     EndpointIdentityVerified=$true
+    DeviceId=$device.ToString('D')
     PostInstallStateMatches=$true
     OwnershipProven=$false
     IsExecutionAuthorized=$false
@@ -37,6 +38,12 @@ try {
     $snapshot=New-TestSnapshot '{00000000-0000-0000-0000-000000000000}' @($thirdA,$clsid,$thirdB)
     $plan=New-MBEndpointDetachPlan -Baseline $baseline -CompositeBaseline $compositeBaseline -CurrentFxSnapshot $snapshot -PostInstallComparison $postInstallComparison
     if (-not $plan.IsReadOnly -or $plan.DeviceId -ne $device.ToString('D')) { throw 'FAIL: plan identity/read-only marker invalid.' }
+
+    $wrongComparison = $postInstallComparison | Select-Object *
+    $wrongComparison.DeviceId = ([guid]::NewGuid()).ToString('D')
+    $blocked = $false
+    try { New-MBEndpointDetachPlan -Baseline $baseline -CompositeBaseline $compositeBaseline -CurrentFxSnapshot $snapshot -PostInstallComparison $wrongComparison | Out-Null } catch { $blocked = $true }
+    if (-not $blocked) { throw 'FAIL: post-install comparison bound to another endpoint was accepted.' }
     if ($plan.PreservedCompositeEntries.Count -ne 2 -or $plan.PreservedCompositeEntries[0] -ne $thirdA -or $plan.PreservedCompositeEntries[1] -ne $thirdB) { throw 'FAIL: third-party composite entries/order not preserved.' }
     if ($plan.AssociationRestore.Exists -or $plan.CompositeRestore.Value.Count -ne 2) { throw 'FAIL: baseline restoration plan incorrect.' }
 
