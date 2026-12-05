@@ -52,7 +52,6 @@ function New-MBEndpointDetachPlan {
     if (-not $CurrentFxSnapshot -or -not [string]::Equals([string]$CurrentFxSnapshot.RegistryPath,$expectedRegistryPath,[StringComparison]::OrdinalIgnoreCase)) {
         throw 'Detach preflight: current FX snapshot path is not bound to the authenticated endpoint identity.'
     }
-    }
     $expectedNames = @($script:MBDetachEffectValue,$script:MBDetachAssociationValue,$script:MBDetachCompositeValue)
     $actualNames = @($CurrentFxSnapshot.Values | ForEach-Object { [string]$_.Name })
     foreach ($name in $expectedNames) {
