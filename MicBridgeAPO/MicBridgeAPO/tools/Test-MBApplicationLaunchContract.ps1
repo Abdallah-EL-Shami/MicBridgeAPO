@@ -72,8 +72,15 @@ foreach ($required in @(
         throw "FAIL: device watcher is missing hot-plug detection or safe logging behavior: $required"
     }
 }
-if ($watchBody -notmatch '(?s)if ($null -eq $script:lastDeviceWatchActiveIds).*?Establish a baseline' -or
-    $watchBody -notmatch '(?s)DeviceDisconnected.*?DeviceReconnected.*?Refresh-Devices') {
+$baselineMarker = 'if ($null -eq $script:lastDeviceWatchActiveIds)'
+$disconnectIndex = $watchBody.IndexOf('DeviceDisconnected',[StringComparison]::Ordinal)
+$reconnectIndex = $watchBody.IndexOf('DeviceReconnected',[StringComparison]::Ordinal)
+$refreshIndex = $watchBody.IndexOf('Refresh-Devices',[StringComparison]::Ordinal)
+if (-not $watchBody.Contains($baselineMarker) -or
+    -not $watchBody.Contains('Establish a baseline') -or
+    $disconnectIndex -lt 0 -or
+    $reconnectIndex -le $disconnectIndex -or
+    $refreshIndex -le $reconnectIndex) {
     throw 'FAIL: device watcher must establish a startup baseline and log selected endpoint disconnect/reconnect transitions before refresh.'
 }
 $refreshStart = $device.IndexOf('function Refresh-Devices',[StringComparison]::Ordinal)
