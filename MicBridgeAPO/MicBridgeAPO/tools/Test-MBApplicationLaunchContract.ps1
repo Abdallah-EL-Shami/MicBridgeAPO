@@ -70,8 +70,9 @@ if ($device -notmatch '(?s)Status\s*-ne\s*''Verified''') {
 if ($device -notmatch '(?s)\$script:lastVerificationResult\s*=\s*\$null.*?\$apply\.Enabled\s*=\s*\$false.*?\$apply\.Visible\s*=\s*\$false') {
     throw 'FAIL: changing device selection must invalidate prior verification and hide/disable Apply.'
 }
-if ($device -notmatch '(?s)\$apply\.Visible\s*=\s*\(\[string\]\$result\.Status\s*-eq\s*''Verified''\).*?\$apply\.Enabled\s*=\s*\(\[string\]\$result\.Status\s*-eq\s*''Verified''') {
-    throw 'FAIL: Apply must become visible and enabled only after the asynchronous verification result is Verified.'
+if ($device -notmatch '(?s)function Update-ApplyButtonState.*?Status''\s*-ne\s*''Verified''.*?Test-AppliedEndpointBinding.*?\$binding\.Success.*?ALREADY_APPLIED.*?READY_TO_APPLY.*?BLOCKED_UNCERTAIN' -or
+    $device -notmatch '(?s)Update-ApplyButtonState\s*\n\s*Write-UiLog -Stage \(\[string\]\$result\.FailureStage\)') {
+    throw 'FAIL: Apply button must reflect a fresh selected-endpoint APO read-back: disabled when applied or uncertain, enabled only when verified and absent.'
 }
 
 $selectionStart = $device.IndexOf('$check.Add_CheckedChanged({',[StringComparison]::Ordinal)
