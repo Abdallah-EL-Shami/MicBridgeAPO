@@ -66,6 +66,23 @@ try {
     catch { $overwriteRejected = $_.Exception.Message -match 'already exists' }
     if (-not $overwriteRejected) { throw 'FAIL: application receipt overwrote existing installation history.' }
 
+    # A legacy or foreign receipt at the canonical path is a hard conflict, not permission to replace history.
+    $legacyReceiptBackup = Join-Path $root 'legacy-application-install.receipt'
+    $legacyReceiptMarker = [Text.Encoding]::UTF8.GetBytes('legacy-receipt-must-be-preserved')
+    [IO.File]::Move($receiptFile,$legacyReceiptBackup)
+    try {
+        [IO.File]::WriteAllBytes($receiptFile,$legacyReceiptMarker)
+        $legacyConflictRejected = $false
+        try {
+            New-MBApplicationInstallReceipt -ReceiptPath $receiptFile -InstallRoot $root -ProductVersion '0.0.0-ci' -ReleaseManifestSha256 $manifestHash -SignerThumbprint $signerThumbprint -ReleaseManifestTransactionId $manifestId -InstalledFiles $files | Out-Null
+        } catch { $legacyConflictRejected = $_.Exception.Message -match 'already exists' }
+        $legacyReceiptPreserved = [Convert]::ToBase64String([IO.File]::ReadAllBytes($receiptFile)) -ceq [Convert]::ToBase64String($legacyReceiptMarker)
+        if (-not $legacyConflictRejected -or -not $legacyReceiptPreserved) { throw 'FAIL: pre-existing legacy application receipt was replaced or altered.' }
+    } finally {
+        if (Test-Path -LiteralPath $receiptFile) { Remove-Item -LiteralPath $receiptFile -Force -ErrorAction Stop }
+        if (Test-Path -LiteralPath $legacyReceiptBackup) { [IO.File]::Move($legacyReceiptBackup,$receiptFile) }
+    }
+
     [IO.File]::WriteAllText($payloadFile,'tampered',[Text.UTF8Encoding]::new($false))
     $fileTamperRejected = $false
     try { Test-MBApplicationInstallReceipt -ReceiptPath $receiptFile -ExpectedInstallRoot $root -VerifyInstalledFiles | Out-Null }
