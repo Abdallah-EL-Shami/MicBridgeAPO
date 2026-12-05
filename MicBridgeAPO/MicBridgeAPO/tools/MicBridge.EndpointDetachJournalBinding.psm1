@@ -204,4 +204,41 @@ function Test-MBEndpointDetachJournalBinding {
     }
 }
 
-Export-ModuleMember -Function New-MBEndpointDetachJournalBinding,Test-MBEndpointDetachJournalBinding
+
+function Read-MBEndpointDetachJournalForResume {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$JournalPath,
+        [Parameter(Mandatory)][guid]$ExpectedDeviceId,
+        [Parameter(Mandatory)][guid]$ExpectedDetachTransactionId,
+        [Parameter(Mandatory)][string]$ReceiptPath
+    )
+
+    # Authenticate the sidecar, install receipt, evidence digests, and journal
+    # identity BEFORE invoking the generic reader. The generic reader may repair
+    # a .previous journal, so it must never run ahead of this gate.
+    $binding = Test-MBEndpointDetachJournalBinding -JournalPath $JournalPath -ExpectedDeviceId $ExpectedDeviceId -ExpectedDetachTransactionId $ExpectedDetachTransactionId -ReceiptPath $ReceiptPath
+    if (-not $binding.IsReadOnly -or
+        -not $binding.BindingIntegrityVerified -or
+        -not $binding.JournalIdentityVerified -or
+        -not $binding.InstallTransactionBound -or
+        -not $binding.DeviceIdentityVerified -or
+        [bool]$binding.OwnershipProven -or
+        [bool]$binding.IsExecutionAuthorized) {
+        throw 'EndpointDetach resume: journal binding failed its read-only, identity, or fail-closed capability contract.'
+    }
+
+    Import-Module (Join-Path $PSScriptRoot 'MicBridge.RecoveryJournal.psm1') -Force -ErrorAction Stop
+    $stepIds = @('RestoreEndpointValues','RestoreEndpointAcl')
+    $journal = Read-MBRecoveryJournal -Path $JournalPath -ExpectedOperation EndpointDetach -ExpectedDeviceId $ExpectedDeviceId -ExpectedStepIds $stepIds
+    if ($journal.TransactionId -ne $ExpectedDetachTransactionId.ToString('D')) {
+        throw 'EndpointDetach resume: recovery journal transaction identity changed after binding verification.'
+    }
+
+    $journal | Add-Member -NotePropertyName BindingVerified -NotePropertyValue $true -Force
+    $journal | Add-Member -NotePropertyName OwnershipProven -NotePropertyValue $false -Force
+    $journal | Add-Member -NotePropertyName IsExecutionAuthorized -NotePropertyValue $false -Force
+    return $journal
+}
+
+Export-ModuleMember -Function New-MBEndpointDetachJournalBinding,Test-MBEndpointDetachJournalBinding,Read-MBEndpointDetachJournalForResume
