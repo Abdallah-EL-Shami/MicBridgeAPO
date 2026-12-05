@@ -66,6 +66,21 @@ try {
     [IO.File]::WriteAllText((Join-Path $install 'existing.txt'),'original')
     Remove-Item -LiteralPath (Join-Path $install 'nested/new.txt') -Force
 
+    # A damaged backup must make rollback fail during preflight, before any destination is changed.
+    $tx6=New-TxPath
+    New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $tx6 -Files $files | Out-Null
+    $damagedBackup=Join-Path (Join-Path $tx6 'backup') 'existing.txt'
+    [IO.File]::WriteAllText($damagedBackup,'tampered-backup')
+    $damagedBackupRejected=$false
+    try { Restore-MBApplicationFileTransaction -TransactionDirectory $tx6 -InstallDirectory $install | Out-Null } catch { $damagedBackupRejected=$_.Exception.Message -match 'Backup missing, unsafe or corrupt' }
+    $tx6Journal=Get-Content -LiteralPath (Join-Path $tx6 'transaction.json') -Raw | ConvertFrom-Json
+    if(-not $damagedBackupRejected -or
+        [IO.File]::ReadAllText((Join-Path $install 'existing.txt')) -ne 'replacement' -or
+        [IO.File]::ReadAllText((Join-Path $install 'nested/new.txt')) -ne 'new-content' -or
+        [string]$tx6Journal.State -eq 'RolledBack') {
+        throw 'FAIL: damaged backup did not block rollback atomically before restoring any destination.'
+    }
+
     # An interruption during rollback must be safely resumable.
     $tx5=New-TxPath
     New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $tx5 -Files $files | Out-Null
