@@ -45,6 +45,9 @@ jobs:
       - name: Test durable recovery journal interruption and resume
         shell: pwsh
         run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBRecoveryJournal.ps1
+      - name: Test durable install mutation intent journal
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBInstallMutationJournal.ps1
       - name: Test install rollback snapshot validation
         shell: pwsh
         run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBInstallRollbackValidation.ps1
@@ -183,6 +186,10 @@ jobs:
           if (-not (Test-Path -LiteralPath $recoveryModule -PathType Leaf)) { throw "Required recovery module missing: $recoveryModule" }
           Copy-Item -LiteralPath $recoveryModule -Destination $toolsPackage
           if (-not (Test-Path -LiteralPath (Join-Path $toolsPackage 'MicBridge.RecoveryJournal.psm1') -PathType Leaf)) { throw 'Recovery module was not staged in the required tools directory.' }
+          $mutationJournalModule = Join-Path $source 'tools/MicBridge.InstallMutationJournal.psm1'
+          if (-not (Test-Path -LiteralPath $mutationJournalModule -PathType Leaf)) { throw "Required install mutation journal module missing: $mutationJournalModule" }
+          Copy-Item -LiteralPath $mutationJournalModule -Destination $toolsPackage
+          if (-not (Test-Path -LiteralPath (Join-Path $toolsPackage 'MicBridge.InstallMutationJournal.psm1') -PathType Leaf)) { throw 'Install mutation journal module was not staged in the required tools directory.' }
           $fileLifecycleModule = Join-Path $source 'tools/MicBridge.InstallerFileLifecycle.psm1'
           if (-not (Test-Path -LiteralPath $fileLifecycleModule -PathType Leaf)) { throw "Required installer file lifecycle module missing: $fileLifecycleModule" }
           Copy-Item -LiteralPath $fileLifecycleModule -Destination $toolsPackage
