@@ -195,6 +195,14 @@ jobs:
           if (-not (Test-Path -LiteralPath $receiptModule -PathType Leaf)) { throw "Required transaction receipt module missing: $receiptModule" }
           Copy-Item -LiteralPath $receiptModule -Destination $toolsPackage
           if (-not (Test-Path -LiteralPath (Join-Path $toolsPackage 'MicBridge.InstallTransactionReceipt.psm1') -PathType Leaf)) { throw 'Transaction receipt module was not staged in the required tools directory.' }
+          $postStateModule = Join-Path $source 'tools/MicBridge.EndpointPostInstallEvidence.psm1'
+          if (-not (Test-Path -LiteralPath $postStateModule -PathType Leaf)) { throw "Required endpoint post-install evidence module missing: $postStateModule" }
+          Copy-Item -LiteralPath $postStateModule -Destination $toolsPackage
+          if (-not (Test-Path -LiteralPath (Join-Path $toolsPackage 'MicBridge.EndpointPostInstallEvidence.psm1') -PathType Leaf)) { throw 'Endpoint post-install evidence module was not staged in the required tools directory.' }
+          $aclModule = Join-Path $source 'tools/MicBridge.RegistryAclRollback.psm1'
+          if (-not (Test-Path -LiteralPath $aclModule -PathType Leaf)) { throw "Required Registry ACL evidence dependency missing: $aclModule" }
+          Copy-Item -LiteralPath $aclModule -Destination $toolsPackage
+          if (-not (Test-Path -LiteralPath (Join-Path $toolsPackage 'MicBridge.RegistryAclRollback.psm1') -PathType Leaf)) { throw 'Registry ACL evidence dependency was not staged in the required tools directory.' }
           $provenanceModule = Join-Path $source 'tools/MicBridge.InstallProvenanceManifest.psm1'
           if (-not (Test-Path -LiteralPath $provenanceModule -PathType Leaf)) { throw "Required provenance verifier missing: $provenanceModule" }
           Copy-Item -LiteralPath $provenanceModule -Destination $toolsPackage
