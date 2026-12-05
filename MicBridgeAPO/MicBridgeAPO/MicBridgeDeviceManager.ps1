@@ -1444,9 +1444,7 @@ function Refresh-Devices {
         $countLabel.Text = 'فشل اكتشاف الأجهزة'
     } finally {
         $refresh.Enabled = $true
-        $apply.Visible = ($null -ne $script:lastVerificationResult -and [string]$script:lastVerificationResult.Status -eq 'Verified')
-        $apply.Enabled = ($apply.Visible -and $script:selectedIds.Count -eq 1 -and
-            [string]::Equals([string]@($script:selectedIds)[0],[string]$script:lastVerificationResult.EndpointId,[StringComparison]::OrdinalIgnoreCase))
+            Update-ApplyButtonState
         Update-VerificationCard
         Update-StatusWindow
     }
@@ -1537,9 +1535,7 @@ $verificationTimer.Add_Tick({
     foreach ($card in $script:deviceCards) { $card.CheckBox.Enabled = $true }
     $script:lastVerificationResult = $result
     Update-VerificationCard
-    $apply.Visible = ([string]$result.Status -eq 'Verified')
-    $apply.Enabled = ([string]$result.Status -eq 'Verified' -and $script:selectedIds.Count -eq 1 -and
-        [string]::Equals([string]@($script:selectedIds)[0],[string]$result.EndpointId,[StringComparison]::OrdinalIgnoreCase))
+    Update-ApplyButtonState
     Write-UiLog -Stage ([string]$result.FailureStage) -Outcome ([string]$result.Status) -Detail ('endpointId="{0}" name="{1}" HRESULT=0x{2:X8} detail="{3}"' -f ([string]$result.EndpointId -replace '"','\\"'),([string]$result.Name -replace '"','\\"'),[int]$result.HResult,([string]$result.Detail -replace '"','\\"'))
     Update-StatusWindow
     switch ([string]$result.Status) {
@@ -1666,6 +1662,59 @@ function Get-MBEndpointMicBridgePresence([string]$EndpointId) {
     }
 }
 
+# Derive the Apply button from a fresh read-back of the selected endpoint.
+# A remembered result is never sufficient to claim that APO is still installed.
+function Update-ApplyButtonState {
+    $apply.Text = '✓  تطبيق المعالجة على الجهاز'
+    $apply.BackColor = [Drawing.Color]::FromArgb(20,139,101)
+    $apply.ForeColor = [Drawing.Color]::White
+    $apply.Visible = $false
+    $apply.Enabled = $false
+
+    if ($script:selectedIds.Count -ne 1 -or $null -eq $script:lastVerificationResult -or
+        [string]$script:lastVerificationResult.Status -ne 'Verified') { return }
+
+    $endpointId = [string]@($script:selectedIds)[0]
+    if (-not [string]::Equals($endpointId,[string]$script:lastVerificationResult.EndpointId,[StringComparison]::OrdinalIgnoreCase)) { return }
+
+    $binding = Test-AppliedEndpointBinding -EndpointId $endpointId
+    if ($binding.Success) {
+        $script:lastApplyResult = [pscustomobject]@{
+            Status='Applied'
+            EndpointId=$endpointId
+            RegistryDeviceId=$binding.RegistryDeviceId
+            Detail=$binding.Detail
+        }
+        $apply.Text = '✓  APO مطبق على هذا الميكروفون'
+        $apply.BackColor = [Drawing.Color]::FromArgb(24,116,86)
+        $apply.ForeColor = [Drawing.Color]::FromArgb(235,255,246)
+        $apply.Visible = $true
+        $apply.Enabled = $false
+        Write-UiLog -Stage 'ApplyButton.State' -Outcome 'ALREADY_APPLIED' -Detail ('endpointId="{0}" registryDeviceId="{1}"' -f ($endpointId -replace '"','\\"'),$binding.RegistryDeviceId)
+        return
+    }
+
+    $presence = Get-MBEndpointMicBridgePresence -EndpointId $endpointId
+    if ($presence.State -eq 'Absent') {
+        if ($null -ne $script:lastApplyResult -and
+            [string]::Equals([string]$script:lastApplyResult.EndpointId,$endpointId,[StringComparison]::OrdinalIgnoreCase)) {
+            $script:lastApplyResult = $null
+        }
+        $apply.Visible = $true
+        $apply.Enabled = $true
+        Write-UiLog -Stage 'ApplyButton.State' -Outcome 'READY_TO_APPLY' -Detail ('endpointId="{0}" reason="fresh endpoint check found no MicBridge CLSID"' -f ($endpointId -replace '"','\\"'))
+        return
+    }
+
+    # Present-but-inconsistent or unreadable state must not invite a second install.
+    $apply.Text = 'حالة APO غير مؤكدة — تم إيقاف التطبيق'
+    $apply.BackColor = [Drawing.Color]::FromArgb(91,65,34)
+    $apply.ForeColor = [Drawing.Color]::FromArgb(255,220,170)
+    $apply.Visible = $true
+    $apply.Enabled = $false
+    Write-UiLog -Stage 'ApplyButton.State' -Outcome 'BLOCKED_UNCERTAIN' -Detail ('endpointId="{0}" presence={1} bindingDetail="{2}" presenceDetail="{3}"' -f ($endpointId -replace '"','\\"'),$presence.State,($binding.Detail -replace '"','\\"'),($presence.Detail -replace '"','\\"'))
+}
+
 $apply.Add_Click({
     $requestedId = if ($script:selectedIds.Count -eq 1) { [string]@($script:selectedIds)[0] } else { 'UNAVAILABLE' }
     $applyOperationId = [guid]::NewGuid().ToString('N')
@@ -1764,6 +1813,7 @@ $apply.Add_Click({
             throw ('انتهى المثبّت بنجاح، لكن تعذر إثبات ربط APO بالجهاز المحدد: ' + $bindingCheck.Detail)
         }
         $script:lastApplyResult = [pscustomobject]@{ Status='Applied'; EndpointId=$requestedId; RegistryDeviceId=$bindingCheck.RegistryDeviceId; Detail=$bindingCheck.Detail }
+        Update-ApplyButtonState
         Update-VerificationCard
         Write-UiLog -Stage 'Apply.PostInstallVerification' -Outcome 'VERIFIED' -Detail ('endpointId="{0}" registryDeviceId="{1}" detail="{2}"' -f $requestedId,$bindingCheck.RegistryDeviceId,($bindingCheck.Detail -replace '"','\\"'))
         Update-StatusWindow
@@ -1775,9 +1825,7 @@ $apply.Add_Click({
         $progress.Visible = $false
         $refresh.Enabled = $true
         foreach ($card in $script:deviceCards) { $card.CheckBox.Enabled = $true }
-        $apply.Visible = $true
-        $apply.Enabled = ($apply.Visible -and $script:selectedIds.Count -eq 1 -and
-            [string]::Equals([string]@($script:selectedIds)[0],[string]$script:lastVerificationResult.EndpointId,[StringComparison]::OrdinalIgnoreCase))
+        Update-ApplyButtonState
     }
 })
 
