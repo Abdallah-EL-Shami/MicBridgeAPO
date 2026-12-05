@@ -37,6 +37,19 @@ try {
     Restore-MBApplicationFileTransaction -TransactionDirectory $tx -InstallDirectory $install | Out-Null
     if([IO.File]::ReadAllText((Join-Path $install 'existing.txt')) -ne 'original' -or (Test-Path (Join-Path $install 'nested/new.txt'))){throw 'FAIL: rollback did not restore original state.'}
 
+    # Journal path tampering must be rejected before rollback can touch the install root.
+    $txTampered=New-TxPath
+    New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $txTampered -Files $files | Out-Null
+    $journalPath=Join-Path $txTampered 'transaction.json'
+    $journal=Get-Content -LiteralPath $journalPath -Raw | ConvertFrom-Json
+    $journal.Entries[0].RelativePath='..\outside.txt'
+    [IO.File]::WriteAllText($journalPath,(ConvertTo-Json -InputObject $journal -Depth 12))
+    $journalRejected=$false
+    try { Restore-MBApplicationFileTransaction -TransactionDirectory $txTampered -InstallDirectory $install | Out-Null } catch {$journalRejected=$true}
+    if(-not $journalRejected -or [IO.File]::ReadAllText((Join-Path $install 'existing.txt')) -ne 'replacement' -or [IO.File]::ReadAllText((Join-Path $install 'nested/new.txt')) -ne 'new-content') {
+        throw 'FAIL: tampered journal path was not rejected before installation files changed.'
+    }
+
     # Fault after first publish leaves a journal that can be replayed safely.
     $tx2=New-TxPath
     $faulted=$false
