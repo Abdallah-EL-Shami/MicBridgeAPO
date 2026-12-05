@@ -103,7 +103,7 @@ $signedWorkflow = [IO.File]::ReadAllText($signedWorkflowPath)
 if ($signedWorkflow -notmatch "'setup-ui\.bat'") {
     throw 'FAIL: signed release workflow does not stage the UI-only setup bootstrap.'
 }
-if ($installerPath = Join-Path $packageRoot 'install.ps1'
+$installerPath = Join-Path $packageRoot 'install.ps1'
 $installer = [IO.File]::ReadAllText($installerPath)
 $setupLauncherPattern = '(?im)^\s*powershell(?:\.exe)?\s+-NoProfile\s+-ExecutionPolicy\s+AllSigned\s+-File\s+"%~dp0install\.ps1"\s+-InstallApplication\s*$'
 if ($uiSetupLauncher -notmatch $setupLauncherPattern -or $uiSetupLauncher -match '(?i)ExecutionPolicy\s+Bypass') {
@@ -113,8 +113,8 @@ $setupStart = $installer.IndexOf('if ($InstallApplication) {',[StringComparison]
 $setupEnd = $installer.IndexOf('# Initialize operation-specific diagnostics before acquiring locks or running preflight.',$setupStart,[StringComparison]::Ordinal)
 $setupBlock = if ($setupStart -ge 0 -and $setupEnd -gt $setupStart) { $installer.Substring($setupStart,$setupEnd-$setupStart) } else { '' }
 foreach ($required in @(
-    "Join-Path $env:ProgramFiles 'MicBridgeAPO'",
-    "Join-Path $env:ProgramData 'MicBridgeAPO'",
+    "Join-Path `$env:ProgramFiles 'MicBridgeAPO'",
+    "Join-Path `$env:ProgramData 'MicBridgeAPO'",
     'New-MBApplicationFileTransaction',
     'Test-MBInstallProvenanceManifest -ManifestPath (Join-Path $installDir',
     'New-MBApplicationInstallReceipt',
@@ -167,7 +167,7 @@ foreach ($required in @(
     if (-not $installer.Contains($required)) { throw "FAIL: ApplicationSetup diagnostic contract is missing: $required" }
 }
 if ($setupLoggerStart -lt 0 -or $setupLoggerInit -le $setupLoggerStart -or
-    $uiModeIndex -le $setupLoggerInit -or $setupLogFlush -le $setupLoggerStart -or
+    $setupStart -le $setupLoggerInit -or $setupLogFlush -le $setupLoggerStart -or
     $setupLogDispose -le $setupLogFlush) {
     throw 'FAIL: ApplicationSetup logging must be defined before use and synchronously flushed/disposed for each event.'
 }
