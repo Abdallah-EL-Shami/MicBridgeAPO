@@ -37,7 +37,7 @@ try {
     Restore-MBApplicationFileTransaction -TransactionDirectory $tx -InstallDirectory $install | Out-Null
     if([IO.File]::ReadAllText((Join-Path $install 'existing.txt')) -ne 'original' -or (Test-Path (Join-Path $install 'nested/new.txt'))){throw 'FAIL: rollback did not restore original state.'}
 
-    # Fault after first publish leaves a journal that can be replayed safely.
+    # Fault after first publish leaves a journal that can be replayed safely; recovery after interrupted publication is verified below.
     $tx2=New-TxPath
     $faulted=$false
     try { New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $tx2 -Files $files -FaultAt AfterPublish | Out-Null } catch {$faulted=$true}
