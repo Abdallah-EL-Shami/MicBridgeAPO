@@ -125,6 +125,7 @@ function Compare-MBEndpointPostInstallSnapshots {
     [pscustomobject]@{
         IsReadOnly=$true
         EndpointIdentityVerified=$true
+        DeviceId=$deviceId.ToString('D')
         PostInstallStateMatches=($differences.Count -eq 0)
         Differences=[string[]]$differences.ToArray()
         OwnershipProven=$false
@@ -171,6 +172,7 @@ function Compare-MBEndpointPostInstallCurrentState {
         IsReadOnly=$true
         EvidenceIntegrityVerified=$verified.EvidenceIntegrityVerified
         EndpointIdentityVerified=$verified.EndpointIdentityVerified
+        DeviceId=$ExpectedDeviceId.ToString('D')
         PostInstallStateMatches=$comparison.PostInstallStateMatches
         Differences=$comparison.Differences
         OwnershipProven=$false
