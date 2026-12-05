@@ -37,6 +37,10 @@ try {
     try { Restore-MBApplicationFileTransaction -TransactionDirectory $tx3 -InstallDirectory $install | Out-Null } catch {$blocked=$true}
     if(-not $blocked -or [IO.File]::ReadAllText((Join-Path $install 'existing.txt')) -ne 'foreign-edit' -or [IO.File]::ReadAllText((Join-Path $install 'nested/new.txt')) -ne 'new-content'){throw 'FAIL: foreign edit was overwritten or rollback was partially applied.'}
 
+    # Reset the fixture after the intentional foreign-edit scenario; its state must not leak into the next test.
+    [IO.File]::WriteAllText((Join-Path $install 'existing.txt'),'original')
+    Remove-Item -LiteralPath (Join-Path $install 'nested/new.txt') -Force
+
     # An interruption during rollback must be safely resumable.
     $tx5=New-TxPath
     New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $tx5 -Files $files | Out-Null
