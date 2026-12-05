@@ -5,9 +5,11 @@ $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
 $installerPath = Join-Path $repoRoot 'MicBridgeAPO/MicBridgeAPO/install.ps1'
 $lifecycleModulePath = Join-Path $repoRoot 'MicBridgeAPO/MicBridgeAPO/tools/MicBridge.InstallerFileLifecycle.psm1'
 $receiptModulePath = Join-Path $repoRoot 'MicBridgeAPO/MicBridgeAPO/tools/MicBridge.InstallTransactionReceipt.psm1'
+$applicationReceiptModulePath = Join-Path $repoRoot 'MicBridgeAPO/MicBridgeAPO/tools/MicBridge.ApplicationInstallReceipt.psm1'
+$applicationReceiptTestPath = Join-Path $repoRoot 'MicBridgeAPO/MicBridgeAPO/tools/Test-MBApplicationInstallReceipt.ps1'
 $buildWorkflowPath = Join-Path $repoRoot '.github/workflows/build.yml'
 $releaseWorkflowPath = Join-Path $repoRoot '.github/workflows/signed-release.yml'
-foreach ($path in @($installerPath,$buildWorkflowPath,$releaseWorkflowPath,$lifecycleModulePath,$receiptModulePath)) {
+foreach ($path in @($installerPath,$buildWorkflowPath,$releaseWorkflowPath,$lifecycleModulePath,$receiptModulePath,$applicationReceiptModulePath,$applicationReceiptTestPath)) {
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Required provenance integration file is missing: $path" }
 }
 $installer = Get-Content -LiteralPath $installerPath -Raw
@@ -77,6 +79,14 @@ if ($publishCleanupBlock -notmatch '(?s)try\s*\{.*Register-MBInstallerPendingFil
 }
 $moduleText = Get-Content -LiteralPath $lifecycleModulePath -Raw
 $receiptModuleText = Get-Content -LiteralPath $receiptModulePath -Raw
+$applicationReceiptModuleText = Get-Content -LiteralPath $applicationReceiptModulePath -Raw
+$applicationReceiptTestText = Get-Content -LiteralPath $applicationReceiptTestPath -Raw
+foreach ($required in @('New-MBApplicationInstallReceipt','Test-MBApplicationInstallReceipt','application-install.receipt','OwnershipProven=$false','ComOwnershipProven=$false','IsExecutionAuthorized=$false')) {
+    if (-not $applicationReceiptModuleText.Contains($required)) { throw "FAIL: application receipt module is missing its root-bound integrity/no-ownership invariant: $required" }
+}
+foreach ($required in @('wrongSignerRejected','wrongManifestHashRejected','fileTamperRejected','traversalRejected','outsideRejected','OwnershipProven','ComOwnershipProven','IsExecutionAuthorized')) {
+    if (-not $applicationReceiptTestText.Contains($required)) { throw "FAIL: application receipt test omits required negative/security assertion: $required" }
+}
 if (-not $installer.Contains('pending-file-cleanup.json')) { throw 'FAIL: installer must persist deferred cleanup records outside the transaction snapshot.' }
 foreach ($required in @('Get-MBInstallerCleanupCandidate','ReparsePoint','OrdinalIgnoreCase','ExpectedSha256','Invoke-MBInstallerPendingFileCleanup')) {
     if (-not $moduleText.Contains($required)) { throw "FAIL: installer file lifecycle safety invariant is missing: $required" }
@@ -116,6 +126,10 @@ foreach ($required in @(
 
 foreach ($workflow in @(@{Name='build.yml';Text=$build},@{Name='signed-release.yml';Text=$release})) {
     $requiredWorkflowFiles = @('Test-MBInstallerFileLifecycle.ps1','Test-MBInstallerProvenanceGate.ps1','INSTALL-TRUST-AR.md')
+    $requiredWorkflowFiles += @('MicBridge.ApplicationInstallReceipt.psm1','Test-MBApplicationInstallReceipt.ps1')
+    if ($workflow.Text -notmatch '(?s)Test-MBApplicationInstallReceipt[.]ps1.*?Windows PowerShell 5[.]1 application receipt test failed') {
+        throw "FAIL: $($workflow.Name) must run the application receipt contract on PowerShell 7 and Windows PowerShell 5.1."
+    }
     if ($workflow.Name -eq 'signed-release.yml') {
         $requiredWorkflowFiles += @('MicBridge.InstallTransactionReceipt.psm1','MicBridge.InstallerFileLifecycle.psm1','MicBridge.InstallPackageFileLease.psm1','MicBridgeDeviceManager.ps1','MicBridgeDeviceManager.bat')
     }
