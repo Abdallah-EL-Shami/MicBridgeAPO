@@ -316,8 +316,10 @@ try {
     # Every generated file is intentionally unclassified; the audit must inventory
     # all of them without authorizing cleanup or mutating the fixture.
     $finding208Root = Join-Path $root 'finding-208'
-    $finding208Install = Join-Path $finding208Root 'ProgramFiles\\MicBridgeAPO'
-    $finding208Data = Join-Path $finding208Root 'ProgramData\\MicBridgeAPO'
+    $finding208ProgramFiles = Join-Path $finding208Root 'ProgramFiles'
+    $finding208ProgramData = Join-Path $finding208Root 'ProgramData'
+    $finding208Install = Join-Path $finding208ProgramFiles 'MicBridgeAPO'
+    $finding208Data = Join-Path $finding208ProgramData 'MicBridgeAPO'
     New-Item -ItemType Directory -Force -Path $finding208Install,$finding208Data | Out-Null
     $finding208Paths = @()
     for($findingIndex=1; $findingIndex -le 208; $findingIndex++) {
@@ -326,7 +328,11 @@ try {
         $finding208Paths += $findingPath
     }
     $finding208Audit = Test-MBLegacyInstallationState -InstallDirectory $finding208Install -DataDirectory $finding208Data -RegistryRoot $registryRoot -ExpectedDeviceId $expectedDevice
-    $finding208Matches = @($finding208Audit.Findings | Where-Object { $finding208Paths -contains $_.Path -and $_.Classification -eq 'UnclassifiedFile' })
+    $finding208InstallPrefix = [IO.Path]::GetFullPath($finding208Install).TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+    $finding208Matches = @($finding208Audit.Findings | Where-Object {
+        $_.Classification -eq 'UnclassifiedFile' -and
+        ([IO.Path]::GetFullPath([string]$_.Path)).StartsWith($finding208InstallPrefix,[StringComparison]::OrdinalIgnoreCase)
+    })
     if($finding208Matches.Count -ne 208 -or $finding208Audit.Outcome -ne 'ReviewRequired' -or $finding208Audit.CleanupAllowed -or $finding208Audit.OwnershipProven) {
         throw ("FAIL: 208-finding legacy audit fixture was not preserved. expected=208; actual={0}; outcome={1}; cleanup={2}; ownership={3}" -f $finding208Matches.Count,$finding208Audit.Outcome,$finding208Audit.CleanupAllowed,$finding208Audit.OwnershipProven)
     }
