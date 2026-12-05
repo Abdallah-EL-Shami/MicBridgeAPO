@@ -160,7 +160,7 @@ if ($statusStart -lt 0 -or $statusEnd -le $statusStart) {
     throw 'FAIL: status-tab update routine could not be isolated.'
 }
 $statusBody = $device.Substring($statusStart,$statusEnd-$statusStart)
-$verifyingBranch = $statusBody.IndexOf("elseif ($null -ne $result -and [string]$result.Status -eq 'Verifying')",[StringComparison]::Ordinal)
+$verifyingBranch = $statusBody.IndexOf('elseif ($null -ne $result -and [string]$result.Status -eq ''Verifying'')',[StringComparison]::Ordinal)
 $appliedBranch = $statusBody.IndexOf('} elseif ($sameEndpointApplied) {',[StringComparison]::Ordinal)
 if ($verifyingBranch -lt 0 -or $appliedBranch -le $verifyingBranch -or
     -not $statusBody.Contains('حالة APO: جارٍ إعادة قراءة ربط الجهاز؛ لم يصدر تأكيد جديد بعد') -or
@@ -173,7 +173,7 @@ if ($verificationStart -lt 0 -or $verificationEnd -le $verificationStart) {
     throw 'FAIL: endpoint verification start routine could not be isolated.'
 }
 $verificationBody = $device.Substring($verificationStart,$verificationEnd-$verificationStart)
-$verifyingStateIndex = $verificationBody.IndexOf("Status='Verifying'; EndpointId=$requestedId",[StringComparison]::Ordinal)
+$verifyingStateIndex = $verificationBody.IndexOf('Status=''Verifying''; EndpointId=$requestedId',[StringComparison]::Ordinal)
 $statusRefreshIndex = $verificationBody.IndexOf('Update-StatusWindow',[StringComparison]::Ordinal)
 $workerBeginIndex = $verificationBody.IndexOf('[MicBridge.EndpointVerification]::Begin(',[StringComparison]::Ordinal)
 if ($verifyingStateIndex -lt 0 -or $statusRefreshIndex -le $verifyingStateIndex -or
