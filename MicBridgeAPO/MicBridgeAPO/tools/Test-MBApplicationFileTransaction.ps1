@@ -79,7 +79,14 @@ try {
         $injected=$false
         try {
             New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $faultTx -Files $files -FaultAt $faultCase.FaultAt | Out-Null
-        } catch { $injected=$_.Exception.Message -match ('Injected fault '+[regex]::Escape($faultCase.FaultAt)) }
+        } catch {
+            $expectedFaultMessage = switch ($faultCase.FaultAt) {
+                'AfterStage' { 'Injected fault after staging.'; break }
+                'AfterBackup' { 'Injected fault after backup.'; break }
+                default { throw "FAIL: unexpected transaction fault checkpoint: $($faultCase.FaultAt)" }
+            }
+            $injected = $_.Exception.Message -eq $expectedFaultMessage
+        }
         if(-not $injected) { throw "FAIL: $($faultCase.FaultAt) fault injection did not fire." }
         $faultJournal=Get-Content -LiteralPath (Join-Path $faultTx 'transaction.json') -Raw | ConvertFrom-Json
         $faultBackup=Join-Path (Join-Path $faultTx 'backup') 'existing.txt'
