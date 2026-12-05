@@ -237,7 +237,16 @@ function Invoke-MBInstallFullRollback {
                 [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Failed -Operation $operation -Detail $failure.Exception.Message)
                 throw $failure
             }
-            Restore-MBInstallMetadataSnapshot -State $state -TransactionDirectory $tx -DataDirectory $data -DesktopDirectory $desktop | Out-Null
+            $operation='Files.Metadata.Restore'
+            [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Intent -Operation $operation)
+            try {
+                Restore-MBInstallMetadataSnapshot -State $state -TransactionDirectory $tx -DataDirectory $data -DesktopDirectory $desktop | Out-Null
+                [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Succeeded -Operation $operation)
+            } catch {
+                $failure=$_
+                [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Failed -Operation $operation -Detail $failure.Exception.Message)
+                throw $failure
+            }
             if(-not [bool]$state.InstallDirExisted -and (Test-Path -LiteralPath $install -PathType Container)) {
                 $remaining=@(Get-ChildItem -LiteralPath $install -Force -ErrorAction Stop)
                 if($remaining.Count -eq 0) { Remove-Item -LiteralPath $install -Force -ErrorAction Stop }
