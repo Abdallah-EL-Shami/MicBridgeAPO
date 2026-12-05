@@ -1069,6 +1069,23 @@ if (-not [string]::Equals([string]$rollbackJournal.TransactionId,$transactionSta
     throw 'Durable rollback journal transaction identity does not match the pre-persisted transaction snapshot.'
 }
 
+# Independent append-only mutation journal: durable Intent must be persisted
+# before any COM registration, endpoint ACL, or endpoint EFX Registry mutation.
+$mutationJournalModule = Join-Path $PSScriptRoot 'tools\MicBridge.InstallMutationJournal.psm1'
+if (-not (Test-Path -LiteralPath $mutationJournalModule -PathType Leaf)) {
+    throw "Install mutation journal module is missing: $mutationJournalModule"
+}
+Import-Module -Name $mutationJournalModule -Force -ErrorAction Stop
+$mutationJournalDirectory = Join-Path $dataDir 'install-mutation-journals'
+$mutationJournalAcl = Protect-MBRecoveryDirectory -Path $mutationJournalDirectory
+$mutationJournalPath = Join-Path $mutationJournalDirectory ('install-apply-' + $installTransactionId.ToString('N') + '.jsonl')
+$mutationJournal = New-MBInstallMutationJournal -Path $mutationJournalPath -TransactionId $installTransactionId -DeviceId ([guid]$dev.Id)
+if (-not $mutationJournal.Created -or -not $mutationJournal.Durable) {
+    throw 'Durable install mutation journal creation failed; no COM/endpoint Registry or endpoint ACL changes are permitted.'
+}
+Write-InstallLog 'INFO' "Durable install mutation journal created. Path='$mutationJournalPath'; TransactionId='$installTransactionId'; DeviceId='$($dev.Id)'."
+
+
 
 # ---- 4) الملفات
 New-Item -ItemType Directory -Force -Path $installDir | Out-Null
@@ -1212,18 +1229,20 @@ if ($LASTEXITCODE -ne 0) { throw "icacls failed for $ctrl with exit code $LASTEX
 
 # ---- 5) تسجيل COM و APO
 $dllPath = Join-Path $installDir 'MicBridgeAPO.dll'
-New-Item -Force "HKLM:\SOFTWARE\Classes\CLSID\$clsid" -Value 'MicBridge APO' | Out-Null
-New-Item -Force "HKLM:\SOFTWARE\Classes\CLSID\$clsid\InprocServer32" -Value $dllPath | Out-Null
-Set-ItemProperty "HKLM:\SOFTWARE\Classes\CLSID\$clsid\InprocServer32" -Name ThreadingModel -Value 'Both'
 $apo = "HKLM:\SOFTWARE\Classes\AudioEngine\AudioProcessingObjects\$clsid"
-New-Item -Force $apo | Out-Null
-Set-ItemProperty $apo FriendlyName 'MicBridge APO'
-Set-ItemProperty $apo Copyright 'MicBridge APO'
-foreach ($n in 'MajorVersion','MinInputConnections','MaxInputConnections','MinOutputConnections','MaxOutputConnections','NumAPOInterfaces') { Set-ItemProperty $apo $n 1 -Type DWord }
-Set-ItemProperty $apo MinorVersion 0 -Type DWord
-Set-ItemProperty $apo Flags 15 -Type DWord
-Set-ItemProperty $apo MaxInstances 0xFFFFFFFF -Type DWord
-Set-ItemProperty $apo APOInterface0 $iidApo
+Invoke-MBInstallMutation -JournalPath $mutationJournalPath -TransactionId $installTransactionId -DeviceId ([guid]$dev.Id) -Operation 'COM.RegisterMicBridgeAPO' -Action {
+    New-Item -Force "HKLM:\SOFTWARE\Classes\CLSID\$clsid" -Value 'MicBridge APO' | Out-Null
+    New-Item -Force "HKLM:\SOFTWARE\Classes\CLSID\$clsid\InprocServer32" -Value $dllPath | Out-Null
+    Set-ItemProperty "HKLM:\SOFTWARE\Classes\CLSID\$clsid\InprocServer32" -Name ThreadingModel -Value 'Both'
+    New-Item -Force $apo | Out-Null
+    Set-ItemProperty $apo FriendlyName 'MicBridge APO'
+    Set-ItemProperty $apo Copyright 'MicBridge APO'
+    foreach ($n in 'MajorVersion','MinInputConnections','MaxInputConnections','MinOutputConnections','MaxOutputConnections','NumAPOInterfaces') { Set-ItemProperty $apo $n 1 -Type DWord }
+    Set-ItemProperty $apo MinorVersion 0 -Type DWord
+    Set-ItemProperty $apo Flags 15 -Type DWord
+    Set-ItemProperty $apo MaxInstances 0xFFFFFFFF -Type DWord
+    Set-ItemProperty $apo APOInterface0 $iidApo
+} | Out-Null
 
 # ---- 6) إعداد حماية Windows AudioDG
 # MicBridge never changes DisableProtectedAudioDG. Older releases captured it from an incorrect path.
@@ -1256,12 +1275,16 @@ function Grant-Key([string]$sub) {
     $acl.SetAccessRule((New-Object System.Security.AccessControl.RegistryAccessRule($admins, 'FullControl', 'ContainerInherit', 'None', 'Allow')))
     $k.SetAccessControl($acl); $k.Close()
 }
-Grant-Key $devSub
-if (-not (Test-Path "$capRoot\$($dev.Id)\FxProperties")) { New-Item "$capRoot\$($dev.Id)\FxProperties" | Out-Null }
-Grant-Key $fxSub
+Invoke-MBInstallMutation -JournalPath $mutationJournalPath -TransactionId $installTransactionId -DeviceId ([guid]$dev.Id) -Operation 'Endpoint.GrantDeviceKeyAcl' -Action { Grant-Key $devSub } | Out-Null
+if (-not (Test-Path "$capRoot\$($dev.Id)\FxProperties")) {
+    Invoke-MBInstallMutation -JournalPath $mutationJournalPath -TransactionId $installTransactionId -DeviceId ([guid]$dev.Id) -Operation 'Endpoint.CreateFxPropertiesKey' -Action { New-Item "$capRoot\$($dev.Id)\FxProperties" | Out-Null } | Out-Null
+}
+Invoke-MBInstallMutation -JournalPath $mutationJournalPath -TransactionId $installTransactionId -DeviceId ([guid]$dev.Id) -Operation 'Endpoint.GrantFxKeyAcl' -Action { Grant-Key $fxSub } | Out-Null
 $associationToUse = if ($transactionState.FxAssociation.Exists) { [string]$transactionState.FxAssociation.Value } else { $ksNodeTypeAny }
 Write-InstallLog 'INFO' ("Endpoint EFX pre-state: DeviceId='{0}'; FxAssociation={1}; FxComposite={2}; FxEffect={3}" -f $dev.Id,(ConvertTo-Json -InputObject $transactionState.FxAssociation -Compress -Depth 6),(ConvertTo-Json -InputObject $transactionState.FxComposite -Compress -Depth 6),(ConvertTo-Json -InputObject $transactionState.FxEffect -Compress -Depth 6))
-Set-ItemProperty -LiteralPath "$capRoot\$($dev.Id)\FxProperties" -Name $fxAssociationValue -Value $associationToUse -Type String
+Invoke-MBInstallMutation -JournalPath $mutationJournalPath -TransactionId $installTransactionId -DeviceId ([guid]$dev.Id) -Operation 'Endpoint.WriteFxAssociation' -Action {
+    Set-ItemProperty -LiteralPath "$capRoot\$($dev.Id)\FxProperties" -Name $fxAssociationValue -Value $associationToUse -Type String
+} | Out-Null
 $associationAfterWrite = Get-RegistryValueSnapshot $fxSub $fxAssociationValue
 if (-not $associationAfterWrite.Exists -or [string]$associationAfterWrite.Kind -ne 'String' -or
     -not [string]::Equals([string]$associationAfterWrite.Value,$associationToUse,[StringComparison]::OrdinalIgnoreCase)) {
@@ -1283,7 +1306,9 @@ if ($transactionState.FxComposite.Exists) {
 # Replace only our own CLSID and retain the current vendor list, including later driver updates.
 $efxList = @($efxList | Where-Object { [string]$_ -ne $clsid })
 $efxList += $clsid
-Set-ItemProperty -LiteralPath "$capRoot\$($dev.Id)\FxProperties" -Name $fxCompositeValue -Value ([string[]]$efxList) -Type MultiString
+Invoke-MBInstallMutation -JournalPath $mutationJournalPath -TransactionId $installTransactionId -DeviceId ([guid]$dev.Id) -Operation 'Endpoint.WriteCompositeFx' -Action {
+    Set-ItemProperty -LiteralPath "$capRoot\$($dev.Id)\FxProperties" -Name $fxCompositeValue -Value ([string[]]$efxList) -Type MultiString
+} | Out-Null
 $compositeAfterWrite = Get-RegistryValueSnapshot $fxSub $fxCompositeValue
 $actualEfxList = @($compositeAfterWrite.Value | ForEach-Object { [string]$_ })
 $expectedEfxList = @($efxList | ForEach-Object { [string]$_ })
