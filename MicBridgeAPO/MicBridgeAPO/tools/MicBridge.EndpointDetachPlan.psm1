@@ -11,8 +11,17 @@ function New-MBEndpointDetachPlan {
     param(
         [Parameter(Mandatory)][object]$Baseline,
         [Parameter(Mandatory)][object]$CompositeBaseline,
-        [Parameter(Mandatory)][object]$CurrentFxSnapshot
+        [Parameter(Mandatory)][object]$CurrentFxSnapshot,
+        [Parameter(Mandatory)][object]$PostInstallComparison
     )
+    if (-not $PostInstallComparison.IsReadOnly -or
+        -not $PostInstallComparison.EvidenceIntegrityVerified -or
+        -not $PostInstallComparison.EndpointIdentityVerified -or
+        -not $PostInstallComparison.PostInstallStateMatches -or
+        $PostInstallComparison.OwnershipProven -or
+        $PostInstallComparison.IsExecutionAuthorized) {
+        throw 'Detach preflight: authenticated post-install state is missing, changed, or not verified; refusing to create a detach plan.'
+    }
     $deviceId = [guid]::Empty
     $compositeDeviceId = [guid]::Empty
     if (-not [guid]::TryParse([string]$Baseline.DeviceId,[ref]$deviceId) -or $deviceId -eq [guid]::Empty) {
@@ -100,6 +109,9 @@ function New-MBEndpointDetachPlan {
         FxKeySddl = [string]$Baseline.FxKeySddl
         CreatedFx = [bool]$Baseline.CreatedFx
         IsReadOnly = $true
+        PostInstallStateVerified = $true
+        OwnershipProven = $false
+        IsExecutionAuthorized = $false
     }
 }
 
