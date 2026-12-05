@@ -103,61 +103,44 @@ $signedWorkflow = [IO.File]::ReadAllText($signedWorkflowPath)
 if ($signedWorkflow -notmatch "'setup-ui\.bat'") {
     throw 'FAIL: signed release workflow does not stage the UI-only setup bootstrap.'
 }
-if ($uiSetupLauncher -notmatch '(?im)^\s*powershell(?:\.exe)?\s+-NoProfile\s+-ExecutionPolicy\s+AllSigned\s+-File\s+"%~dp0install\.ps1"\s+-ApplicationSetupOnly\s*$' -or
-    $uiSetupLauncher -match '(?i)ExecutionPolicy\s+Bypass') {
-    throw 'FAIL: UI-only bootstrap must call the signed installer in UI-only mode with AllSigned.'
-}
-
-$installerPath = Join-Path $packageRoot 'install.ps1'
+if ($installerPath = Join-Path $packageRoot 'install.ps1'
 $installer = [IO.File]::ReadAllText($installerPath)
-$uiModeMatch = [regex]::Match($installer,'(?m)^if \(\$ApplicationSetupOnly\) \{')
-$uiModeIndex = if ($uiModeMatch.Success) { $uiModeMatch.Index } else { -1 }
-$uiInstallDirIndex = if ($uiModeIndex -ge 0) { $installer.IndexOf("`$installDir = Join-Path `$env:ProgramFiles 'MicBridgeAPO'",$uiModeIndex,[StringComparison]::Ordinal) } else { -1 }
-$manifestIndex = $installer.IndexOf('Test-MBInstallProvenanceManifest',[StringComparison]::Ordinal)
-$elevationIndex = $installer.IndexOf('Start-Process -FilePath',[StringComparison]::Ordinal)
-$uiCopyIndex = $installer.IndexOf('foreach ($record in @($verifiedPackage.VerifiedFiles))',[StringComparison]::Ordinal)
-$shortcutIndex = $installer.IndexOf('$shell.CreateShortcut($temporaryPath)',[StringComparison]::Ordinal)
-$uiExitIndex = -1
-if ($uiModeIndex -ge 0) {
-    $uiExitIndex = $installer.IndexOf('No microphone discovery, APO binding', $uiModeIndex, [StringComparison]::Ordinal)
+$setupLauncherPattern = '(?im)^\s*powershell(?:\.exe)?\s+-NoProfile\s+-ExecutionPolicy\s+AllSigned\s+-File\s+"%~dp0install\.ps1"\s+-InstallApplication\s*$'
+if ($uiSetupLauncher -notmatch $setupLauncherPattern -or $uiSetupLauncher -match '(?i)ExecutionPolicy\s+Bypass') {
+    throw 'FAIL: UI setup bootstrap must invoke the signed installer using its supported InstallApplication switch and AllSigned.'
 }
-$lockIndex = $installer.IndexOf('Enter-MBRecoveryOperationLock',[StringComparison]::Ordinal)
-foreach ($required in @('ApplicationSetupOnly','Join-Path $env:ProgramFiles ''MicBridgeAPO''','MicBridgeUI.ps1','Get-FileHash -LiteralPath $destination','Close-MBInstallProvenanceLeases -Verification $verifiedPackage','[IO.File]::Move($temporaryPath,$shortcutPath)')) {
-    if (-not $installer.Contains($required)) { throw "FAIL: application setup contract is missing: $required" }
+$setupStart = $installer.IndexOf('if ($InstallApplication) {',[StringComparison]::Ordinal)
+$setupEnd = $installer.IndexOf('# Initialize operation-specific diagnostics before acquiring locks or running preflight.',$setupStart,[StringComparison]::Ordinal)
+$setupBlock = if ($setupStart -ge 0 -and $setupEnd -gt $setupStart) { $installer.Substring($setupStart,$setupEnd-$setupStart) } else { '' }
+foreach ($required in @(
+    "Join-Path $env:ProgramFiles 'MicBridgeAPO'",
+    "Join-Path $env:ProgramData 'MicBridgeAPO'",
+    'New-MBApplicationFileTransaction',
+    'Test-MBInstallProvenanceManifest -ManifestPath (Join-Path $installDir',
+    'New-MBApplicationInstallReceipt',
+    'Test-MBApplicationInstallReceipt',
+    'Restore-MBApplicationFileTransaction',
+    'application-install.receipt',
+    'MicBridgeUI.ps1',
+    'Close-MBInstallProvenanceLeases -Verification $verifiedPackage'
+)) {
+    if (-not $setupBlock.Contains($required)) { throw "FAIL: single-root application transaction contract is missing: $required" }
 }
-foreach ($required in @('install.ps1','MicBridgeAPO.dll','install-manifest.json','install-manifest.p7s','tools/MicBridge.InstallProvenanceManifest.psm1','Copy-Item -LiteralPath ([string]$record.Path)','Test-MBInstallProvenanceManifest -ManifestPath (Join-Path $packageInstallDir','Close-MBInstallProvenanceLeases -Verification $copiedPackageVerification','Join-Path $installDir ''packages''','Join-Path $packageRoot $packageIdentity')) {
-    if (-not $installer.Contains($required)) { throw "FAIL: versioned application package preservation/verification contract is missing: $required" }
+if ($setupStart -lt 0 -or $setupEnd -le $setupStart -or
+    $setupBlock -match '(?i)ApplicationSetupOnly|Join-Path\s+\$installDir\s+''packages''|packageInstallDir|packageRoot') {
+    throw 'FAIL: application setup must be one direct install-root transaction, not a versioned packages installation.'
 }
-$uiFilesStart = $installer.IndexOf('$uiFiles = @(',[StringComparison]::Ordinal)
-$uiFilesEnd = if ($uiFilesStart -ge 0) { $installer.IndexOf('foreach ($uiFile in $uiFiles)', $uiFilesStart, [StringComparison]::Ordinal) } else { -1 }
-$uiFilesBlock = if ($uiFilesStart -ge 0 -and $uiFilesEnd -gt $uiFilesStart) { $installer.Substring($uiFilesStart,$uiFilesEnd-$uiFilesStart) } else { '' }
-if (-not $uiFilesBlock.Contains("RelativePath='MicBridgeUI.ps1'") -or
-    -not $uiFilesBlock.Contains('ShortcutName=(''MicBridge '' + [string]$verifiedPackage.ProductVersion + ''.lnk'')') -or
-    ([regex]::Matches($uiFilesBlock,'RelativePath=')).Count -ne 1) {
-    throw 'FAIL: application setup must define exactly one version-tagged shortcut to the unified MicBridgeUI entrypoint.'
+if ($setupBlock -notmatch '(?s)New-MBApplicationFileTransaction.*?State\s+-ne\s+''Published''.*?Test-MBInstallProvenanceManifest.*?PackageFilesPinnedForUse.*?New-MBApplicationInstallReceipt.*?Test-MBApplicationInstallReceipt') {
+    throw 'FAIL: application setup must publish transactionally, re-verify the installed signed manifest, then create and independently verify its receipt.'
 }
-if (-not $installer.Contains('$shortcut.Arguments = ''-NoProfile -ExecutionPolicy AllSigned -WindowStyle Hidden -File "'' + $destination + ''"''') -or
-    -not $installer.Contains('foreach ($legacyName in @(''MicBridge - الحالة.lnk'',''MicBridge - اختيار الأجهزة.lnk'',''MicBridge.lnk''))')) {
-    throw 'FAIL: the unified shortcut must launch the verified UI with AllSigned and retire only recognized legacy shortcuts.'
+if ($setupBlock -notmatch '(?s)catch\s*\{.*?Restore-MBApplicationFileTransaction.*?finally\s*\{.*?Close-MBInstallProvenanceLeases') {
+    throw 'FAIL: application setup must preserve rollback recovery and always release source provenance leases.'
 }
-if ($installer -match '(?s)if \(\$ApplicationSetupOnly\).*?\$destination\s*=\s*Join-Path\s+\$installDir\s+\$relativePath') {
-    throw 'FAIL: Application setup must not copy a newer package over receipt-bound active install files.'
+if ($setupBlock -match '(?i)Remove-Item\s+.*-Recurse|Remove-Item\s+.*packages') {
+    throw 'FAIL: application setup must not delete unknown files or legacy package data.'
 }
-if ($installer -notmatch '(?s)\$packageDirectoryCreated\s*=\s*\$true.*?foreach\s*\(\$record\s+in\s+@\(\$verifiedPackage\.VerifiedFiles\)\).*?\$destination\s*=\s*Join-Path\s+\$packageInstallDir\s+\$relativePath') {
-    throw 'FAIL: package files must be copied only into a newly created version-specific directory.'
-}
-if ($installer -notmatch '(?s)\$shortcut\.WorkingDirectory\s*=\s*\$packageInstallDir.*?\$replacedFiles\.Add\(\[pscustomobject\]@\{ Destination=\$shortcutPath.*?Remove-Item\s+-LiteralPath\s+\$shortcutPath.*?\[IO\.File\]::Move\(\$temporaryPath,\$shortcutPath\)') {
-    throw 'FAIL: shortcuts must target the verified versioned package and persist their rollback record before replacement.'
-}
-if ($installer -notmatch '(?s)if \(\$packageDirectoryCreated.*?Remove-Item\s+-LiteralPath\s+\$packageInstallDir\s+-Recurse\s+-Force') {
-    throw 'FAIL: a failed application setup must remove only its newly created versioned package directory.'
-}
-if ($installer -notmatch '(?s)foreach\s*\(\$record\s+in\s+@\(\$verifiedPackage\.VerifiedFiles\)\).*?Copy-Item\s+-LiteralPath\s+\(\[string\]\$record\.Path\).*?Get-FileHash\s+-LiteralPath\s+\$destination') {
-    throw 'FAIL: Application setup must copy and hash-check every manifest-listed package file.'
-}
-if ($manifestIndex -lt 0 -or $elevationIndex -le $manifestIndex -or $uiModeIndex -le $elevationIndex -or
-    $uiInstallDirIndex -le $uiModeIndex -or $uiCopyIndex -le $uiModeIndex -or $shortcutIndex -le $uiCopyIndex -or $uiExitIndex -le $shortcutIndex -or $lockIndex -le $uiExitIndex) {
-    throw 'FAIL: Application setup must verify the signed package, elevate, copy/hash-check the complete signed package and create shortcuts before exiting without entering the APO recovery lock.'
+if ($setupBlock -notmatch '(?s)CreateShortcut\(\$shortcutPath\).*?Join-Path\s+\$installDir\s+''MicBridgeUI\.ps1''.*?\$shortcut\.WorkingDirectory\s*=\s*\$installDir') {
+    throw 'FAIL: the single application shortcut must target the unified UI directly in the install root.'
 }
 $setupLoggerStart = $installer.IndexOf('function Write-MBApplicationSetupLog',[StringComparison]::Ordinal)
 $setupLoggerInit = $installer.IndexOf('function Initialize-MBApplicationSetupLog',[StringComparison]::Ordinal)
@@ -170,10 +153,9 @@ foreach ($required in @(
     'Logging.Failover',
     'ApplicationSetup.Start',
     'ApplicationSetup.Preflight',
-    'ApplicationSetup.CopyFile',
-    'ApplicationSetup.CopyManifestMetadata',
-    'ApplicationSetup.VerifyCopiedPackage',
-    'ApplicationSetup.UpdateShortcuts',
+    'ApplicationSetup.PublishTransaction',
+    'ApplicationSetup.VerifyPublishedManifest',
+    'ApplicationSetup.CreateReceipt',
     'ApplicationSetup.Shortcut',
     'ApplicationSetup.Complete',
     'ApplicationSetup.Rollback',
@@ -192,8 +174,8 @@ if ($setupLoggerStart -lt 0 -or $setupLoggerInit -le $setupLoggerStart -or
 if ($installer -notmatch '(?s)function Initialize-MBApplicationSetupLog.*?ProgramData.*?TEMP.*?Write-MBApplicationSetupLog\s+-Stage\s+''Logging\.PathSelected''.*?Logging.Failover') {
     throw 'FAIL: ApplicationSetup must record its selected log path and explicit TEMP failover.'
 }
-if ($installer -notmatch '(?s)Set-MBApplicationSetupStage\s+-Stage\s+''ApplicationSetup\.CopyFile''.*?Get-FileHash.*?Write-MBApplicationSetupLog\s+-Stage\s+''ApplicationSetup\.CopyFile''\s+-Outcome\s+''SUCCESS''') {
-    throw 'FAIL: every copied package file must have a start event and a hash-verified success event.'
+if ($setupBlock -notmatch '(?s)Set-MBApplicationSetupStage\s+-Stage\s+''ApplicationSetup\.PublishTransaction''.*?New-MBApplicationFileTransaction.*?Write-MBApplicationSetupLog\s+-Stage\s+''ApplicationSetup\.PublishTransaction''\s+-Outcome\s+''SUCCESS''.*?Set-MBApplicationSetupStage\s+-Stage\s+''ApplicationSetup\.VerifyPublishedManifest''.*?Write-MBApplicationSetupLog\s+-Stage\s+''ApplicationSetup\.VerifyPublishedManifest''\s+-Outcome\s+''SUCCESS''') {
+    throw 'FAIL: the file transaction and published-manifest verification must each have explicit success events.'
 }
 if ($installer -notmatch '(?s)catch\s*\{\s*\$applicationSetupFailure\s*=\s*\$_.*?ApplicationSetup\.Rollback.*?throw\s*\}') {
     throw 'FAIL: ApplicationSetup failures must be logged before the existing rollback is rethrown.'
