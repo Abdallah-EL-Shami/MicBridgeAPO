@@ -14,14 +14,6 @@ function New-MBEndpointDetachPlan {
         [Parameter(Mandatory)][object]$CurrentFxSnapshot,
         [Parameter(Mandatory)][object]$PostInstallComparison
     )
-    if (-not $PostInstallComparison.IsReadOnly -or
-        -not $PostInstallComparison.EvidenceIntegrityVerified -or
-        -not $PostInstallComparison.EndpointIdentityVerified -or
-        -not $PostInstallComparison.PostInstallStateMatches -or
-        $PostInstallComparison.OwnershipProven -or
-        $PostInstallComparison.IsExecutionAuthorized) {
-        throw 'Detach preflight: authenticated post-install state is missing, changed, or not verified; refusing to create a detach plan.'
-    }
     $deviceId = [guid]::Empty
     $compositeDeviceId = [guid]::Empty
     if (-not [guid]::TryParse([string]$Baseline.DeviceId,[ref]$deviceId) -or $deviceId -eq [guid]::Empty) {
@@ -29,6 +21,17 @@ function New-MBEndpointDetachPlan {
     }
     if (-not [guid]::TryParse([string]$CompositeBaseline.DeviceId,[ref]$compositeDeviceId) -or $compositeDeviceId -ne $deviceId) {
         throw 'Detach preflight: composite baseline endpoint identity does not match the immutable baseline.'
+    }
+    $comparisonDeviceId = [guid]::Empty
+    if (-not [bool]$PostInstallComparison.IsReadOnly -or
+        -not [bool]$PostInstallComparison.EvidenceIntegrityVerified -or
+        -not [bool]$PostInstallComparison.EndpointIdentityVerified -or
+        -not [bool]$PostInstallComparison.PostInstallStateMatches -or
+        [bool]$PostInstallComparison.OwnershipProven -or
+        [bool]$PostInstallComparison.IsExecutionAuthorized -or
+        -not [guid]::TryParse([string]$PostInstallComparison.DeviceId,[ref]$comparisonDeviceId) -or
+        $comparisonDeviceId -ne $deviceId) {
+        throw 'Detach preflight: authenticated post-install state is missing, changed, bound to another endpoint, or not verified; refusing to create a detach plan.'
     }
     foreach ($required in @('PrevEndpointEffect','PrevFxAssociation','DevKeySddl','FxKeySddl','CreatedFx')) {
         if ($Baseline.PSObject.Properties.Name -notcontains $required) { throw "Detach preflight: immutable baseline is missing '$required'." }
