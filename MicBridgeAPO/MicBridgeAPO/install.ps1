@@ -168,10 +168,7 @@ function Set-MBApplicationSetupStage {
     Write-MBApplicationSetupLog -Stage $Stage -Outcome 'START' -Detail $Detail
 }
 
-# Application package setup is deliberately completed before installer diagnostics,
-# recovery locks, endpoint discovery, or any APO/Registry transaction is entered.
-# The complete signed package lives in a versioned directory under Program Files; one desktop shortcut opens the unified UI.
-if ($A# Application setup is completed before APO/Registry diagnostics or device operations.
+# Application setup is completed before APO/Registry diagnostics or device operations.
 # All managed application files are published directly into the one install root.
 if ($InstallApplication) {
     Initialize-MBApplicationSetupLog
@@ -314,7 +311,7 @@ if ($InstallApplication) {
     }
 }
 
-blish operation-specific diagnostics before acquiring locks or running preflight.
+# Initialize operation-specific diagnostics before acquiring locks or running preflight.
 $installDir = Join-Path $env:ProgramFiles 'MicBridgeAPO'
 $dataDir = Join-Path $env:ProgramData 'MicBridgeAPO'
 $installLog = Join-Path $dataDir 'Install.log'
