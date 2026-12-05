@@ -30,9 +30,10 @@ try {
         throw 'FAIL: successful transaction event log is incomplete or has invalid transaction identity.'
     }
     foreach($event in $events) {
-        $parsedTime=[DateTime]::MinValue
-        if(-not [DateTime]::TryParse([string]$event.TimestampUtc,[ref]$parsedTime) -or $parsedTime.Kind -ne [DateTimeKind]::Utc) {
-            throw 'FAIL: transaction event timestamp is not a valid UTC timestamp.'
+        $parsedTime=[DateTimeOffset]::MinValue
+        $styles=[Globalization.DateTimeStyles]::RoundtripKind
+        if(-not [DateTimeOffset]::TryParse([string]$event.TimestampUtc,[Globalization.CultureInfo]::InvariantCulture,$styles,[ref]$parsedTime) -or $parsedTime.Offset -ne [TimeSpan]::Zero) {
+            throw 'FAIL: transaction event timestamp is not a valid zero-offset UTC timestamp.'
         }
     }
 
