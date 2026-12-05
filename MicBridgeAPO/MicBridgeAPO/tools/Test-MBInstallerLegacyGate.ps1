@@ -23,7 +23,6 @@ $gate = $source.Substring($start,$end-$start)
 foreach ($required in @(
     'Import-Module -Name $legacyAuditModule',
     'Test-MBLegacyInstallationState',
-    '-IgnoreLegacyRecoveryBackups',
     '$blockingLegacyClasses',
     "'ForeignOrSharedServer'",
     "'UnclassifiedFile'",
@@ -40,6 +39,7 @@ foreach ($required in @("'MicBridgeCandidate'","'MicBridgeBinaryCandidate'","'Mi
     if (-not $source.Contains($required)) { throw "FAIL: receipt-free partial-baseline classification must block live product state: $required" }
 }
 if ($gate.Contains("'MicBridgeRecoveryEvidence'")) { throw 'FAIL: legacy recovery evidence must not be included in the clean-install blocking classifications.' }
+if ($gate -match '(?i)-IgnoreLegacyRecoveryBackups') { throw 'FAIL: installer must not suppress legacy recovery evidence during audit.' }
 if ($gate -match '(?i)\b(Remove-Item|Remove-ItemProperty|Set-ItemProperty|New-ItemProperty|reg\.exe\s+(delete|add))\b') {
     throw 'FAIL: clean-install audit gate must remain read-only.'
 }

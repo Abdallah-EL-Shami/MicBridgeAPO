@@ -607,13 +607,14 @@ try {
         $verifiedPackageInstallRelativeRoot + '/install-manifest.json',
         $verifiedPackageInstallRelativeRoot + '/install-manifest.p7s'
     )
-    $legacyAudit = Test-MBLegacyInstallationState -InstallDirectory $installDir -DataDirectory $dataDir -RegistryRoot 'HKLM:\' -VerifiedPackageRelativePaths $verifiedAuditPaths -IgnoreLegacyRecoveryBackups
+    $legacyAudit = Test-MBLegacyInstallationState -InstallDirectory $installDir -DataDirectory $dataDir -RegistryRoot 'HKLM:\' -VerifiedPackageRelativePaths $verifiedAuditPaths
     Write-EarlyInstallLog 'INFO' "Read-only legacy audit outcome='$($legacyAudit.Outcome)'; findings=$(@($legacyAudit.Findings).Count)."
     # Product-looking live state is deferred until device discovery: a valid receipt may
     # authorize the managed-upgrade path, while receipt-free product state is blocked
     # by the later partial-baseline gate. Unknown/foreign state remains blocked here.
-    # Recovery evidence from the retired installer is preserved and ignored:
-    # it is neither restored nor used as the new install baseline. Only live
+    # Recovery evidence from prior installers remains part of the read-only audit.
+    # It is preserved and never promoted to a trusted baseline without verification.
+    # Only live
     # registrations, old binaries/support files, unknown install files, foreign
     # COM servers, unreadable state, and reparse points block a clean install.
     $blockingLegacyClasses = @(
