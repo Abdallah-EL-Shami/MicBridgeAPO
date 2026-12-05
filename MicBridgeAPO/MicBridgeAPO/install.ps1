@@ -573,11 +573,19 @@ function Write-UpgradeLog([string]$Level,[string]$Message) {
 }
 function Write-InstallLog([string]$Level, [string]$Message) {
     $line = "{0} [{1}] {2}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss.fff'), $Level, $Message
+    $primaryError = $null
     try {
-        if (-not (Test-Path -LiteralPath $dataDir)) { New-Item -ItemType Directory -Force -Path $dataDir | Out-Null }
+        if (-not (Test-Path -LiteralPath $dataDir)) { New-Item -ItemType Directory -Force -Path $dataDir -ErrorAction Stop | Out-Null }
         Add-Content -LiteralPath $installLog -Value $line -Encoding UTF8 -ErrorAction Stop
+        return
+    } catch { $primaryError = $_.Exception.ToString() }
+    $fallbackPath = Join-Path $env:TEMP 'MicBridgeAPO-Install.log'
+    try {
+        Add-Content -LiteralPath $fallbackPath -Value $line -Encoding UTF8 -ErrorAction Stop
+        $script:installLog = $fallbackPath
+        return
     } catch {
-        try { Add-Content -LiteralPath (Join-Path $env:TEMP 'MicBridgeAPO-Install.log') -Value $line -Encoding UTF8 -ErrorAction Stop } catch {}
+        throw "MicBridge installation cannot continue because both diagnostic log destinations failed. Primary='$installLog'; PrimaryError='$primaryError'; Fallback='$fallbackPath'; FallbackError='$($_.Exception.ToString())'. No further endpoint mutation is permitted without durable diagnostics."
     }
 }
 Write-InstallLog 'INFO' "Installer started with administrative privileges. DeviceName='$DeviceName'; EndpointId='$EndpointId'; DllSource='$DllSource'."
