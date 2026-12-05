@@ -15,11 +15,11 @@ if ($command.Parameters.Keys -contains 'Plan' -or $command.Parameters.Keys -cont
 
 $bindingSource = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'MicBridge.EndpointDetachTransaction.psm1') -Raw
 foreach ($requiredBindingText in @(
-    "Import-Module (Join-Path \$PSScriptRoot 'MicBridge.EndpointDetachJournalBinding.psm1')",
-    'New-MBEndpointDetachJournalBinding -JournalPath \$JournalPath',
-    'Test-MBEndpointDetachJournalBinding -JournalPath \$JournalPath',
+    'Import-Module (Join-Path $PSScriptRoot ''MicBridge.EndpointDetachJournalBinding.psm1'')',
+    'New-MBEndpointDetachJournalBinding -JournalPath $JournalPath',
+    'Test-MBEndpointDetachJournalBinding -JournalPath $JournalPath',
     'durable journal binding did not verify',
-    "Remove-Item -LiteralPath (\$JournalPath + '.binding')"
+    'Remove-Item -LiteralPath ($JournalPath + ''.binding'')'
 )) {
     if (-not $bindingSource.Contains($requiredBindingText)) {
         throw "FAIL: transaction does not enforce journal binding contract '$requiredBindingText'."
