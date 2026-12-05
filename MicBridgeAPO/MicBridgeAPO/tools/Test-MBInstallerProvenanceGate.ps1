@@ -123,6 +123,11 @@ foreach ($workflow in @(@{Name='build.yml';Text=$build},@{Name='signed-release.y
         if (-not $workflow.Text.Contains($required)) { throw "FAIL: $($workflow.Name) omits package/test dependency: $required" }
     }
 }
+foreach ($workflow in @(@{Name='build.yml';Text=$build},@{Name='signed-release.yml';Text=$release})) {
+    if (-not $workflow.Text.Contains('MicBridge.ApplicationInstallReceipt.psm1') -or -not $workflow.Text.Contains('Test-MBApplicationInstallReceipt.ps1')) {
+        throw "FAIL: $($workflow.Name) must stage and test the independent application installation receipt."
+    }
+}
 if ($release -notmatch '(?s)\$scriptFiles\s*=.*?Set-AuthenticodeSignature.*?Get-AuthenticodeSignature.*?\$manifestBytes\s*=') {
     throw 'FAIL: signed release must sign and verify every PowerShell script before creating the signed manifest.'
 }

@@ -1,0 +1,84 @@
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+$modulePath = Join-Path $PSScriptRoot 'MicBridge.ApplicationInstallReceipt.psm1'
+if (-not (Test-Path -LiteralPath $modulePath -PathType Leaf)) { throw 'Application installation receipt module is missing.' }
+Import-Module -Name $modulePath -Force -ErrorAction Stop
+
+$testCertificate = $null
+$root = Join-Path ([IO.Path]::GetTempPath()) ('MicBridge-ApplicationReceipt-' + [guid]::NewGuid().ToString('N'))
+[void](New-Item -ItemType Directory -Path $root -Force)
+try {
+    $payloadFile = Join-Path $root 'MicBridgeUI.ps1'
+    $manifestFile = Join-Path $root 'install-manifest.json'
+    $signatureFile = Join-Path $root 'install-manifest.p7s'
+    $receiptFile = Join-Path $root 'application-install.receipt'
+    [IO.File]::WriteAllText($payloadFile,'Write-Output "MicBridge"',[Text.UTF8Encoding]::new($false))
+    $manifestId = [guid]::NewGuid()
+    $manifest = [ordered]@{
+        SchemaVersion=1
+        ProductId='MicBridgeAPO'
+        ProductVersion='0.0.0-ci'
+        InstallTransactionId=$manifestId.ToString('D')
+        Files=@()
+    }
+    [IO.File]::WriteAllText($manifestFile,(ConvertTo-Json -InputObject ([pscustomobject]$manifest) -Depth 5 -Compress),[Text.UTF8Encoding]::new($false))
+    Add-Type -AssemblyName System.Security -ErrorAction Stop
+    $testCertificate = New-SelfSignedCertificate -Subject ('CN=MicBridge CI Receipt ' + [guid]::NewGuid().ToString('N')) -CertStoreLocation 'Cert:\CurrentUser\My' -KeyAlgorithm RSA -KeyLength 2048 -KeyUsage DigitalSignature -Type CodeSigningCert -NotAfter ([DateTime]::Now.AddDays(2))
+    if ($null -eq $testCertificate -or -not $testCertificate.HasPrivateKey) { throw 'Could not create an ephemeral CI signing certificate.' }
+    $signerThumbprint = $testCertificate.Thumbprint
+    $manifestBytesForSignature = [IO.File]::ReadAllBytes($manifestFile)
+    $cms = [Security.Cryptography.Pkcs.SignedCms]::new([Security.Cryptography.Pkcs.ContentInfo]::new($manifestBytesForSignature),$false)
+    $cmsSigner = [Security.Cryptography.Pkcs.CmsSigner]::new([Security.Cryptography.Pkcs.SubjectIdentifierType]::IssuerAndSerialNumber,$testCertificate)
+    $cmsSigner.IncludeOption = [Security.Cryptography.X509Certificates.X509IncludeOption]::EndCertOnly
+    $cmsSigner.IncludeOption = [Security.Cryptography.X509Certificates.X509IncludeOption]::EndCertOnly
+    $cmsSigner.DigestAlgorithm = [Security.Cryptography.Oid]::new('2.16.840.1.101.3.4.2.1')
+    $cms.ComputeSignature($cmsSigner)
+    [IO.File]::WriteAllBytes($signatureFile,$cms.Encode())
+    [Array]::Clear($manifestBytesForSignature,0,$manifestBytesForSignature.Length)
+    $files = @(
+        @{RelativePath='MicBridgeUI.ps1';Sha256=(Get-FileHash -LiteralPath $payloadFile -Algorithm SHA256).Hash},
+        @{RelativePath='install-manifest.json';Sha256=(Get-FileHash -LiteralPath $manifestFile -Algorithm SHA256).Hash},
+        @{RelativePath='install-manifest.p7s';Sha256=(Get-FileHash -LiteralPath $signatureFile -Algorithm SHA256).Hash}
+    )
+    $manifestHash = [string]$files[1].Sha256
+    $created = New-MBApplicationInstallReceipt -ReceiptPath $receiptFile -InstallRoot $root -ProductVersion '0.0.0-ci' -ReleaseManifestSha256 $manifestHash -SignerThumbprint $signerThumbprint -ReleaseManifestTransactionId $manifestId -InstalledFiles $files
+    if (-not $created.Created -or $created.OwnershipProven -or $created.ComOwnershipProven -or $created.IsExecutionAuthorized) {
+        throw 'FAIL: application receipt creation returned unsafe ownership or execution claims.'
+    }
+    $verified = Test-MBApplicationInstallReceipt -ReceiptPath $receiptFile -ExpectedInstallRoot $root -ExpectedReleaseManifestSha256 $manifestHash -ExpectedSignerThumbprint $signerThumbprint -VerifyInstalledFiles
+    if (-not $verified.ReceiptIntegrityVerified -or -not $verified.MachineBound -or -not $verified.InstalledFilesVerified -or $verified.InstalledFiles.Count -ne 3) {
+        throw 'FAIL: application receipt did not verify all signed payload records.'
+    }
+    $overwriteRejected = $false
+    try { New-MBApplicationInstallReceipt -ReceiptPath $receiptFile -InstallRoot $root -ProductVersion '0.0.0-ci' -ReleaseManifestSha256 $manifestHash -SignerThumbprint $signerThumbprint -ReleaseManifestTransactionId $manifestId -InstalledFiles $files | Out-Null }
+    catch { $overwriteRejected = $_.Exception.Message -match 'already exists' }
+    if (-not $overwriteRejected) { throw 'FAIL: application receipt overwrote existing installation history.' }
+
+    [IO.File]::WriteAllText($payloadFile,'tampered',[Text.UTF8Encoding]::new($false))
+    $fileTamperRejected = $false
+    try { Test-MBApplicationInstallReceipt -ReceiptPath $receiptFile -ExpectedInstallRoot $root -VerifyInstalledFiles | Out-Null }
+    catch { $fileTamperRejected = $_.Exception.Message -match 'hash mismatch' }
+    if (-not $fileTamperRejected) { throw 'FAIL: modified application payload passed receipt verification.' }
+
+    $traversalRejected = $false
+    try {
+        New-MBApplicationInstallReceipt -ReceiptPath (Join-Path $root 'application-install.receipt') -InstallRoot $root -ProductVersion '0.0.0-ci' -ReleaseManifestSha256 $manifestHash -SignerThumbprint $signerThumbprint -ReleaseManifestTransactionId $manifestId -InstalledFiles @(@{RelativePath='../outside';Sha256=('A'*64)},$files[1],$files[2]) | Out-Null
+    } catch { $traversalRejected = $_.Exception.Message -match 'unsafe relative path' }
+    if (-not $traversalRejected) { throw 'FAIL: application receipt accepted a path traversal entry.' }
+
+    $outsideRejected = $false
+    try {
+        New-MBApplicationInstallReceipt -ReceiptPath (Join-Path ([IO.Path]::GetTempPath()) 'outside-application-install.receipt') -InstallRoot $root -ProductVersion '0.0.0-ci' -ReleaseManifestSha256 $manifestHash -SignerThumbprint $signerThumbprint -ReleaseManifestTransactionId $manifestId -InstalledFiles $files | Out-Null
+    } catch { $outsideRejected = $_.Exception.Message -match 'inside the install root' }
+    if (-not $outsideRejected) { throw 'FAIL: application receipt was allowed outside the single install root.' }
+
+    Write-Host 'PASS: machine-bound application receipt, manifest/signature binding, atomic no-overwrite creation, tamper detection, path traversal rejection, and install-root confinement.'
+    Write-Host 'PASS: application receipt never claims APO/COM ownership or execution authorization.'
+} finally {
+    Remove-Module MicBridge.ApplicationInstallReceipt -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+    if ($testCertificate) {
+        Remove-Item -LiteralPath ('Cert:\CurrentUser\My\' + $testCertificate.Thumbprint) -Force -ErrorAction SilentlyContinue
+    }
+}
