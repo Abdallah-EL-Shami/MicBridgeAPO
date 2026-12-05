@@ -17,8 +17,19 @@ $workflow = [IO.File]::ReadAllText($workflowPath)
 
 # The signed source is a staging input outside Program Files, while audit
 # exemptions are destination-relative paths at the one canonical install root.
-if ($source -notmatch '(?s)if\s*\(\$InstallApplication\s+-and\s+\(.*?\$packageSourceRoot\s*=\s*\[IO.Path\]::GetFullPath\(\$PSScriptRoot\).*?\$programFilesRoot\s*=\s*\[IO.Path\]::GetFullPath\(\$env:ProgramFiles\).*?must be staged outside Program Files for application installation') {
-    throw 'FAIL: only application installation must reject a signed source package staged inside Program Files; APO-only operations must remain permitted.'
+$guardStart = $source.IndexOf('if ($InstallApplication -and (',[StringComparison]::Ordinal)
+$guardEnd = $source.IndexOf('if (-not $PublisherSignatureVerified)', $guardStart, [StringComparison]::Ordinal)
+if ($guardStart -lt 0 -or $guardEnd -le $guardStart) {
+    throw 'FAIL: external source staging guard must be scoped to the application-install switch.'
+}
+$sourceGuard = $source.Substring($guardStart,$guardEnd-$guardStart)
+foreach ($required in @('$packageSourceRoot','$programFilesRoot','StartsWith(','must be staged outside Program Files for application installation')) {
+    if (-not $sourceGuard.Contains($required)) {
+        throw "FAIL: application-only source staging guard is missing required condition or diagnostic: $required"
+    }
+}
+if ($sourceGuard -notmatch '\$InstallApplication\s+-and') {
+    throw 'FAIL: APO-only operations must not be blocked by the application source staging guard.'
 }
 $auditPathsStart = $source.IndexOf('$verifiedAuditPaths = @($verifiedPackage.VerifiedFiles',[StringComparison]::Ordinal)
 $auditPathsEnd = $source.IndexOf('$legacyAudit = Test-MBLegacyInstallationState',$auditPathsStart,[StringComparison]::Ordinal)
