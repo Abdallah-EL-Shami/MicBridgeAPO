@@ -35,10 +35,14 @@ try {
 
     $deviceRegistryPath = 'SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture\' + $device.ToString('B')
     $fxRegistryPath = $deviceRegistryPath + '\FxProperties'
+    $installTransactionId = [guid]::NewGuid()
+    $releaseManifestSha256 = ('A' * 64)
     $postInstall = [ordered]@{
         SchemaVersion = 1
         EvidenceType = 'MicBridgeEndpointPostInstallState'
         DeviceId = $device.ToString('D')
+        TransactionId = $installTransactionId.ToString('D')
+        ReleaseManifestSha256 = $releaseManifestSha256
         CapturedUtc = [DateTime]::UtcNow.ToString('o')
         DeviceRegistryPath = $deviceRegistryPath
         FxRegistryPath = $fxRegistryPath
@@ -57,6 +61,8 @@ try {
     $receipt = [pscustomobject]@{
         ReceiptIntegrityVerified = $true
         MachineBound = $true
+        TransactionId = $installTransactionId.ToString('D')
+        ReleaseManifestSha256 = $releaseManifestSha256
         BaselineEvidenceSha256 = (Get-FileHash -LiteralPath $baselinePath -Algorithm SHA256).Hash
         CompositeBaselineEvidenceSha256 = (Get-FileHash -LiteralPath $compositePath -Algorithm SHA256).Hash
         PostInstallStateEvidenceSha256 = (Get-FileHash -LiteralPath $postInstallPath -Algorithm SHA256).Hash
@@ -66,6 +72,16 @@ try {
     if (-not $result.IsReadOnly -or -not $result.EvidenceIntegrityVerified -or $result.OwnershipProven -or $result.IsExecutionAuthorized) {
         throw 'FAIL: valid evidence was not accepted as read-only evidence.'
     }
+
+    $wrongTransaction = [pscustomobject]@{ ReceiptIntegrityVerified=$true; MachineBound=$true; TransactionId=([guid]::NewGuid()).ToString('D'); ReleaseManifestSha256=$releaseManifestSha256; BaselineEvidenceSha256=$receipt.BaselineEvidenceSha256; CompositeBaselineEvidenceSha256=$receipt.CompositeBaselineEvidenceSha256; PostInstallStateEvidenceSha256=$receipt.PostInstallStateEvidenceSha256 }
+    $rejected = $false
+    try { Test-MBEndpointDetachEvidence -ReceiptVerification $wrongTransaction -BaselinePath $baselinePath -CompositeBaselinePath $compositePath -PostInstallStatePath $postInstallPath -ExpectedDeviceId $device | Out-Null } catch { $rejected = $_.Exception.Message -match 'not bound to the authenticated install transaction' }
+    if (-not $rejected) { throw 'FAIL: post-install state bound to another install transaction was accepted.' }
+
+    $wrongManifest = [pscustomobject]@{ ReceiptIntegrityVerified=$true; MachineBound=$true; TransactionId=$installTransactionId.ToString('D'); ReleaseManifestSha256=('B' * 64); BaselineEvidenceSha256=$receipt.BaselineEvidenceSha256; CompositeBaselineEvidenceSha256=$receipt.CompositeBaselineEvidenceSha256; PostInstallStateEvidenceSha256=$receipt.PostInstallStateEvidenceSha256 }
+    $rejected = $false
+    try { Test-MBEndpointDetachEvidence -ReceiptVerification $wrongManifest -BaselinePath $baselinePath -CompositeBaselinePath $compositePath -PostInstallStatePath $postInstallPath -ExpectedDeviceId $device | Out-Null } catch { $rejected = $_.Exception.Message -match 'not bound to the authenticated install transaction' }
+    if (-not $rejected) { throw 'FAIL: post-install state bound to another release manifest was accepted.' }
 
     $tamperedComposite = [IO.File]::ReadAllText($compositePath) + ' '
     [IO.File]::WriteAllText($compositePath, $tamperedComposite)
