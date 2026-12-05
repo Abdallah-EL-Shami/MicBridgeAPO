@@ -360,7 +360,7 @@ function New-MBApplicationFileTransaction {
         [Parameter(Mandatory)][object[]]$Files,
         [ValidateSet('AfterStage','AfterBackup','AfterPublish')][string]$FaultAt
     )
-    $tx=[IO.Path]::GetFullPath($TransactionDirectory).TrimEnd('\\','/')
+    $tx=[IO.Path]::GetFullPath($TransactionDirectory).TrimEnd([char[]]@(92,47))
     try {
         if(Test-Path -LiteralPath $tx -PathType Container) { Write-MBApplicationTransactionEvent -TransactionDirectory $tx -Operation 'Create' -Phase 'Execution' -Status 'Started' -Message 'Application file transaction requested.' }
         $result=Invoke-MBApplicationFileTransactionCore @PSBoundParameters
@@ -376,7 +376,7 @@ function New-MBApplicationFileTransaction {
 function Resume-MBApplicationFileTransaction {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$TransactionDirectory,[Parameter(Mandatory)][string]$InstallDirectory)
-    $tx=[IO.Path]::GetFullPath($TransactionDirectory).TrimEnd('\\','/')
+    $tx=[IO.Path]::GetFullPath($TransactionDirectory).TrimEnd([char[]]@(92,47))
     try {
         Write-MBApplicationTransactionEvent -TransactionDirectory $tx -Operation 'Resume' -Phase 'Recovery' -Status 'Started' -Message 'Resume requested.'
         $result=Invoke-MBApplicationFileTransactionResumeCore @PSBoundParameters
@@ -392,7 +392,7 @@ function Resume-MBApplicationFileTransaction {
 function Restore-MBApplicationFileTransaction {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$TransactionDirectory,[Parameter(Mandatory)][string]$InstallDirectory,[switch]$FaultAfterFirstRestore,[switch]$FaultAfterFirstRestoreBeforeJournal)
-    $tx=[IO.Path]::GetFullPath($TransactionDirectory).TrimEnd('\\','/')
+    $tx=[IO.Path]::GetFullPath($TransactionDirectory).TrimEnd([char[]]@(92,47))
     try {
         Write-MBApplicationTransactionEvent -TransactionDirectory $tx -Operation 'Restore' -Phase 'Rollback' -Status 'Started' -Message 'Rollback requested.'
         $result=Invoke-MBApplicationFileTransactionRestoreCore @PSBoundParameters
