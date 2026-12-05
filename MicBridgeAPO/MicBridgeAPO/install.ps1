@@ -77,9 +77,102 @@ if ($expectedPackageDll.Count -ne 1 -or
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $isAdmin) {
     $a = "-NoProfile -ExecutionPolicy AllSigned -File `"$PSCommandPath`" -DeviceName `"$DeviceName`" -EndpointId `"$EndpointId`" -DllSource `"$DllSource`" -PublisherSignatureVerified"
-    if# Install the unified application directly into the single application root.
-# The application file transaction keeps durable backups and an append-only recovery log
-# under ProgramData. Unknown files and legacy package directories are never cleaned here.
+    if ($InstallApplication) { $a += ' -InstallApplication' }
+    $elevatedProcess = $null
+    try {
+        $elevatedProcess = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -Verb RunAs -ArgumentList $a -Wait -PassThru -ErrorAction Stop
+    }
+    finally { Close-MBInstallProvenanceLeases -Verification $verifiedPackage }
+    if ($null -eq $elevatedProcess) { exit 1 }
+    exit ([int]$elevatedProcess.ExitCode)
+}
+
+# ApplicationSetupOnly has its own synchronous diagnostic stream because it exits
+# before the full APO installer diagnostics are initialized.
+$script:mbApplicationSetupLogSequence = [long]0
+$script:mbApplicationSetupLogPrimary = Join-Path (Join-Path $env:ProgramData 'MicBridgeAPO') 'Install.log'
+$script:mbApplicationSetupLogFallback = Join-Path $env:TEMP 'MicBridgeAPO-Install.log'
+$script:mbApplicationSetupLogPath = $null
+$script:mbApplicationSetupCurrentStage = 'ApplicationSetup.Initialize'
+function Write-MBApplicationSetupLog {
+    param([Parameter(Mandatory=$true)][string]$Stage,[Parameter(Mandatory=$true)][string]$Outcome,[string]$Detail='')
+    if ([string]::IsNullOrWhiteSpace($script:mbApplicationSetupLogPath)) { throw 'ApplicationSetup log path has not been initialized.' }
+    $safeDetail = (($Detail -replace '[\r\n\t]+',' ').Trim() -replace '"','\"')
+    $candidatePaths = if ($script:mbApplicationSetupLogPath -eq $script:mbApplicationSetupLogPrimary) {
+        @($script:mbApplicationSetupLogPrimary,$script:mbApplicationSetupLogFallback)
+    } else { @($script:mbApplicationSetupLogFallback) }
+    $primaryWriteError = $null
+    foreach ($candidatePath in $candidatePaths) {
+        $stream = $null
+        $writer = $null
+        try {
+            $parent = Split-Path -Parent $candidatePath
+            if (-not (Test-Path -LiteralPath $parent -PathType Container)) { [void](New-Item -ItemType Directory -Path $parent -Force -ErrorAction Stop) }
+            $stream = New-Object IO.FileStream($candidatePath,[IO.FileMode]::Append,[IO.FileAccess]::Write,[IO.FileShare]::ReadWrite)
+            $writer = New-Object IO.StreamWriter($stream,(New-Object Text.UTF8Encoding($false)))
+            if ($primaryWriteError) {
+                $fallbackSequence = [System.Threading.Interlocked]::Increment([ref]$script:mbApplicationSetupLogSequence)
+                $fallbackLine = '{0} seq={1} [PID={2}] stage="Logging.Failover" outcome="FALLBACK" detail="Primary log write failed; switched to TEMP. Error: {3}"' -f [DateTimeOffset]::Now.ToString('o'),$fallbackSequence,$PID,($primaryWriteError -replace '[\r\n\t]+',' ' -replace '"','\"')
+                $writer.WriteLine($fallbackLine)
+                $script:mbApplicationSetupLogPath = $candidatePath
+            }
+            $sequence = [System.Threading.Interlocked]::Increment([ref]$script:mbApplicationSetupLogSequence)
+            $line = '{0} seq={1} [PID={2}] stage="{3}" outcome="{4}" detail="{5}"' -f [DateTimeOffset]::Now.ToString('o'),$sequence,$PID,($Stage -replace '"','\"'),($Outcome -replace '"','\"'),$safeDetail
+            $writer.WriteLine($line)
+            $writer.Flush()
+            $script:mbApplicationSetupLogPath = $candidatePath
+            return
+        } catch {
+            $writeError = $_.Exception.ToString()
+            if ($null -ne $writer) { $writer.Dispose(); $writer = $null; $stream = $null }
+            elseif ($null -ne $stream) { $stream.Dispose(); $stream = $null }
+            if ($candidatePath -eq $script:mbApplicationSetupLogPrimary -and $script:mbApplicationSetupLogPath -eq $script:mbApplicationSetupLogPrimary) {
+                $primaryWriteError = $writeError
+                continue
+            }
+            throw "ApplicationSetup log write failed at '$candidatePath'. $writeError"
+        } finally {
+            if ($null -ne $writer) { $writer.Dispose() }
+            elseif ($null -ne $stream) { $stream.Dispose() }
+        }
+    }
+    throw "ApplicationSetup log write failed at both destinations. PrimaryError='$primaryWriteError'."
+}
+function Initialize-MBApplicationSetupLog {
+    $primaryError = $null
+    foreach ($candidate in @(
+        [pscustomobject]@{ Path=$script:mbApplicationSetupLogPrimary; IsFallback=$false },
+        [pscustomobject]@{ Path=$script:mbApplicationSetupLogFallback; IsFallback=$true }
+    )) {
+        try {
+            $parent = Split-Path -Parent $candidate.Path
+            if (-not (Test-Path -LiteralPath $parent -PathType Container)) { [void](New-Item -ItemType Directory -Path $parent -Force -ErrorAction Stop) }
+            $stream = New-Object IO.FileStream($candidate.Path,[IO.FileMode]::Append,[IO.FileAccess]::Write,[IO.FileShare]::ReadWrite)
+            $stream.Dispose()
+            $script:mbApplicationSetupLogPath = $candidate.Path
+            break
+        } catch {
+            if (-not $candidate.IsFallback) { $primaryError = $_.Exception.ToString() }
+            else { throw "ApplicationSetup logging is unavailable at both destinations. ProgramData='$($script:mbApplicationSetupLogPrimary)' error='$primaryError'; TEMP='$($script:mbApplicationSetupLogFallback)' error='$($_.Exception.ToString())'. No application setup changes were started." }
+        }
+    }
+    if ([string]::IsNullOrWhiteSpace($script:mbApplicationSetupLogPath)) { throw 'ApplicationSetup logging could not select a writable destination. No application setup changes were started.' }
+    Write-MBApplicationSetupLog -Stage 'Logging.PathSelected' -Outcome 'INFO' -Detail ("path='{0}'; destination='{1}'; primary='{2}'; fallback='{3}'" -f $script:mbApplicationSetupLogPath,$(if ($script:mbApplicationSetupLogPath -eq $script:mbApplicationSetupLogFallback) {'TEMP'} else {'ProgramData'}),$script:mbApplicationSetupLogPrimary,$script:mbApplicationSetupLogFallback)
+    if ($script:mbApplicationSetupLogPath -eq $script:mbApplicationSetupLogFallback) {
+        Write-MBApplicationSetupLog -Stage 'Logging.Failover' -Outcome 'FALLBACK' -Detail ("ProgramData log could not be opened; TEMP selected. PrimaryError='{0}'" -f ($primaryError -replace '[\r\n\t]+',' '))
+    }
+}
+function Set-MBApplicationSetupStage {
+    param([Parameter(Mandatory=$true)][string]$Stage,[string]$Detail='')
+    $script:mbApplicationSetupCurrentStage = $Stage
+    Write-MBApplicationSetupLog -Stage $Stage -Outcome 'START' -Detail $Detail
+}
+
+# Application package setup is deliberately completed before installer diagnostics,
+# recovery locks, endpoint discovery, or any APO/Registry transaction is entered.
+# The complete signed package lives in a versioned directory under Program Files; one desktop shortcut opens the unified UI.
+if ($A# Application setup is completed before APO/Registry diagnostics or device operations.
+# All managed application files are published directly into the one install root.
 if ($InstallApplication) {
     Initialize-MBApplicationSetupLog
     Write-MBApplicationSetupLog -Stage 'ApplicationSetup.Start' -Outcome 'START' -Detail ("version='{0}'; releaseTransactionId='{1}'; source='{2}'" -f $verifiedPackage.ProductVersion,$verifiedPackage.InstallTransactionId,$PSScriptRoot)
@@ -99,17 +192,14 @@ if ($InstallApplication) {
             if (-not $rootItem.PSIsContainer -or (($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
                 throw 'Application install root is not a regular directory; preserving it.'
             }
-        } else {
-            [void](New-Item -ItemType Directory -Path $installDir -Force:$false -ErrorAction Stop)
-        }
+        } else { [void](New-Item -ItemType Directory -Path $installDir -Force:$false -ErrorAction Stop) }
         if (Test-Path -LiteralPath $transactionRoot) {
             $transactionRootItem = Get-Item -LiteralPath $transactionRoot -Force -ErrorAction Stop
             if (-not $transactionRootItem.PSIsContainer -or (($transactionRootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
                 throw 'Application transaction root is not a regular directory; preserving it.'
             }
-        } else {
-            [void](New-Item -ItemType Directory -Path $transactionRoot -Force:$false -ErrorAction Stop)
-        }
+        } else { [void](New-Item -ItemType Directory -Path $transactionRoot -Force:$false -ErrorAction Stop) }
+
         $receiptModule = Join-Path $PSScriptRoot 'tools\MicBridge.ApplicationInstallReceipt.psm1'
         $fileTransactionModule = Join-Path $PSScriptRoot 'tools\MicBridge.ApplicationFileTransaction.psm1'
         foreach ($modulePath in @($receiptModule,$fileTransactionModule)) {
@@ -178,8 +268,7 @@ if ($InstallApplication) {
         }
         Write-MBApplicationSetupLog -Stage 'ApplicationSetup.CreateReceipt' -Outcome 'SUCCESS' -Detail ("receipt='{0}'; files={1}; transaction='{2}'" -f $receiptPath,$receiptVerification.InstalledFiles.Count,$transactionDirectory)
 
-        # Create a convenience shortcut only when the canonical name is unused.
-        # Existing or unrecognized shortcuts are deliberately preserved.
+        # Never replace a shortcut of uncertain ownership; create only if the name is unused.
         $desktop = [Environment]::GetFolderPath([Environment+SpecialFolder]::CommonDesktopDirectory)
         $shortcutPath = Join-Path $desktop 'MicBridge.lnk'
         if (-not [string]::IsNullOrWhiteSpace($desktop) -and (Test-Path -LiteralPath $desktop -PathType Container) -and -not (Test-Path -LiteralPath $shortcutPath)) {
@@ -193,9 +282,8 @@ if ($InstallApplication) {
             Write-MBApplicationSetupLog -Stage 'ApplicationSetup.Shortcut' -Outcome 'SUCCESS' -Detail $shortcutPath
         } elseif (Test-Path -LiteralPath $shortcutPath) {
             Write-MBApplicationSetupLog -Stage 'ApplicationSetup.Shortcut' -Outcome 'PRESERVED' -Detail ("Existing shortcut was not replaced: {0}" -f $shortcutPath)
-        } else {
-            Write-MBApplicationSetupLog -Stage 'ApplicationSetup.Shortcut' -Outcome 'SKIPPED' -Detail 'Common desktop directory is unavailable.'
-        }
+        } else { Write-MBApplicationSetupLog -Stage 'ApplicationSetup.Shortcut' -Outcome 'SKIPPED' -Detail 'Common desktop directory is unavailable.' }
+
         Write-MBApplicationSetupLog -Stage 'ApplicationSetup.Complete' -Outcome 'SUCCESS' -Detail ("installRoot='{0}'; receipt='{1}'; recoveryTransaction='{2}'; no APO/Registry changes" -f $installDir,$receiptPath,$transactionDirectory)
         Write-Host "MicBridge unified application installed in: $installDir"
         Write-Host "Application installation receipt: $receiptPath"
