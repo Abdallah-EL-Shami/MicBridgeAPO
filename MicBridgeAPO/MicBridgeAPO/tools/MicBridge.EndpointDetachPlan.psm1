@@ -48,8 +48,10 @@ function New-MBEndpointDetachPlan {
             }
         }
     }
-    if (-not $CurrentFxSnapshot -or [string]$CurrentFxSnapshot.RegistryPath -notmatch '^HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\MMDevices\\Audio\\Capture\\[^\\]+\\FxProperties$') {
-        throw 'Detach preflight: current FX snapshot is not a capture endpoint FxProperties snapshot.'
+    $expectedRegistryPath = 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture\{' + $deviceId.ToString('D') + '}\FxProperties'
+    if (-not $CurrentFxSnapshot -or -not [string]::Equals([string]$CurrentFxSnapshot.RegistryPath,$expectedRegistryPath,[StringComparison]::OrdinalIgnoreCase)) {
+        throw 'Detach preflight: current FX snapshot path is not bound to the authenticated endpoint identity.'
+    }
     }
     $expectedNames = @($script:MBDetachEffectValue,$script:MBDetachAssociationValue,$script:MBDetachCompositeValue)
     $actualNames = @($CurrentFxSnapshot.Values | ForEach-Object { [string]$_.Name })
