@@ -60,7 +60,7 @@ try {
     $valueDiff=Compare-MBEndpointPostInstallSnapshots -ExpectedEvidence $expectedPost -CurrentSnapshot $changedValue
     if ($valueDiff.PostInstallStateMatches -or @($valueDiff.Differences | Where-Object {$_ -eq 'RegistryValueChanged:FxAssociation'}).Count -ne 1) { throw 'FAIL: externally changed endpoint association was not detected.' }
     $changedAcl=$currentPost | ConvertTo-Json -Depth 8 | ConvertFrom-Json
-    $changedAcl.Acl.FxKeySddl='O:SYG:SYD:(A;CI;KA;;;SY)'
+    $changedAcl.Acl.FxKeySddl='O:SYG:SYD:AI(A;CI;KA;;;BA)'
     $aclDiff=Compare-MBEndpointPostInstallSnapshots -ExpectedEvidence $expectedPost -CurrentSnapshot $changedAcl
     if ($aclDiff.PostInstallStateMatches -or @($aclDiff.Differences | Where-Object {$_ -eq 'AclChanged:FxKeySddl'}).Count -ne 1) { throw 'FAIL: externally changed FxProperties ACL was not detected.' }
     $missingAcl=$currentPost | ConvertTo-Json -Depth 8 | ConvertFrom-Json
