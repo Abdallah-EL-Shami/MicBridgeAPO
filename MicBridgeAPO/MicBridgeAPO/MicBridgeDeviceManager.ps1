@@ -392,6 +392,8 @@ $script:activeIds = New-Object 'System.Collections.Generic.HashSet[string]' ([St
 $script:deviceCards = @()
 $script:suppressSelectionEvents = $false
 $script:cachedDevices = @()
+$script:lastDeviceSnapshotSignature = $null
+$script:lastDeviceWatchError = $null
 $script:lastVerificationResult = $null
 $script:lastApplyResult = $null
 $script:verificationRequestedEndpointId = $null
@@ -697,16 +699,35 @@ function Update-StatusWindow {
         $script:verificationSummaryLabel.Text = ('التحقق من الجهاز: {0} · {1}' -f [string]$result.Status,$detail)
         $script:verificationSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(245,125,135)
     }
+    $sameEndpointApplied = $false
+    if ($null -ne $result -and [string]$result.Status -eq 'Verified' -and
+        $script:selectedIds.Count -eq 1 -and $null -ne $script:lastApplyResult -and
+        [string]$script:lastApplyResult.Status -eq 'Applied') {
+        $selectedEndpointId = [string]@($script:selectedIds)[0]
+        $sameEndpointApplied = [string]::Equals($selectedEndpointId,[string]$result.EndpointId,[StringComparison]::OrdinalIgnoreCase) -and
+            [string]::Equals($selectedEndpointId,[string]$script:lastApplyResult.EndpointId,[StringComparison]::OrdinalIgnoreCase)
+    }
+
     if ($null -ne $result -and [string]$result.Status -eq 'Disconnected') {
-        $script:apoStatusSummaryLabel.Text = if ($null -ne $script:lastApplyResult -and [string]$script:lastApplyResult.Status -eq 'Applied') { 'حالة APO: الارتباط محفوظ؛ الميكروفون غير متصل حالياً' } else { 'حالة APO: لا يمكن فحص الجهاز أثناء عدم اتصاله' }
+        $hasPriorBinding = $null -ne $script:lastApplyResult -and
+            [string]$script:lastApplyResult.Status -eq 'Applied' -and
+            [string]::Equals([string]$result.EndpointId,[string]$script:lastApplyResult.EndpointId,[StringComparison]::OrdinalIgnoreCase)
+        if ($hasPriorBinding) {
+            $script:apoStatusSummaryLabel.Text = 'حالة APO: آخر تأكيد كان قبل انقطاع الميكروفون؛ يلزم فحص جديد عند عودته'
+        } else {
+            $script:apoStatusSummaryLabel.Text = 'حالة APO: لا يمكن فحص الجهاز أثناء عدم اتصاله'
+        }
         $script:apoStatusSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(245,125,135)
-    } elseif ($null -ne $script:lastApplyResult -and [string]$script:lastApplyResult.Status -eq 'Applied') {
+    } elseif ($null -ne $result -and [string]$result.Status -eq 'Verifying') {
+        $script:apoStatusSummaryLabel.Text = 'حالة APO: جارٍ إعادة قراءة ربط الجهاز؛ لم يصدر تأكيد جديد بعد'
+        $script:apoStatusSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(110,177,255)
+    } elseif ($sameEndpointApplied) {
         $script:verificationSummaryLabel.Text = 'التحقق من الجهاز وربط APO: تم التأكيد بنجاح'
         $script:verificationSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(65,224,174)
-        $script:apoStatusSummaryLabel.Text = 'حالة APO: تم تطبيقه وتأكيد ربطه بالجهاز'
+        $script:apoStatusSummaryLabel.Text = 'حالة APO: تم تطبيقه وتأكيد ربطه بالجهاز المحدد'
         $script:apoStatusSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(65,224,174)
     } else {
-        $script:apoStatusSummaryLabel.Text = 'حالة APO: لم يتم تطبيقه أو تأكيد تشغيله'
+        $script:apoStatusSummaryLabel.Text = 'حالة APO: غير مؤكد حالياً؛ لا يوجد تأكيد حديث لهذا الميكروفون'
         $script:apoStatusSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(255,184,112)
     }
 }
@@ -1022,13 +1043,18 @@ function Update-VerificationCard {
             $verificationCardIcon.Invalidate()
             $verificationCardIcon.ForeColor = [Drawing.Color]::FromArgb(255,145,155)
             $verificationCardTitle.Text = 'الميكروفون المحدد غير متصل'
-            $verificationCardSubtitle.Text = 'تم الاحتفاظ بالاختيار؛ أعد توصيل الميكروفون لتجديد التحقق'
+            $verificationCardSubtitle.Text = 'تم الاحتفاظ بالاختيار؛ ستُعاد قراءة حالة APO تلقائياً عند عودته'
             $verificationCardTitle.ForeColor = [Drawing.Color]::FromArgb(255,220,224)
         }
         'Verified' {
-            if ($null -ne $script:lastApplyResult -and [string]$script:lastApplyResult.Status -eq 'Applied') {
-                $verificationCardTitle.Text = 'تم التحقق وتطبيق APO بنجاح'
-                $verificationCardSubtitle.Text = 'تم تأكيد ربط المعالجة بالجهاز المحدد'
+            $verifiedEndpointMatches = $script:selectedIds.Count -eq 1 -and
+                [string]::Equals([string]@($script:selectedIds)[0],[string]$result.EndpointId,[StringComparison]::OrdinalIgnoreCase)
+            $appliedEndpointMatches = $verifiedEndpointMatches -and $null -ne $script:lastApplyResult -and
+                [string]$script:lastApplyResult.Status -eq 'Applied' -and
+                [string]::Equals([string]$result.EndpointId,[string]$script:lastApplyResult.EndpointId,[StringComparison]::OrdinalIgnoreCase)
+            if ($appliedEndpointMatches) {
+                $verificationCardTitle.Text = 'تم التحقق وتأكيد ربط APO'
+                $verificationCardSubtitle.Text = 'تمت إعادة قراءة ربط المعالجة للميكروفون المحدد'
             } else {
                 $verificationCardTitle.Text = 'تم التحقق بنجاح'
                 $verificationCardSubtitle.Text = 'الجهاز جاهز للتطبيق'
@@ -1159,6 +1185,13 @@ $apply.Add_Paint({
 })
 $deviceTab.Controls.Add($apply)
 
+function Get-MBDeviceSnapshotSignature {
+    param([Parameter(Mandatory=$true)][object[]]$Devices)
+    return (@($Devices | ForEach-Object {
+        '{0}|{1}' -f [string]$_.Id,[uint32]$_.State
+    } | Sort-Object) -join "`n")
+}
+
 function Refresh-Devices {
     Write-UiLog -Stage 'DeviceDiscovery.Refresh' -Outcome 'ENTER' -Detail 'Enumerating capture endpoints; preserving endpoint selection and matching verification state.'
     $previousVerification = $script:lastVerificationResult
@@ -1180,6 +1213,8 @@ function Refresh-Devices {
             Write-UiLog -Stage 'DeviceDiscovery.Endpoint' -Outcome 'DATA' -Detail ('endpointId="{0}" name="{1}" state={2} nameReadError="{3}"' -f ([string]$device.Id -replace '"','\"'),([string]$device.Name -replace '"','\"'),[uint32]$device.State,([string]$device.NameReadError -replace '"','\"'))
         }
         $script:cachedDevices = @($devices)
+        $script:lastDeviceSnapshotSignature = Get-MBDeviceSnapshotSignature -Devices $devices
+        $script:enumerationSucceededAt = [DateTimeOffset]::Now
         $enumerationSucceeded = $true
         $newAvailable = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
         foreach ($device in $devices) { [void]$newAvailable.Add([string]$device.Id) }
@@ -2594,7 +2629,33 @@ $timer.Add_Tick({ Refresh-Ui })
 $timer.Start()
 Refresh-Ui
 
+# Poll the endpoint inventory without changing selection or Registry state.
+# A changed inventory triggers the existing observational refresh path, which
+# preserves the selected endpoint ID and re-verifies it when it becomes active.
+$deviceWatchTimer = New-Object Windows.Forms.Timer
+$deviceWatchTimer.Interval = 2500
+$deviceWatchTimer.Add_Tick({
+    if (-not $refresh.Enabled -or $verificationTimer.Enabled) { return }
+    try {
+        $snapshot = @([MicBridge.DeviceDiscovery]::GetCaptureEndpoints(0xF))
+        $signature = Get-MBDeviceSnapshotSignature -Devices $snapshot
+        $script:lastDeviceWatchError = $null
+        if ($null -eq $script:lastDeviceSnapshotSignature -or
+            -not [string]::Equals([string]$script:lastDeviceSnapshotSignature,$signature,[StringComparison]::Ordinal)) {
+            Write-UiLog -Stage 'DeviceWatch.InventoryChanged' -Outcome 'REFRESH' -Detail ('previousSignatureKnown={0} endpointCount={1}' -f ($null -ne $script:lastDeviceSnapshotSignature),$snapshot.Count)
+            Refresh-Devices
+        }
+    } catch {
+        $watchError = $_.Exception.ToString()
+        if (-not [string]::Equals([string]$script:lastDeviceWatchError,$watchError,[StringComparison]::Ordinal)) {
+            Write-UiLog -Stage 'DeviceWatch.Enumeration' -Outcome 'FAIL' -Detail $watchError
+            $script:lastDeviceWatchError = $watchError
+        }
+    }
+})
+
 $form.Add_Shown({ Refresh-Devices })
 $form.Add_Shown({ if ($null -ne $script:layoutDevicePage) { & $script:layoutDevicePage } })
-$form.Add_FormClosed({ $verificationTimer.Stop(); $noticeTimer.Stop(); $deviceListScrollBarTimer.Stop(); $timer.Stop() })
+$form.Add_Shown({ $deviceWatchTimer.Start() })
+$form.Add_FormClosed({ $deviceWatchTimer.Stop(); $verificationTimer.Stop(); $noticeTimer.Stop(); $deviceListScrollBarTimer.Stop(); $timer.Stop() })
 [void]$form.ShowDialog()
