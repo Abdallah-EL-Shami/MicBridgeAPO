@@ -11,21 +11,26 @@ try {
     $composite=[ordered]@{DeviceId=$device.ToString('D');Exists=$false;Kind='MultiString';Value=@()}
     [IO.File]::WriteAllText($baselinePath,(ConvertTo-Json $baseline -Compress))
     [IO.File]::WriteAllText($compositePath,(ConvertTo-Json $composite -Compress))
-    $receipt=[pscustomobject]@{ReceiptIntegrityVerified=$true;MachineBound=$true;BaselineEvidenceSha256=(Get-FileHash $baselinePath -Algorithm SHA256).Hash;CompositeBaselineEvidenceSha256=(Get-FileHash $compositePath -Algorithm SHA256).Hash}
-    $result=Test-MBEndpointDetachEvidence -ReceiptVerification $receipt -BaselinePath $baselinePath -CompositeBaselinePath $compositePath -ExpectedDeviceId $device
+    $postInstallPath=Join-Path $root 'post-install.json'
+    $devicePath="SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\MMDevices\\Audio\\Capture\\$($device.ToString('B'))"
+    $fxPath="$devicePath\\FxProperties"
+    $postInstall=[ordered]@{SchemaVersion=1;EvidenceType='MicBridgeEndpointPostInstallState';DeviceId=$device.ToString('D');CapturedUtc=[DateTime]::UtcNow.ToString('o');DeviceRegistryPath=$devicePath;FxRegistryPath=$fxPath;Values=[ordered]@{EndpointEffect=[pscustomobject]@{Exists=$false;Kind=$null;Value=$null};FxAssociation=[pscustomobject]@{Exists=$false;Kind=$null;Value=$null};CompositeFx=[pscustomobject]@{Exists=$false;Kind=$null;Value=$null}};Acl=[ordered]@{DeviceKeySddl='O:SYG:SYD:AI(A;CI;KA;;;SY)';FxKeySddl='O:SYG:SYD:AI(A;CI;KA;;;SY)'}}}
+    [IO.File]::WriteAllText($postInstallPath,(ConvertTo-Json -InputObject ([pscustomobject]$postInstall) -Depth 8 -Compress))
+    $receipt=[pscustomobject]@{ReceiptIntegrityVerified=$true;MachineBound=$true;BaselineEvidenceSha256=(Get-FileHash $baselinePath -Algorithm SHA256).Hash;CompositeBaselineEvidenceSha256=(Get-FileHash $compositePath -Algorithm SHA256).Hash;PostInstallStateEvidenceSha256=(Get-FileHash $postInstallPath -Algorithm SHA256).Hash}
+    $result=Test-MBEndpointDetachEvidence -ReceiptVerification $receipt -BaselinePath $baselinePath -CompositeBaselinePath $compositePath -PostInstallStatePath $postInstallPath -ExpectedDeviceId $device
     if (-not $result.IsReadOnly -or -not $result.EvidenceIntegrityVerified -or $result.OwnershipProven -or $result.IsExecutionAuthorized -or $result.Baseline.DeviceId -ne $device.ToString('D')) { throw 'FAIL: valid evidence was not accepted read-only.' }
     $tamper=[IO.File]::ReadAllText($compositePath)+' '
     [IO.File]::WriteAllText($compositePath,$tamper)
     $rejected=$false
-    try { Test-MBEndpointDetachEvidence -ReceiptVerification $receipt -BaselinePath $baselinePath -CompositeBaselinePath $compositePath -ExpectedDeviceId $device | Out-Null } catch { $rejected=$_.Exception.Message -match 'digest does not match' }
+    try { Test-MBEndpointDetachEvidence -ReceiptVerification $receipt -BaselinePath $baselinePath -CompositeBaselinePath $compositePath -PostInstallStatePath $postInstallPath -ExpectedDeviceId $device | Out-Null } catch { $rejected=$_.Exception.Message -match 'digest does not match' }
     if (-not $rejected) { throw 'FAIL: modified composite baseline was not rejected.' }
     $wrong=[guid]::NewGuid()
     $rejected=$false
     try { Test-MBEndpointDetachEvidence -ReceiptVerification $receipt -BaselinePath $baselinePath -CompositeBaselinePath $compositePath -ExpectedDeviceId $wrong | Out-Null } catch { $rejected=$true }
     if (-not $rejected) { throw 'FAIL: mismatched endpoint identity was not rejected.' }
-    $missingDigest=[pscustomobject]@{ReceiptIntegrityVerified=$true;MachineBound=$true;BaselineEvidenceSha256=$receipt.BaselineEvidenceSha256;CompositeBaselineEvidenceSha256=$null}
+    $missingDigest=[pscustomobject]@{ReceiptIntegrityVerified=$true;MachineBound=$true;BaselineEvidenceSha256=$receipt.BaselineEvidenceSha256;CompositeBaselineEvidenceSha256=$receipt.CompositeBaselineEvidenceSha256;PostInstallStateEvidenceSha256=$null}
     $rejected=$false
-    try { Test-MBEndpointDetachEvidence -ReceiptVerification $missingDigest -BaselinePath $baselinePath -CompositeBaselinePath $compositePath -ExpectedDeviceId $device | Out-Null } catch { $rejected=$_.Exception.Message -match 'does not contain both' }
+    try { Test-MBEndpointDetachEvidence -ReceiptVerification $missingDigest -BaselinePath $baselinePath -CompositeBaselinePath $compositePath -ExpectedDeviceId $device | Out-Null } catch { $rejected=$_.Exception.Message -match 'does not contain all required' }
     if (-not $rejected) { throw 'FAIL: missing composite digest was not rejected.' }
     Import-Module (Join-Path $PSScriptRoot 'MicBridge.EndpointPostInstallEvidence.psm1') -Force
     $devicePath="SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture\$($device.ToString('B'))"
