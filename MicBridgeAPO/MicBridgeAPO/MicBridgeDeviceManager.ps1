@@ -390,6 +390,7 @@ $script:selectedIds = New-Object 'System.Collections.Generic.HashSet[string]' ([
 $script:availableIds = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
 $script:activeIds = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
 $script:deviceCards = @()
+$script:suppressSelectionEvents = $false
 $script:cachedDevices = @()
 $script:lastVerificationResult = $null
 $script:lastApplyResult = $null
@@ -1300,13 +1301,33 @@ function Refresh-Devices {
             $check.Tag = $device.Id
             $check.Add_CheckedChanged({
                 param($sender,$args)
+                if ($script:suppressSelectionEvents) { return }
+                $changedEndpointId = [string]$sender.Tag
+                if (-not $sender.Checked) {
+                    $presence = Get-MBEndpointMicBridgePresence -EndpointId $changedEndpointId
+                    if ($presence.State -ne 'Absent') {
+                        Write-UiLog -Stage 'Detach.Request' -Outcome 'ENTER' -Detail ('endpointId="{0}" presence={1} detail="{2}"' -f ($changedEndpointId -replace '"','\"'),$presence.State,($presence.Detail -replace '[
+	]+',' ' -replace '"','\"'))
+                        $reason = if ($presence.State -eq 'Present') { 'Safe endpoint detach executor is not implemented; no Registry or ACL changes were attempted.' } else { 'Endpoint ownership/presence could not be established safely; detach was refused without system changes.' }
+                        Write-UiLog -Stage 'Detach.Refusal' -Outcome 'BLOCKED' -Detail ('endpointId="{0}" reason="{1}" evidence="{2}"' -f ($changedEndpointId -replace '"','\"'),$reason,($presence.Detail -replace '[
+	]+',' ' -replace '"','\"'))
+                        $script:suppressSelectionEvents = $true
+                        try { $sender.Checked = $true } finally { $script:suppressSelectionEvents = $false }
+                        Show-TransientNotice ('لم تتم إزالة APO من هذا الميكروفون. ' + $reason)
+                        return
+                    }
+                    Write-UiLog -Stage 'Detach.Request' -Outcome 'NOT_INSTALLED' -Detail ('endpointId="{0}" reason="{1}"' -f ($changedEndpointId -replace '"','\"'),$presence.Detail)
+                }
                 if ($sender.Checked) {
                     # Keep the UI checkbox model single-select without forcing a
                     # default device: checking another endpoint clears the prior one.
                     foreach ($existingCard in $script:deviceCards) {
                         if ($existingCard.CheckBox.Checked -and
                             -not [string]::Equals([string]$existingCard.Id,[string]$sender.Tag,[StringComparison]::OrdinalIgnoreCase)) {
-                            $existingCard.CheckBox.Checked = $false
+                            $previousEndpointId = [string]$existingCard.Id
+                            Write-UiLog -Stage 'DeviceSelection.AutoDeselect' -Outcome 'SELECTION_ONLY' -Detail ('previousEndpointId="{0}" newEndpointId="{1}" reason="single-selection transition; detach must not run"' -f ($previousEndpointId -replace '"','\"'),($changedEndpointId -replace '"','\"'))
+                            $script:suppressSelectionEvents = $true
+                            try { $existingCard.CheckBox.Checked = $false } finally { $script:suppressSelectionEvents = $false }
                         }
                     }
                     [void]$script:selectedIds.Clear()
@@ -1614,16 +1635,44 @@ function Test-AppliedEndpointBinding([string]$EndpointId) {
     }
 }
 
+
+function Get-MBEndpointMicBridgePresence([string]$EndpointId) {
+    try {
+        $registryDeviceId = ConvertTo-MBMMDeviceCaptureRegistryId -EndpointId $EndpointId
+        $fxKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture\' + $registryDeviceId + '\FxProperties'
+        if (-not (Test-Path -LiteralPath $fxKey -PathType Container -ErrorAction Stop)) {
+            return [pscustomobject]@{ State='Absent'; Detail='Selected endpoint has no FxProperties key.' }
+        }
+        $valueName = '{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},15'
+        $item = Get-ItemProperty -LiteralPath $fxKey -Name $valueName -ErrorAction SilentlyContinue
+        $property = if ($null -ne $item) { $item.PSObject.Properties[$valueName] } else { $null }
+        if ($null -eq $property) {
+            return [pscustomobject]@{ State='Absent'; Detail='Selected endpoint has no CompositeFX value.' }
+        }
+        $matches = @($property.Value | Where-Object { [string]::Equals([string]$_,'{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}',[StringComparison]::OrdinalIgnoreCase) })
+        if ($matches.Count -gt 0) {
+            return [pscustomobject]@{ State='Present'; Detail=('MicBridge CLSID is present in CompositeFX ({0} occurrence(s)).' -f $matches.Count) }
+        }
+        return [pscustomobject]@{ State='Absent'; Detail='CompositeFX was read successfully and does not contain the MicBridge CLSID.' }
+    } catch {
+        return [pscustomobject]@{ State='Unknown'; Detail=('Could not safely determine MicBridge ownership state: ' + $_.Exception.ToString()) }
+    }
+}
+
 $apply.Add_Click({
+    $requestedId = if ($script:selectedIds.Count -eq 1) { [string]@($script:selectedIds)[0] } else { 'UNAVAILABLE' }
+    $applyOperationId = [guid]::NewGuid().ToString('N')
     if ($null -eq $script:lastVerificationResult -or [string]$script:lastVerificationResult.Status -ne 'Verified' -or $script:selectedIds.Count -ne 1) {
+        Write-UiLog -Stage 'Apply.Preflight' -Outcome 'BLOCKED' -Detail ('operationId="{0}" endpointId="{1}" reason="exactly one freshly verified endpoint is required"' -f $applyOperationId,$requestedId)
         [Windows.Forms.MessageBox]::Show('يجب إكمال التحقق بنجاح قبل تطبيق المعالجة.','MicBridge') | Out-Null
         return
     }
-    $requestedId = [string]@($script:selectedIds)[0]
+    Write-UiLog -Stage 'Apply.Operation' -Outcome 'START' -Detail ('operationId="{0}" endpointId="{1}"' -f $applyOperationId,$requestedId)
     # Re-enumerate immediately before consent/elevation; the cached list may be stale.
     try {
         $applyDevices = @([MicBridge.DeviceDiscovery]::GetCaptureEndpoints(0xF))
     } catch {
+        Write-UiLog -Stage 'Apply.Preflight.Refresh' -Outcome 'BLOCKED' -Detail ('operationId="{0}" endpointId="{1}" reason="{2}"' -f $applyOperationId,$requestedId,($_.Exception.Message -replace '[\r\n\t]+',' '))
         $script:lastVerificationResult = $null
         $apply.Enabled = $false
         $apply.Visible = $true
@@ -1634,6 +1683,7 @@ $apply.Add_Click({
         [string]::Equals([string]$_.Id,$requestedId,[StringComparison]::OrdinalIgnoreCase)
     })
     if ($applyMatches.Count -ne 1) {
+        Write-UiLog -Stage 'Apply.Preflight.EndpointResolution' -Outcome 'BLOCKED' -Detail ('operationId="{0}" endpointId="{1}" reason="expected exactly one current endpoint; matches={2}"' -f $applyOperationId,$requestedId,$applyMatches.Count)
         $script:lastVerificationResult = $null
         $apply.Enabled = $false
         $apply.Visible = $true
@@ -1641,6 +1691,7 @@ $apply.Add_Click({
         return
     }
     if ([uint32]$applyMatches[0].State -ne 1) {
+        Write-UiLog -Stage 'Apply.Preflight.EndpointState' -Outcome 'BLOCKED' -Detail ('operationId="{0}" endpointId="{1}" reason="endpoint is not active" state={2}' -f $applyOperationId,$requestedId,[uint32]$applyMatches[0].State)
         $script:lastVerificationResult = $null
         $apply.Enabled = $false
         $apply.Visible = $true
@@ -1648,6 +1699,7 @@ $apply.Add_Click({
         return
     }
     if (-not [string]::Equals($requestedId,[string]$script:lastVerificationResult.EndpointId,[StringComparison]::OrdinalIgnoreCase)) {
+        Write-UiLog -Stage 'Apply.Preflight.VerificationBinding' -Outcome 'BLOCKED' -Detail ('operationId="{0}" endpointId="{1}" verifiedEndpointId="{2}" reason="verification belongs to another endpoint"' -f $applyOperationId,$requestedId,[string]$script:lastVerificationResult.EndpointId)
         [Windows.Forms.MessageBox]::Show('تغير الجهاز المحدد بعد التحقق. أعد اختيار الجهاز.','MicBridge') | Out-Null
         return
     }
@@ -1672,7 +1724,7 @@ $apply.Add_Click({
             [Windows.Forms.MessageBoxButtons]::YesNo,
             [Windows.Forms.MessageBoxIcon]::Warning)
         if ($confirmation -ne [Windows.Forms.DialogResult]::Yes) {
-            Write-UiLog -Stage 'Apply.UserConsent' -Outcome 'DECLINED' -Detail ('endpointId="{0}"' -f $requestedId)
+            Write-UiLog -Stage 'Apply.UserConsent' -Outcome 'DECLINED' -Detail ('operationId="{0}" endpointId="{1}" reason="user declined endpoint processing consent"' -f $applyOperationId,$requestedId)
             return
         }
         $publisherConfirmation = [Windows.Forms.MessageBox]::Show(
@@ -1682,7 +1734,7 @@ $apply.Add_Click({
             [Windows.Forms.MessageBoxButtons]::YesNo,
             [Windows.Forms.MessageBoxIcon]::Warning)
         if ($publisherConfirmation -ne [Windows.Forms.DialogResult]::Yes) {
-            Write-UiLog -Stage 'Apply.PublisherConsent' -Outcome 'DECLINED' -Detail ('endpointId="{0}"' -f $requestedId)
+            Write-UiLog -Stage 'Apply.PublisherConsent' -Outcome 'DECLINED' -Detail ('operationId="{0}" endpointId="{1}" reason="user declined publisher/elevation consent"' -f $applyOperationId,$requestedId)
             return
         }
         $script:lastApplyResult = $null
@@ -1691,14 +1743,14 @@ $apply.Add_Click({
         $refresh.Enabled = $false
         $notice.Text = 'جارٍ تطبيق ربط EFX وتفعيل APO…'
         $progress.Visible = $true
-        Write-UiLog -Stage 'Apply.LaunchInstaller' -Outcome 'ENTER' -Detail ('endpointId="{0}"' -f $requestedId)
+        Write-UiLog -Stage 'Apply.LaunchInstaller' -Outcome 'ENTER' -Detail ('operationId="{0}" endpointId="{1}"' -f $applyOperationId,$requestedId)
         $arguments = '-NoProfile -ExecutionPolicy AllSigned -File "{0}" -EndpointId "{1}" -PublisherSignatureVerified' -f $installer,$requestedId
         $process = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -Verb RunAs -ArgumentList $arguments -Wait -PassThru -ErrorAction Stop
         if ($process.ExitCode -ne 0) {
             Write-UiLog -Stage 'Apply.Installer' -Outcome 'FAIL' -Detail ('endpointId="{0}" exitCode={1}' -f $requestedId,$process.ExitCode)
             throw "انتهى المثبّت برمز خطأ $($process.ExitCode). راجع Install.log وRecovery.log."
         }
-        Write-UiLog -Stage 'Apply.Installer' -Outcome 'SUCCESS' -Detail ('endpointId="{0}" exitCode=0' -f $requestedId)
+        Write-UiLog -Stage 'Apply.Installer' -Outcome 'SUCCESS' -Detail ('operationId="{0}" endpointId="{1}" exitCode=0' -f $applyOperationId,$requestedId)
         $bindingCheck = Test-AppliedEndpointBinding -EndpointId $requestedId
         if (-not $bindingCheck.Success) {
             Write-UiLog -Stage 'Apply.PostInstallVerification' -Outcome 'FAIL' -Detail ('endpointId="{0}" registryDeviceId="{1}" detail="{2}"' -f $requestedId,$bindingCheck.RegistryDeviceId,($bindingCheck.Detail -replace '"','\\"'))
@@ -1710,7 +1762,7 @@ $apply.Add_Click({
         Update-StatusWindow
         Show-TransientNotice 'تم التثبيت والتحقق من تسجيل APO على الجهاز المحدد. حالة المعالجة الحية تظهر عند استخدام الميكروفون.'
     } catch {
-        Write-UiLog -Stage 'Apply.Exception' -Outcome 'FAIL' -Detail ('endpointId="{0}" HRESULT=0x{1:X8} message="{2}"' -f $requestedId,$_.Exception.HResult,($_.Exception.Message -replace '"','\"'))
+        Write-UiLog -Stage 'Apply.Exception' -Outcome 'FAIL' -Detail ('operationId="{0}" endpointId="{1}" HRESULT=0x{2:X8} message="{3}"' -f $applyOperationId,$requestedId,$_.Exception.HResult,($_.Exception.Message -replace '"','\"'))
         Show-TransientNotice ('فشل تطبيق المعالجة: ' + $_.Exception.Message)
     } finally {
         $progress.Visible = $false
