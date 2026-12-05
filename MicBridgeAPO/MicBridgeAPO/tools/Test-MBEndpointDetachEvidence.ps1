@@ -2,7 +2,10 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 Import-Module (Join-Path $PSScriptRoot 'MicBridge.EndpointDetachEvidence.psm1') -Force
-Import-Module (Join-Path $PSScriptRoot 'MicBridge.EndpointPostInstallEvidence.psm1') -Force
+$postInstallModulePath = Join-Path $PSScriptRoot 'MicBridge.EndpointPostInstallEvidence.psm1'
+if (-not (Test-Path -LiteralPath $postInstallModulePath -PathType Leaf)) { throw 'Required post-install evidence module is missing from the test directory.' }
+. $postInstallModulePath
+if (-not (Get-Command -Name Compare-MBEndpointPostInstallSnapshots -ErrorAction SilentlyContinue)) { throw 'Post-install snapshot comparison function was not loaded into the test scope.' }
 
 $root = Join-Path ([IO.Path]::GetTempPath()) ('MBDetachEvidence-' + [guid]::NewGuid().ToString('N'))
 [void](New-Item -ItemType Directory -Path $root)
