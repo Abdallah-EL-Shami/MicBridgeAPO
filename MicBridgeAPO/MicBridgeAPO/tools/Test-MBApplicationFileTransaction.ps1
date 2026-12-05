@@ -81,6 +81,11 @@ try {
         throw 'FAIL: damaged backup did not block rollback atomically before restoring any destination.'
     }
 
+    # Reset the install fixture after the intentional damaged-backup refusal.
+    # That refusal must preserve published files; the next scenario needs a fresh baseline.
+    [IO.File]::WriteAllText((Join-Path $install 'existing.txt'),'original')
+    Remove-Item -LiteralPath (Join-Path $install 'nested/new.txt') -Force
+
     # An interruption during rollback must be safely resumable.
     $tx5=New-TxPath
     New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $tx5 -Files $files | Out-Null
