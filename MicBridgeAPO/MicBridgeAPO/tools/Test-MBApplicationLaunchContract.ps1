@@ -160,7 +160,7 @@ foreach ($required in @(
     'ApplicationSetup.Shortcut',
     'ApplicationSetup.Complete',
     'ApplicationSetup.Rollback',
-    'ApplicationSetup.CleanupTemporaryBackup',
+    'durableBackup=',
     'ApplicationSetup.ReleaseSourceLeases',
     'WriteLine($line)',
     'ApplicationSetup log write failed at both destinations'
@@ -174,6 +174,9 @@ if ($setupLoggerStart -lt 0 -or $setupLoggerInit -le $setupLoggerStart -or
 }
 if ($installer -notmatch '(?s)function Initialize-MBApplicationSetupLog.*?ProgramData.*?TEMP.*?Write-MBApplicationSetupLog\s+-Stage\s+''Logging\.PathSelected''.*?Logging.Failover') {
     throw 'FAIL: ApplicationSetup must record its selected log path and explicit TEMP failover.'
+}
+if ($installer -match '(?is)Remove-Item\s+[^\r\n]*transactionDirectory[^\r\n]*backup|Remove-Item\s+[^\r\n]*ApplicationTransactions[^\r\n]*-Recurse') {
+    throw 'FAIL: durable application transaction backups must be preserved; only independently verified recovery retention may remove them.'
 }
 if ($setupBlock -notmatch '(?s)Set-MBApplicationSetupStage\s+-Stage\s+''ApplicationSetup\.PublishTransaction''.*?New-MBApplicationFileTransaction.*?Write-MBApplicationSetupLog\s+-Stage\s+''ApplicationSetup\.PublishTransaction''\s+-Outcome\s+''SUCCESS''.*?Set-MBApplicationSetupStage\s+-Stage\s+''ApplicationSetup\.VerifyPublishedManifest''.*?Write-MBApplicationSetupLog\s+-Stage\s+''ApplicationSetup\.VerifyPublishedManifest''\s+-Outcome\s+''SUCCESS''') {
     throw 'FAIL: the file transaction and published-manifest verification must each have explicit success events.'
