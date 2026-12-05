@@ -191,18 +191,18 @@ function Invoke-MBInstallFullRollback {
                 Invoke-MBInstallMutation -JournalPath $MutationJournalPath -TransactionId $MutationTransactionId -DeviceId $device -Operation 'Rollback.RestoreComClsid' -Action $restoreClsid | Out-Null
                 Invoke-MBInstallMutation -JournalPath $MutationJournalPath -TransactionId $MutationTransactionId -DeviceId $device -Operation 'Rollback.RestoreAudioEngineApo' -Action $restoreApo | Out-Null
             } else { & $restoreClsid; & $restoreApo }
-            if([bool]$state.DllReplacementStarted) {
+            if([bool]$rollbackState.DllReplacementStarted) {
                 $restoreDll = { Restore-MBDllSnapshot @dllArgs | Out-Null }.GetNewClosure()
                 if ($mutationEnabled) { Invoke-MBInstallMutation -JournalPath $MutationJournalPath -TransactionId $MutationTransactionId -DeviceId $device -Operation 'Rollback.RestoreInstalledDll' -Action $restoreDll | Out-Null }
                 else { & $restoreDll }
             }
-            $restoreFiles = { Restore-MBInstallSupportFiles -State $state -TransactionDirectory $tx -InstallDirectory $install | Out-Null }.GetNewClosure()
+            $restoreFiles = { Restore-MBInstallSupportFiles -State $rollbackState -TransactionDirectory $tx -InstallDirectory $install | Out-Null }.GetNewClosure()
             if ($mutationEnabled) { Invoke-MBInstallMutation -JournalPath $MutationJournalPath -TransactionId $MutationTransactionId -DeviceId $device -Operation 'Rollback.RestoreSupportFiles' -Action $restoreFiles | Out-Null }
             else { & $restoreFiles }
-            $restoreMetadata = { Restore-MBInstallMetadataSnapshot -State $state -TransactionDirectory $tx -DataDirectory $data -DesktopDirectory $desktop | Out-Null }.GetNewClosure()
+            $restoreMetadata = { Restore-MBInstallMetadataSnapshot -State $rollbackState -TransactionDirectory $tx -DataDirectory $data -DesktopDirectory $desktop | Out-Null }.GetNewClosure()
             if ($mutationEnabled) { Invoke-MBInstallMutation -JournalPath $MutationJournalPath -TransactionId $MutationTransactionId -DeviceId $device -Operation 'Rollback.RestoreInstallMetadata' -Action $restoreMetadata | Out-Null }
             else { & $restoreMetadata }
-            if(-not [bool]$state.InstallDirExisted -and (Test-Path -LiteralPath $install -PathType Container)) {
+            if(-not [bool]$rollbackState.InstallDirExisted -and (Test-Path -LiteralPath $install -PathType Container)) {
                 $remaining=@(Get-ChildItem -LiteralPath $install -Force -ErrorAction Stop)
                 if($remaining.Count -eq 0) {
                     $removeInstallDirectory = { Remove-Item -LiteralPath $install -Force -ErrorAction Stop }.GetNewClosure()
