@@ -44,7 +44,7 @@ try {
     try { Restore-MBApplicationFileTransaction -TransactionDirectory $tx5 -InstallDirectory $install -FaultAfterFirstRestore | Out-Null } catch {$restoreInterrupted=$true}
     if(-not $restoreInterrupted){throw 'FAIL: rollback interruption injection did not fire.'}
     Restore-MBApplicationFileTransaction -TransactionDirectory $tx5 -InstallDirectory $install | Out-Null
-    if([IO.File]::ReadAllText((Join-Path $install 'existing.txt')) -ne 'original' -or (Test-Path (Join-Path $install 'nested/new.txt'))){throw 'FAIL: interrupted rollback could not be resumed.'}
+    if([IO.File]::ReadAllText((Join-Path $install 'existing.txt')) -ne 'original' -or (Test-Path (Join-Path $install 'nested/new.txt'))){$actualExisting=[IO.File]::ReadAllText((Join-Path $install 'existing.txt')); $newStillExists=Test-Path (Join-Path $install 'nested/new.txt'); throw "FAIL: interrupted rollback could not be resumed. existing=[$actualExisting]; newFileExists=[$newStillExists]"}
 
     # Source hash tampering is rejected before transaction directory creation.
     $bad=New-Payload 'tampered.txt' 'actual'

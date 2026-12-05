@@ -187,7 +187,9 @@ function Restore-MBApplicationFileTransaction {
         }
     }
     $restored=0
-    foreach($e in @($journal.Entries)[($journal.Entries.Count-1)..0]) {
+    $rollbackEntries=@($journal.Entries)
+    for($entryIndex=$rollbackEntries.Count-1; $entryIndex -ge 0; $entryIndex--) {
+        $e=$rollbackEntries[$entryIndex]
         $dest=Join-Path $install $e.RelativePath
         if($e.Existed) {
             if((Get-MBApplicationFileHash $dest) -ne $e.OriginalSha256) {
