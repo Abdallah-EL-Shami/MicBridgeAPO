@@ -19,7 +19,7 @@ try {
     $r=New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $tx -Files $files
     if(-not $r.Success -or [IO.File]::ReadAllText((Join-Path $install 'existing.txt')) -ne 'replacement' -or [IO.File]::ReadAllText((Join-Path $install 'nested/new.txt')) -ne 'new-content'){throw 'FAIL: publish and hash verification.'}
 
-    # The append-only event log must record successful creation and rollback with parseable UTC records.
+    # The append-only event log must record successful creation and rollback with Windows local-time records.
     $eventPath=Join-Path $tx 'events.jsonl'
     if(-not (Test-Path -LiteralPath $eventPath -PathType Leaf)){throw 'FAIL: successful transaction did not create events.jsonl.'}
     $events=@(Get-Content -LiteralPath $eventPath | ForEach-Object { $_ | ConvertFrom-Json })
@@ -28,14 +28,26 @@ try {
         @($events | Where-Object { $_.Status -eq 'Succeeded' }).Count -lt 1 -or
         @($events | Where-Object { [string]$_.TransactionId -ne [IO.Path]::GetFileName($tx).Substring(18) }).Count -gt 0) {
         throw 'FAIL: successful transaction event log is incomplete or has invalid transaction identity.'
-    }
+     # Event timestamps must use the active Windows local time zone and preserve its actual UTC offset.
     foreach($event in $events) {
         $parsedTime=[DateTimeOffset]::MinValue
         $styles=[Globalization.DateTimeStyles]::RoundtripKind
-        if(-not [DateTimeOffset]::TryParse([string]$event.TimestampUtc,[Globalization.CultureInfo]::InvariantCulture,$styles,[ref]$parsedTime) -or $parsedTime.Offset -ne [TimeSpan]::Zero) {
-            throw 'FAIL: transaction event timestamp is not a valid zero-offset UTC timestamp.'
+        if($null -eq $event.TimestampLocal -or
+            $null -eq $event.TimeZone -or
+            $null -eq $event.UtcOffset -or
+            -not [DateTimeOffset]::TryParse([string]$event.TimestampLocal,[Globalization.CultureInfo]::InvariantCulture,$styles,[ref]$parsedTime)) {
+            throw 'FAIL: transaction event is missing a parseable Windows local timestamp.'
+        }
+        $expectedOffset=[TimeZoneInfo]::Local.GetUtcOffset($parsedTime.DateTime)
+        if([string]$event.TimeZone -ne [TimeZoneInfo]::Local.Id -or
+            $parsedTime.Offset -ne $expectedOffset -or
+            [string]$event.UtcOffset -ne $parsedTime.Offset.ToString() -or
+            $null -ne $event.TimestampUtc) {
+            throw 'FAIL: transaction event timestamp does not match the active Windows local time zone and offset.'
         }
     }
+
+  }
 
     # The transaction root must have a protected ACL with only the trusted principals.
     $aclCheck=& (Get-Module MicBridge.ApplicationFileTransaction) { param($p) Test-MBApplicationTransactionAcl -Path $p } $tx
