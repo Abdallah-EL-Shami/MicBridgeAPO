@@ -134,7 +134,7 @@ if ($autoDeselectStart -lt 0 -or $autoDeselectEnd -le $autoDeselectStart) {
 }
 $autoDeselectBody = $device.Substring($autoDeselectStart,$autoDeselectEnd-$autoDeselectStart)
 if ($autoDeselectBody -notmatch 'Outcome ''SELECTION_ONLY''' -or
-    $autoDeselectBody -notmatch '\$script:suppressSelectionEvents\s*=\s*\$true.*?CheckBox\.Checked\s*=\s*\$false.*?\$script:suppressSelectionEvents\s*=\s*\$false') {
+    $autoDeselectBody -notmatch '(?s)\$script:suppressSelectionEvents\s*=\s*\$true.*?CheckBox\.Checked\s*=\s*\$false.*?\$script:suppressSelectionEvents\s*=\s*\$false') {
     throw 'FAIL: automatic uncheck while switching microphones must be suppressed and logged as selection-only, never detach.'
 }
 $applyStart = $device.IndexOf('$apply.Add_Click({',[StringComparison]::Ordinal)
