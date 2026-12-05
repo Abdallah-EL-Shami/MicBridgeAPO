@@ -109,7 +109,8 @@ $setupLauncherPattern = '(?im)^\s*powershell(?:\.exe)?\s+-NoProfile\s+-Execution
 if ($uiSetupLauncher -notmatch $setupLauncherPattern -or $uiSetupLauncher -match '(?i)ExecutionPolicy\s+Bypass') {
     throw 'FAIL: UI setup bootstrap must invoke the signed installer using its supported InstallApplication switch and AllSigned.'
 }
-$setupStart = $installer.IndexOf('if ($InstallApplication) {',[StringComparison]::Ordinal)
+$setupMarker = $installer.IndexOf('# Application setup is completed before APO/Registry diagnostics or device operations.',[StringComparison]::Ordinal)
+$setupStart = if ($setupMarker -ge 0) { $installer.IndexOf('if ($InstallApplication) {',$setupMarker,[StringComparison]::Ordinal) } else { -1 }
 $setupEnd = $installer.IndexOf('# Initialize operation-specific diagnostics before acquiring locks or running preflight.',$setupStart,[StringComparison]::Ordinal)
 $setupBlock = if ($setupStart -ge 0 -and $setupEnd -gt $setupStart) { $installer.Substring($setupStart,$setupEnd-$setupStart) } else { '' }
 foreach ($required in @(
