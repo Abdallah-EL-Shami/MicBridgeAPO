@@ -152,6 +152,37 @@ if ($applyBody -notmatch '\[MicBridge\.DeviceDiscovery\]::GetCaptureEndpoints\('
 
 
 
+
+# Status-tab stale-confirmation regression contract.
+$statusStart = $device.IndexOf('function Update-StatusWindow {',[StringComparison]::Ordinal)
+$statusEnd = $device.IndexOf('$header = New-Object Windows.Forms.Panel',$statusStart,[StringComparison]::Ordinal)
+if ($statusStart -lt 0 -or $statusEnd -le $statusStart) {
+    throw 'FAIL: status-tab update routine could not be isolated.'
+}
+$statusBody = $device.Substring($statusStart,$statusEnd-$statusStart)
+$verifyingBranch = $statusBody.IndexOf("elseif ($null -ne $result -and [string]$result.Status -eq 'Verifying')",[StringComparison]::Ordinal)
+$appliedBranch = $statusBody.IndexOf('} elseif ($sameEndpointApplied) {',[StringComparison]::Ordinal)
+if ($verifyingBranch -lt 0 -or $appliedBranch -le $verifyingBranch -or
+    -not $statusBody.Contains('حالة APO: جارٍ إعادة قراءة ربط الجهاز؛ لم يصدر تأكيد جديد بعد') -or
+    -not $statusBody.Contains('حالة APO: تم تطبيقه وتأكيد ربطه بالجهاز المحدد')) {
+    throw 'FAIL: an in-progress verification must override any previous Applied confirmation in the status tab.'
+}
+$verificationStart = $device.IndexOf('function Start-EndpointVerification {',[StringComparison]::Ordinal)
+$verificationEnd = $device.IndexOf('function ConvertTo-MBMMDeviceCaptureRegistryId',[StringComparison]::Ordinal)
+if ($verificationStart -lt 0 -or $verificationEnd -le $verificationStart) {
+    throw 'FAIL: endpoint verification start routine could not be isolated.'
+}
+$verificationBody = $device.Substring($verificationStart,$verificationEnd-$verificationStart)
+$verifyingStateIndex = $verificationBody.IndexOf("Status='Verifying'; EndpointId=$requestedId",[StringComparison]::Ordinal)
+$statusRefreshIndex = $verificationBody.IndexOf('Update-StatusWindow',[StringComparison]::Ordinal)
+$workerBeginIndex = $verificationBody.IndexOf('[MicBridge.EndpointVerification]::Begin(',[StringComparison]::Ordinal)
+if ($verifyingStateIndex -lt 0 -or $statusRefreshIndex -le $verifyingStateIndex -or
+    $workerBeginIndex -le $statusRefreshIndex) {
+    throw 'FAIL: a new endpoint check must publish Verifying state and refresh the status tab before starting the asynchronous worker.'
+}
+
+
+
 # Selected-endpoint lifecycle logging and checkbox transition safety.
 foreach ($required in @(
     '$script:suppressSelectionEvents = $false',
