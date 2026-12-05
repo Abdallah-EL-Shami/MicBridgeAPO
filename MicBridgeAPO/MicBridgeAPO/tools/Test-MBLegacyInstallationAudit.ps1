@@ -233,6 +233,40 @@ try {
         }
     } finally { Remove-Item -LiteralPath $dataJunctionRoot -Force -ErrorAction Stop }
 
+
+    # The single-root layout keeps the signed manifest and application files
+    # directly under Program Files\\MicBridgeAPO. Only paths supplied by the
+    # verified package inventory are candidates; neighboring unknown files
+    # must remain unclassified and continue to require review.
+    $rootPackageFiles = @(
+        @{ Path='install-manifest.json'; Content='{}' },
+        @{ Path='install-manifest.p7s'; Content='signature-fixture' },
+        @{ Path='MicBridgeUI.ps1'; Content='# verified UI fixture' },
+        @{ Path='tools\\MicBridge.InstallProvenanceManifest.psm1'; Content='# verified verifier fixture' }
+    )
+    foreach($fixture in $rootPackageFiles) {
+        $fixturePath=Join-Path $install $fixture.Path
+        $fixtureDirectory=Split-Path -Parent $fixturePath
+        if(-not (Test-Path -LiteralPath $fixtureDirectory -PathType Container)) {
+            New-Item -ItemType Directory -Force -Path $fixtureDirectory | Out-Null
+        }
+        [IO.File]::WriteAllText($fixturePath,$fixture.Content,(New-Object Text.UTF8Encoding($false)))
+    }
+    $verifiedRootPaths=@('install-manifest.json','install-manifest.p7s','MicBridgeUI.ps1','tools/MicBridge.InstallProvenanceManifest.psm1')
+    $rootLayoutAudit=Test-MBLegacyInstallationState -InstallDirectory $install -DataDirectory $data -RegistryRoot $registryRoot -ExpectedDeviceId $expectedDevice -VerifiedPackageRelativePaths $verifiedRootPaths
+    foreach($relativePath in $verifiedRootPaths) {
+        $fixturePath=Join-Path $install $relativePath.Replace('/',[IO.Path]::DirectorySeparatorChar)
+        $fixtureFinding=@($rootLayoutAudit.Findings | Where-Object { $_.Path -eq $fixturePath })
+        if($fixtureFinding.Count -ne 1 -or $fixtureFinding[0].Classification -ne 'MicBridgeSupportFileCandidate') {
+            throw "FAIL: verified single-root application file was not inventoried as a support-file candidate: $relativePath"
+        }
+    }
+    $unlistedRootFinding=@($rootLayoutAudit.Findings | Where-Object { $_.Path -eq (Join-Path $install 'foreign.dll') })
+    if($unlistedRootFinding.Count -ne 1 -or $unlistedRootFinding[0].Classification -ne 'UnclassifiedFile' -or
+        $rootLayoutAudit.Outcome -ne 'ReviewRequired' -or $rootLayoutAudit.CleanupAllowed -or $rootLayoutAudit.OwnershipProven) {
+        throw 'FAIL: single-root verification incorrectly trusted an unlisted file or weakened the read-only audit gate.'
+    }
+
     $afterDll = (Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash
     $afterLog = (Get-FileHash -LiteralPath (Join-Path $data 'Install.log') -Algorithm SHA256).Hash
     $afterClsid = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey("$registrySub\SOFTWARE\Classes\CLSID\$clsid")
