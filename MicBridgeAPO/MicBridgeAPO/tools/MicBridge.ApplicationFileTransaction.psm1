@@ -205,7 +205,7 @@ function Invoke-MBApplicationFileTransactionCore {
     if($plan.Count -eq 0) { throw 'Application file transaction cannot be empty.' }
     New-Item -ItemType Directory -Path $tx -ErrorAction Stop | Out-Null
     Set-MBApplicationTransactionAcl -Path $tx | Out-Null
-    Write-MBApplicationTransactionEvent -TransactionDirectory $tx -Operation 'Create' -Phase 'Initialize' -Status 'Started' -Message (\"Preparing {0} managed files.\" -f $plan.Count)
+    Write-MBApplicationTransactionEvent -TransactionDirectory $tx -Operation 'Create' -Phase 'Initialize' -Status 'Started' -Message ("Preparing {0} managed files." -f $plan.Count)
     $stage=Join-Path $tx 'stage'; $backup=Join-Path $tx 'backup'
     New-Item -ItemType Directory -Path $stage,$backup -ErrorAction Stop | Out-Null
     $entries=@()
@@ -227,8 +227,8 @@ function Invoke-MBApplicationFileTransactionCore {
             }
             $entries += [pscustomobject]@{RelativePath=$p.RelativePath;StagedPath=$staged;BackupPath=$(if($p.Existed){$backupFile}else{$null});Existed=$p.Existed;OriginalSha256=$p.OriginalSha256;BackupSha256=$backupHash;NewSha256=$p.NewSha256;State='Staged'}
         }
-        Write-MBApplicationTransactionEvent -TransactionDirectory $tx -Operation 'Create' -Phase 'Stage' -Status 'Succeeded' -Message (\"Staged and hash-verified {0} files.\" -f $entries.Count)
-        Write-MBApplicationTransactionEvent -TransactionDirectory $tx -Operation 'Create' -Phase 'Backup' -Status 'Succeeded' -Message (\"Verified durable backups for {0} files.\" -f @($entries | Where-Object { $_.Existed }).Count)
+        Write-MBApplicationTransactionEvent -TransactionDirectory $tx -Operation 'Create' -Phase 'Stage' -Status 'Succeeded' -Message ("Staged and hash-verified {0} files." -f $entries.Count)
+        Write-MBApplicationTransactionEvent -TransactionDirectory $tx -Operation 'Create' -Phase 'Backup' -Status 'Succeeded' -Message ("Verified durable backups for {0} files." -f @($entries | Where-Object { $_.Existed }).Count)
         $journal=[pscustomobject]@{SchemaVersion=1;TransactionId=$id;State='Staged';InstallRoot=$install;Entries=@($entries)}
         Save-MBApplicationFileJournal -Path (Join-Path $tx 'transaction.json') -Journal $journal
         if($FaultAt -eq 'AfterStage') { throw 'Injected fault after staging.' }
