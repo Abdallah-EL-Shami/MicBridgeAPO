@@ -2,6 +2,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'MicBridge.EndpointDetachJournalBinding.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallTransactionReceipt.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'MicBridge.RecoveryJournal.psm1') -Force
 $root = Join-Path ([IO.Path]::GetTempPath()) ('MicBridgeDetachBinding-' + [guid]::NewGuid().ToString('N'))
 $install = Join-Path $root 'install'
 $data = Join-Path $root 'data'
@@ -28,8 +29,8 @@ try {
     $device = [guid]::NewGuid()
     $detachTransaction = [guid]::NewGuid()
     $journal = Join-Path $data 'detach.json'
-    $journalPayload = [ordered]@{SchemaVersion=1;Operation='EndpointDetach';DeviceId=$device.ToString('D');TransactionId=$detachTransaction.ToString('D');Steps=@(@{Id='RestoreEndpointValues';State='Pending';Attempts=0;LastError=$null},@{Id='RestoreEndpointAcl';State='Pending';Attempts=0;LastError=$null})}
-    [IO.File]::WriteAllText($journal,(ConvertTo-Json -InputObject ([pscustomobject]$journalPayload) -Depth 5 -Compress))
+    $stepIds = @('RestoreEndpointValues','RestoreEndpointAcl')
+    New-MBRecoveryJournal -Path $journal -Operation EndpointDetach -DeviceId $device -StepIds $stepIds -TransactionId $detachTransaction | Out-Null
     $created = New-MBEndpointDetachJournalBinding -JournalPath $journal -DetachTransactionId $detachTransaction -DeviceId $device -ReceiptPath $receiptPath -BaselinePath $baseline -CompositeBaselinePath $composite -PostInstallStatePath $postInstall
     if (-not $created.Created -or $created.OwnershipProven -or $created.IsExecutionAuthorized -or $created.Protection -ne 'DPAPI-LocalMachine') { throw 'FAIL: binding creation returned invalid or unsafe capability flags.' }
     $verified = Test-MBEndpointDetachJournalBinding -JournalPath $journal -ExpectedDeviceId $device -ExpectedDetachTransactionId $detachTransaction -ReceiptPath $receiptPath
@@ -59,7 +60,7 @@ try {
     if (-not $resumeTamperRejected) { throw 'FAIL: resume reader accepted modified evidence.' }
 
     $missingBinding = Join-Path $data 'missing.json'
-    [IO.File]::WriteAllText($missingBinding,(ConvertTo-Json -InputObject ([pscustomobject]$journalPayload) -Compress))
+    New-MBRecoveryJournal -Path $missingBinding -Operation EndpointDetach -DeviceId $device -StepIds $stepIds -TransactionId $detachTransaction | Out-Null
     $missingRejected = $false
     try { Test-MBEndpointDetachJournalBinding -JournalPath $missingBinding -ExpectedDeviceId $device -ExpectedDetachTransactionId $detachTransaction -ReceiptPath $receiptPath | Out-Null } catch { $missingRejected = $true }
     if (-not $missingRejected) { throw 'FAIL: binding verifier accepted a journal without its sidecar.' }
