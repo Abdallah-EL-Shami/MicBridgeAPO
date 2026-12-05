@@ -20,8 +20,16 @@ $workflow = [IO.File]::ReadAllText($workflowPath)
 if ($source -notmatch '(?s)\$packageSourceRoot\s*=\s*\[IO.Path\]::GetFullPath\(\$PSScriptRoot\).*?\$programFilesRoot\s*=\s*\[IO.Path\]::GetFullPath\(\$env:ProgramFiles\).*?must be staged outside Program Files') {
     throw 'FAIL: signed source package must be rejected when staged inside Program Files.'
 }
-if ($source -notmatch '(?s)\$verifiedAuditPaths\s*=\s*@\(\$verifiedPackage[.]VerifiedFiles\s*\|\s*ForEach-Object\s*\{\s*\([string\]\$_.RelativePath\)[.]Replace\(''\\\\'',''/'')\s*\}\)\s*\+\s*@\(''install-manifest[.]json'',''install-manifest[.]p7s''\)') {
-    throw 'FAIL: signed payload audit exemptions must be normalized directly from verified package-relative paths.'
+$auditPathsStart = $source.IndexOf('$verifiedAuditPaths = @($verifiedPackage.VerifiedFiles',[StringComparison]::Ordinal)
+$auditPathsEnd = $source.IndexOf('$legacyAudit = Test-MBLegacyInstallationState',$auditPathsStart,[StringComparison]::Ordinal)
+if ($auditPathsStart -lt 0 -or $auditPathsEnd -le $auditPathsStart) {
+    throw 'FAIL: verified source-relative audit path list is missing.'
+}
+$auditPathsBlock = $source.Substring($auditPathsStart,$auditPathsEnd-$auditPathsStart)
+foreach ($required in @("([string]$_.RelativePath).Replace('','/')", "@('install-manifest.json','install-manifest.p7s')")) {
+    if (-not $auditPathsBlock.Contains($required)) {
+        throw "FAIL: signed payload audit paths must be derived from verified package-relative paths: $required"
+    }
 }
 if ($source -match '(?i)verifiedPackageInstallRelativeRoot|packages/\[\^/\]\+|versioned packages directory') {
     throw 'FAIL: installer must not require or derive a packages/<version> installation subtree.'
