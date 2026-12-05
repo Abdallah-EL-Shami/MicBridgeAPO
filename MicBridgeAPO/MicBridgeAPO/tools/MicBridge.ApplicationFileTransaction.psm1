@@ -280,7 +280,7 @@ function Resume-MBApplicationFileTransaction {
 }
 function Restore-MBApplicationFileTransaction {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$TransactionDirectory,[Parameter(Mandatory)][string]$InstallDirectory,[switch]$FaultAfterFirstRestore)
+    param([Parameter(Mandatory)][string]$TransactionDirectory,[Parameter(Mandatory)][string]$InstallDirectory,[switch]$FaultAfterFirstRestore,[switch]$FaultAfterFirstRestoreBeforeJournal)
     $tx=[IO.Path]::GetFullPath($TransactionDirectory).TrimEnd('\','/')
     $install=[IO.Path]::GetFullPath($InstallDirectory).TrimEnd('\','/')
     $journal=Get-MBApplicationFileJournal -TransactionDirectory $tx
@@ -308,6 +308,7 @@ function Restore-MBApplicationFileTransaction {
                 Invoke-MBApplicationAtomicReplace -SourcePath $e.BackupPath -DestinationPath $dest -ExpectedSha256 $e.OriginalSha256
             }
         } elseif(Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Force -ErrorAction Stop }
+        if($FaultAfterFirstRestoreBeforeJournal -and $restored -eq 0) { throw 'Injected fault after destination restore but before journal update.' }
         $e.State='Restored'; $restored++; Save-MBApplicationFileJournal -Path (Join-Path $tx 'transaction.json') -Journal $journal
         if($FaultAfterFirstRestore -and $restored -eq 1) { throw 'Injected fault after first restore.' }
     }
