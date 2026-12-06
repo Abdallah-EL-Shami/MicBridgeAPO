@@ -158,9 +158,6 @@ Invoke-MBRecoveryStep -Path $Journal -StepId 'RestoreComCLSID' -ExpectedOperatio
     }
     $ownedApo=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($apoSub,$true)
     try {
-        # Preserve the exact inherited ACL so the negative test leaves no
-        # explicit-rule residue that would invalidate the subsequent baseline.
-        $originalApoAcl=$ownedApo.GetAccessControl([Security.AccessControl.AccessControlSections]::Access)
         $acl=$ownedApo.GetAccessControl([Security.AccessControl.AccessControlSections]::Access)
         $acl.SetAccessRuleProtection($true,$true)
         $ownedApo.SetAccessControl($acl)
@@ -168,12 +165,21 @@ Invoke-MBRecoveryStep -Path $Journal -StepId 'RestoreComCLSID' -ExpectedOperatio
     if(Test-MBComProductRegistrationState -Target AudioEngineAPO -InstallDirectory $install -RegistryHive HKCU) {
         throw 'FAIL: COM preflight accepted a changed/protected explicit ACL.'
     }
-    $ownedApo=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($apoSub,$true)
+    # Recreate the disposable HKCU fixture to obtain the exact inherited ACL;
+    # writing the saved descriptor back does not reliably restore inheritance.
+    [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($apoSub,$false)
+    $ownedApo=[Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($apoSub)
     try {
-        $ownedApo.SetAccessControl($originalApoAcl)
+        $ownedApo.SetValue('FriendlyName','MicBridge APO',[Microsoft.Win32.RegistryValueKind]::String)
+        $ownedApo.SetValue('Copyright','MicBridge APO',[Microsoft.Win32.RegistryValueKind]::String)
+        foreach($name in @('MajorVersion','MinInputConnections','MaxInputConnections','MinOutputConnections','MaxOutputConnections','NumAPOInterfaces')){$ownedApo.SetValue($name,1,[Microsoft.Win32.RegistryValueKind]::DWord)}
+        $ownedApo.SetValue('MinorVersion',0,[Microsoft.Win32.RegistryValueKind]::DWord)
+        $ownedApo.SetValue('Flags',15,[Microsoft.Win32.RegistryValueKind]::DWord)
+        $ownedApo.SetValue('MaxInstances',-1,[Microsoft.Win32.RegistryValueKind]::DWord)
+        $ownedApo.SetValue('APOInterface0','{FD7F2B29-24D0-4B5C-B177-592C39F9CA10}',[Microsoft.Win32.RegistryValueKind]::String)
     } finally {$ownedApo.Dispose()}
     if(-not (Test-MBComProductRegistrationState -Target AudioEngineAPO -InstallDirectory $install -RegistryHive HKCU)) {
-        throw 'FAIL: original HKCU fixture ACL was not restored after the negative ACL test.'
+        throw 'FAIL: recreated HKCU fixture did not restore the inherited ACL and exact registration baseline.'
     }
     $ownedApo=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($apoSub,$true)
     try {$ownedApo.SetValue('ThirdPartyValue','preserve-me',[Microsoft.Win32.RegistryValueKind]::String)} finally {$ownedApo.Dispose()}
