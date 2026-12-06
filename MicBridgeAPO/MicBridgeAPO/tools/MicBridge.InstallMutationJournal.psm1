@@ -170,31 +170,39 @@ function Get-MBInstallMutationRecoveryAssessment {
         [Parameter(Mandatory)][psobject]$Report,
         [Parameter(Mandatory)][hashtable]$VerificationResults
     )
-    if (-not [bool]$Report.Valid -or $Report.Operation -ne 'InstallRollback') {
+    if (-not [bool]$Report.Valid -or [string]$Report.Operation -cne 'InstallRollback') {
         throw 'Recovery assessment requires a valid InstallRollback mutation report.'
     }
     $review = New-Object 'System.Collections.Generic.List[object]'
+    $pendingNames = @{}
+    foreach ($pendingEntry in @($Report.PendingOperations)) {
+        if ($null -ne $pendingEntry -and -not [string]::IsNullOrWhiteSpace([string]$pendingEntry.Operation)) {
+            $pendingNames[[string]$pendingEntry.Operation] = $true
+        }
+    }
     $seen = @{}
-    foreach ($entry in @($Report.PendingOperations) + @($Report.FailedOperations)) {
+    $entries = @()
+    $entries += @($Report.PendingOperations)
+    $entries += @($Report.FailedOperations)
+    foreach ($entry in $entries) {
+        if ($null -eq $entry) { continue }
         $name = [string]$entry.Operation
         if ([string]::IsNullOrWhiteSpace($name)) { throw 'Recovery assessment encountered an operation without a name.' }
         if ($seen.ContainsKey($name)) { continue }
         $seen[$name] = $true
         $evidence = 'Unknown'
-        if ($VerificationResults.ContainsKey($name)) {
-            $evidence = [string]$VerificationResults[$name]
-        }
+        if ($VerificationResults.ContainsKey($name)) { $evidence = [string]$VerificationResults[$name] }
         if ($evidence -notin @('Restored','NotRestored','Unknown')) {
             throw "Recovery verification result for '$name' is invalid."
         }
-        $classification = switch ($evidence) {
-            'Restored' { 'AppliedButUnconfirmed' }
-            'NotRestored' { 'NotProvenRestored' }
-            default { 'Indeterminate' }
-        }
+        if ($evidence -ceq 'Restored') { $classification = 'AppliedButUnconfirmed' }
+        elseif ($evidence -ceq 'NotRestored') { $classification = 'NotProvenRestored' }
+        else { $classification = 'Indeterminate' }
+        if ($pendingNames.ContainsKey($name)) { $journalState = 'Interrupted' }
+        else { $journalState = 'Failed' }
         $review.Add([pscustomobject]@{
             Operation = $name
-            JournalState = if ($Report.PendingOperations | Where-Object { $_.Operation -ceq $name }) { 'Interrupted' } else { 'Failed' }
+            JournalState = $journalState
             Verification = $evidence
             Classification = $classification
             RequiresManualReview = $true
