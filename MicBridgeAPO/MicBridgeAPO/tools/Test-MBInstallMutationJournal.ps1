@@ -107,6 +107,30 @@ try {
     $invalidEvidenceRejected = $false
     try { Get-MBInstallMutationRecoveryAssessment -Report $interruptedReport -VerificationResults @{ 'Test.Interrupted'='SafeToRetry' } | Out-Null } catch { $invalidEvidenceRejected = $true }
     if (-not $invalidEvidenceRejected) { throw 'Recovery assessment accepted an unsupported verification classification.' }
+    $failedAssessment = Get-MBInstallMutationRecoveryAssessment -Report $report -VerificationResults @{ 'Test.Registry.Failure'='Unknown' }
+    if (-not $failedAssessment.Valid -or -not $failedAssessment.IsReadOnly -or $failedAssessment.AutomaticResumeAllowed -or
+        -not $failedAssessment.RequiresManualReview -or $failedAssessment.Items.Count -ne 1 -or
+        $failedAssessment.Items[0].Operation -ne 'Test.Registry.Failure' -or
+        $failedAssessment.Items[0].JournalState -ne 'Failed' -or
+        $failedAssessment.Items[0].Classification -ne 'Indeterminate') {
+        throw 'Recovery assessment did not conservatively classify a failed mutation.'
+    }
+
+    $completedOnlyReport = Get-MBInstallMutationJournalReport -Path $transitionJournal -TransactionId $transactionId -DeviceId $deviceId
+    $completedOnlyAssessment = Get-MBInstallMutationRecoveryAssessment -Report $completedOnlyReport -VerificationResults @{}
+    if (-not $completedOnlyAssessment.Valid -or -not $completedOnlyAssessment.IsReadOnly -or
+        $completedOnlyAssessment.RequiresManualReview -or $completedOnlyAssessment.Items.Count -ne 0 -or
+        $completedOnlyAssessment.AutomaticResumeAllowed) {
+        throw 'Recovery assessment incorrectly flagged a journal with only completed operations.'
+    }
+
+    $journalHashBeforeAssessment = (Get-FileHash -LiteralPath $interrupted -Algorithm SHA256).Hash
+    [void](Get-MBInstallMutationRecoveryAssessment -Report $interruptedReport -VerificationResults @{ 'Test.Interrupted'='Restored' })
+    $journalHashAfterAssessment = (Get-FileHash -LiteralPath $interrupted -Algorithm SHA256).Hash
+    if ($journalHashBeforeAssessment -cne $journalHashAfterAssessment) {
+        throw 'Read-only recovery assessment modified the mutation journal.'
+    }
+
 
     $badSequence = Join-Path $root 'bad-sequence.jsonl'
     [IO.File]::Copy($journal,$badSequence)
