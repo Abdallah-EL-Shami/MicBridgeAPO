@@ -1224,10 +1224,14 @@ finally {
         Remove-Item -LiteralPath $controlStage -Force -ErrorAction SilentlyContinue
     }
 }
-& icacls.exe $dataDir /grant '*S-1-5-19:(OI)(CI)M' | Out-Null
-if ($LASTEXITCODE -ne 0) { throw "icacls failed for $dataDir with exit code $LASTEXITCODE" }
-& icacls.exe $ctrl /grant '*S-1-5-32-545:M' | Out-Null
-if ($LASTEXITCODE -ne 0) { throw "icacls failed for $ctrl with exit code $LASTEXITCODE" }
+Invoke-MBInstallMutation -JournalPath $mutationJournalPath -TransactionId $installTransactionId -DeviceId ([guid]$dev.Id) -Operation 'InstallData.GrantServiceAcl' -Action {
+    & icacls.exe $dataDir /grant '*S-1-5-19:(OI)(CI)M' | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "icacls failed for $dataDir with exit code $LASTEXITCODE" }
+} | Out-Null
+Invoke-MBInstallMutation -JournalPath $mutationJournalPath -TransactionId $installTransactionId -DeviceId ([guid]$dev.Id) -Operation 'InstallData.GrantControlFileAcl' -Action {
+    & icacls.exe $ctrl /grant '*S-1-5-32-545:M' | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "icacls failed for $ctrl with exit code $LASTEXITCODE" }
+} | Out-Null
 
 # ---- 5) تسجيل COM و APO
 $dllPath = Join-Path $installDir 'MicBridgeAPO.dll'
