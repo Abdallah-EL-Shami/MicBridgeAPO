@@ -442,6 +442,37 @@ foreach ($candidate in $receiptCandidates) {
         if (-not [string]::Equals([string]$candidateResult.InstallRoot,$expectedInstallRoot,[StringComparison]::OrdinalIgnoreCase)) {
             throw 'Receipt belongs to a different installation root.'
         }
+        # Schema 6 binds this receipt to the install mutation journal. Validate
+        # its digest and transaction structure read-only; this does not prove
+        # historical ownership or publisher authorship.
+        if ($candidateResult.ReceiptSchemaVersion -ge 6) {
+            if ([string]::IsNullOrWhiteSpace([string]$candidateResult.EndpointDeviceId) -or
+                [string]::IsNullOrWhiteSpace([string]$candidateResult.MutationJournalSha256)) {
+                throw 'Schema 6 receipt is missing its endpoint or mutation-journal binding.'
+            }
+            $journalModule = Join-Path $PSScriptRoot 'tools\MicBridge.InstallMutationJournal.psm1'
+            if (-not (Test-Path -LiteralPath $journalModule -PathType Leaf)) {
+                throw 'Install mutation journal verifier is missing.'
+            }
+            Import-Module -Name $journalModule -Force -ErrorAction Stop
+            $journalDirectory = Join-Path $dataDir 'install-mutation-journals'
+            $journalDirectoryItem = Get-Item -LiteralPath $journalDirectory -Force -ErrorAction Stop
+            if (-not $journalDirectoryItem.PSIsContainer -or (($journalDirectoryItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+                throw 'Install mutation journal directory is missing or is a reparse point.'
+            }
+            $journalTransactionId = [guid]::Parse([string]$candidateResult.TransactionId)
+            $journalDeviceId = [guid]::Parse([string]$candidateResult.EndpointDeviceId)
+            $journalPath = Join-Path $journalDirectory ('install-apply-' + $journalTransactionId.ToString('N') + '.jsonl')
+            $actualJournalSha256 = (Get-FileHash -LiteralPath $journalPath -Algorithm SHA256 -ErrorAction Stop).Hash
+            if (-not [string]::Equals($actualJournalSha256,[string]$candidateResult.MutationJournalSha256,[StringComparison]::OrdinalIgnoreCase)) {
+                throw 'Install mutation journal digest does not match the machine-bound receipt.'
+            }
+            $journalReport = Get-MBInstallMutationJournalReport -Path $journalPath -TransactionId $journalTransactionId -DeviceId $journalDeviceId
+            if (-not $journalReport.Valid -or $journalReport.PendingOperations.Count -ne 0 -or
+                $journalReport.FailedOperations.Count -ne 0 -or $journalReport.CompletedOperations.Count -lt 1) {
+                throw 'Install mutation journal is incomplete or contains failed operations.'
+            }
+        }
         $actualBaselineSha256 = (Get-FileHash -LiteralPath $backupFile -Algorithm SHA256 -ErrorAction Stop).Hash
         if ([string]::IsNullOrWhiteSpace([string]$candidateResult.BaselineEvidenceSha256) -or
             -not [string]::Equals([string]$candidateResult.BaselineEvidenceSha256,$actualBaselineSha256,[StringComparison]::OrdinalIgnoreCase)) {
