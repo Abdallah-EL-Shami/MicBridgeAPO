@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$DeviceName = 'AT2040USB',
+    [string]$DeviceName = '',
     [string]$EndpointId = ''
 )
 
@@ -43,14 +43,19 @@ if ([string]::IsNullOrWhiteSpace($EndpointId)) {
         $hit = $false
         foreach ($property in $props.PSObject.Properties) {
             if ($property.Name -like 'PS*') { continue }
-            if ($property.Value -is [string] -and $property.Value -like "*$DeviceName*") { $hit = $true; break }
+            if ([string]::IsNullOrWhiteSpace($DeviceName) -or ($property.Value -is [string] -and $property.Value -like "*$DeviceName*")) { if ($property.Value -is [string]) { $hit = $true; break } }
         }
         if ($hit) { $matches += $key.PSChildName }
     }
-    if ($matches.Count -ne 1) {
-        throw "Expected exactly one active Capture endpoint matching '$DeviceName'; found $($matches.Count). Re-run with -EndpointId '<capture endpoint GUID>'."
-    }
-    $EndpointId = $matches[0]
+    if ($matches.Count -eq 0) { throw "No active Capture endpoint matched '$DeviceName'." }
+    if ($matches.Count -gt 1) {
+        Write-Host 'Available matching capture endpoints:'
+        for ($i=0; $i -lt $matches.Count; $i++) { Write-Host ("[{0}] {1}" -f ($i+1),$matches[$i]) }
+        $choice = Read-Host 'Choose endpoint number'
+        $index = 0
+        if (-not [int]::TryParse($choice,[ref]$index) -or $index -lt 1 -or $index -gt $matches.Count) { throw 'Invalid endpoint selection.' }
+        $EndpointId = $matches[$index-1]
+    } else { $EndpointId = $matches[0] }
 }
 
 $devSub = "$capSub\$EndpointId"
