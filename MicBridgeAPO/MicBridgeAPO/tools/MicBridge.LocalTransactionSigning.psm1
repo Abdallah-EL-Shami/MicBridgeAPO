@@ -10,14 +10,22 @@ function Get-MBLocalTransactionKeyFilePath {
     $key = [Security.Cryptography.CngKey]::Open($KeyName,$script:MBLocalKeyProvider,[Security.Cryptography.CngKeyOpenOptions]::MachineKey)
     try {
         $uniqueName = [string]$key.UniqueName
-        if ([string]::IsNullOrWhiteSpace($uniqueName) -or $uniqueName -notmatch '^[A-Fa-f0-9-]{16,128}$') {
+        $keyDirectory = [IO.Path]::GetFullPath((Join-Path $env:ProgramData 'Microsoft\Crypto\Keys'))
+        if ([string]::IsNullOrWhiteSpace($uniqueName) -or $uniqueName.Length -gt 255 -or
+            [IO.Path]::IsPathRooted($uniqueName) -or
+            [IO.Path]::GetFileName($uniqueName) -cne $uniqueName -or
+            $uniqueName.IndexOfAny([IO.Path]::GetInvalidFileNameChars()) -ge 0 -or
+            $uniqueName -eq '.' -or $uniqueName -eq '..') {
             throw 'CNG provider returned an invalid machine-key file identity.'
         }
-        $path = Join-Path $env:ProgramData ('Microsoft\Crypto\Keys\' + $uniqueName)
+        $path = [IO.Path]::GetFullPath((Join-Path $keyDirectory $uniqueName))
+        if ([IO.Path]::GetDirectoryName($path) -ine $keyDirectory) {
+            throw 'CNG machine-key identity escaped the protected key directory.'
+        }
         if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw 'Machine CNG key file is missing.' }
         $item = Get-Item -LiteralPath $path -Force -ErrorAction Stop
         if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'Machine CNG key file cannot be a reparse point.' }
-        return [IO.Path]::GetFullPath($path)
+        return $path
     } finally { $key.Dispose() }
 }
 
@@ -28,7 +36,9 @@ function Set-MBLocalTransactionKeyAcl {
     $acl.SetAccessRuleProtection($true,$false)
     $system = New-Object Security.Principal.SecurityIdentifier('S-1-5-18')
     $admins = New-Object Security.Principal.SecurityIdentifier('S-1-5-32-544')
-    foreach ($sid in @($system,$admins)) {
+    $currentUser = [Security.Principal.WindowsIdentity]::GetCurrent().User
+    if ($null -eq $currentUser) { throw 'Could not resolve the current Windows user SID for the machine-key ACL.' }
+    foreach ($sid in @($system,$admins,$currentUser)) {
         $rule = New-Object Security.AccessControl.FileSystemAccessRule($sid,
             [Security.AccessControl.FileSystemRights]::FullControl,
             [Security.AccessControl.AccessControlType]::Allow)
@@ -43,7 +53,9 @@ function Test-MBLocalTransactionKeyAcl {
     param([Parameter(Mandatory)][string]$KeyFilePath)
     $acl = Get-Acl -LiteralPath $KeyFilePath -ErrorAction Stop
     if (-not $acl.AreAccessRulesProtected) { throw 'Machine CNG key file still inherits access rules.' }
-    $allowed = @('S-1-5-18','S-1-5-32-544')
+    $currentUserSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    if ([string]::IsNullOrWhiteSpace($currentUserSid)) { throw 'Could not resolve the current Windows user SID for machine-key ACL verification.' }
+    $allowed = @('S-1-5-18','S-1-5-32-544',$currentUserSid) | Select-Object -Unique
     foreach ($rule in $acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])) {
         if ($rule.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow -and
             $rule.IdentityReference.Value -notin $allowed) {
