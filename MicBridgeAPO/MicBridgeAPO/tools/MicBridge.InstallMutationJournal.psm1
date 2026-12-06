@@ -148,7 +148,7 @@ function Get-MBInstallMutationJournalReport {
     $lines = Get-MBInstallMutationJournalLines -Path $Path -TransactionId $TransactionId -DeviceId $DeviceId
     $header = $lines[0] | ConvertFrom-Json -ErrorAction Stop
     if ($header.Operation -ne 'InstallRollback') { throw 'Mutation journal operation is not InstallRollback.' }
-    $headerParentOperationId = if ($header.PSObject.Properties['ParentOperationId']) { [string]$header.ParentOperationId } else { $null }
+    $headerParentOperationId = if ($header.PSObject.Properties['ParentOperationId'] -and -not [string]::IsNullOrWhiteSpace([string]$header.ParentOperationId)) { [string]$header.ParentOperationId } else { $null }
     if (-not [string]::IsNullOrWhiteSpace($headerParentOperationId)) {
         $parsedParentOperationId = [guid]::Empty
         if (-not [guid]::TryParse($headerParentOperationId,[ref]$parsedParentOperationId) -or $parsedParentOperationId -eq [guid]::Empty) {
@@ -159,7 +159,7 @@ function Get-MBInstallMutationJournalReport {
     $pending = @{}
     for ($index = 1; $index -lt $lines.Count; $index++) {
         $record = $lines[$index] | ConvertFrom-Json -ErrorAction Stop
-        $recordParentOperationId = if ($record.PSObject.Properties['ParentOperationId']) { [string]$record.ParentOperationId } else { $null }
+        $recordParentOperationId = if ($record.PSObject.Properties['ParentOperationId'] -and -not [string]::IsNullOrWhiteSpace([string]$record.ParentOperationId)) { [string]$record.ParentOperationId } else { $null }
         if ([int]$record.SchemaVersion -ne 1 -or $record.RecordType -ne 'Mutation' -or
             [long]$record.Sequence -ne ($index - 1) -or
             [guid]$record.TransactionId -ne $TransactionId -or [guid]$record.DeviceId -ne $DeviceId -or
