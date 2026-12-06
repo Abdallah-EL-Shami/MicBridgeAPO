@@ -1903,7 +1903,7 @@ $apply.Add_Click({
         $notice.Text = 'جارٍ تطبيق ربط EFX وتفعيل APO…'
         $progress.Visible = $true
         Write-UiLog -Stage 'Apply.LaunchInstaller' -Outcome 'ENTER' -Detail ('operationId="{0}" endpointId="{1}"' -f $applyOperationId,$requestedId)
-        $arguments = '-NoProfile -ExecutionPolicy AllSigned -File "{0}" -EndpointId "{1}" -PublisherSignatureVerified' -f $installer,$requestedId
+        $arguments = '-NoProfile -ExecutionPolicy AllSigned -File "{0}" -EndpointId "{1}" -ParentOperationId "{2}" -PublisherSignatureVerified' -f $installer,$requestedId,$applyOperationId
         $process = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -Verb RunAs -ArgumentList $arguments -Wait -PassThru -ErrorAction Stop
         if ($process.ExitCode -ne 0) {
             Write-UiLog -Stage 'Apply.Installer' -Outcome 'FAIL' -Detail ('operationId="{0}" endpointId="{1}" exitCode={2}' -f $applyOperationId,$requestedId,$process.ExitCode)
