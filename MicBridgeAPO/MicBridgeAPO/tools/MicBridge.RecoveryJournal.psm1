@@ -434,14 +434,16 @@ function Protect-MBRecoveryDirectory {
     $check = Get-Acl -LiteralPath $fullPath -ErrorAction Stop
     $adminsSid = 'S-1-5-32-544'
     $systemSid = 'S-1-5-18'
-    $ownerSid = ([Security.Principal.NTAccount]$check.Owner).Translate([Security.Principal.SecurityIdentifier]).Value
+    $ownerAccount = New-Object Security.Principal.NTAccount($check.Owner)
+    $ownerSid = $ownerAccount.Translate([Security.Principal.SecurityIdentifier]).Value
     $verifiedRules = @($check.Access)
     $allowedSids = @($adminsSid,$systemSid)
     $aclValid = $check.AreAccessRulesProtected -and
         $ownerSid -eq $adminsSid -and
         $verifiedRules.Count -eq 2
     foreach ($rule in $verifiedRules) {
-        $ruleSid = $rule.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value
+        $ruleAccount = New-Object Security.Principal.NTAccount($rule.IdentityReference.Value)
+        $ruleSid = $ruleAccount.Translate([Security.Principal.SecurityIdentifier]).Value
         if ($ruleSid -notin $allowedSids -or
             $rule.AccessControlType -ne [Security.AccessControl.AccessControlType]::Allow -or
             $rule.FileSystemRights -ne [Security.AccessControl.FileSystemRights]::FullControl -or
@@ -453,7 +455,7 @@ function Protect-MBRecoveryDirectory {
         }
     }
     if ($aclValid) {
-        $actualSids = @($verifiedRules | ForEach-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } | Sort-Object -Unique)
+        $actualSids = @($verifiedRules | ForEach-Object { (New-Object Security.Principal.NTAccount($_.IdentityReference.Value)).Translate([Security.Principal.SecurityIdentifier]).Value } | Sort-Object -Unique)
         $expectedSids = @($allowedSids | Sort-Object -Unique)
         if (($actualSids -join ',') -ne ($expectedSids -join ',')) { $aclValid = $false }
     }
