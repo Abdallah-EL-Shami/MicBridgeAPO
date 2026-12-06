@@ -62,26 +62,20 @@ $watchBody = $device.Substring($watchStart,$watchEnd-$watchStart)
 foreach ($required in @(
     'GetCaptureEndpoints(0xF)',
     '$script:lastDeviceWatchActiveIds',
-    'DeviceDisconnected',
-    'DeviceReconnected',
     'DeviceWatch.InventoryChanged',
     'Refresh-Devices',
     'registryChanged=false'
 )) {
     if (-not $watchBody.Contains($required)) {
-        throw "FAIL: device watcher is missing hot-plug detection or safe logging behavior: $required"
+        throw "FAIL: periodic device watcher is missing inventory polling or safe refresh behavior: $required"
     }
 }
 $baselineMarker = 'if ($null -eq $script:lastDeviceWatchActiveIds)'
-$disconnectIndex = $watchBody.IndexOf('DeviceDisconnected',[StringComparison]::Ordinal)
-$reconnectIndex = $watchBody.IndexOf('DeviceReconnected',[StringComparison]::Ordinal)
 $refreshIndex = $watchBody.IndexOf('Refresh-Devices',[StringComparison]::Ordinal)
 if (-not $watchBody.Contains($baselineMarker) -or
     -not $watchBody.Contains('Establish both baselines') -or
-    $disconnectIndex -lt 0 -or
-    $reconnectIndex -le $disconnectIndex -or
-    $refreshIndex -le $reconnectIndex) {
-    throw 'FAIL: device watcher must establish a startup baseline and log selected endpoint disconnect/reconnect transitions before refresh.'
+    $refreshIndex -lt 0) {
+    throw 'FAIL: device watcher must establish a startup baseline and invoke the observational refresh on inventory changes.'
 }
 $refreshStart = $device.IndexOf('function Refresh-Devices',[StringComparison]::Ordinal)
 $refreshEnd = $device.IndexOf('$progress = New-Object Windows.Forms.ProgressBar',$refreshStart)
@@ -89,6 +83,13 @@ if ($refreshStart -lt 0 -or $refreshEnd -le $refreshStart) {
     throw 'FAIL: device discovery refresh routine could not be isolated for inspection.'
 }
 $refreshBody = $device.Substring($refreshStart,$refreshEnd-$refreshStart)
+$disconnectIndex = $refreshBody.IndexOf('DeviceDisconnected',[StringComparison]::Ordinal)
+$reconnectIndex = $refreshBody.IndexOf('DeviceReconnected',[StringComparison]::Ordinal)
+if ($disconnectIndex -lt 0 -or $reconnectIndex -le $disconnectIndex -or
+    -not $refreshBody.Contains('device-inventory-refresh') -or
+    -not $refreshBody.Contains('registryChanged=false')) {
+    throw 'FAIL: observational refresh must log selected endpoint disconnect/reconnect transitions without Registry mutation.'
+}
 if ($refreshBody -notmatch '(?s)try\s*\{.*GetCaptureEndpoints.*\}\s*catch\s*\{.*\$notice\.Text\s*=.*\}\s*finally\s*\{') {
     throw 'FAIL: device discovery failures must be caught and reported without terminating the UI.'
 }
