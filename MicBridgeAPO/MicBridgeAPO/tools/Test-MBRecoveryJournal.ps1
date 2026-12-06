@@ -103,6 +103,12 @@ Invoke-MBRecoveryStep -Path $JournalPath -StepId 'RestoreEndpointValues' -Action
     $fallbackJournal = New-MBRecoveryJournal -Path $fallbackPath -Operation Uninstall -DeviceId $device -StepIds @('RestoreOne') 
     Invoke-MBRecoveryStep -Path $fallbackPath -StepId 'RestoreOne' -Action { [IO.File]::WriteAllText((Join-Path $tempRoot 'fallback-effect'),'ok') } -Verify { Test-Path (Join-Path $tempRoot 'fallback-effect') }
     [IO.File]::WriteAllText($fallbackPath,'{corrupted')
+    $mismatchedFallbackRejected = $false
+    try {
+        Read-MBRecoveryJournal -Path $fallbackPath -ExpectedOperation Uninstall -ExpectedDeviceId $device -ExpectedStepIds @('RestoreOne') -ExpectedTransactionId ([guid]::NewGuid()) | Out-Null
+    } catch { $mismatchedFallbackRejected = $_.Exception.Message -like '*transaction identity*' }
+    if (-not $mismatchedFallbackRejected) { throw 'FAIL: .previous recovery accepted a different transaction identity' }
+    if ((Get-Content -LiteralPath $fallbackPath -Raw) -ne '{corrupted') { throw 'FAIL: mismatched .previous snapshot replaced the primary journal' }
     $recovered = Read-MBRecoveryJournal -Path $fallbackPath -ExpectedOperation Uninstall -ExpectedDeviceId $device -ExpectedStepIds @('RestoreOne')
     if ($recovered.TransactionId -ne $fallbackJournal.TransactionId) { throw 'FAIL: fallback journal identity was not preserved' }
     $restoredPrimary = Get-Content -LiteralPath $fallbackPath -Raw | ConvertFrom-Json
