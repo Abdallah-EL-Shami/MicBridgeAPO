@@ -163,6 +163,8 @@ function Invoke-MBInstallFullRollback {
         $dllArgs=Get-MBFullRollbackDllArguments -State $state -DataDirectory $data -InstallDirectory $install
 
         $endpointAction={
+            # Recovery actions execute in isolated closures; publish the journal commands globally for this process.
+            Import-Module $mutationJournalModulePath -Force -Global -ErrorAction Stop
             [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Intent -Operation 'Registry.EndpointFx.Restore')
             try {
                 Restore-MBEndpointRegistrySnapshot -Snapshot $endpointSnapshot | Out-Null
@@ -177,6 +179,8 @@ function Invoke-MBInstallFullRollback {
         Invoke-MBRecoveryStep -Path $journalPath -StepId 'RestoreEndpointFxValues' -ExpectedOperation InstallRollback -ExpectedDeviceId $device -ExpectedStepIds $stepIds -Action $endpointAction -Verify $endpointVerify
 
         $aclAction={
+            # Recovery actions execute in isolated closures; publish the journal commands globally for this process.
+            Import-Module $mutationJournalModulePath -Force -Global -ErrorAction Stop
             # GetNewClosure creates an isolated dynamic scope; import journal commands there.
             Import-Module $mutationJournalModulePath -Force -ErrorAction Stop
             if(-not [string]::IsNullOrWhiteSpace([string]$state.FxSddl)) {
@@ -213,6 +217,8 @@ function Invoke-MBInstallFullRollback {
         Invoke-MBRecoveryStep -Path $journalPath -StepId 'RestoreEndpointAcl' -ExpectedOperation InstallRollback -ExpectedDeviceId $device -ExpectedStepIds $stepIds -Action $aclAction -Verify $aclVerify
 
         $previousStateAction={
+            # Recovery actions execute in isolated closures; publish the journal commands globally for this process.
+            Import-Module $mutationJournalModulePath -Force -Global -ErrorAction Stop
             # GetNewClosure creates an isolated dynamic scope; import journal commands there.
             Import-Module $mutationJournalModulePath -Force -ErrorAction Stop
             $operation='COM.CLSID.Restore'
