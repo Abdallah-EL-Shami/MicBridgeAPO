@@ -41,7 +41,7 @@ if ($receiptModuleLoad -lt 0 -or $receiptVerify -le $receiptModuleLoad -or $rece
     throw 'FAIL: uninstaller must verify the install receipt and fail closed before legacy audit/journal/mutations.'
 }
 $receiptGateText = $source.Substring($receiptModuleLoad,[Math]::Max(0,$receiptBeforeAudit-$receiptModuleLoad))
-foreach ($required in @('$candidateResult.InstalledFilesVerified','$candidateResult.OwnershipProven -or $candidateResult.ComOwnershipProven','$candidateResult.IsExecutionAuthorized','$candidateResult.InstallRoot','$candidateResult.ReceiptSchemaVersion -ge 6','$candidateResult.MutationJournalSha256','Get-MBInstallMutationJournalReport','Install mutation journal digest does not match the machine-bound receipt.')) {
+foreach ($required in @('$activeReceiptCheck.InstalledFilesVerified','$activeReceiptCheck.OwnershipProven -or $activeReceiptCheck.ComOwnershipProven','$activeReceiptCheck.IsExecutionAuthorized','$activeReceiptCheck.InstallRoot','$activeReceiptCheck.ReceiptSchemaVersion -ge 6','$activeReceiptCheck.MutationJournalSha256','Get-MBInstallMutationJournalReport','Install mutation journal digest does not match the machine-bound receipt.')) {
     if (-not $receiptGateText.Contains($required)) { throw "FAIL: receipt gate is missing required verification/safety invariant: $required" }
 }
 

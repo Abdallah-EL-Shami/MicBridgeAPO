@@ -423,82 +423,147 @@ if (Test-Path -LiteralPath $dataDir -PathType Container) {
     }
     $receiptCandidates = @(Get-ChildItem -LiteralPath $dataDir -File -Filter 'install-transaction-*.receipt' -Force -ErrorAction Stop)
 }
-$verifiedInstallReceipt = $null
-$receiptFailures = [Collections.Generic.List[string]]::new()
-foreach ($candidate in $receiptCandidates) {
-    try {
-        if (($candidate.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
-            throw 'Receipt candidate is a reparse point.'
+# Reconcile every completed install rollback before selecting the active receipt.
+# A pending/ambiguous rollback must be resolved first; uninstall never replays it.
+$completedRollbackTransactionIds = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+$pendingRollbackJournals = [Collections.Generic.List[string]]::new()
+if (Test-Path -LiteralPath $dataDir -PathType Container) {
+    foreach ($transactionFolder in @(Get-ChildItem -LiteralPath $dataDir -Directory -Filter 'transactions-v2-*' -Force -ErrorAction Stop)) {
+        if (($transactionFolder.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw "Rollback transaction directory is a reparse point; uninstall stopped before changes: $($transactionFolder.FullName)"
         }
-        $candidateResult = Test-MBInstallTransactionReceipt -ReceiptPath $candidate.FullName -VerifyInstalledFiles
-        if (-not $candidateResult.ReceiptIntegrityVerified -or
-            -not $candidateResult.MachineBound -or
-            -not $candidateResult.InstalledFilesVerified -or
-            $candidateResult.OwnershipProven -or $candidateResult.ComOwnershipProven -or
-            $candidateResult.IsExecutionAuthorized) {
-            throw 'Receipt verification returned an invalid or unsafe result.'
+        $candidateJournal = Join-Path $transactionFolder.FullName 'rollback-recovery.json'
+        if (-not (Test-Path -LiteralPath $candidateJournal -PathType Leaf)) { continue }
+        $candidateJournalItem = Get-Item -LiteralPath $candidateJournal -Force -ErrorAction Stop
+        if (($candidateJournalItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw "Rollback recovery journal is a reparse point; uninstall stopped before changes: $candidateJournal"
         }
-        $expectedInstallRoot = [IO.Path]::GetFullPath($installDir).TrimEnd([IO.Path]::DirectorySeparatorChar,[IO.Path]::AltDirectorySeparatorChar)
-        if (-not [string]::Equals([string]$candidateResult.InstallRoot,$expectedInstallRoot,[StringComparison]::OrdinalIgnoreCase)) {
-            throw 'Receipt belongs to a different installation root.'
+        $candidateStepIds = @('RestoreEndpointFxValues','RestoreEndpointAcl','RestorePreviousInstallState')
+        $candidateState = Read-MBRecoveryJournal -Path $candidateJournal -ExpectedOperation InstallRollback -ExpectedStepIds $candidateStepIds
+        $candidateSnapshotPath = Join-Path $transactionFolder.FullName 'state.json'
+        if (-not (Test-Path -LiteralPath $candidateSnapshotPath -PathType Leaf)) {
+            throw "Interrupted install rollback has no transaction snapshot: $candidateSnapshotPath"
         }
-        # Schema 6 binds this receipt to the install mutation journal. Validate
-        # its digest and transaction structure read-only; this does not prove
-        # historical ownership or publisher authorship.
-        if ($candidateResult.ReceiptSchemaVersion -ge 6) {
-            if ([string]::IsNullOrWhiteSpace([string]$candidateResult.EndpointDeviceId) -or
-                [string]::IsNullOrWhiteSpace([string]$candidateResult.MutationJournalSha256)) {
-                throw 'Schema 6 receipt is missing its endpoint or mutation-journal binding.'
-            }
-            $journalModule = Join-Path $PSScriptRoot 'tools\MicBridge.InstallMutationJournal.psm1'
-            if (-not (Test-Path -LiteralPath $journalModule -PathType Leaf)) {
-                throw 'Install mutation journal verifier is missing.'
-            }
-            Import-Module -Name $journalModule -Force -ErrorAction Stop
-            $journalDirectory = Join-Path $dataDir 'install-mutation-journals'
-            $journalDirectoryItem = Get-Item -LiteralPath $journalDirectory -Force -ErrorAction Stop
-            if (-not $journalDirectoryItem.PSIsContainer -or (($journalDirectoryItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
-                throw 'Install mutation journal directory is missing or is a reparse point.'
-            }
-            $journalTransactionId = [guid]::Parse([string]$candidateResult.TransactionId)
-            $journalDeviceId = [guid]::Parse([string]$candidateResult.EndpointDeviceId)
-            $journalPath = Join-Path $journalDirectory ('install-apply-' + $journalTransactionId.ToString('N') + '.jsonl')
-            if (-not (Test-Path -LiteralPath $journalPath -PathType Leaf)) {
-                throw 'Install mutation journal file is missing or is not a regular file.'
-            }
-            $journalFileItem = Get-Item -LiteralPath $journalPath -Force -ErrorAction Stop
-            if ($journalFileItem.PSIsContainer -or (($journalFileItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
-                throw 'Install mutation journal file is a directory or reparse point.'
-            }
-            $expectedJournalName = 'install-apply-' + $journalTransactionId.ToString('N') + '.jsonl'
-            if (-not [string]::Equals([IO.Path]::GetFileName($journalFileItem.FullName),$expectedJournalName,[StringComparison]::OrdinalIgnoreCase)) {
-                throw 'Install mutation journal path does not match its transaction identity.'
-            }
-            $actualJournalSha256 = (Get-FileHash -LiteralPath $journalPath -Algorithm SHA256 -ErrorAction Stop).Hash
-            if (-not [string]::Equals($actualJournalSha256,[string]$candidateResult.MutationJournalSha256,[StringComparison]::OrdinalIgnoreCase)) {
-                throw 'Install mutation journal digest does not match the machine-bound receipt.'
-            }
-            $journalReport = Get-MBInstallMutationJournalReport -Path $journalPath -TransactionId $journalTransactionId -DeviceId $journalDeviceId
-            if (-not $journalReport.Valid -or $journalReport.PendingOperations.Count -ne 0 -or
-                $journalReport.FailedOperations.Count -ne 0 -or $journalReport.CompletedOperations.Count -lt 1) {
-                throw 'Install mutation journal is incomplete or contains failed operations.'
-            }
+        $candidateDeviceId = [guid]::Empty
+        if (-not [guid]::TryParse([string]$candidateState.DeviceId,[ref]$candidateDeviceId) -or $candidateDeviceId -eq [guid]::Empty) {
+            throw "Install rollback journal has an invalid endpoint identity: $candidateJournal"
         }
-        $actualBaselineSha256 = (Get-FileHash -LiteralPath $backupFile -Algorithm SHA256 -ErrorAction Stop).Hash
-        if ([string]::IsNullOrWhiteSpace([string]$candidateResult.BaselineEvidenceSha256) -or
-            -not [string]::Equals([string]$candidateResult.BaselineEvidenceSha256,$actualBaselineSha256,[StringComparison]::OrdinalIgnoreCase)) {
-            throw 'Receipt does not authenticate the current v2 recovery baseline; uninstall stopped before changes.'
+        $rollbackValidationModule = Join-Path $PSScriptRoot 'tools\MicBridge.InstallRollbackValidation.psm1'
+        if (-not (Test-Path -LiteralPath $rollbackValidationModule -PathType Leaf)) {
+            throw "Rollback validation module is missing; uninstall cannot classify receipt history: $rollbackValidationModule"
         }
-        $verifiedInstallReceipt = $candidateResult
-        break
-    } catch {
-        $receiptFailures.Add("$($candidate.Name): $($_.Exception.Message)")
+        Import-Module -Name $rollbackValidationModule -Force -ErrorAction Stop
+        $candidateValidation = Test-MBInstallRollbackTransaction -JournalPath $candidateJournal -StatePath $candidateSnapshotPath -TransactionDirectory $transactionFolder.FullName -DataDirectory $dataDir -ExpectedDeviceId $candidateDeviceId -ExpectedStepIds $candidateStepIds
+        if (-not $candidateValidation.IsValid -or -not $candidateValidation.ReplaySafe) {
+            throw "Install rollback transaction failed read-only validation; uninstall stopped before changes. $candidateJournal :: $($candidateValidation.Errors -join '; ')"
+        }
+        $unfinished = @($candidateValidation.Journal.Steps | Where-Object { $_.State -ne 'Completed' })
+        if ($unfinished.Count -gt 0) {
+            $pendingRollbackJournals.Add($candidateJournal)
+        } else {
+            # Only a fully validated completed rollback invalidates its exact receipt identity.
+            $completedRollbackId = [guid]::Empty
+            if (-not [guid]::TryParse([string]$candidateValidation.Journal.TransactionId,[ref]$completedRollbackId) -or $completedRollbackId -eq [guid]::Empty) {
+                throw "Completed rollback journal has an invalid transaction identity: $candidateJournal"
+            }
+            [void]$completedRollbackTransactionIds.Add($completedRollbackId.ToString('D'))
+        }
     }
 }
-if (-not $verifiedInstallReceipt) {
-    $failureSummary = $receiptFailures -join '; '
-    throw "No valid machine-bound install receipt verified the current MicBridge files. Uninstall stopped before changes. ReceiptCount=$($receiptCandidates.Count). $failureSummary"
+if ($pendingRollbackJournals.Count -gt 0) {
+    throw ("An interrupted or incomplete install rollback must be resolved before uninstall. No Registry, COM, ACL, or file changes were made. Preserve: " + ($pendingRollbackJournals -join '; '))
 }
+
+$verifiedInstallReceipt = $null
+if ($receiptCandidates.Count -gt 0) {
+    $receiptSelection = Select-MBActiveInstallTransactionReceipt -ReceiptPaths @($receiptCandidates | ForEach-Object { $_.FullName }) -CompletedRollbackTransactionIds @($completedRollbackTransactionIds)
+    foreach ($skippedReceipt in @($receiptSelection.SkippedRolledBackReceipts)) {
+        Write-UninstallLog 'INFO' "Preserving rolled-back receipt as history; excluded by completed TransactionId='$($skippedReceipt.TransactionId)'. Receipt='$($skippedReceipt.ReceiptPath)'."
+    }
+    if ([string]::IsNullOrWhiteSpace([string]$receiptSelection.ActiveReceiptPath)) {
+        throw "No active install transaction receipt remains after validated rollback history was applied. ReceiptCount=$($receiptCandidates.Count)."
+    }
+    $activeReceiptItem = Get-Item -LiteralPath $receiptSelection.ActiveReceiptPath -Force -ErrorAction Stop
+    if (($activeReceiptItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw 'Selected active install receipt is a reparse point; uninstall stopped before changes.'
+    }
+    $activeReceiptCheck = Test-MBInstallTransactionReceipt -ReceiptPath $activeReceiptItem.FullName -VerifyInstalledFiles
+    if (-not $activeReceiptCheck.ReceiptIntegrityVerified -or
+        -not $activeReceiptCheck.MachineBound -or
+        -not $activeReceiptCheck.InstalledFilesVerified -or
+        $activeReceiptCheck.OwnershipProven -or $activeReceiptCheck.ComOwnershipProven -or
+        $activeReceiptCheck.IsExecutionAuthorized) {
+        throw 'Active receipt verification returned an invalid or unsafe result.'
+    }
+    $expectedInstallRoot = [IO.Path]::GetFullPath($installDir).TrimEnd([IO.Path]::DirectorySeparatorChar,[IO.Path]::AltDirectorySeparatorChar)
+    if (-not [string]::Equals([string]$activeReceiptCheck.InstallRoot,$expectedInstallRoot,[StringComparison]::OrdinalIgnoreCase)) {
+        throw 'Active receipt belongs to a different installation root.'
+    }
+    if (-not [string]::Equals([string]$activeReceiptCheck.SignerThumbprint,$trustedReleaseThumbprint,[StringComparison]::OrdinalIgnoreCase)) {
+        throw 'Active receipt was not created by the pinned release signer; uninstall stopped before changes.'
+    }
+    # Schema 6 binds this receipt to the install mutation journal. The journal
+    # and signed receipt are integrity evidence only, never COM ownership proof.
+    if ($activeReceiptCheck.ReceiptSchemaVersion -ge 6) {
+        if ([string]::IsNullOrWhiteSpace([string]$activeReceiptCheck.EndpointDeviceId) -or
+            [string]::IsNullOrWhiteSpace([string]$activeReceiptCheck.MutationJournalSha256) -or
+            -not [string]::Equals([string]$activeReceiptCheck.EndpointDeviceId,$parsedDeviceId.ToString('D'),[StringComparison]::OrdinalIgnoreCase)) {
+            throw 'Active schema 6 receipt is missing its endpoint binding or belongs to another capture endpoint.'
+        }
+        $journalModule = Join-Path $PSScriptRoot 'tools\MicBridge.InstallMutationJournal.psm1'
+        if (-not (Test-Path -LiteralPath $journalModule -PathType Leaf)) {
+            throw 'Install mutation journal verifier is missing.'
+        }
+        Import-Module -Name $journalModule -Force -ErrorAction Stop
+        $journalDirectory = Join-Path $dataDir 'install-mutation-journals'
+        $journalDirectoryItem = Get-Item -LiteralPath $journalDirectory -Force -ErrorAction Stop
+        if (-not $journalDirectoryItem.PSIsContainer -or (($journalDirectoryItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+            throw 'Install mutation journal directory is missing or is a reparse point.'
+        }
+        $journalTransactionId = [guid]::Parse([string]$activeReceiptCheck.TransactionId)
+        $journalDeviceId = [guid]::Parse([string]$activeReceiptCheck.EndpointDeviceId)
+        $journalPath = Join-Path $journalDirectory ('install-apply-' + $journalTransactionId.ToString('N') + '.jsonl')
+        if (-not (Test-Path -LiteralPath $journalPath -PathType Leaf)) {
+            throw 'Install mutation journal file is missing or is not a regular file.'
+        }
+        $journalFileItem = Get-Item -LiteralPath $journalPath -Force -ErrorAction Stop
+        if ($journalFileItem.PSIsContainer -or (($journalFileItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+            throw 'Install mutation journal file is a directory or reparse point.'
+        }
+        $expectedJournalName = 'install-apply-' + $journalTransactionId.ToString('N') + '.jsonl'
+        if (-not [string]::Equals([IO.Path]::GetFileName($journalFileItem.FullName),$expectedJournalName,[StringComparison]::OrdinalIgnoreCase)) {
+            throw 'Install mutation journal path does not match its transaction identity.'
+        }
+        $actualJournalSha256 = (Get-FileHash -LiteralPath $journalPath -Algorithm SHA256 -ErrorAction Stop).Hash
+        if (-not [string]::Equals($actualJournalSha256,[string]$activeReceiptCheck.MutationJournalSha256,[StringComparison]::OrdinalIgnoreCase)) {
+            throw 'Install mutation journal digest does not match the machine-bound receipt.'
+        }
+        $journalReport = Get-MBInstallMutationJournalReport -Path $journalPath -TransactionId $journalTransactionId -DeviceId $journalDeviceId
+        if (-not $journalReport.Valid -or $journalReport.PendingOperations.Count -ne 0 -or
+            $journalReport.FailedOperations.Count -ne 0 -or $journalReport.CompletedOperations.Count -lt 1) {
+            throw 'Install mutation journal is incomplete or contains failed operations.'
+        }
+    }
+    $actualBaselineSha256 = (Get-FileHash -LiteralPath $backupFile -Algorithm SHA256 -ErrorAction Stop).Hash
+    if ([string]::IsNullOrWhiteSpace([string]$activeReceiptCheck.BaselineEvidenceSha256) -or
+        -not [string]::Equals([string]$activeReceiptCheck.BaselineEvidenceSha256,$actualBaselineSha256,[StringComparison]::OrdinalIgnoreCase)) {
+        throw 'Active receipt does not authenticate the current v2 recovery baseline; uninstall stopped before changes.'
+    }
+    if ($activeReceiptCheck.ReceiptSchemaVersion -ge 3) {
+        $actualCompositeBaselineSha256 = (Get-FileHash -LiteralPath $compositeBackupFile -Algorithm SHA256 -ErrorAction Stop).Hash
+        if ([string]::IsNullOrWhiteSpace([string]$activeReceiptCheck.CompositeBaselineEvidenceSha256) -or
+            -not [string]::Equals([string]$activeReceiptCheck.CompositeBaselineEvidenceSha256,$actualCompositeBaselineSha256,[StringComparison]::OrdinalIgnoreCase)) {
+            throw 'Active receipt does not authenticate the current composite EFX baseline; uninstall stopped before changes.'
+        }
+    }
+    $verifiedInstallReceipt = $activeReceiptCheck
+} else {
+    throw 'No install transaction receipt candidates exist; uninstall stopped before changes.'
+}
+if (-not $verifiedInstallReceipt) {
+    throw 'Active install transaction receipt was not verified; uninstall stopped before changes.'
+}
+
 Write-UninstallLog 'INFO' "Install receipt verified read-only. TransactionId='$($verifiedInstallReceipt.TransactionId)'; file count=$(@($verifiedInstallReceipt.InstalledFiles).Count). This does not prove COM ownership or authorize shared-resource cleanup."
 
 # Re-audit permanent backup provenance and legacy files before creating the recovery plan
