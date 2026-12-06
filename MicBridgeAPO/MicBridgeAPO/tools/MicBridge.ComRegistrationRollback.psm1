@@ -272,4 +272,8 @@ function Test-MBComProductRegistrationState {
     finally {if($root){$root.Dispose()}}
 }
 
-Export-ModuleMember -Function Test-MBComRegistrySnapshotRestored,Restore-MBComRegistrySnapshot,Test-MBComProductRegistrationState
+function Get-MBComProductRegistrationStateDiagnostic {
+    return [string]$script:MBComProductRegistrationStateDiagnostic
+}
+
+Export-ModuleMember -Function Test-MBComRegistrySnapshotRestored,Restore-MBComRegistrySnapshot,Test-MBComProductRegistrationState,Get-MBComProductRegistrationStateDiagnostic
