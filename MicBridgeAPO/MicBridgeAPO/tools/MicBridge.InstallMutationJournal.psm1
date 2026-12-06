@@ -164,6 +164,54 @@ function Get-MBInstallMutationJournalReport {
     }
 }
 
+function Get-MBInstallMutationRecoveryAssessment {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][psobject]$Report,
+        [Parameter(Mandatory)][hashtable]$VerificationResults
+    )
+    if (-not [bool]$Report.Valid -or $Report.Operation -ne 'InstallRollback') {
+        throw 'Recovery assessment requires a valid InstallRollback mutation report.'
+    }
+    $review = New-Object 'System.Collections.Generic.List[object]'
+    $seen = @{}
+    foreach ($entry in @($Report.PendingOperations) + @($Report.FailedOperations)) {
+        $name = [string]$entry.Operation
+        if ([string]::IsNullOrWhiteSpace($name)) { throw 'Recovery assessment encountered an operation without a name.' }
+        if ($seen.ContainsKey($name)) { continue }
+        $seen[$name] = $true
+        $evidence = 'Unknown'
+        if ($VerificationResults.ContainsKey($name)) {
+            $evidence = [string]$VerificationResults[$name]
+        }
+        if ($evidence -notin @('Restored','NotRestored','Unknown')) {
+            throw "Recovery verification result for '$name' is invalid."
+        }
+        $classification = switch ($evidence) {
+            'Restored' { 'AppliedButUnconfirmed' }
+            'NotRestored' { 'NotProvenRestored' }
+            default { 'Indeterminate' }
+        }
+        $review.Add([pscustomobject]@{
+            Operation = $name
+            JournalState = if ($Report.PendingOperations | Where-Object { $_.Operation -ceq $name }) { 'Interrupted' } else { 'Failed' }
+            Verification = $evidence
+            Classification = $classification
+            RequiresManualReview = $true
+            AutomaticResumeAllowed = $false
+        })
+    }
+    return [pscustomobject]@{
+        Valid = $true
+        TransactionId = [string]$Report.TransactionId
+        DeviceId = [string]$Report.DeviceId
+        Items = @($review.ToArray())
+        RequiresManualReview = ($review.Count -gt 0)
+        AutomaticResumeAllowed = $false
+        IsReadOnly = $true
+    }
+}
+
 function Test-MBInstallMutationJournal {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Path,[Parameter(Mandatory)][guid]$TransactionId,[Parameter(Mandatory)][guid]$DeviceId)
@@ -171,4 +219,4 @@ function Test-MBInstallMutationJournal {
     return [pscustomobject]@{ Valid=$true; RecordCount=$lines.Count; TransactionId=$TransactionId.ToString('D'); DeviceId=$DeviceId.ToString('D') }
 }
 
-Export-ModuleMember -Function New-MBInstallMutationJournal,Test-MBInstallMutationJournal,Get-MBInstallMutationJournalReport,Write-MBInstallMutationEvent,Invoke-MBInstallMutation
+Export-ModuleMember -Function New-MBInstallMutationJournal,Test-MBInstallMutationJournal,Get-MBInstallMutationJournalReport,Get-MBInstallMutationRecoveryAssessment,Write-MBInstallMutationEvent,Invoke-MBInstallMutation
