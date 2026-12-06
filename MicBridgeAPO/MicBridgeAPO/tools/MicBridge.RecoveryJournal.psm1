@@ -75,7 +75,8 @@ function Restore-MBRecoveryPreviousJournal {
         [Parameter(Mandatory)][string]$Path,
         [string]$ExpectedOperation,
         [guid]$ExpectedDeviceId,
-        [string[]]$ExpectedStepIds
+        [string[]]$ExpectedStepIds,
+        [guid]$ExpectedTransactionId
     )
     $writeLock = $null
     $temp = $null
@@ -87,6 +88,7 @@ function Restore-MBRecoveryPreviousJournal {
         if ($ExpectedOperation) { $primaryArgs.ExpectedOperation=$ExpectedOperation }
         if ($null -ne $ExpectedDeviceId -and $ExpectedDeviceId -ne [guid]::Empty) { $primaryArgs.ExpectedDeviceId=$ExpectedDeviceId }
         if ($null -ne $ExpectedStepIds -and $ExpectedStepIds.Count -gt 0) { $primaryArgs.ExpectedStepIds=$ExpectedStepIds }
+        if ($ExpectedTransactionId -ne [guid]::Empty) { $primaryArgs.ExpectedTransactionId=$ExpectedTransactionId }
         try {
             # A writer may have repaired/replaced the primary while we waited.
             # Prefer that newer valid primary over an older .previous snapshot.
@@ -102,6 +104,7 @@ function Restore-MBRecoveryPreviousJournal {
         if ($ExpectedOperation) { $fallbackArgs.ExpectedOperation=$ExpectedOperation }
         if ($null -ne $ExpectedDeviceId -and $ExpectedDeviceId -ne [guid]::Empty) { $fallbackArgs.ExpectedDeviceId=$ExpectedDeviceId }
         if ($null -ne $ExpectedStepIds -and $ExpectedStepIds.Count -gt 0) { $fallbackArgs.ExpectedStepIds=$ExpectedStepIds }
+        if ($ExpectedTransactionId -ne [guid]::Empty) { $fallbackArgs.ExpectedTransactionId=$ExpectedTransactionId }
         $fallback = Read-MBRecoveryJournal @fallbackArgs
         $directory = Split-Path -Parent $Path
         if (-not (Test-Path -LiteralPath $directory -PathType Container)) {
@@ -139,6 +142,7 @@ function Read-MBRecoveryJournal {
         [ValidateSet('InstallRollback','Uninstall','EndpointDetach')][string]$ExpectedOperation,
         [guid]$ExpectedDeviceId,
         [string[]]$ExpectedStepIds,
+        [guid]$ExpectedTransactionId,
         [switch]$NoPreviousFallback
     )
     $sourcePath = $Path
@@ -183,6 +187,7 @@ function Read-MBRecoveryJournal {
         if ($PSBoundParameters.ContainsKey('ExpectedOperation')) { $restoreArgs.ExpectedOperation=$ExpectedOperation }
         if ($PSBoundParameters.ContainsKey('ExpectedDeviceId')) { $restoreArgs.ExpectedDeviceId=$ExpectedDeviceId }
         if ($PSBoundParameters.ContainsKey('ExpectedStepIds')) { $restoreArgs.ExpectedStepIds=$ExpectedStepIds }
+        if ($PSBoundParameters.ContainsKey('ExpectedTransactionId')) { $restoreArgs.ExpectedTransactionId=$ExpectedTransactionId }
         return Restore-MBRecoveryPreviousJournal @restoreArgs
     }
     if ($ExpectedOperation -and $j.Operation -ne $ExpectedOperation) {
@@ -190,6 +195,9 @@ function Read-MBRecoveryJournal {
     }
     if ($PSBoundParameters.ContainsKey('ExpectedDeviceId') -and $parsedDeviceId -ne $ExpectedDeviceId) {
         throw 'Recovery journal endpoint identity does not match the requested device; refusing recovery.'
+    }
+    if ($PSBoundParameters.ContainsKey('ExpectedTransactionId') -and $parsedTransactionId -ne $ExpectedTransactionId) {
+        throw 'Recovery journal transaction identity does not match the caller; refusing recovery.'
     }
     if ($PSBoundParameters.ContainsKey('ExpectedStepIds') -and $null -ne $ExpectedStepIds) {
         if ($ExpectedStepIds.Count -ne $ids.Count) { throw 'Recovery journal step plan does not match the caller; refusing recovery.' }
