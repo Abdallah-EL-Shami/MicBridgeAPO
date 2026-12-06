@@ -22,7 +22,7 @@ function Assert-NotContains([string]$Text, [string]$Pattern, [string]$Message) {
 
 $installerSource = Get-Content -LiteralPath (Join-Path $root 'install.ps1') -Raw
 Assert-Contains $installerSource '\[string\]\$DeviceName\s*=\s*''''\s*,' 'Installer has no device-specific microphone default'
-Assert-Contains $installerSource 'IsNullOrWhiteSpace\(\$DeviceName\).*?interactive selection' 'Installer enumerates every active capture endpoint when no name is supplied'
+Assert-Contains $installerSource '(?s)IsNullOrWhiteSpace\(\$DeviceName\).*?interactive selection' 'Installer enumerates every active capture endpoint when no name is supplied'
 Assert-Contains $installerSource 'اختر رقم الميكروفون الذي تريد ربط MicBridge به' 'Installer requires an explicit selection when multiple microphones are available'
 Assert-Contains $installerSource 'اختيار الميكروفون غير صالح\. لم تبدأ أي تغييرات على الأجهزة' 'Invalid device selection fails before endpoint mutation'
 
