@@ -54,7 +54,9 @@ function New-MBInstallTransactionReceipt {
         [string]$BaselineEvidenceSha256,
         [string]$CompositeBaselineEvidenceSha256,
         [string]$EndpointStateEvidenceSha256,
-        [string]$PostInstallStateEvidenceSha256
+        [string]$PostInstallStateEvidenceSha256,
+        [guid]$EndpointDeviceId = [guid]::Empty,
+        [string]$MutationJournalSha256
     )
     Add-Type -AssemblyName System.Security
     $receiptFull = Get-MBReceiptCanonicalPath -Path $ReceiptPath
@@ -74,6 +76,10 @@ function New-MBInstallTransactionReceipt {
     if ($CompositeBaselineEvidenceSha256 -and $CompositeBaselineEvidenceSha256 -notmatch '^[A-Fa-f0-9]{64}$') { throw 'Composite baseline evidence SHA-256 is invalid.' }
     if ($EndpointStateEvidenceSha256 -and $EndpointStateEvidenceSha256 -notmatch '^[A-Fa-f0-9]{64}$') { throw 'Endpoint state evidence SHA-256 is invalid.' }
     if ($PostInstallStateEvidenceSha256 -and $PostInstallStateEvidenceSha256 -notmatch '^[A-Fa-f0-9]{64}$') { throw 'Post-install state evidence SHA-256 is invalid.' }
+    $hasJournalBinding = -not [string]::IsNullOrWhiteSpace($MutationJournalSha256)
+    $hasEndpointBinding = ($EndpointDeviceId -ne [guid]::Empty)
+    if ($hasJournalBinding -ne $hasEndpointBinding) { throw 'Mutation journal digest and endpoint identity must be supplied together.' }
+    if ($hasJournalBinding -and $MutationJournalSha256 -notmatch '^[A-Fa-f0-9]{64}$') { throw 'Mutation journal SHA-256 is invalid.' }
 
     $records = [Collections.Generic.List[object]]::new()
     $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
@@ -111,7 +117,7 @@ function New-MBInstallTransactionReceipt {
     if ($ReleaseManifestTransactionId -eq [guid]::Empty) { throw 'Signed release manifest transaction ID is required.' }
     if ($TransactionId -eq [guid]::Empty) { $TransactionId = [guid]::NewGuid() }
     $payload = [ordered]@{
-        SchemaVersion=5
+        SchemaVersion=$(if ($hasJournalBinding) { 6 } else { 5 })
         ProductId='MicBridgeAPO'
         TransactionId=$TransactionId.ToString()
         ReleaseManifestTransactionId=$ReleaseManifestTransactionId.ToString()
@@ -124,6 +130,8 @@ function New-MBInstallTransactionReceipt {
         CompositeBaselineEvidenceSha256=$(if ($CompositeBaselineEvidenceSha256) { $CompositeBaselineEvidenceSha256.ToUpperInvariant() } else { $null })
         EndpointStateEvidenceSha256=$(if ($EndpointStateEvidenceSha256) { $EndpointStateEvidenceSha256.ToUpperInvariant() } else { $null })
         PostInstallStateEvidenceSha256=$(if ($PostInstallStateEvidenceSha256) { $PostInstallStateEvidenceSha256.ToUpperInvariant() } else { $null })
+        EndpointDeviceId=$(if ($hasEndpointBinding) { $EndpointDeviceId.ToString('D') } else { $null })
+        MutationJournalSha256=$(if ($hasJournalBinding) { $MutationJournalSha256.ToUpperInvariant() } else { $null })
         InstalledFiles=@($records.ToArray())
     }
     $json = ConvertTo-Json -InputObject ([pscustomobject]$payload) -Depth 8 -Compress
@@ -171,7 +179,7 @@ function Test-MBInstallTransactionReceipt {
         $payload = [Text.Encoding]::UTF8.GetString($plain) | ConvertFrom-Json -ErrorAction Stop
         $transaction = [guid]::Empty
         $releaseManifestTransaction = [guid]::Empty
-        if ($payload.SchemaVersion -notin @(2,3,4,5) -or $payload.ProductId -ne 'MicBridgeAPO' -or
+        if ($payload.SchemaVersion -notin @(2,3,4,5,6) -or $payload.ProductId -ne 'MicBridgeAPO' -or
             -not [guid]::TryParse([string]$payload.TransactionId,[ref]$transaction) -or $transaction -eq [guid]::Empty -or
             -not [guid]::TryParse([string]$payload.ReleaseManifestTransactionId,[ref]$releaseManifestTransaction) -or $releaseManifestTransaction -eq [guid]::Empty -or
             [string]$payload.ReleaseManifestSha256 -notmatch '^[A-Fa-f0-9]{64}$' -or
@@ -190,6 +198,18 @@ function Test-MBInstallTransactionReceipt {
         if ($payload.SchemaVersion -ge 5) {
             $postInstallStateDigest = [string]$payload.PostInstallStateEvidenceSha256
             if (-not [string]::IsNullOrWhiteSpace($postInstallStateDigest) -and $postInstallStateDigest -notmatch '^[A-Fa-f0-9]{64}$') { throw 'Post-install state evidence SHA-256 is invalid.' }
+        }
+        $endpointDeviceId = $null
+        $mutationJournalDigest = $null
+        if ($payload.SchemaVersion -ge 6) {
+            $parsedEndpointDeviceId = [guid]::Empty
+            $endpointDeviceId = [string]$payload.EndpointDeviceId
+            $mutationJournalDigest = [string]$payload.MutationJournalSha256
+            if (-not [guid]::TryParse($endpointDeviceId,[ref]$parsedEndpointDeviceId) -or $parsedEndpointDeviceId -eq [guid]::Empty -or
+                $mutationJournalDigest -notmatch '^[A-Fa-f0-9]{64}$') {
+                throw 'Install transaction receipt mutation journal binding is invalid.'
+            }
+            $endpointDeviceId = $parsedEndpointDeviceId.ToString('D')
         }
         $rootItem = Get-Item -LiteralPath ([string]$payload.InstallRoot) -Force -ErrorAction Stop
         if (-not $rootItem.PSIsContainer -or (($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) { throw 'Receipt install root is missing or is a reparse point.' }
@@ -229,6 +249,8 @@ function Test-MBInstallTransactionReceipt {
             CompositeBaselineEvidenceSha256=$compositeDigest
             EndpointStateEvidenceSha256=$endpointStateDigest
             PostInstallStateEvidenceSha256=$postInstallStateDigest
+            EndpointDeviceId=$endpointDeviceId
+            MutationJournalSha256=$mutationJournalDigest
             ReceiptSchemaVersion=[int]$payload.SchemaVersion
             SignerThumbprint=[string]$payload.SignerThumbprint
             InstallRoot=$root
