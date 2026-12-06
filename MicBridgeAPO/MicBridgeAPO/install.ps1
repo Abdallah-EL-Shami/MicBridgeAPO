@@ -1380,6 +1380,16 @@ if (-not $postStateCheck.EvidenceIntegrityVerified -or -not $postStateCheck.Endp
 }
 Write-InstallLog 'INFO' ("Endpoint post-install Registry/ACL state captured and authenticated. DeviceId='{0}'; EvidenceSha256='{1}'; ownership and execution authorization remain false." -f $dev.Id,$postState.EvidenceSha256)
 
+# Bind the completed mutation journal to the machine-bound receipt. This verifies
+# journal structure and terminal outcomes only; its plain JSONL content is not a
+# cryptographic proof of historical ownership or publisher identity.
+$mutationReport = Get-MBInstallMutationJournalReport -Path $mutationJournalPath -TransactionId $installTransactionId -DeviceId ([guid]$dev.Id)
+if (-not $mutationReport.Valid -or $mutationReport.PendingOperations.Count -ne 0 -or
+    $mutationReport.FailedOperations.Count -ne 0 -or $mutationReport.CompletedOperations.Count -lt 1) {
+    throw 'Install mutation journal is incomplete or contains failed operations; no successful provenance receipt will be issued.'
+}
+$mutationJournalSha256 = (Get-FileHash -LiteralPath $mutationJournalPath -Algorithm SHA256 -ErrorAction Stop).Hash
+
 # Persist a machine-bound receipt only after all installed files and registrations
 # have reached their successful post-install state. Use a unique path per transaction.
 $receiptModule = Join-Path $PSScriptRoot 'tools\\MicBridge.InstallTransactionReceipt.psm1'
@@ -1401,10 +1411,11 @@ foreach ($name in @('MicBridgeAPO.dll','MicBridgeUI.ps1','MicBridgeUI.bat','unin
 $receiptPath = Join-Path $dataDir ('install-transaction-' + [guid]::NewGuid().ToString('N') + '.receipt')
 $baselineSha256 = (Get-FileHash -LiteralPath $backupFile -Algorithm SHA256 -ErrorAction Stop).Hash
 $compositeBaselineSha256 = (Get-FileHash -LiteralPath $compositeBackupFile -Algorithm SHA256 -ErrorAction Stop).Hash
-$receiptResult = New-MBInstallTransactionReceipt -ReceiptPath $receiptPath -InstallRoot $installDir -ProductVersion $verifiedPackage.ProductVersion -ReleaseManifestSha256 $manifestSha256 -BaselineEvidenceSha256 $baselineSha256 -CompositeBaselineEvidenceSha256 $compositeBaselineSha256 -PostInstallStateEvidenceSha256 $postState.EvidenceSha256 -SignerThumbprint $verifiedPackage.SignerThumbprint -TransactionId ([guid]::Parse([string]$rollbackJournal.TransactionId)) -ReleaseManifestTransactionId ([guid]::Parse([string]$verifiedPackage.InstallTransactionId)) -InstalledFiles @($receiptFiles.ToArray())
+$receiptResult = New-MBInstallTransactionReceipt -ReceiptPath $receiptPath -InstallRoot $installDir -ProductVersion $verifiedPackage.ProductVersion -ReleaseManifestSha256 $manifestSha256 -BaselineEvidenceSha256 $baselineSha256 -CompositeBaselineEvidenceSha256 $compositeBaselineSha256 -PostInstallStateEvidenceSha256 $postState.EvidenceSha256 -EndpointDeviceId ([guid]$dev.Id) -MutationJournalSha256 $mutationJournalSha256 -SignerThumbprint $verifiedPackage.SignerThumbprint -TransactionId ([guid]::Parse([string]$rollbackJournal.TransactionId)) -ReleaseManifestTransactionId ([guid]::Parse([string]$verifiedPackage.InstallTransactionId)) -InstalledFiles @($receiptFiles.ToArray())
 $receiptCheck = Test-MBInstallTransactionReceipt -ReceiptPath $receiptPath -VerifyInstalledFiles
 if (-not $receiptResult.Created -or -not $receiptCheck.ReceiptIntegrityVerified -or
-    -not $receiptCheck.InstalledFilesVerified -or $receiptCheck.OwnershipProven -or
+    -not $receiptCheck.InstalledFilesVerified -or $receiptCheck.EndpointDeviceId -ne ([guid]$dev.Id).ToString('D') -or
+    $receiptCheck.MutationJournalSha256 -ne $mutationJournalSha256 -or $receiptCheck.OwnershipProven -or
     $receiptCheck.ComOwnershipProven -or $receiptCheck.IsExecutionAuthorized) {
     throw 'Post-install provenance receipt could not be independently verified; installation is not considered complete.'
 }
