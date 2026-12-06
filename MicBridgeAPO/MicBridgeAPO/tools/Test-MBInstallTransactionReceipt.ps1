@@ -42,15 +42,21 @@ try {
     try { New-MBInstallTransactionReceipt -ReceiptPath (Join-Path $data 'unpaired.receipt') -InstallRoot $install -ProductVersion '0.0.0-ci' -ReleaseManifestSha256 ('A'*64) -SignerThumbprint '29BAC42BFC53F2586559A9B95D1FEEB658E8891A' -TransactionId ([guid]::NewGuid()) -ReleaseManifestTransactionId $manifestTransactionId -EndpointDeviceId $endpointDeviceId -InstalledFiles @(@{RelativePath='MicBridgeAPO.dll';Sha256=$hash}) | Out-Null } catch { $unpairedBindingRejected=$_.Exception.Message -match 'must be supplied together' }
     if (-not $unpairedBindingRejected) { throw 'FAIL: receipt accepted an endpoint identity without its mutation journal digest.' }
     $signedReceipt=Join-Path $data 'install-transaction-signed.receipt'
-    $signedCreated=New-MBInstallTransactionReceipt -ReceiptPath $signedReceipt -InstallRoot $install -ProductVersion '0.0.0-ci' -ReleaseManifestSha256 ('E'*64) -SignerThumbprint '29BAC42BFC53F2586559A9B95D1FEEB658E8891A' -TransactionId ([guid]::NewGuid()) -ReleaseManifestTransactionId ([guid]::NewGuid()) -EndpointDeviceId $endpointDeviceId -MutationJournalSha256 $mutationJournalHash -RequireDetachedSignature -InstalledFiles @(@{RelativePath='MicBridgeAPO.dll';Sha256=$hash})
+    $signedTransactionId=[guid]::NewGuid()
+    $signedCreated=New-MBInstallTransactionReceipt -ReceiptPath $signedReceipt -InstallRoot $install -ProductVersion '0.0.0-ci' -ReleaseManifestSha256 ('E'*64) -SignerThumbprint '29BAC42BFC53F2586559A9B95D1FEEB658E8891A' -TransactionId $signedTransactionId -ReleaseManifestTransactionId ([guid]::NewGuid()) -EndpointDeviceId $endpointDeviceId -MutationJournalSha256 $mutationJournalHash -RequireDetachedSignature -InstalledFiles @(@{RelativePath='MicBridgeAPO.dll';Sha256=$hash})
     New-MBInstallReceiptDetachedSignature -ReceiptPath $signedReceipt -KeyName $keyName | Out-Null
     $signedVerified=Test-MBInstallTransactionReceipt -ReceiptPath $signedReceipt -VerifyInstalledFiles
     if (-not $signedCreated.Created -or $signedVerified.ReceiptSchemaVersion -ne 7 -or -not $signedVerified.DetachedSignatureRequired -or -not $signedVerified.DetachedSignatureVerified -or -not $signedVerified.InstalledFilesVerified -or $signedVerified.OwnershipProven -or $signedVerified.IsExecutionAuthorized) { throw 'FAIL: schema 7 receipt did not require and verify its detached local signature.' }
+    $signedSelection=Select-MBActiveInstallTransactionReceipt -ReceiptPaths @($signedReceipt)
+    if ($signedSelection.ActiveReceiptPath -ne $signedReceipt -or $signedSelection.ActiveTransactionId -ne $signedTransactionId.ToString()) { throw 'FAIL: active receipt selection did not accept the valid signed schema 7 receipt.' }
     $signedSidecar=$signedReceipt + '.localsig.json'
     Remove-Item -LiteralPath $signedSidecar -Force
     $missingSignatureRejected=$false
     try { Test-MBInstallTransactionReceipt -ReceiptPath $signedReceipt | Out-Null } catch { $missingSignatureRejected=$_.Exception.Message -match 'sidecar is missing' }
     if (-not $missingSignatureRejected) { throw 'FAIL: schema 7 receipt was accepted without its required signature sidecar.' }
+    $missingSignatureSelectionRejected=$false
+    try { Select-MBActiveInstallTransactionReceipt -ReceiptPaths @($signedReceipt) -CompletedRollbackTransactionIds @($signedTransactionId.ToString('D')) | Out-Null } catch { $missingSignatureSelectionRejected=$true }
+    if (-not $missingSignatureSelectionRejected) { throw 'FAIL: active receipt selection skipped a schema 7 receipt with a missing signature sidecar.' }
     New-MBInstallReceiptDetachedSignature -ReceiptPath $signedReceipt -KeyName $keyName | Out-Null
     $sidecarDocument=[IO.File]::ReadAllText($signedSidecar,[Text.Encoding]::UTF8) | ConvertFrom-Json
     $signatureText=[string]$sidecarDocument.SignatureEvidence.SignatureBase64
@@ -59,6 +65,9 @@ try {
     $signatureTamperRejected=$false
     try { Test-MBInstallTransactionReceipt -ReceiptPath $signedReceipt | Out-Null } catch { $signatureTamperRejected=$true }
     if (-not $signatureTamperRejected) { throw 'FAIL: schema 7 receipt accepted a tampered detached signature sidecar.' }
+    $tamperedSignatureSelectionRejected=$false
+    try { Select-MBActiveInstallTransactionReceipt -ReceiptPaths @($signedReceipt) -CompletedRollbackTransactionIds @($signedTransactionId.ToString('D')) | Out-Null } catch { $tamperedSignatureSelectionRejected=$true }
+    if (-not $tamperedSignatureSelectionRejected) { throw 'FAIL: active receipt selection skipped a schema 7 receipt with a tampered signature sidecar.' }
     $duplicateRejected=$false
     try { New-MBInstallTransactionReceipt -ReceiptPath $receipt -InstallRoot $install -ProductVersion '0.0.0-ci' -ReleaseManifestSha256 ('A'*64) -SignerThumbprint '29BAC42BFC53F2586559A9B95D1FEEB658E8891A' -TransactionId $installTransactionId -ReleaseManifestTransactionId $manifestTransactionId -InstalledFiles @(@{RelativePath='MicBridgeAPO.dll';Sha256=$hash}) | Out-Null }
     catch { $duplicateRejected=$_.Exception.Message -match 'refusing to overwrite history' }
