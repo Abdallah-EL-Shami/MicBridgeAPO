@@ -2,6 +2,7 @@
 param(
     [string]$DeviceName = 'AT2040USB',
     [string]$EndpointId = '',
+    [guid]$ParentOperationId = [guid]::Empty,
     [string]$DllSource  = (Join-Path $PSScriptRoot 'MicBridgeAPO.dll'),
     [switch]$PublisherSignatureVerified,
     [switch]$InstallApplication
@@ -572,7 +573,8 @@ function Write-UpgradeLog([string]$Level,[string]$Message) {
     }
 }
 function Write-InstallLog([string]$Level, [string]$Message) {
-    $line = "{0} [{1}] {2}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss.fff'), $Level, $Message
+    $parentCorrelation = if ($ParentOperationId -ne [guid]::Empty) { '[ParentOperationId={0}] ' -f $ParentOperationId.ToString('D') } else { '' }
+    $line = "{0} [{1}] {2}{3}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss.fff'), $Level, $parentCorrelation, $Message
     $primaryError = $null
     try {
         if (-not (Test-Path -LiteralPath $dataDir)) { New-Item -ItemType Directory -Force -Path $dataDir -ErrorAction Stop | Out-Null }
