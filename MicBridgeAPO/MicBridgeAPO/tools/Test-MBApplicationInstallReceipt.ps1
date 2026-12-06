@@ -107,7 +107,7 @@ try {
     $installerPath = Join-Path $PSScriptRoot '..\\install.ps1'
     $installer = [IO.File]::ReadAllText((Resolve-Path $installerPath).Path)
     $appSetupStart = $installer.IndexOf('if ($InstallApplication) {',[StringComparison]::Ordinal)
-    $receiptGuard = $installer.IndexOf("Get-ChildItem -LiteralPath $dataDir -File -Filter 'install-transaction-*.receipt'",[StringComparison]::Ordinal)
+    $receiptGuard = $installer.IndexOf('Get-ChildItem -LiteralPath $dataDir -File -Filter ''install-transaction-*.receipt''',[StringComparison]::Ordinal)
     $publishCall = $installer.IndexOf('New-MBApplicationFileTransaction -SourceDirectory $PSScriptRoot',[StringComparison]::Ordinal)
     if ($appSetupStart -lt 0 -or $receiptGuard -le $appSetupStart -or $publishCall -le $receiptGuard -or
         $installer.IndexOf('ApplicationSetup.APOReceiptConflict',$receiptGuard,[StringComparison]::Ordinal) -lt $receiptGuard) {
