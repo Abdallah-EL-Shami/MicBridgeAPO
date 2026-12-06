@@ -34,9 +34,9 @@ try {
         $protectedPath = Join-Path $tempRoot 'ProtectedRecovery'
         Protect-MBRecoveryDirectory -Path $protectedPath | Out-Null
         $protectedAcl = Get-Acl -LiteralPath $protectedPath -ErrorAction Stop
-        $protectedOwner = $protectedAcl.Owner.Translate([Security.Principal.SecurityIdentifier]).Value
+        $protectedOwner = ([Security.Principal.NTAccount]::new([string]$protectedAcl.Owner)).Translate([Security.Principal.SecurityIdentifier]).Value
         $protectedRules = @($protectedAcl.Access)
-        $protectedSids = @($protectedRules | ForEach-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } | Sort-Object -Unique)
+        $protectedSids = @($protectedRules | ForEach-Object { ([Security.Principal.NTAccount]::new([string]$_.IdentityReference)).Translate([Security.Principal.SecurityIdentifier]).Value } | Sort-Object -Unique)
         if (-not $protectedAcl.AreAccessRulesProtected -or $protectedOwner -ne 'S-1-5-32-544' -or
             $protectedRules.Count -ne 2 -or ($protectedSids -join ',') -ne 'S-1-5-18,S-1-5-32-544') {
             throw 'FAIL: protected recovery directory did not retain the exact Administrators/SYSTEM ACL.'
