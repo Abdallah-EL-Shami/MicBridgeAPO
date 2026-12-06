@@ -75,6 +75,14 @@ jobs:
       - name: Test mutation-resistant package file handle lease (temp-only fixture)
         shell: pwsh
         run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBLegacyFileHandleLease.ps1
+      - name: Test local machine CNG transaction signing (temp-only key and payload)
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBLocalTransactionSigning.ps1
+      - name: Test local CNG transaction signing under Windows PowerShell 5.1
+        shell: pwsh
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBLocalTransactionSigning.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'Windows PowerShell 5.1 local CNG transaction signing test failed.' }
       - name: Test machine-bound install transaction provenance receipt (temp-only)
         shell: pwsh
         run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBInstallTransactionReceipt.ps1
