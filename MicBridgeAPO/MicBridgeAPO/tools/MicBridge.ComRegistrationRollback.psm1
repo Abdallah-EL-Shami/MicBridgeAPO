@@ -226,27 +226,19 @@ function Test-MBComProductRegistrationState {
         )
     }
     $relative=$script:MBComTargets[$Target].RelativeKey
-    $parentRelative=if($Target -eq 'CLSID'){'SOFTWARE\Classes\CLSID'}else{'SOFTWARE\Classes\AudioEngine\AudioProcessingObjects'}
     $base=if($RegistryHive -eq 'HKLM'){[Microsoft.Win32.Registry]::LocalMachine}else{[Microsoft.Win32.Registry]::CurrentUser}
     $root=$null
-    $parent=$null
     try {
         $readRights=[Microsoft.Win32.RegistryRights]::ReadKey -bor [Microsoft.Win32.RegistryRights]::ReadPermissions
         $root=$base.OpenSubKey($relative,[Microsoft.Win32.RegistryKeyPermissionCheck]::ReadSubTree,$readRights)
-        $parent=$base.OpenSubKey($parentRelative,[Microsoft.Win32.RegistryKeyPermissionCheck]::ReadSubTree,$readRights)
-        if(-not $parent){return $false}
-        $parentSecurity=$parent.GetAccessControl([Security.AccessControl.AccessControlSections]'Owner,Group')
-        $parentOwner=$parentSecurity.GetOwner([Security.Principal.SecurityIdentifier]).Value
-        $parentGroup=$parentSecurity.GetGroup([Security.Principal.SecurityIdentifier]).Value
         if(-not $root){return $false}
         foreach($expected in $expectedKeys){
             $key=$null
             try {
                 $key=if([string]::IsNullOrEmpty($expected.RelativePath)){$root}else{$root.OpenSubKey($expected.RelativePath,[Microsoft.Win32.RegistryKeyPermissionCheck]::ReadSubTree,$readRights)}
                 if(-not $key){return $false}
-                $security=$key.GetAccessControl([Security.AccessControl.AccessControlSections]'Owner,Group,Access')
-                if($security.GetOwner([Security.Principal.SecurityIdentifier]).Value -cne $parentOwner -or
-                   $security.GetGroup([Security.Principal.SecurityIdentifier]).Value -cne $parentGroup){return $false}
+                $security=$key.GetAccessControl([Security.AccessControl.AccessControlSections]'Access')
+                if($security.AreAccessRulesProtected){return $false}
                 $explicitRules=$security.GetAccessRules($true,$false,[Security.Principal.SecurityIdentifier])
                 if($explicitRules.Count -gt 0){return $false}
                 $actualNames=@($key.GetValueNames() | Sort-Object -CaseSensitive)
@@ -276,7 +268,7 @@ function Test-MBComProductRegistrationState {
         }
         return $true
     } catch { return $false }
-    finally {if($root){$root.Dispose()};if($parent){$parent.Dispose()}}
+    finally {if($root){$root.Dispose()}}
 }
 
 Export-ModuleMember -Function Test-MBComRegistrySnapshotRestored,Restore-MBComRegistrySnapshot,Test-MBComProductRegistrationState
