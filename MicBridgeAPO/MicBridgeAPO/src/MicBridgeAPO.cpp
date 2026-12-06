@@ -911,6 +911,8 @@ public:
         if (silent) ++m_silentCalls;
         if (m_resetProcessRequested.exchange(false, std::memory_order_acq_rel)) {
             m_blender.Reset();
+            m_wetGain.store(0.0f, std::memory_order_release);
+            m_wetAvailable.store(false, std::memory_order_release);
             m_recvRing.skip(m_recvRing.available());
         }
 
@@ -971,7 +973,11 @@ public:
             memcpy(outb, inb, static_cast<size_t>(frames) * ch * sizeof(float));
         }
         m_blender.Process(outb, frames, ch, m_recvRing, true, tmp);
-        if (m_blender.wetOk()) m_wetProcessCalls.fetch_add(1, std::memory_order_relaxed);
+        const bool wetAvailable = m_blender.wetOk();
+        const float wetGain = m_blender.wetGain();
+        m_wetAvailable.store(wetAvailable, std::memory_order_release);
+        m_wetGain.store(wetGain, std::memory_order_release);
+        if (wetAvailable) m_wetProcessCalls.fetch_add(1, std::memory_order_relaxed);
         if (silent && !m_blender.touchedWet()) {
             out->u32BufferFlags = BUFFER_SILENT;
             return;
@@ -1399,11 +1405,16 @@ private:
         const bool sendReady = active && m_sendStartup.load(std::memory_order_acquire) == 1;
         // Connection reflects APO/input/send readiness, independently of wet-processing enablement.
         const bool connected = configured && apoReady && inputReady && sendReady;
-        const bool wetProcessing = wetCalls > m_lastStatusWetProcessCalls;
+        const bool wetAvailable = m_wetAvailable.load(std::memory_order_acquire);
+        const float wetGain = std::max(0.0f, std::min(1.0f, m_wetGain.load(std::memory_order_acquire)));
+        const float dryGain = m_cfg.fallback ? (1.0f - wetGain) : 0.0f;
+        const bool wetFull = wetAvailable && wetGain >= 0.9999f;
         m_lastStatusWetProcessCalls = wetCalls;
         const ULONGLONG rxAgeMs = lastRx == 0 ? ULLONG_MAX : now - lastRx;
         const char* state = !configured ? "DISABLED" :
-            (!userEnabled ? "BYPASS" : (!active || !receiving || !wetProcessing ? "FALLBACK" : "PROCESSING"));
+            (!userEnabled ? "BYPASS" : (!active || !receiving || !inputReady || !wetAvailable
+                ? (wetGain > 0.0f ? "RECOVERING" : "FALLBACK")
+                : (wetFull ? "PROCESSING" : "RECOVERING")));
         FILETIME ft{};
         GetSystemTimeAsFileTime(&ft);
         ULARGE_INTEGER stamp{};
@@ -1420,8 +1431,9 @@ private:
         }
         char body[2048] = {};
         const int length = sprintf_s(body, sizeof(body),
-            "ts=%llu\nstate=%s\nendpointId=%s\nwet=%d\nbufMs=%.2f\nblockMs=%.2f\nrate=%u\nch=%u\ntx=%u\nrx=%u\nunderruns=%u\nbind=%d\nprocessCalls=%llu\nprocessFrames=%llu\nrxAgeMs=%llu\nsendErrors=%u\ninvalidCalls=%llu\nsendDrops=%llu\nreceiveDrops=%llu\napoReady=%d\ninputReady=%d\nsendReady=%d\nconnected=%d\n",
-            (unsigned long long)stamp.QuadPart, state, endpointIdUtf8, wetProcessing ? 1 : 0,
+            "ts=%llu\nstate=%s\nendpointId=%s\nwet=%d\nwetAvailable=%d\nwetPercent=%.1f\ndryPercent=%.1f\nbufMs=%.2f\nblockMs=%.2f\nrate=%u\nch=%u\ntx=%u\nrx=%u\nunderruns=%u\nbind=%d\nprocessCalls=%llu\nprocessFrames=%llu\nrxAgeMs=%llu\nsendErrors=%u\ninvalidCalls=%llu\nsendDrops=%llu\nreceiveDrops=%llu\napoReady=%d\ninputReady=%d\nsendReady=%d\nconnected=%d\n",
+            (unsigned long long)stamp.QuadPart, state, endpointIdUtf8, wetFull ? 1 : 0,
+            wetAvailable ? 1 : 0, wetGain * 100.0f, dryGain * 100.0f,
             m_rate ? (double)m_jitter * 1000.0 / m_rate : 0.0,
             m_rate ? (double)m_maxFrames * 1000.0 / m_rate : 0.0,
             m_rate, m_ch, m_pktTx.load(std::memory_order_relaxed),
@@ -1481,6 +1493,8 @@ private:
     HANDLE m_sendEvt = nullptr, m_thSend = nullptr, m_thRecv = nullptr;
     std::atomic<uint32_t> m_pktRx{0}, m_pktTx{0}, m_underruns{0}, m_badPackets{0}, m_idMismatches{0}, m_sendErrors{0};
     std::atomic<uint64_t> m_wetProcessCalls{0};
+    std::atomic<float> m_wetGain{0.0f};
+    std::atomic<bool> m_wetAvailable{false};
     uint64_t m_lastStatusWetProcessCalls = 0;
     std::atomic<uint64_t> m_processCalls{0}, m_processFrames{0}, m_silentCalls{0}, m_invalidCalls{0};
 };
