@@ -73,6 +73,19 @@ try {
     $identityRejected = $false
     try { Get-MBInstallRollbackEvidenceAssessment -Report $report -State $wrongDevice -RegistryHive HKCU | Out-Null } catch { $identityRejected = $true }
     if (-not $identityRejected) { throw 'Evidence assessment accepted a state snapshot for another endpoint.' }
+    # Operations without sufficient snapshot paths must remain Unknown and
+    # Indeterminate; absence of a verifier is never evidence of restoration.
+    $unknownJournal = Join-Path $root 'unknown-mutations.jsonl'
+    $unknownTransaction = [guid]::NewGuid()
+    New-MBInstallMutationJournal -Path $unknownJournal -TransactionId $unknownTransaction -DeviceId $device | Out-Null
+    Write-MBInstallMutationEvent -JournalPath $unknownJournal -TransactionId $unknownTransaction -DeviceId $device -State Intent -Operation 'Files.Metadata.Restore' | Out-Null
+    $unknownReport = Get-MBInstallMutationJournalReport -Path $unknownJournal -TransactionId $unknownTransaction -DeviceId $device
+    $unknownAssessment = Get-MBInstallRollbackEvidenceAssessment -Report $unknownReport -State $state -RegistryHive HKCU
+    $unknownItem = @($unknownAssessment.Items | Where-Object Operation -eq 'Files.Metadata.Restore')
+    if ($unknownItem.Count -ne 1 -or $unknownItem[0].Verification -ne 'Unknown' -or
+        $unknownItem[0].Classification -ne 'Indeterminate' -or $unknownAssessment.AutomaticResumeAllowed) {
+        throw 'Missing metadata snapshot paths were not classified as indeterminate.'
+    }
     Write-Host 'PASS: read-only endpoint Registry/ACL evidence, mismatch detection, identity binding, and fail-closed recovery classification.'
 } finally {
     Remove-Item -LiteralPath $captureProvider -Recurse -Force -ErrorAction SilentlyContinue
