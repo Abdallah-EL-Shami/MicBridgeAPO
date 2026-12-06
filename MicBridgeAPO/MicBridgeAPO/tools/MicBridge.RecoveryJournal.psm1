@@ -432,8 +432,33 @@ function Protect-MBRecoveryDirectory {
     }
     Set-Acl -LiteralPath $fullPath -AclObject $acl -ErrorAction Stop
     $check = Get-Acl -LiteralPath $fullPath -ErrorAction Stop
-    if (-not $check.AreAccessRulesProtected -or $check.Owner -notmatch 'S-1-5-32-544|Administrators') {
-        throw 'Recovery directory ACL verification failed; refusing to continue.'
+    $adminsSid = 'S-1-5-32-544'
+    $systemSid = 'S-1-5-18'
+    $ownerSid = $check.Owner.Translate([Security.Principal.SecurityIdentifier]).Value
+    $verifiedRules = @($check.Access)
+    $allowedSids = @($adminsSid,$systemSid)
+    $aclValid = $check.AreAccessRulesProtected -and
+        $ownerSid -eq $adminsSid -and
+        $verifiedRules.Count -eq 2
+    foreach ($rule in $verifiedRules) {
+        $ruleSid = $rule.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value
+        if ($ruleSid -notin $allowedSids -or
+            $rule.AccessControlType -ne [Security.AccessControl.AccessControlType]::Allow -or
+            $rule.FileSystemRights -ne [Security.AccessControl.FileSystemRights]::FullControl -or
+            $rule.InheritanceFlags -ne ([Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [Security.AccessControl.InheritanceFlags]::ObjectInherit) -or
+            $rule.PropagationFlags -ne [Security.AccessControl.PropagationFlags]::None -or
+            $rule.IsInherited) {
+            $aclValid = $false
+            break
+        }
+    }
+    if ($aclValid) {
+        $actualSids = @($verifiedRules | ForEach-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } | Sort-Object -Unique)
+        $expectedSids = @($allowedSids | Sort-Object -Unique)
+        if (($actualSids -join ',') -ne ($expectedSids -join ',')) { $aclValid = $false }
+    }
+    if (-not $aclValid) {
+        throw 'Recovery directory ACL verification failed: expected only explicit Administrators and SYSTEM FullControl rules with protected inheritance.'
     }
     return $check.Sddl
 }
