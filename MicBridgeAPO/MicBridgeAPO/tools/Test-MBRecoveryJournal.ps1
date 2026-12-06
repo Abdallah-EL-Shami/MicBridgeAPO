@@ -50,6 +50,26 @@ try {
         }
     }
 
+    # Backward-compatibility fixture: the pre-hardening schema-v1 journal shape
+    # remains readable without requiring callers to provide a transaction ID.
+    $legacyPath = Join-Path $tempRoot 'legacy-schema-v1.json'
+    $legacyTransaction = [guid]::NewGuid()
+    $legacyNow = [DateTimeOffset]::UtcNow.ToString('o')
+    $legacyFixture = [ordered]@{
+        SchemaVersion = 1
+        TransactionId = $legacyTransaction.ToString('D')
+        Operation = 'Uninstall'
+        DeviceId = $device.ToString('D')
+        CreatedUtc = $legacyNow
+        UpdatedUtc = $legacyNow
+        Steps = @([ordered]@{ Id='LegacyRestore'; State='Pending'; Attempts=0; LastError=$null })
+    }
+    [IO.File]::WriteAllText($legacyPath,($legacyFixture | ConvertTo-Json -Depth 8), (New-Object Text.UTF8Encoding($false)))
+    $legacyRead = Read-MBRecoveryJournal -Path $legacyPath -ExpectedOperation Uninstall -ExpectedDeviceId $device -ExpectedStepIds @('LegacyRestore')
+    if ([guid]$legacyRead.TransactionId -ne $legacyTransaction -or $legacyRead.Steps[0].State -ne 'Pending') {
+        throw 'FAIL: pre-hardening schema-v1 recovery journal is not backward compatible'
+    }
+
     $journalPath = Join-Path $tempRoot 'recovery.json'
     $device = [guid]::NewGuid()
     $journal = New-MBRecoveryJournal -Path $journalPath -Operation Uninstall -DeviceId $device -StepIds @('RestoreEndpointValues','RestoreEndpointAcl','RestoreCom')
