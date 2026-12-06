@@ -81,6 +81,14 @@ function Write-MBInstallMutationEvent {
     if ($State -ne 'Intent' -and -not $operationPending) {
         throw "Cannot append ${State}: operation '$Operation' has no unresolved Intent."
     }
+    $header = $lines[0] | ConvertFrom-Json -ErrorAction Stop
+    $parentOperationId = if ($null -ne $header.ParentOperationId) { [string]$header.ParentOperationId } else { $null }
+    if ($null -ne $parentOperationId) {
+        $parsedParentOperationId = [guid]::Empty
+        if (-not [guid]::TryParse($parentOperationId,[ref]$parsedParentOperationId) -or $parsedParentOperationId -eq [guid]::Empty) {
+            throw 'Install mutation journal parent operation identity is malformed; refusing to append.'
+        }
+    }
     $sequence = [long]($lines.Count - 1)
     $record = [ordered]@{
         SchemaVersion = 1
@@ -90,6 +98,7 @@ function Write-MBInstallMutationEvent {
         Operation = $Operation
         TransactionId = $TransactionId.ToString('D')
         DeviceId = $DeviceId.ToString('D')
+        ParentOperationId = $parentOperationId
         Timestamp = [DateTimeOffset]::Now.ToString('o')
         Detail = (($Detail -replace '[\r\n\t]+',' ').Trim())
     }
@@ -162,7 +171,7 @@ function Get-MBInstallMutationJournalReport {
     $pendingItems = @($pending.Values | Sort-Object IntentSequence)
     return [pscustomobject]@{
         Valid=$true; Operation='InstallRollback'; TransactionId=$TransactionId.ToString('D')
-        DeviceId=$DeviceId.ToString('D'); RecordCount=$lines.Count
+        DeviceId=$DeviceId.ToString('D'); ParentOperationId=[string]$header.ParentOperationId; RecordCount=$lines.Count
         CompletedOperations=@($operations.ToArray())
         PendingOperations=$pendingItems
         HasInterruptedOperations=($pendingItems.Count -gt 0)
