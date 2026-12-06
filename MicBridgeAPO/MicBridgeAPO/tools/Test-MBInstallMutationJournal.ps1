@@ -1,4 +1,15 @@
 $ErrorActionPreference = 'Stop'
+
+# Static contract: every journal read/append validates both the journal file
+# and its containing directory against reparse-point redirection.
+$moduleSource = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'MicBridge.InstallMutationJournal.psm1'))
+$readerStart = $moduleSource.IndexOf('function Get-MBInstallMutationJournalLines',[StringComparison]::Ordinal)
+$readerEnd = $moduleSource.IndexOf('function New-MBInstallMutationJournal',$readerStart,[StringComparison]::Ordinal)
+if ($readerStart -lt 0 -or $readerEnd -le $readerStart) { throw 'FAIL: mutation journal reader function is missing.' }
+$readerSource = $moduleSource.Substring($readerStart,$readerEnd-$readerStart)
+foreach ($required in @('$parentItem.Attributes -band [IO.FileAttributes]::ReparsePoint','$item.Attributes -band [IO.FileAttributes]::ReparsePoint')) {
+    if (-not $readerSource.Contains($required)) { throw "FAIL: mutation journal reader is missing path validation: $required" }
+}
 Set-StrictMode -Version Latest
 $modulePath = Join-Path $PSScriptRoot 'MicBridge.InstallMutationJournal.psm1'
 Import-Module $modulePath -Force

@@ -7,7 +7,13 @@ function ConvertTo-MBInstallMutationJsonLine {
 
 function Get-MBInstallMutationJournalLines {
     param([Parameter(Mandatory)][string]$Path,[Parameter(Mandatory)][guid]$TransactionId,[Parameter(Mandatory)][guid]$DeviceId)
-    $item = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+    $fullPath = [IO.Path]::GetFullPath($Path)
+    $parentPath = Split-Path -Parent $fullPath
+    $parentItem = Get-Item -LiteralPath $parentPath -Force -ErrorAction Stop
+    if (-not $parentItem.PSIsContainer -or (($parentItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+        throw 'Install mutation journal parent must be a real non-reparse directory.'
+    }
+    $item = Get-Item -LiteralPath $fullPath -Force -ErrorAction Stop
     if ($item.PSIsContainer -or (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
         throw 'Install mutation journal must be a regular non-reparse file.'
     }
