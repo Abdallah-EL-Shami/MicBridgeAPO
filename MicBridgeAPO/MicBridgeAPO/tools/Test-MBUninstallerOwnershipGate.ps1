@@ -32,8 +32,8 @@ if (-not $source.Contains('Remove-Item -LiteralPath $apoRegistrationPath') -or -
 }
 
 $receiptModuleLoad = $source.IndexOf('Import-Module -Name $receiptModule -Force -ErrorAction Stop',[StringComparison]::Ordinal)
-$receiptVerify = $source.IndexOf('Test-MBInstallTransactionReceipt -ReceiptPath $candidate.FullName -VerifyInstalledFiles',[StringComparison]::Ordinal)
-$receiptFailClosed = $source.IndexOf('No valid machine-bound install receipt verified the current MicBridge files. Uninstall stopped before changes.',[StringComparison]::Ordinal)
+$receiptVerify = $source.IndexOf('Test-MBInstallTransactionReceipt -ReceiptPath $activeReceiptItem.FullName -VerifyInstalledFiles',[StringComparison]::Ordinal)
+$receiptFailClosed = $source.IndexOf('Active install transaction receipt was not verified; uninstall stopped before changes.',[StringComparison]::Ordinal)
 $receiptBeforeAudit = $source.IndexOf('$legacyAudit = Test-MBLegacyInstallationState',[StringComparison]::Ordinal)
 $receiptBeforeJournal = $source.IndexOf('New-MBRecoveryJournal -Path $uninstallJournal',[StringComparison]::Ordinal)
 if ($receiptModuleLoad -lt 0 -or $receiptVerify -le $receiptModuleLoad -or $receiptFailClosed -le $receiptVerify -or
