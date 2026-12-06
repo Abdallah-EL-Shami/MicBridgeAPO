@@ -27,8 +27,9 @@ foreach ($required in @('$legacyAudit.OwnershipProven -ne $true','$legacyAudit.O
 if (-not $gateText.Contains('No Registry, COM, ACL, or file changes were made.')) {
     throw 'FAIL: ownership refusal does not guarantee a pre-mutation stop message.'
 }
-if (-not $source.Contains('Remove-Item -LiteralPath $apoRegistrationPath') -or -not $source.Contains('Remove-Item -LiteralPath $comRegistrationPath')) {
-    throw 'FAIL: expected COM cleanup actions changed; review the uninstaller contract test.'
+if (-not $source.Contains('Remove-MBComProductRegistrationIfUnchanged -Target AudioEngineAPO') -or
+    -not $source.Contains('Remove-MBComProductRegistrationIfUnchanged -Target CLSID')) {
+    throw 'FAIL: expected handle-bound COM cleanup actions are missing from the uninstaller.'
 }
 
 $receiptModuleLoad = $source.IndexOf('Import-Module -Name $receiptModule -Force -ErrorAction Stop',[StringComparison]::Ordinal)
