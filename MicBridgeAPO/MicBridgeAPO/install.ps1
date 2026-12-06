@@ -1081,7 +1081,7 @@ Import-Module -Name $mutationJournalModule -Force -ErrorAction Stop
 $mutationJournalDirectory = Join-Path $dataDir 'install-mutation-journals'
 $mutationJournalAcl = Protect-MBRecoveryDirectory -Path $mutationJournalDirectory
 $mutationJournalPath = Join-Path $mutationJournalDirectory ('install-apply-' + $installTransactionId.ToString('N') + '.jsonl')
-$mutationJournal = New-MBInstallMutationJournal -Path $mutationJournalPath -TransactionId $installTransactionId -DeviceId ([guid]$dev.Id)
+$mutationJournal = New-MBInstallMutationJournal -Path $mutationJournalPath -TransactionId $installTransactionId -DeviceId ([guid]$dev.Id) -ParentOperationId $ParentOperationId
 if (-not $mutationJournal.Created -or -not $mutationJournal.Durable) {
     throw 'Durable install mutation journal creation failed; no COM/endpoint Registry or endpoint ACL changes are permitted.'
 }
