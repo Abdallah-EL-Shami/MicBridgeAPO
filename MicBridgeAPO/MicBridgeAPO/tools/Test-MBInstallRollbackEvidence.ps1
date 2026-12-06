@@ -8,7 +8,7 @@ Import-Module (Join-Path $tools 'MicBridge.EndpointRegistryRollback.psm1') -Forc
 $root = Join-Path ([IO.Path]::GetTempPath()) ('MicBridge-RollbackEvidence-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $root -Force | Out-Null
 $device = [guid]::NewGuid()
-$leaf = 'Software\MicBridgeRollbackEvidence-' + [guid]::NewGuid().ToString('N')
+$leaf = 'Software\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture\{' + $device.ToString('D') + '}'
 $capturePath = "HKCU\$leaf"
 $fxPath = "HKCU\$leaf\FxProperties"
 $captureProvider = "Registry::HKEY_CURRENT_USER\$leaf"
