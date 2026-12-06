@@ -113,6 +113,49 @@ function Invoke-MBInstallMutation {
     }
 }
 
+function Get-MBInstallMutationJournalReport {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path,[Parameter(Mandatory)][guid]$TransactionId,[Parameter(Mandatory)][guid]$DeviceId)
+    $lines = Get-MBInstallMutationJournalLines -Path $Path -TransactionId $TransactionId -DeviceId $DeviceId
+    $header = $lines[0] | ConvertFrom-Json -ErrorAction Stop
+    if ($header.Operation -ne 'InstallRollback') { throw 'Mutation journal operation is not InstallRollback.' }
+    $operations = New-Object 'System.Collections.Generic.List[object]'
+    $pending = @{}
+    for ($index = 1; $index -lt $lines.Count; $index++) {
+        $record = $lines[$index] | ConvertFrom-Json -ErrorAction Stop
+        if ([int]$record.SchemaVersion -ne 1 -or $record.RecordType -ne 'Mutation' -or
+            [long]$record.Sequence -ne ($index - 1) -or
+            [guid]$record.TransactionId -ne $TransactionId -or [guid]$record.DeviceId -ne $DeviceId -or
+            [string]::IsNullOrWhiteSpace([string]$record.Operation) -or
+            $record.State -notin @('Intent','Succeeded','Failed')) {
+            throw "Mutation journal record $index is malformed or out of sequence."
+        }
+        $key = [string]$record.Operation
+        if ($record.State -eq 'Intent') {
+            if ($pending.ContainsKey($key)) { throw "Mutation journal contains a second Intent without a terminal event for operation '$key'." }
+            $pending[$key] = [pscustomobject]@{ Operation=$key; IntentSequence=[long]$record.Sequence; IntentTimestamp=[string]$record.Timestamp }
+        } else {
+            if (-not $pending.ContainsKey($key)) { throw "Mutation journal contains a terminal event without a matching Intent for operation '$key'." }
+            $intent = $pending[$key]
+            $operations.Add([pscustomobject]@{
+                Operation=$key; State=[string]$record.State; IntentSequence=$intent.IntentSequence
+                CompletionSequence=[long]$record.Sequence; IntentTimestamp=$intent.IntentTimestamp
+                CompletionTimestamp=[string]$record.Timestamp; Detail=[string]$record.Detail
+            })
+            $pending.Remove($key)
+        }
+    }
+    $pendingItems = @($pending.Values | Sort-Object IntentSequence)
+    return [pscustomobject]@{
+        Valid=$true; Operation='InstallRollback'; TransactionId=$TransactionId.ToString('D')
+        DeviceId=$DeviceId.ToString('D'); RecordCount=$lines.Count
+        CompletedOperations=@($operations.ToArray())
+        PendingOperations=$pendingItems
+        HasInterruptedOperations=($pendingItems.Count -gt 0)
+        FailedOperations=@($operations.ToArray() | Where-Object State -eq 'Failed')
+    }
+}
+
 function Test-MBInstallMutationJournal {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Path,[Parameter(Mandatory)][guid]$TransactionId,[Parameter(Mandatory)][guid]$DeviceId)
@@ -120,4 +163,4 @@ function Test-MBInstallMutationJournal {
     return [pscustomobject]@{ Valid=$true; RecordCount=$lines.Count; TransactionId=$TransactionId.ToString('D'); DeviceId=$DeviceId.ToString('D') }
 }
 
-Export-ModuleMember -Function New-MBInstallMutationJournal,Test-MBInstallMutationJournal,Write-MBInstallMutationEvent,Invoke-MBInstallMutation
+Export-ModuleMember -Function New-MBInstallMutationJournal,Test-MBInstallMutationJournal,Get-MBInstallMutationJournalReport,Write-MBInstallMutationEvent,Invoke-MBInstallMutation
