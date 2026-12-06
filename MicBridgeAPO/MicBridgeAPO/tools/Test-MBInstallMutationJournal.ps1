@@ -94,7 +94,7 @@ try {
     if (-not $assessment.Valid -or -not $assessment.IsReadOnly -or $assessment.AutomaticResumeAllowed -or
         -not $assessment.RequiresManualReview -or $assessment.Items.Count -ne 1 -or
         $assessment.Items[0].Classification -ne 'AppliedButUnconfirmed' -or -not $assessment.Items[0].RequiresManualReview) {
-        throw 'Recovery assessment did not conservatively classify restored-but-unconfirmed work.'
+        throw ('Recovery assessment mismatch: Valid=' + [string]$assessment.Valid + '; ReadOnly=' + [string]$assessment.IsReadOnly + '; Auto=' + [string]$assessment.AutomaticResumeAllowed + '; Review=' + [string]$assessment.RequiresManualReview + '; Items=' + [string]$assessment.Items.Count + '; Classification=' + [string]$assessment.Items[0].Classification + '; JournalState=' + [string]$assessment.Items[0].JournalState + '; Manual=' + [string]$assessment.Items[0].RequiresManualReview)
     }
     $notRestoredAssessment = Get-MBInstallMutationRecoveryAssessment -Report $interruptedReport -VerificationResults @{ 'Test.Interrupted'='NotRestored' }
     if ($notRestoredAssessment.Items[0].Classification -ne 'NotProvenRestored' -or $notRestoredAssessment.AutomaticResumeAllowed) {
