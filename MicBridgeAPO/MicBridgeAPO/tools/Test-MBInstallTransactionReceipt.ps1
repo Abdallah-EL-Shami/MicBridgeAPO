@@ -81,6 +81,17 @@ try {
     $missingSignatureRejected=$false
     try { Test-MBInstallTransactionReceipt -ReceiptPath $signedReceipt | Out-Null } catch { $missingSignatureRejected=$_.Exception.Message -match 'sidecar is missing' }
     if (-not $missingSignatureRejected) { throw 'FAIL: schema 7 receipt was accepted without its required signature sidecar.' }
+    # Explicit deny ACEs must fail closed even when the two expected allow ACEs remain.
+    $denyAcl = Get-Acl -LiteralPath $signedSidecar
+    $denyAcl.SetAccessRuleProtection($true,$false)
+    $everyone = New-Object Security.Principal.SecurityIdentifier('S-1-1-0')
+    $denyRule = New-Object Security.AccessControl.FileSystemAccessRule($everyone,[Security.AccessControl.FileSystemRights]::Read,[Security.AccessControl.AccessControlType]::Deny)
+    [void]$denyAcl.AddAccessRule($denyRule)
+    Set-Acl -LiteralPath $signedSidecar -AclObject $denyAcl -ErrorAction Stop
+    $denyAceRejected = $false
+    try { Test-MBInstallTransactionReceipt -ReceiptPath $signedReceipt | Out-Null } catch { $denyAceRejected = $_.Exception.Message -match 'deny rule|unexpected principal' }
+    if (-not $denyAceRejected) { throw 'FAIL: receipt verification accepted an explicit deny ACE in the signature sidecar ACL.' }
+    Set-MBReceiptSignatureSidecarAcl -Path $signedSidecar | Out-Null
     $missingSignatureSelectionRejected=$false
     try { Select-MBActiveInstallTransactionReceipt -ReceiptPaths @($signedReceipt) -CompletedRollbackTransactionIds @($signedTransactionId.ToString('D')) | Out-Null } catch { $missingSignatureSelectionRejected=$true }
     if (-not $missingSignatureSelectionRejected) { throw 'FAIL: active receipt selection skipped a schema 7 receipt with a missing signature sidecar.' }

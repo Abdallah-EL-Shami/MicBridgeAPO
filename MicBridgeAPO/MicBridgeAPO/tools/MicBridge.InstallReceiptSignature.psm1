@@ -20,7 +20,7 @@ function Set-MBReceiptSignatureSidecarAcl {
  $allowed=@('S-1-5-18','S-1-5-32-544')
  $rules=@($actual.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]))
  foreach($entry in $rules){
-  if($entry.IsInherited -or ($entry.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow -and $entry.IdentityReference.Value -notin $allowed)){throw 'Sidecar ACL contains an unexpected principal or inherited rule.'}
+  if($entry.IsInherited -or $entry.AccessControlType -ne [Security.AccessControl.AccessControlType]::Allow -or $entry.IdentityReference.Value -notin $allowed){throw 'Sidecar ACL contains an unexpected principal, inherited rule, or deny rule.'}
  }
  foreach($sid in $allowed){
   $match=@($rules|Where-Object{$_.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow -and $_.IdentityReference.Value -eq $sid})
@@ -66,7 +66,7 @@ function Test-MBInstallReceiptDetachedSignature {
  if(-not $acl.AreAccessRulesProtected){throw 'Receipt signature sidecar ACL is not protected.'}
  $allowed=@('S-1-5-18','S-1-5-32-544')
  $rules=@($acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]))
- foreach($entry in $rules){if($entry.IsInherited -or ($entry.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow -and $entry.IdentityReference.Value -notin $allowed)){throw 'Receipt signature sidecar ACL contains an unexpected rule.'}}
+ foreach($entry in $rules){if($entry.IsInherited -or $entry.AccessControlType -ne [Security.AccessControl.AccessControlType]::Allow -or $entry.IdentityReference.Value -notin $allowed){throw 'Receipt signature sidecar ACL contains an unexpected principal, inherited rule, or deny rule.'}}
  foreach($sid in $allowed){
   $match=@($rules|Where-Object{$_.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow -and $_.IdentityReference.Value -eq $sid})
   if($match.Count -ne 1 -or (($match[0].FileSystemRights -band [Security.AccessControl.FileSystemRights]::FullControl) -ne [Security.AccessControl.FileSystemRights]::FullControl)){throw ('Receipt signature sidecar ACL is missing a required rule: '+$sid)}

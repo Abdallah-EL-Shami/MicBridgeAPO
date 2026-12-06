@@ -64,11 +64,10 @@ function Test-MBLocalTransactionKeyAcl {
     if (-not $acl.AreAccessRulesProtected) { throw 'Machine CNG key file still inherits access rules.' }
     $allowed = @('S-1-5-18','S-1-5-32-544')
     foreach ($rule in $acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])) {
-        if ($rule.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow -and
+        if ($rule.IsInherited -or $rule.AccessControlType -ne [Security.AccessControl.AccessControlType]::Allow -or
             $rule.IdentityReference.Value -notin $allowed) {
-            throw ('Machine CNG key file grants access to an unexpected principal: ' + $rule.IdentityReference.Value)
+            throw ('Machine CNG key file contains an unexpected principal, inherited rule, or deny rule: ' + $rule.IdentityReference.Value)
         }
-        if ($rule.IsInherited) { throw 'Machine CNG key file contains an inherited access rule.' }
     }
     foreach ($sid in $allowed) {
         $found = @($acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]) |
