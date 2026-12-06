@@ -1071,6 +1071,7 @@ private:
 
     // ------------------------------------------------------------ تشغيل/إيقاف الجسر
     void StartBridge() {
+        m_bridgeStartCode.store(0, std::memory_order_release); // 0=starting/not yet classified
         StopBridge();
         LoadConfig(m_cfg);
         wchar_t controlPath[MAX_PATH] = {};
@@ -1079,6 +1080,7 @@ private:
                             std::memory_order_release);
         m_lastRxTick.store(0, std::memory_order_release);
         if (!m_cfg.enabled) {
+            m_bridgeStartCode.store(1, std::memory_order_release); // disabled by INI
             m_latencyHns.store(0, std::memory_order_release);
             Log("Disabled in INI: pass-through");
             WriteStatus();
@@ -1086,6 +1088,7 @@ private:
         }
         if (m_cfg.port < 1 || m_cfg.port > 65535 || !m_cfg.sendId[0] || !m_cfg.recvId[0] ||
             strcmp(m_cfg.sendId, m_cfg.recvId) == 0) {
+            m_bridgeStartCode.store(2, std::memory_order_release); // invalid bridge configuration
             Log("Invalid bridge configuration: port=%d sendId='%s' receiveId='%s'",
                 m_cfg.port, m_cfg.sendId, m_cfg.recvId);
             WriteStatus();
@@ -1094,6 +1097,7 @@ private:
         WSADATA wsa;
         int wsaRc = WSAStartup(MAKEWORD(2, 2), &wsa);
         if (wsaRc != 0) {
+            m_bridgeStartCode.store(3, std::memory_order_release); // Winsock initialization failed
             Log("WSAStartup failed: rc=%d", wsaRc);
             WriteStatus();
             return;
@@ -1112,6 +1116,7 @@ private:
             // The largest supported rate ratio is 384 kHz / 8 kHz = 48:1.
             m_rs.assign(65536, 0.f);
         } catch (...) {
+            m_bridgeStartCode.store(4, std::memory_order_release); // scratch allocation failed
             Log("Bridge startup failed: scratch allocation threw; keeping pass-through");
             m_scratch.clear();
             m_rs.clear();
@@ -1146,7 +1151,8 @@ private:
         m_thSend = CreateThread(nullptr, 0, SendThunk, this, 0, nullptr);
         m_thRecv = CreateThread(nullptr, 0, RecvThunk, this, 0, nullptr);
         if (!m_sendEvt || !m_thSend || !m_thRecv) {
-            Log("Bridge startup failed: event=%d sendThread=%d recvThread=%d winerr=%lu",
+            m_bridgeStartCode.store(5, std::memory_order_release); // event or worker thread creation failed
+            Log("Bridge startup failed: event=%d sendThread=%d recvThread=%d winerr=%lu", 
                 m_sendEvt != nullptr, m_thSend != nullptr, m_thRecv != nullptr, GetLastError());
             StopBridge();
             WriteStatus();
@@ -1169,6 +1175,7 @@ private:
         const int sendState = m_sendStartup.load(std::memory_order_acquire);
         const int recvState = m_recvStartup.load(std::memory_order_acquire);
         if (sendState != 1 || recvState != 1) {
+            m_bridgeStartCode.store(6, std::memory_order_release); // worker socket startup failed or timed out
             Log("Bridge startup degraded: sendState=%d recvState=%d; keeping safe pass-through", sendState, recvState);
             StopBridge();
             WriteStatus();
@@ -1176,6 +1183,7 @@ private:
         }
         m_latencyHns.store((HNSTIME)((m_jitter * 10000000ull) / m_rate), std::memory_order_release);
         m_active = true;
+        m_bridgeStartCode.store(7, std::memory_order_release); // both workers ready; bridge active
         WriteStatus();
         Log("Started: rate=%u ch=%u maxFrames=%u send='%s' recv='%s' port=%d jitter=%llu samples latencyHns=%lld",
             m_rate, m_ch, m_maxFrames, m_cfg.sendId, m_cfg.recvId, m_cfg.port, (unsigned long long)m_jitter,
@@ -1400,6 +1408,7 @@ private:
         const bool configured = m_cfg.enabled;
         const bool userEnabled = m_userEnabled.load(std::memory_order_acquire);
         const bool active = m_active.load(std::memory_order_acquire);
+        const int bridgeStartCode = m_bridgeStartCode.load(std::memory_order_acquire);
         const ULONGLONG now = GetTickCount64();
         const ULONGLONG lastRx = m_lastRxTick.load(std::memory_order_acquire);
         const bool receiving = lastRx != 0 && now - lastRx < 1500;
@@ -1439,8 +1448,8 @@ private:
         }
         char body[2048] = {};
         const int length = sprintf_s(body, sizeof(body),
-            "ts=%llu\nstate=%s\nendpointId=%s\nwet=%d\nwetAvailable=%d\nwetPercent=%.1f\ndryPercent=%.1f\nbufMs=%.2f\nblockMs=%.2f\nrate=%u\nch=%u\ntx=%u\nrx=%u\nunderruns=%u\nbind=%d\nprocessCalls=%llu\nprocessFrames=%llu\nrxAgeMs=%llu\nsendErrors=%u\ninvalidCalls=%llu\nprocessRejectCode=%u\nrejectConnection=%llu\nrejectBufferInvalid=%llu\nrejectBufferFlags=%llu\nrejectNullBuffer=%llu\nrejectFrameCapacity=%llu\nrejectDecode=%llu\nrejectEncode=%llu\nsendDrops=%llu\nreceiveDrops=%llu\napoReady=%d\ninputReady=%d\nsendReady=%d\nconnected=%d\n",
-            (unsigned long long)stamp.QuadPart, state, endpointIdUtf8, wetFull ? 1 : 0,
+            "ts=%llu\nstate=%s\nendpointId=%s\nbridgeStartCode=%d\nwet=%d\nwetAvailable=%d\nwetPercent=%.1f\ndryPercent=%.1f\nbufMs=%.2f\nblockMs=%.2f\nrate=%u\nch=%u\ntx=%u\nrx=%u\nunderruns=%u\nbind=%d\nprocessCalls=%llu\nprocessFrames=%llu\nrxAgeMs=%llu\nsendErrors=%u\ninvalidCalls=%llu\nprocessRejectCode=%u\nrejectConnection=%llu\nrejectBufferInvalid=%llu\nrejectBufferFlags=%llu\nrejectNullBuffer=%llu\nrejectFrameCapacity=%llu\nrejectDecode=%llu\nrejectEncode=%llu\nsendDrops=%llu\nreceiveDrops=%llu\napoReady=%d\ninputReady=%d\nsendReady=%d\nconnected=%d\n",
+            (unsigned long long)stamp.QuadPart, state, endpointIdUtf8, bridgeStartCode, wetFull ? 1 : 0,
             wetAvailable ? 1 : 0, wetGain * 100.0f, dryGain * 100.0f,
             m_rate ? (double)m_jitter * 1000.0 / m_rate : 0.0,
             m_rate ? (double)m_maxFrames * 1000.0 / m_rate : 0.0,
@@ -1491,6 +1500,9 @@ private:
     Config m_cfg{};
     uint32_t m_rate = 48000, m_ch = 1, m_maxFrames = 0;
     std::atomic<bool> m_active{false}, m_stop{false}, m_userEnabled{true}, m_apoReady{false};
+    // 0=starting/unclassified, 1=disabled, 2=bad config, 3=WSA failure,
+    // 4=allocation failure, 5=event/thread failure, 6=worker startup failure, 7=active.
+    std::atomic<int> m_bridgeStartCode{0};
     std::atomic<ULONGLONG> m_lastRxTick{0}, m_lastInputTick{0};
     std::atomic<HNSTIME> m_latencyHns{0};
     std::atomic<bool> m_resetProcessRequested{false}, m_resetRecvRequested{false};
