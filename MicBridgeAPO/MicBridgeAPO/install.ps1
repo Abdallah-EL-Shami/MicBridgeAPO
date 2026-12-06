@@ -1,6 +1,6 @@
 ﻿# تثبيت MicBridge APO على المايك المحدد بالاسم.
 param(
-    [string]$DeviceName = 'AT2040USB',
+    [string]$DeviceName = '',
     [string]$EndpointId = '',
     [guid]$ParentOperationId = [guid]::Empty,
     [string]$DllSource  = (Join-Path $PSScriptRoot 'MicBridgeAPO.dll'),
@@ -761,7 +761,10 @@ if (-not [string]::IsNullOrWhiteSpace($EndpointId)) {
         $props = Get-ItemProperty -LiteralPath "$($k.PSPath)\Properties" -ErrorAction SilentlyContinue
         if (-not $props) { continue }
         $names = $props.PSObject.Properties | Where-Object { $_.Name -notlike 'PS*' -and $_.Value -is [string] }
-        if ($names | Where-Object { $_.Value -like "*$DeviceName*" }) {
+        # An empty DeviceName means interactive selection from every active capture
+        # endpoint; an explicit name remains a strict filter for scripted installs.
+        if ([string]::IsNullOrWhiteSpace($DeviceName) -or
+            ($names | Where-Object { $_.Value -like "*$DeviceName*" })) {
             $found += [pscustomobject]@{ Id = $k.PSChildName; Names = (($names | Select-Object -First 3 | ForEach-Object Value) -join ' | ') }
         }
     }
@@ -771,7 +774,22 @@ if (-not [string]::IsNullOrWhiteSpace($EndpointId)) {
         Write-Host "لم تبدأ تغييرات التثبيت؛ سجل التشخيص: $installLog"
         exit 3
     }
-    if ($found.Count -gt 1) { $found | Format-Table | Out-String | Write-Host; throw "أكثر من جهاز يطابق الاسم. اكتب اسمًا أدق عبر -DeviceName" }
+    if ($found.Count -gt 1) {
+        $found | ForEach-Object -Begin { $index = 1 } -Process {
+            Write-Host ("[{0}] {1}  ({2})" -f $index,$_.Names,$_.Id)
+            $index++
+        }
+        if (-not [string]::IsNullOrWhiteSpace($DeviceName)) {
+            throw "أكثر من جهاز يطابق الاسم المحدد. استخدم EndpointId أو اسمًا أدق عبر -DeviceName."
+        }
+        $selectionText = Read-Host 'اختر رقم الميكروفون الذي تريد ربط MicBridge به'
+        $selection = 0
+        if (-not [int]::TryParse($selectionText,[ref]$selection) -or
+            $selection -lt 1 -or $selection -gt $found.Count) {
+            throw 'اختيار الميكروفون غير صالح. لم تبدأ أي تغييرات على الأجهزة.'
+        }
+        $found = @($found[$selection - 1])
+    }
 }
 $dev = $found[0]
 Write-InstallLog 'INFO' "Selected capture endpoint resolved. RegistryDeviceId='$($dev.Id)'; EndpointId='$EndpointId'; Name='$($dev.Names)'."
