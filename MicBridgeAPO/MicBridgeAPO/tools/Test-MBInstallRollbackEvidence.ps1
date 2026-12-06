@@ -3,6 +3,8 @@ Set-StrictMode -Version Latest
 $tools = $PSScriptRoot
 Import-Module (Join-Path $tools 'MicBridge.InstallRollbackEvidence.psm1') -Force
 Import-Module (Join-Path $tools 'MicBridge.InstallMutationJournal.psm1') -Force
+Import-Module (Join-Path $tools 'MicBridge.RegistryAclRollback.psm1') -Force
+Import-Module (Join-Path $tools 'MicBridge.EndpointRegistryRollback.psm1') -Force
 $root = Join-Path ([IO.Path]::GetTempPath()) ('MicBridge-RollbackEvidence-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $root -Force | Out-Null
 $device = [guid]::NewGuid()
