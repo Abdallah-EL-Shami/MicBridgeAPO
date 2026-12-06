@@ -90,6 +90,24 @@ try {
         throw 'Diagnostic report failed to identify an operation interrupted after Intent.'
     }
 
+    $assessment = Get-MBInstallMutationRecoveryAssessment -Report $interruptedReport -VerificationResults @{ 'Test.Interrupted'='Restored' }
+    if (-not $assessment.Valid -or -not $assessment.IsReadOnly -or $assessment.AutomaticResumeAllowed -or
+        -not $assessment.RequiresManualReview -or $assessment.Items.Count -ne 1 -or
+        $assessment.Items[0].Classification -ne 'AppliedButUnconfirmed' -or -not $assessment.Items[0].RequiresManualReview) {
+        throw 'Recovery assessment did not conservatively classify restored-but-unconfirmed work.'
+    }
+    $notRestoredAssessment = Get-MBInstallMutationRecoveryAssessment -Report $interruptedReport -VerificationResults @{ 'Test.Interrupted'='NotRestored' }
+    if ($notRestoredAssessment.Items[0].Classification -ne 'NotProvenRestored' -or $notRestoredAssessment.AutomaticResumeAllowed) {
+        throw 'Recovery assessment incorrectly treated a non-restored verification as proof that an operation never started.'
+    }
+    $unknownAssessment = Get-MBInstallMutationRecoveryAssessment -Report $interruptedReport -VerificationResults @{}
+    if ($unknownAssessment.Items[0].Classification -ne 'Indeterminate' -or $unknownAssessment.AutomaticResumeAllowed) {
+        throw 'Recovery assessment did not fail closed when verification evidence was absent.'
+    }
+    $invalidEvidenceRejected = $false
+    try { Get-MBInstallMutationRecoveryAssessment -Report $interruptedReport -VerificationResults @{ 'Test.Interrupted'='SafeToRetry' } | Out-Null } catch { $invalidEvidenceRejected = $true }
+    if (-not $invalidEvidenceRejected) { throw 'Recovery assessment accepted an unsupported verification classification.' }
+
     $badSequence = Join-Path $root 'bad-sequence.jsonl'
     [IO.File]::Copy($journal,$badSequence)
     $badLines = [IO.File]::ReadAllLines($badSequence)
