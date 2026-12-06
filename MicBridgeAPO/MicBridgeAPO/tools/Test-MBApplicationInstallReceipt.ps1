@@ -113,9 +113,16 @@ try {
         $installer.IndexOf('ApplicationSetup.APOReceiptConflict',$receiptGuard,[StringComparison]::Ordinal) -lt $receiptGuard) {
         throw 'FAIL: application setup must detect APO transaction receipts and block before publishing shared application/APO files.'
     }
-    if ($installer -notmatch [regex]::Escape("'ApplicationSetup.log'") -or
-        $installer -match [regex]::Escape("'Install.log'")) {
-        throw 'FAIL: application setup diagnostics must use a separate log and not append to the APO install log.'
+    $apoDiagnosticsStart = $installer.IndexOf('# Initialize operation-specific diagnostics',[StringComparison]::Ordinal)
+    if ($apoDiagnosticsStart -le $appSetupStart) {
+        throw 'FAIL: could not isolate the application setup block from the APO installer diagnostics.'
+    }
+    $applicationSetupBlock = $installer.Substring($appSetupStart,$apoDiagnosticsStart - $appSetupStart)
+    if ($applicationSetupBlock -notmatch [regex]::Escape("'ApplicationSetup.log'") -or
+        $applicationSetupBlock -notmatch [regex]::Escape("'MicBridgeAPO-ApplicationSetup.log'") -or
+        $applicationSetupBlock -match [regex]::Escape("'Install.log'") -or
+        $applicationSetupBlock -match [regex]::Escape("'MicBridgeAPO-Install.log'")) {
+        throw 'FAIL: application setup diagnostics must use separate ProgramData/TEMP logs and not append to APO installer logs.'
     }
 
     Write-Host 'PASS: application receipt never claims APO/COM ownership or execution authorization.'
