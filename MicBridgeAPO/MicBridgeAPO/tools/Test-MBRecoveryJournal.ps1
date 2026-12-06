@@ -108,6 +108,38 @@ Invoke-MBRecoveryStep -Path $JournalPath -StepId 'RestoreEndpointValues' -Action
     $step = @($afterResume.Steps | Where-Object Id -eq 'RestoreEndpointValues')[0]
     if ($step.State -ne 'Completed' -or $step.Attempts -ne 1) { throw 'FAIL: recovery did not recognize the already-applied effect' }
 
+    # A single transaction must survive separate hard process deaths at
+    # different steps. Resume the first interrupted step, then interrupt the
+    # second step, and finally resume the same journal again.
+    $multiCrashPath = Join-Path $tempRoot 'multi-crash.json'
+    $multiCrashSteps = @('ApplyFirstEffect','ApplySecondEffect')
+    $multiCrashJournal = New-MBRecoveryJournal -Path $multiCrashPath -Operation Uninstall -DeviceId $device -StepIds $multiCrashSteps
+    $multiCrashChildPath = Join-Path $tempRoot 'multi-crash-child.ps1'
+    $multiCrashChildSource = @'
+param([string]$ModulePath,[string]$JournalPath,[string]$StatePath,[string]$StepId,[string]$DeviceId,[string]$TransactionId)
+$ErrorActionPreference = 'Stop'
+Import-Module -Name $ModulePath -Force
+Invoke-MBRecoveryStep -Path $JournalPath -StepId $StepId -ExpectedOperation Uninstall -ExpectedDeviceId ([guid]$DeviceId) -ExpectedStepIds @('ApplyFirstEffect','ApplySecondEffect') -ExpectedTransactionId ([guid]$TransactionId) -Action {
+    [IO.File]::WriteAllText($StatePath,$StepId)
+    [Environment]::FailFast("Injected second-stage transaction interruption: $StepId")
+} -Verify { (Test-Path -LiteralPath $StatePath -PathType Leaf) -and ([IO.File]::ReadAllText($StatePath) -eq $StepId) }
+'@
+    [IO.File]::WriteAllText($multiCrashChildPath,$multiCrashChildSource,(New-Object Text.UTF8Encoding($false)))
+    foreach ($multiStep in $multiCrashSteps) {
+        $multiState = Join-Path $tempRoot ($multiStep + '.state')
+        $multiChild = Start-Process -FilePath $powershell -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',$multiCrashChildPath,$modulePath,$multiCrashPath,$multiState,$multiStep,$device.ToString(),([guid]$multiCrashJournal.TransactionId).ToString()) -Wait -PassThru
+        if ($multiChild.ExitCode -eq 0) { throw "FAIL: repeated-interruption child unexpectedly completed $multiStep" }
+        $interrupted = Read-MBRecoveryJournal -Path $multiCrashPath -ExpectedOperation Uninstall -ExpectedDeviceId $device -ExpectedStepIds $multiCrashSteps -ExpectedTransactionId ([guid]$multiCrashJournal.TransactionId)
+        $interruptedStep = @($interrupted.Steps | Where-Object Id -eq $multiStep)[0]
+        if ($interruptedStep.State -ne 'Running' -or $interruptedStep.Attempts -ne 1) { throw "FAIL: $multiStep did not retain its first durable Running state after interruption" }
+        Invoke-MBRecoveryStep -Path $multiCrashPath -StepId $multiStep -ExpectedOperation Uninstall -ExpectedDeviceId $device -ExpectedStepIds $multiCrashSteps -ExpectedTransactionId ([guid]$multiCrashJournal.TransactionId) -Action { throw "Action must not repeat for $multiStep after its effect is present" } -Verify { (Test-Path -LiteralPath $multiState -PathType Leaf) -and ([IO.File]::ReadAllText($multiState) -eq $multiStep) }
+    }
+    $multiFinished = Read-MBRecoveryJournal -Path $multiCrashPath -ExpectedOperation Uninstall -ExpectedDeviceId $device -ExpectedStepIds $multiCrashSteps -ExpectedTransactionId ([guid]$multiCrashJournal.TransactionId)
+    if (@($multiFinished.Steps | Where-Object { $_.State -ne 'Completed' -or $_.Attempts -ne 1 }).Count -ne 0) {
+        throw 'FAIL: repeated transaction interruptions did not resume both effects exactly once'
+    }
+    Write-Host 'PASS: one transaction resumes safely after multiple hard process interruptions'
+
     # Each atomic replacement keeps a deterministic last-known-good journal.
     $stablePrevious = "$journalPath.previous"
     if (-not (Test-Path -LiteralPath $stablePrevious -PathType Leaf)) {
