@@ -8,7 +8,7 @@ Import-Module (Join-Path $PSScriptRoot 'MicBridge.ComRegistrationRollback.psm1')
 Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallRollbackActions.psm1') -Force -ErrorAction Stop
 Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallFileRollback.psm1') -Force -ErrorAction Stop
 Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallMetadataRollback.psm1') -Force -ErrorAction Stop
-Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallMutationJournal.psm1') -Force -ErrorAction Stop
+Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallMutationJournal.psm1') -Force -Global -ErrorAction Stop
 Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallRollbackEvidence.psm1') -Force -ErrorAction Stop
 
 # Recovery ScriptBlocks are reconstructed from transaction state on every
