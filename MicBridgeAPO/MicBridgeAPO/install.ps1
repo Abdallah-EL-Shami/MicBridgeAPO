@@ -102,7 +102,7 @@ if (-not $isAdmin) {
 # before the full APO installer diagnostics are initialized.
 $script:mbApplicationSetupLogSequence = [long]0
 $script:mbApplicationSetupLogPrimary = Join-Path (Join-Path $env:ProgramData 'MicBridgeAPO') 'ApplicationSetup.log'
-$script:mbApplicationSetupLogFallback = Join-Path $env:TEMP 'MicBridgeAPO-Install.log'
+$script:mbApplicationSetupLogFallback = Join-Path $env:TEMP 'MicBridgeAPO-ApplicationSetup.log'
 $script:mbApplicationSetupLogPath = $null
 $script:mbApplicationSetupCurrentStage = 'ApplicationSetup.Initialize'
 function Write-MBApplicationSetupLog {
