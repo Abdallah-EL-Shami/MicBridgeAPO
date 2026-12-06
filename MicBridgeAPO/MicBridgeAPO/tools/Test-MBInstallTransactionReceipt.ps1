@@ -95,7 +95,10 @@ try {
     $denyAceRejected = $false
     try { Test-MBInstallTransactionReceipt -ReceiptPath $signedReceipt | Out-Null } catch { $denyAceRejected = $_.Exception.Message -match 'deny rule|unexpected principal' }
     if (-not $denyAceRejected) { throw 'FAIL: receipt verification accepted an explicit deny ACE in the signature sidecar ACL.' }
-    Set-MBReceiptSignatureSidecarAcl -Path $signedSidecar | Out-Null
+    # Recreate the sidecar through the public signing API to restore its canonical ACL.
+    Remove-Item -LiteralPath $signedSidecar -Force -ErrorAction Stop
+    New-MBInstallReceiptDetachedSignature -ReceiptPath $signedReceipt -KeyName $keyName | Out-Null
+    Test-ReceiptRestrictedAcl -Path $signedSidecar
     $sidecarDocument=[IO.File]::ReadAllText($signedSidecar,[Text.Encoding]::UTF8) | ConvertFrom-Json
     $signatureText=[string]$sidecarDocument.SignatureEvidence.SignatureBase64
     $sidecarDocument.SignatureEvidence.SignatureBase64=$signatureText.Substring(0,$signatureText.Length-4)+'AAAA'
