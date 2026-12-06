@@ -1,6 +1,6 @@
 # Install Transaction Provenance — Design Proposal
 
-Status: design only; not implemented; no cleanup authorization.
+Status: threat model approved for local non-administrator protection; implementation pending; no cleanup authorization.
 
 This proposal defines the missing evidence lifecycle for a future MicBridge installation. It does not change installer behavior, legacy audit results, or uninstall authorization. Existing installations without evidence created at their original installation time remain manual-review cases.
 
@@ -13,12 +13,16 @@ The design has two separate trust layers:
 1. **Release provenance:** a detached CMS signature over the release manifest, verified against a product signer trust policy provisioned independently of the package. This identifies the approved release and the exact installer/module binaries.
 2. **Machine transaction continuity:** a per-machine signing key created during the elevated installation and used to sign the transaction evidence after the install has completed and its post-state has been verified. This links the release to one concrete machine transaction; it is not a publisher signature.
 
-A local CNG key, even if non-exportable or TPM-backed, is not a defense against a hostile local administrator. An administrator may be able to change key permissions, invoke the key, replace local evidence, or modify the operating system. Therefore:
+A local CNG key is accepted for the approved threat model: protect transaction evidence against ordinary, non-elevated users and detect accidental or non-privileged tampering. The product explicitly does not attempt to resist a local Windows administrator, SYSTEM, offline disk modification, or a compromised operating system. A local administrator may change key permissions, invoke the key, replace evidence, or modify the operating system.
 
-- Local transaction signatures can improve tamper detection and continuity against ordinary users and accidental modification.
-- They must not be described as administrator-proof or as proof against offline/privileged modification.
-- If the product requirement is to resist a malicious local administrator, local-only evidence is insufficient. A separately operated remote attestation/approval service and a documented machine-attestation trust model would be required. No such service or trust anchor is assumed by this proposal.
-- Until the accepted threat model is explicitly approved, the existing `OwnershipProven`, `ComOwnershipProven`, and `IsExecutionAuthorized` outputs must remain false.
+The implementation must therefore:
+
+- Use a machine-scoped, non-exportable CNG signing key with a restrictive DACL and verify the effective key permissions.
+- Prefer the Microsoft Platform Crypto Provider only when TPM availability and provisioning can be verified; otherwise use the Microsoft Software Key Storage Provider and report that protection class accurately. TPM is an optional local hardening measure, not an external trust dependency.
+- Keep private key material on the machine; never embed, export, upload, or commit it.
+- Make no network calls and require no remote service, cloud attestation, or external proof.
+- Describe the guarantee only as non-administrator tamper resistance/tamper evidence. Never label it administrator-proof.
+- Keep `OwnershipProven`, `ComOwnershipProven`, and `IsExecutionAuthorized` false until the complete local transaction evidence lifecycle is implemented and independently verified.
 
 ## 2. Transaction lifecycle
 
@@ -104,7 +108,7 @@ All tests must use temporary directories and isolated Registry hives/keys; no te
 
 ## 7. Explicit non-goals and current gate
 
-This proposal does not implement key creation, transaction signing, trust-anchor provisioning, Registry snapshots, verification, or cleanup. It does not change the installer package or connect any prototype cleanup module to the installer.
+This proposal does not yet implement key creation, transaction signing, Registry snapshots, verification, or cleanup. The approved scope is local-only: no external service, remote attestation, network dependency, or external proof. Release trust continues to use the existing independently pinned publisher identity and signed release manifest. This document update does not change installer behavior or connect any prototype cleanup module to the installer.
 
 The following gates remain closed:
 
@@ -114,4 +118,4 @@ The following gates remain closed:
 - No automatic APO removal
 - No retroactive ownership inference for existing installations
 
-Implementation may begin only after the product owner approves the threat model in Section 1, the release-signing trust policy is specified, and the transaction schema and recovery semantics are reviewed. A separate security review is required before any cleanup executor is connected.
+The product owner has approved the Section 1 threat model: ordinary non-administrator protection only; local administrators are outside the security boundary; no external proof. Implementation may now proceed in isolated stages: (1) local CNG key lifecycle and ACL verification, (2) canonical transaction payload signing/verification, (3) binding to existing receipt and journal, and (4) read-only ownership assessment. The cleanup executor remains disconnected and all authorization flags remain false until those stages and their negative tests pass. A separate security review is required before any cleanup executor is connected.
