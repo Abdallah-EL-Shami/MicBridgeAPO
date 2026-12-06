@@ -395,7 +395,11 @@ $ksNodeTypeAny = '{00000000-0000-0000-0000-000000000000}'
 $recoveryModule = Join-Path $PSScriptRoot 'tools\MicBridge.RecoveryJournal.psm1'
 try {
     Import-Module -Name $recoveryModule -Force -ErrorAction Stop
-    $operationLockPath = Join-Path $dataDir 'operation'
+    # New operation locks and uninstall journals live under a dedicated protected root.
+    # Legacy transactions-v2-* rollback journals remain in place for backward compatibility.
+    $recoveryDir = Join-Path $dataDir 'Recovery'
+    $null = Protect-MBRecoveryDirectory -Path $recoveryDir
+    $operationLockPath = Join-Path $recoveryDir 'operation'
     $operationLock = Enter-MBRecoveryOperationLock -Path $operationLockPath -TimeoutSeconds 0
     $localSigningModule = Join-Path $PSScriptRoot 'tools\MicBridge.LocalTransactionSigning.psm1'
     $receiptSignatureModule = Join-Path $PSScriptRoot 'tools\MicBridge.InstallReceiptSignature.psm1'
