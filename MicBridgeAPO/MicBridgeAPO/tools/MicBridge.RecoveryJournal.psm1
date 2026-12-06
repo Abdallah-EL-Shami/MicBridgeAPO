@@ -225,6 +225,7 @@ function Invoke-MBRecoveryStep {
         [ValidateSet('InstallRollback','Uninstall','EndpointDetach')][string]$ExpectedOperation,
         [guid]$ExpectedDeviceId,
         [string[]]$ExpectedStepIds,
+        [guid]$ExpectedTransactionId,
         [int]$LockTimeoutSeconds = 0
     )
     $lockPath = "$Path.lock"
@@ -243,6 +244,7 @@ function Invoke-MBRecoveryStep {
         if ($ExpectedOperation) { $readArgs.ExpectedOperation=$ExpectedOperation }
         if ($PSBoundParameters.ContainsKey('ExpectedDeviceId')) { $readArgs.ExpectedDeviceId=$ExpectedDeviceId }
         if ($PSBoundParameters.ContainsKey('ExpectedStepIds')) { $readArgs.ExpectedStepIds=$ExpectedStepIds }
+        if ($PSBoundParameters.ContainsKey('ExpectedTransactionId')) { $readArgs.ExpectedTransactionId=$ExpectedTransactionId }
         $j = Read-MBRecoveryJournal @readArgs
         $stepMatches = @($j.Steps | Where-Object { $_.Id -eq $StepId })
         if ($stepMatches.Count -ne 1) {
@@ -327,6 +329,7 @@ function Invoke-MBRecoveryPlan {
         [Parameter(Mandatory)][ValidateSet('InstallRollback','Uninstall','EndpointDetach')][string]$ExpectedOperation,
         [Parameter(Mandatory)][guid]$ExpectedDeviceId,
         [Parameter(Mandatory)][string[]]$ExpectedStepIds,
+        [guid]$ExpectedTransactionId,
         [Parameter(Mandatory)][hashtable]$Actions,
         [Parameter(Mandatory)][hashtable]$Verifiers,
         [hashtable]$Dependencies = @{},
@@ -370,9 +373,11 @@ function Invoke-MBRecoveryPlan {
     }
     $failures = @()
     try {
-        $null = Read-MBRecoveryJournal -Path $Path -ExpectedOperation $ExpectedOperation -ExpectedDeviceId $ExpectedDeviceId -ExpectedStepIds $ExpectedStepIds
+        $journalReadArgs = @{ Path=$Path; ExpectedOperation=$ExpectedOperation; ExpectedDeviceId=$ExpectedDeviceId; ExpectedStepIds=$ExpectedStepIds }
+        if ($PSBoundParameters.ContainsKey('ExpectedTransactionId')) { $journalReadArgs.ExpectedTransactionId=$ExpectedTransactionId }
+        $null = Read-MBRecoveryJournal @journalReadArgs
         foreach ($id in $ExpectedStepIds) {
-            $current = Read-MBRecoveryJournal -Path $Path -ExpectedOperation $ExpectedOperation -ExpectedDeviceId $ExpectedDeviceId -ExpectedStepIds $ExpectedStepIds
+            $current = Read-MBRecoveryJournal @journalReadArgs
             $blockedBy = @()
             $stepDependencies = @()
             if ($Dependencies.ContainsKey($id)) { $stepDependencies = @($Dependencies[$id]) }
@@ -385,7 +390,7 @@ function Invoke-MBRecoveryPlan {
                 continue
             }
             try {
-                Invoke-MBRecoveryStep -Path $Path -StepId $id -ExpectedOperation $ExpectedOperation -ExpectedDeviceId $ExpectedDeviceId -ExpectedStepIds $ExpectedStepIds -Action $Actions[$id] -Verify $Verifiers[$id]
+                Invoke-MBRecoveryStep -Path $Path -StepId $id -ExpectedOperation $ExpectedOperation -ExpectedDeviceId $ExpectedDeviceId -ExpectedStepIds $ExpectedStepIds -ExpectedTransactionId $ExpectedTransactionId -Action $Actions[$id] -Verify $Verifiers[$id]
             } catch {
                 # Independent steps may proceed; declared dependants are skipped.
                 $failures += [pscustomobject]@{ StepId=$id; Error=$_.Exception.Message }
@@ -398,7 +403,7 @@ function Invoke-MBRecoveryPlan {
         $summary = ($failures | ForEach-Object { "$($_.StepId): $($_.Error)" }) -join ' | '
         throw "Recovery plan incomplete; completed independent steps were retained and failed steps remain retryable. $summary"
     }
-    return Read-MBRecoveryJournal -Path $Path -ExpectedOperation $ExpectedOperation -ExpectedDeviceId $ExpectedDeviceId -ExpectedStepIds $ExpectedStepIds
+    return Read-MBRecoveryJournal @journalReadArgs
 }
 
 function Protect-MBRecoveryDirectory {
