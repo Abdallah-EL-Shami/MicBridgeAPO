@@ -88,7 +88,7 @@ function Restore-MBRecoveryPreviousJournal {
         if ($ExpectedOperation) { $primaryArgs.ExpectedOperation=$ExpectedOperation }
         if ($null -ne $ExpectedDeviceId -and $ExpectedDeviceId -ne [guid]::Empty) { $primaryArgs.ExpectedDeviceId=$ExpectedDeviceId }
         if ($null -ne $ExpectedStepIds -and $ExpectedStepIds.Count -gt 0) { $primaryArgs.ExpectedStepIds=$ExpectedStepIds }
-        if ($ExpectedTransactionId -ne [guid]::Empty) { $primaryArgs.ExpectedTransactionId=$ExpectedTransactionId }
+        if ($null -ne $ExpectedTransactionId -and $ExpectedTransactionId -ne [guid]::Empty) { $primaryArgs.ExpectedTransactionId=$ExpectedTransactionId }
         try {
             # A writer may have repaired/replaced the primary while we waited.
             # Prefer that newer valid primary over an older .previous snapshot.
@@ -104,7 +104,7 @@ function Restore-MBRecoveryPreviousJournal {
         if ($ExpectedOperation) { $fallbackArgs.ExpectedOperation=$ExpectedOperation }
         if ($null -ne $ExpectedDeviceId -and $ExpectedDeviceId -ne [guid]::Empty) { $fallbackArgs.ExpectedDeviceId=$ExpectedDeviceId }
         if ($null -ne $ExpectedStepIds -and $ExpectedStepIds.Count -gt 0) { $fallbackArgs.ExpectedStepIds=$ExpectedStepIds }
-        if ($ExpectedTransactionId -ne [guid]::Empty) { $fallbackArgs.ExpectedTransactionId=$ExpectedTransactionId }
+        if ($null -ne $ExpectedTransactionId -and $ExpectedTransactionId -ne [guid]::Empty) { $fallbackArgs.ExpectedTransactionId=$ExpectedTransactionId }
         $fallback = Read-MBRecoveryJournal @fallbackArgs
         $directory = Split-Path -Parent $Path
         if (-not (Test-Path -LiteralPath $directory -PathType Container)) {
