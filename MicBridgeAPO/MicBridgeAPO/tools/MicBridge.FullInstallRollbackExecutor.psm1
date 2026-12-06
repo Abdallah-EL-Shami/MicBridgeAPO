@@ -9,6 +9,7 @@ Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallRollbackActions.psm1') 
 Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallFileRollback.psm1') -Force -ErrorAction Stop
 Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallMetadataRollback.psm1') -Force -ErrorAction Stop
 Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallMutationJournal.psm1') -Force -Global -ErrorAction Stop
+Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallRollbackEvidence.psm1') -Force -ErrorAction Stop
 
 # Recovery ScriptBlocks are reconstructed from transaction state on every
 # invocation. Publish action commands into the caller scope for deferred blocks.
@@ -139,10 +140,15 @@ function Invoke-MBInstallFullRollback {
             $mutationReport=Get-MBInstallMutationJournalReport -Path $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device
             if(-not $mutationReport.Valid) { throw 'Full rollback mutation journal integrity validation failed.' }
             if($mutationReport.HasInterruptedOperations -or @($mutationReport.FailedOperations).Count -gt 0) {
+                # Assess live endpoint Registry/ACL state without writing any
+                # machine state. This evidence is diagnostic only; it never
+                # authorizes automatic replay or skips the manual-review gate.
+                $evidenceAssessment=Get-MBInstallRollbackEvidenceAssessment -Report $mutationReport -State $state -RegistryHive $RegistryHive
+                $evidenceJson=ConvertTo-Json -InputObject $evidenceAssessment -Depth 8 -Compress
                 $pendingNames=@($mutationReport.PendingOperations | ForEach-Object { 'Interrupted=' + [string]$_.Operation })
                 $failedNames=@($mutationReport.FailedOperations | ForEach-Object { 'Failed=' + [string]$_.Operation })
                 $reviewItems=@($pendingNames + $failedNames)
-                throw ("Full rollback mutation journal contains operations requiring review; refusing automatic replay: " + ($reviewItems -join ', '))
+                throw ("Full rollback mutation journal contains operations requiring manual review; automatic replay remains blocked. " + ($reviewItems -join ', ') + " Evidence=" + $evidenceJson)
             }
         } else {
             New-MBInstallMutationJournal -Path $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device | Out-Null
