@@ -1,5 +1,5 @@
 Set-StrictMode -Version Latest
-Import-Module (Join-Path $PSScriptRoot 'MicBridge.LocalTransactionSigning.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'MicBridge.LocalTransactionSigning.psm1') -ErrorAction Stop
 function Get-MBReceiptSignatureSidecarPath {
  [CmdletBinding()] param([Parameter(Mandatory)][string]$ReceiptPath)
  [IO.Path]::GetFullPath($ReceiptPath) + '.localsig.json'
