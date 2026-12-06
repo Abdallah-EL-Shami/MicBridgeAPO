@@ -399,10 +399,28 @@ function Protect-MBRecoveryDirectory {
     if ($env:OS -ne 'Windows_NT') {
         throw 'Recovery directory ACL hardening is supported only on Windows.'
     }
-    if (-not (Test-Path -LiteralPath $Path -PathType Container)) {
-        New-Item -ItemType Directory -Force -Path $Path | Out-Null
+    $fullPath = [IO.Path]::GetFullPath($Path)
+    $parentPath = Split-Path -Parent $fullPath
+    if (-not (Test-Path -LiteralPath $parentPath -PathType Container)) {
+        throw 'Recovery directory parent must already exist.'
     }
-    $acl = Get-Acl -LiteralPath $Path -ErrorAction Stop
+    $parentItem = Get-Item -LiteralPath $parentPath -Force -ErrorAction Stop
+    if (-not $parentItem.PSIsContainer -or (($parentItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+        throw 'Recovery directory parent must be a real non-reparse directory.'
+    }
+    if (Test-Path -LiteralPath $fullPath) {
+        $existingItem = Get-Item -LiteralPath $fullPath -Force -ErrorAction Stop
+        if (-not $existingItem.PSIsContainer -or (($existingItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+            throw 'Recovery directory must be a real non-reparse directory.'
+        }
+    } else {
+        New-Item -ItemType Directory -Path $fullPath -ErrorAction Stop | Out-Null
+    }
+    $directoryItem = Get-Item -LiteralPath $fullPath -Force -ErrorAction Stop
+    if (-not $directoryItem.PSIsContainer -or (($directoryItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+        throw 'Recovery directory changed to an invalid or reparse-point target.'
+    }
+    $acl = Get-Acl -LiteralPath $fullPath -ErrorAction Stop
     $acl.SetAccessRuleProtection($true,$false)
     $acl.SetOwner((New-Object Security.Principal.SecurityIdentifier('S-1-5-32-544')))
     $acl.Access | ForEach-Object { [void]$acl.RemoveAccessRuleAll($_) }
@@ -412,8 +430,8 @@ function Protect-MBRecoveryDirectory {
         $rule = New-Object Security.AccessControl.FileSystemAccessRule($sid,'FullControl','ContainerInherit,ObjectInherit','None','Allow')
         [void]$acl.AddAccessRule($rule)
     }
-    Set-Acl -LiteralPath $Path -AclObject $acl -ErrorAction Stop
-    $check = Get-Acl -LiteralPath $Path -ErrorAction Stop
+    Set-Acl -LiteralPath $fullPath -AclObject $acl -ErrorAction Stop
+    $check = Get-Acl -LiteralPath $fullPath -ErrorAction Stop
     if (-not $check.AreAccessRulesProtected -or $check.Owner -notmatch 'S-1-5-32-544|Administrators') {
         throw 'Recovery directory ACL verification failed; refusing to continue.'
     }

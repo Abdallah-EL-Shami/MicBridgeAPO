@@ -10,6 +10,17 @@ trap {
 $modulePath = Join-Path $PSScriptRoot 'MicBridge.RecoveryJournal.psm1'
 Import-Module $modulePath -Force
 
+# Static safety contract: never apply recovery ACLs through a reparse-point
+# target or an untrusted parent directory.
+$recoverySource = [IO.File]::ReadAllText($modulePath)
+$protectStart = $recoverySource.IndexOf('function Protect-MBRecoveryDirectory',[StringComparison]::Ordinal)
+$protectEnd = $recoverySource.IndexOf('Export-ModuleMember',$protectStart,[StringComparison]::Ordinal)
+if ($protectStart -lt 0 -or $protectEnd -le $protectStart) { throw 'FAIL: recovery directory protection function is missing.' }
+$protectSource = $recoverySource.Substring($protectStart,$protectEnd-$protectStart)
+foreach ($required in @('$parentItem.Attributes -band [IO.FileAttributes]::ReparsePoint','$existingItem.Attributes -band [IO.FileAttributes]::ReparsePoint','$directoryItem.Attributes -band [IO.FileAttributes]::ReparsePoint')) {
+    if (-not $protectSource.Contains($required)) { throw "FAIL: recovery directory protection is missing reparse-point validation: $required" }
+}
+
 $tempRoot = Join-Path ([IO.Path]::GetTempPath()) ('MicBridgeRecoveryTest-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $tempRoot | Out-Null
 try {
