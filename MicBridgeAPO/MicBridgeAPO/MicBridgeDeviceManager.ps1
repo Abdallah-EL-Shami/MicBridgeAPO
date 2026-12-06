@@ -2565,6 +2565,12 @@ function Refresh-Ui {
             $stateIcon.Tag = 'PROCESSING'; $stateIcon.Invalidate()
             $lblState.Text = 'الحالة: المعالجة تعمل'; $lblState.ForeColor = [Drawing.Color]::FromArgb(65,224,174); $lblStateDetail.Text = 'تم رصد جلسة معالجة نشطة'
         }
+        'RECOVERING' {
+            $stateIcon.Tag = 'PROCESSING'; $stateIcon.Invalidate()
+            $lblState.Text = 'الحالة: استعادة الصوت المعالَج'; $lblState.ForeColor = [Drawing.Color]::FromArgb(110,177,255)
+            $wetPct = if ($h.ContainsKey('wetPercent')) { [double](Num $h 'wetPercent') } else { 0.0 }
+            $lblStateDetail.Text = ('العودة التدريجية إلى Wet 100% · الحالي {0:N1}%' -f $wetPct)
+        }
         'FALLBACK' {
             $stateIcon.Tag = 'FALLBACK'; $stateIcon.Invalidate()
             $lblState.Text = 'الحالة: تمرير الميكروفون الأصلي'; $lblState.ForeColor = [Drawing.Color]::FromArgb(255,184,112); $lblStateDetail.Text = 'الجسر غير نشط أو لا تصل بيانات ReaStream حديثة أو لم تُرصد معالجة صوتية فعلية'
@@ -2583,6 +2589,15 @@ function Refresh-Ui {
         }
     }
 
+    if ($h.ContainsKey('wetPercent') -and $h.ContainsKey('dryPercent')) {
+        $wetPct = [double](Num $h 'wetPercent')
+        $dryPct = [double](Num $h 'dryPercent')
+        if ($h['state'] -eq 'PROCESSING') {
+            $lblStateDetail.Text = ('خرج Windows: Wet {0:N1}% · Dry {1:N1}%' -f $wetPct,$dryPct)
+        } elseif ($h['state'] -eq 'FALLBACK') {
+            $lblStateDetail.Text = ('خرج Windows: Wet {0:N1}% · Dry {1:N1}% · مسار احتياطي' -f $wetPct,$dryPct)
+        }
+    }
     $tx = [long](Num $h 'tx')
     $rx = [long](Num $h 'rx')
     $now = [DateTime]::UtcNow
