@@ -50,6 +50,8 @@ try {
         }
     }
 
+    $device = [guid]::NewGuid()
+
     # Backward-compatibility fixture: the pre-hardening schema-v1 journal shape
     # remains readable without requiring callers to provide a transaction ID.
     $legacyPath = Join-Path $tempRoot 'legacy-schema-v1.json'
@@ -71,7 +73,6 @@ try {
     }
 
     $journalPath = Join-Path $tempRoot 'recovery.json'
-    $device = [guid]::NewGuid()
     $journal = New-MBRecoveryJournal -Path $journalPath -Operation Uninstall -DeviceId $device -StepIds @('RestoreEndpointValues','RestoreEndpointAcl','RestoreCom')
     if ($journal.SchemaVersion -ne 1 -or $journal.Steps.Count -ne 3) { throw 'FAIL: journal creation/schema' }
 
