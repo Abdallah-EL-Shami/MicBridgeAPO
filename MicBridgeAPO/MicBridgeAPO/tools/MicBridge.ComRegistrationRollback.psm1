@@ -185,4 +185,98 @@ function Restore-MBComRegistrySnapshot {
     }
     return $true
 }
-Export-ModuleMember -Function Test-MBComRegistrySnapshotRestored,Restore-MBComRegistrySnapshot
+
+function Test-MBComProductRegistrationState {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][ValidateSet('CLSID','AudioEngineAPO')][string]$Target,
+        [Parameter(Mandatory)][string]$InstallDirectory,
+        [ValidateSet('HKLM','HKCU')][string]$RegistryHive='HKLM'
+    )
+    # Exact, read-only post-install shape check. Any extra/missing key, value,
+    # changed type, or changed data is treated as an external/ambiguous mutation.
+    $installRoot=[IO.Path]::GetFullPath($InstallDirectory).TrimEnd('\')
+    if ($Target -eq 'CLSID') {
+        $dll=[IO.Path]::GetFullPath((Join-Path $installRoot 'MicBridgeAPO.dll'))
+        $expectedKeys=@(
+            [pscustomobject]@{RelativePath='';ChildNames=@('InprocServer32');Values=@(
+                [pscustomobject]@{Name='';Kind='String';Value='MicBridge APO'}
+            )},
+            [pscustomobject]@{RelativePath='InprocServer32';ChildNames=@();Values=@(
+                [pscustomobject]@{Name='';Kind='String';Value=$dll},
+                [pscustomobject]@{Name='ThreadingModel';Kind='String';Value='Both'}
+            )}
+        )
+    } else {
+        $expectedKeys=@(
+            [pscustomobject]@{RelativePath='';ChildNames=@();Values=@(
+                [pscustomobject]@{Name='FriendlyName';Kind='String';Value='MicBridge APO'},
+                [pscustomobject]@{Name='Copyright';Kind='String';Value='MicBridge APO'},
+                [pscustomobject]@{Name='MajorVersion';Kind='DWord';Value=1},
+                [pscustomobject]@{Name='MinInputConnections';Kind='DWord';Value=1},
+                [pscustomobject]@{Name='MaxInputConnections';Kind='DWord';Value=1},
+                [pscustomobject]@{Name='MinOutputConnections';Kind='DWord';Value=1},
+                [pscustomobject]@{Name='MaxOutputConnections';Kind='DWord';Value=1},
+                [pscustomobject]@{Name='NumAPOInterfaces';Kind='DWord';Value=1},
+                [pscustomobject]@{Name='MinorVersion';Kind='DWord';Value=0},
+                [pscustomobject]@{Name='Flags';Kind='DWord';Value=15},
+                [pscustomobject]@{Name='MaxInstances';Kind='DWord';Value=-1},
+                [pscustomobject]@{Name='APOInterface0';Kind='String';Value='{FD7F2B29-24D0-4B5C-B177-592C39F9CA10}'}
+            )}
+        )
+    }
+    $relative=$script:MBComTargets[$Target].RelativeKey
+    $parentRelative=if($Target -eq 'CLSID'){'SOFTWARE\Classes\CLSID'}else{'SOFTWARE\Classes\AudioEngine\AudioProcessingObjects'}
+    $base=if($RegistryHive -eq 'HKLM'){[Microsoft.Win32.Registry]::LocalMachine}else{[Microsoft.Win32.Registry]::CurrentUser}
+    $root=$null
+    $parent=$null
+    try {
+        $readRights=[Microsoft.Win32.RegistryRights]::ReadKey -bor [Microsoft.Win32.RegistryRights]::ReadPermissions
+        $root=$base.OpenSubKey($relative,[Microsoft.Win32.RegistryKeyPermissionCheck]::ReadSubTree,$readRights)
+        $parent=$base.OpenSubKey($parentRelative,[Microsoft.Win32.RegistryKeyPermissionCheck]::ReadSubTree,$readRights)
+        if(-not $parent){return $false}
+        $parentSecurity=$parent.GetAccessControl([Security.AccessControl.AccessControlSections]'Owner,Group')
+        $parentOwner=$parentSecurity.GetOwner([Security.Principal.SecurityIdentifier]).Value
+        $parentGroup=$parentSecurity.GetGroup([Security.Principal.SecurityIdentifier]).Value
+        if(-not $root){return $false}
+        foreach($expected in $expectedKeys){
+            $key=$null
+            try {
+                $key=if([string]::IsNullOrEmpty($expected.RelativePath)){$root}else{$root.OpenSubKey($expected.RelativePath,[Microsoft.Win32.RegistryKeyPermissionCheck]::ReadSubTree,$readRights)}
+                if(-not $key){return $false}
+                $security=$key.GetAccessControl([Security.AccessControl.AccessControlSections]'Owner,Group,Access')
+                if($security.GetOwner([Security.Principal.SecurityIdentifier]).Value -cne $parentOwner -or
+                   $security.GetGroup([Security.Principal.SecurityIdentifier]).Value -cne $parentGroup){return $false}
+                $explicitRules=$security.GetAccessRules($true,$false,[Security.Principal.SecurityIdentifier])
+                if($explicitRules.Count -gt 0){return $false}
+                $actualNames=@($key.GetValueNames() | Sort-Object -CaseSensitive)
+                $expectedNames=@($expected.Values | ForEach-Object {[string]$_.Name} | Sort-Object -CaseSensitive)
+                if($actualNames.Count -ne $expectedNames.Count){return $false}
+                for($i=0;$i -lt $actualNames.Count;$i++){
+                    if(-not [string]::Equals([string]$actualNames[$i],[string]$expectedNames[$i],[StringComparison]::Ordinal)){return $false}
+                }
+                $actualChildren=@($key.GetSubKeyNames() | Sort-Object -CaseSensitive)
+                $expectedChildren=@($expected.ChildNames | Sort-Object -CaseSensitive)
+                if($actualChildren.Count -ne $expectedChildren.Count){return $false}
+                for($i=0;$i -lt $actualChildren.Count;$i++){
+                    if(-not [string]::Equals([string]$actualChildren[$i],[string]$expectedChildren[$i],[StringComparison]::OrdinalIgnoreCase)){return $false}
+                }
+                foreach($value in $expected.Values){
+                    if($key.GetValueKind([string]$value.Name).ToString() -cne [string]$value.Kind){return $false}
+                    $actual=$key.GetValue([string]$value.Name,$null,[Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+                    if($value.Kind -eq 'DWord'){
+                        if([int64]$actual -ne [int64]$value.Value){return $false}
+                    } elseif(-not [string]::Equals([string]$actual,[string]$value.Value,[StringComparison]::OrdinalIgnoreCase)){
+                        return $false
+                    }
+                }
+            } finally {
+                if($key -and -not [object]::ReferenceEquals($key,$root)){$key.Dispose()}
+            }
+        }
+        return $true
+    } catch { return $false }
+    finally {if($root){$root.Dispose()};if($parent){$parent.Dispose()}}
+}
+
+Export-ModuleMember -Function Test-MBComRegistrySnapshotRestored,Restore-MBComRegistrySnapshot,Test-MBComProductRegistrationState

@@ -583,6 +583,21 @@ if ($legacyAudit.Outcome -eq 'ReviewRequired' -or
     throw "Legacy installation audit requires manual review or independent ownership proof is absent (OwnershipProven=$($legacyAudit.OwnershipProven); OwnershipEvidenceStatus=$($legacyAudit.OwnershipEvidenceStatus)). No Registry, COM, ACL, or file changes were made. Preserve the installation and ProgramData data. $reviewSummary"
 }
 
+# COM registrations are destructive recovery targets. Before the first mutation,
+# require the complete live trees to match the exact values written by MicBridge.
+# Any added/changed value or subkey is preserved by stopping the uninstall.
+$comRollbackModule = Join-Path $PSScriptRoot 'tools\MicBridge.ComRegistrationRollback.psm1'
+if (-not (Test-Path -LiteralPath $comRollbackModule -PathType Leaf)) {
+    throw 'COM registration verifier is missing; uninstall stopped before Registry, COM, ACL, or file changes.'
+}
+Import-Module -Name $comRollbackModule -Force -ErrorAction Stop
+if (-not (Test-MBComProductRegistrationState -Target AudioEngineAPO -InstallDirectory $installDir -RegistryHive HKLM)) {
+    throw 'Live AudioEngine APO registration differs from the exact MicBridge-installed state; preserving COM registration and stopping uninstall.'
+}
+if (-not (Test-MBComProductRegistrationState -Target CLSID -InstallDirectory $installDir -RegistryHive HKLM)) {
+    throw 'Live CLSID registration differs from the exact MicBridge-installed state; preserving COM registration and stopping uninstall.'
+}
+
 # Create the uninstall recovery plan after all read-only preflight checks and before the first mutation.
 $uninstallJournal = Join-Path $dataDir 'uninstall-recovery.json'
 $uninstallStepIds = @('RestoreEndpointValues','RestoreWindowsAudioSetting','RestoreEndpointAcl','RestoreAudioEngineApo','RestoreComClsid')

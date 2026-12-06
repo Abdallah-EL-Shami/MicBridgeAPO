@@ -36,6 +36,12 @@ $receiptVerify = $source.IndexOf('Test-MBInstallTransactionReceipt -ReceiptPath 
 $receiptFailClosed = $source.IndexOf('Active install transaction receipt was not verified; uninstall stopped before changes.',[StringComparison]::Ordinal)
 $receiptBeforeAudit = $source.IndexOf('$legacyAudit = Test-MBLegacyInstallationState',[StringComparison]::Ordinal)
 $receiptBeforeJournal = $source.IndexOf('New-MBRecoveryJournal -Path $uninstallJournal',[StringComparison]::Ordinal)
+$comPreflight = $source.IndexOf('Test-MBComProductRegistrationState -Target AudioEngineAPO',[StringComparison]::Ordinal)
+$comPreflightSecond = $source.IndexOf('Test-MBComProductRegistrationState -Target CLSID',[StringComparison]::Ordinal)
+$uninstallJournalCreate = $source.IndexOf('New-MBRecoveryJournal -Path $uninstallJournal',[StringComparison]::Ordinal)
+if ($comPreflight -lt 0 -or $comPreflightSecond -le $comPreflight -or $uninstallJournalCreate -le $comPreflightSecond) {
+    throw 'FAIL: uninstall does not validate both complete COM registration trees before creating the mutation journal.'
+}
 if ($receiptModuleLoad -lt 0 -or $receiptVerify -le $receiptModuleLoad -or $receiptFailClosed -le $receiptVerify -or
     $receiptBeforeAudit -le $receiptFailClosed -or $receiptBeforeJournal -le $receiptFailClosed) {
     throw 'FAIL: uninstaller must verify the install receipt and fail closed before legacy audit/journal/mutations.'

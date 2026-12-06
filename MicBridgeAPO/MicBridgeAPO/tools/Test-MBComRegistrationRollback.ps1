@@ -127,6 +127,62 @@ Invoke-MBRecoveryStep -Path $Journal -StepId 'RestoreComCLSID' -ExpectedOperatio
         throw 'FAIL: tampered COM export was not rejected without modifying foreign registration'
     }
 
+
+    # Exact product-owned COM shape is accepted, but any later foreign value
+    # or subkey makes the preflight fail without changing the registration.
+    $ownedClsid=[Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($clsidSub)
+    try {
+        $ownedClsid.SetValue('', 'MicBridge APO', [Microsoft.Win32.RegistryValueKind]::String)
+        $ownedInproc=$ownedClsid.CreateSubKey('InprocServer32')
+        try {
+            $ownedInproc.SetValue('', $testDll, [Microsoft.Win32.RegistryValueKind]::String)
+            $ownedInproc.SetValue('ThreadingModel','Both',[Microsoft.Win32.RegistryValueKind]::String)
+        } finally {$ownedInproc.Dispose()}
+    } finally {$ownedClsid.Dispose()}
+    $ownedApo=[Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($apoSub)
+    try {
+        $ownedApo.SetValue('FriendlyName','MicBridge APO',[Microsoft.Win32.RegistryValueKind]::String)
+        $ownedApo.SetValue('Copyright','MicBridge APO',[Microsoft.Win32.RegistryValueKind]::String)
+        foreach($name in @('MajorVersion','MinInputConnections','MaxInputConnections','MinOutputConnections','MaxOutputConnections','NumAPOInterfaces')){$ownedApo.SetValue($name,1,[Microsoft.Win32.RegistryValueKind]::DWord)}
+        $ownedApo.SetValue('MinorVersion',0,[Microsoft.Win32.RegistryValueKind]::DWord)
+        $ownedApo.SetValue('Flags',15,[Microsoft.Win32.RegistryValueKind]::DWord)
+        $ownedApo.SetValue('MaxInstances',-1,[Microsoft.Win32.RegistryValueKind]::DWord)
+        $ownedApo.SetValue('APOInterface0','{FD7F2B29-24D0-4B5C-B177-592C39F9CA10}',[Microsoft.Win32.RegistryValueKind]::String)
+    } finally {$ownedApo.Dispose()}
+    if(-not (Test-MBComProductRegistrationState -Target CLSID -InstallDirectory $install -RegistryHive HKCU) -or
+       -not (Test-MBComProductRegistrationState -Target AudioEngineAPO -InstallDirectory $install -RegistryHive HKCU)) {
+        throw 'FAIL: exact installed MicBridge COM registration was not recognized.'
+    }
+    $ownedApo=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($apoSub,$true)
+    try {
+        $acl=$ownedApo.GetAccessControl([Security.AccessControl.AccessControlSections]::Access)
+        $acl.SetAccessRuleProtection($true,$true)
+        $ownedApo.SetAccessControl($acl)
+    } finally {$ownedApo.Dispose()}
+    if(Test-MBComProductRegistrationState -Target AudioEngineAPO -InstallDirectory $install -RegistryHive HKCU) {
+        throw 'FAIL: COM preflight accepted a changed/protected explicit ACL.'
+    }
+    $ownedApo=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($apoSub,$true)
+    try {
+        $acl=$ownedApo.GetAccessControl([Security.AccessControl.AccessControlSections]::Access)
+        $acl.SetAccessRuleProtection($false,$true)
+        $ownedApo.SetAccessControl($acl)
+    } finally {$ownedApo.Dispose()}
+    $ownedApo=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($apoSub,$true)
+    try {$ownedApo.SetValue('ThirdPartyValue','preserve-me',[Microsoft.Win32.RegistryValueKind]::String)} finally {$ownedApo.Dispose()}
+    if(Test-MBComProductRegistrationState -Target AudioEngineAPO -InstallDirectory $install -RegistryHive HKCU) {
+        throw 'FAIL: COM preflight accepted a third-party value added after installation.'
+    }
+    $ownedApo=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($apoSub,$true)
+    try {$ownedApo.DeleteValue('ThirdPartyValue',$false)} finally {$ownedApo.Dispose()}
+    $ownedClsid=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($clsidSub,$true)
+    try {$foreignChild=$ownedClsid.CreateSubKey('ThirdPartySubkey');$foreignChild.Dispose()} finally {$ownedClsid.Dispose()}
+    if(Test-MBComProductRegistrationState -Target CLSID -InstallDirectory $install -RegistryHive HKCU) {
+        throw 'FAIL: COM preflight accepted a third-party CLSID subkey added after installation.'
+    }
+    [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($clsidSub,$false)
+    [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($apoSub,$false)
+
     Write-Host 'PASS: HKCU-only COM snapshot restore, exact export verification, idempotence, absent-key cleanup, foreign registration preservation, and tamper rejection'
 } finally {
     if($inproc){$inproc.Dispose()}; if($clsidKey){$clsidKey.Dispose()}; if($apoKey){$apoKey.Dispose()}
