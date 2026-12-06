@@ -147,7 +147,7 @@ function Invoke-MBInstallFullRollback {
                 # Assess live endpoint Registry/ACL state without writing any
                 # machine state. This evidence is diagnostic only; it never
                 # authorizes automatic replay or skips the manual-review gate.
-                $evidenceAssessment=Get-MBInstallRollbackEvidenceAssessment -Report $mutationReport -State $state -RegistryHive $RegistryHive
+                $evidenceAssessment=Get-MBInstallRollbackEvidenceAssessment -Report $mutationReport -State $state -RegistryHive $RegistryHive -TransactionDirectory $tx -DataDirectory $data -InstallDirectory $install -DesktopDirectory $desktop
                 $evidenceJson=ConvertTo-Json -InputObject $evidenceAssessment -Depth 8 -Compress
                 $pendingNames=@($mutationReport.PendingOperations | ForEach-Object { 'Interrupted=' + [string]$_.Operation })
                 $failedNames=@($mutationReport.FailedOperations | ForEach-Object { 'Failed=' + [string]$_.Operation })
