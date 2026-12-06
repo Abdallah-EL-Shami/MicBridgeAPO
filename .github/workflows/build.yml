@@ -45,6 +45,9 @@ jobs:
       - name: Test durable recovery journal interruption and resume
         shell: pwsh
         run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBRecoveryJournal.ps1
+      - name: Test installer and uninstaller recovery startup scan compatibility
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBRecoveryStartupScan.ps1
       - name: Test durable install mutation intent journal
         shell: pwsh
         run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBInstallMutationJournal.ps1
