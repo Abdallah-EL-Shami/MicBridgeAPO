@@ -101,7 +101,7 @@ if (-not $isAdmin) {
 # ApplicationSetupOnly has its own synchronous diagnostic stream because it exits
 # before the full APO installer diagnostics are initialized.
 $script:mbApplicationSetupLogSequence = [long]0
-$script:mbApplicationSetupLogPrimary = Join-Path (Join-Path $env:ProgramData 'MicBridgeAPO') 'Install.log'
+$script:mbApplicationSetupLogPrimary = Join-Path (Join-Path $env:ProgramData 'MicBridgeAPO') 'ApplicationSetup.log'
 $script:mbApplicationSetupLogFallback = Join-Path $env:TEMP 'MicBridgeAPO-Install.log'
 $script:mbApplicationSetupLogPath = $null
 $script:mbApplicationSetupCurrentStage = 'ApplicationSetup.Initialize'
@@ -187,6 +187,20 @@ if ($InstallApplication) {
     Write-Host "Application setup log: $script:mbApplicationSetupLogPath"
     $installDir = Join-Path $env:ProgramFiles 'MicBridgeAPO'
     $dataDir = Join-Path $env:ProgramData 'MicBridgeAPO'
+    # Application publication includes MicBridgeAPO.dll and support files that
+    # are authenticated by the APO transaction receipt. Until a coordinated
+    # cross-receipt upgrade exists, preserve every APO receipt and block updates.
+    if (Test-Path -LiteralPath $dataDir) {
+        $apoReceiptDirectory = Get-Item -LiteralPath $dataDir -Force -ErrorAction Stop
+        if (-not $apoReceiptDirectory.PSIsContainer -or (($apoReceiptDirectory.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+            throw 'APO receipt directory is not a regular directory; application publication is blocked.'
+        }
+        $existingApoReceipts = @(Get-ChildItem -LiteralPath $dataDir -File -Filter 'install-transaction-*.receipt' -Force -ErrorAction Stop)
+        if ($existingApoReceipts.Count -gt 0) {
+            Write-MBApplicationSetupLog -Stage 'ApplicationSetup.APOReceiptConflict' -Outcome 'BLOCKED' -Detail ("APO transaction receipts were preserved; count={0}; no application files or APO state were changed." -f $existingApoReceipts.Count)
+            throw "Application setup is blocked because APO transaction receipt(s) exist in '$dataDir'. A coordinated application/APO upgrade is required; all receipts and APO data were preserved."
+        }
+    }
     $transactionRoot = Join-Path $dataDir 'ApplicationTransactions'
     $transactionDirectory = Join-Path $transactionRoot ('application-files-' + [guid]::NewGuid().ToString('D'))
     $receiptPath = Join-Path $installDir 'application-install.receipt'

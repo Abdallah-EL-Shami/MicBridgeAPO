@@ -102,6 +102,22 @@ try {
     if (-not $outsideRejected) { throw 'FAIL: application receipt was allowed outside the single install root.' }
 
     Write-Host 'PASS: machine-bound application receipt, manifest/signature binding, atomic no-overwrite creation, tamper detection, path traversal rejection, and install-root confinement.'
+    # Static cross-receipt boundary: application setup must fail closed before
+    # publishing shared files whenever an APO transaction receipt is present.
+    $installerPath = Join-Path $PSScriptRoot '..\\install.ps1'
+    $installer = [IO.File]::ReadAllText((Resolve-Path $installerPath).Path)
+    $appSetupStart = $installer.IndexOf('if ($InstallApplication) {',[StringComparison]::Ordinal)
+    $receiptGuard = $installer.IndexOf("Get-ChildItem -LiteralPath $dataDir -File -Filter 'install-transaction-*.receipt'",[StringComparison]::Ordinal)
+    $publishCall = $installer.IndexOf('New-MBApplicationFileTransaction -SourceDirectory $PSScriptRoot',[StringComparison]::Ordinal)
+    if ($appSetupStart -lt 0 -or $receiptGuard -le $appSetupStart -or $publishCall -le $receiptGuard -or
+        $installer.IndexOf('ApplicationSetup.APOReceiptConflict',$receiptGuard,[StringComparison]::Ordinal) -lt $receiptGuard) {
+        throw 'FAIL: application setup must detect APO transaction receipts and block before publishing shared application/APO files.'
+    }
+    if ($installer -notmatch [regex]::Escape("'ApplicationSetup.log'") -or
+        $installer -match [regex]::Escape("'Install.log'")) {
+        throw 'FAIL: application setup diagnostics must use a separate log and not append to the APO install log.'
+    }
+
     Write-Host 'PASS: application receipt never claims APO/COM ownership or execution authorization.'
 } finally {
     Remove-Module MicBridge.ApplicationInstallReceipt -ErrorAction SilentlyContinue
