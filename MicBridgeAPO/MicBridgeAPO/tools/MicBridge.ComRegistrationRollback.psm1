@@ -282,13 +282,14 @@ function Remove-MBComProductRegistrationIfUnchanged {
         [Parameter(Mandatory)][string]$InstallDirectory,
         [ValidateSet('HKLM','HKCU')][string]$RegistryHive='HKLM'
     )
-    # Open the exact fixed key once with read and DELETE rights. Validate through
-    # this same handle, then delete its contents and the key by handle rather than
-    # reopening a registry path after preflight (path-substitution/rename window).
+    # Open the exact fixed key once with the minimum rights required to inspect
+    # it and remove its subtree through this same handle. RegDeleteTree needs
+    # KEY_WRITE on the parent handle; NtDeleteKey then removes that opened key.
     $spec=$script:MBComTargets[$Target]
     $base=if($RegistryHive -eq 'HKLM'){[Microsoft.Win32.Registry]::LocalMachine}else{[Microsoft.Win32.Registry]::CurrentUser}
     $rights=[System.Security.AccessControl.RegistryRights]::ReadKey -bor
         [System.Security.AccessControl.RegistryRights]::ReadPermissions -bor
+        [System.Security.AccessControl.RegistryRights]::WriteKey -bor
         [System.Security.AccessControl.RegistryRights]::Delete
     $root=$null
     try {
