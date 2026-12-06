@@ -148,14 +148,22 @@ function Get-MBInstallMutationJournalReport {
     $lines = Get-MBInstallMutationJournalLines -Path $Path -TransactionId $TransactionId -DeviceId $DeviceId
     $header = $lines[0] | ConvertFrom-Json -ErrorAction Stop
     if ($header.Operation -ne 'InstallRollback') { throw 'Mutation journal operation is not InstallRollback.' }
+    $headerParentOperationId = if ($header.PSObject.Properties['ParentOperationId']) { [string]$header.ParentOperationId } else { $null }
+    if (-not [string]::IsNullOrWhiteSpace($headerParentOperationId)) {
+        $parsedParentOperationId = [guid]::Empty
+        if (-not [guid]::TryParse($headerParentOperationId,[ref]$parsedParentOperationId) -or $parsedParentOperationId -eq [guid]::Empty) {
+            throw 'Install mutation journal parent operation identity is malformed.'
+        }
+    }
     $operations = New-Object 'System.Collections.Generic.List[object]'
     $pending = @{}
     for ($index = 1; $index -lt $lines.Count; $index++) {
         $record = $lines[$index] | ConvertFrom-Json -ErrorAction Stop
+        $recordParentOperationId = if ($record.PSObject.Properties['ParentOperationId']) { [string]$record.ParentOperationId } else { $null }
         if ([int]$record.SchemaVersion -ne 1 -or $record.RecordType -ne 'Mutation' -or
             [long]$record.Sequence -ne ($index - 1) -or
             [guid]$record.TransactionId -ne $TransactionId -or [guid]$record.DeviceId -ne $DeviceId -or
-            [string]$record.ParentOperationId -cne [string]$header.ParentOperationId -or
+            $recordParentOperationId -cne $headerParentOperationId -or
             [string]::IsNullOrWhiteSpace([string]$record.Operation) -or
             $record.State -notin @('Intent','Succeeded','Failed')) {
             throw "Mutation journal record $index is malformed or out of sequence."
@@ -178,7 +186,7 @@ function Get-MBInstallMutationJournalReport {
     $pendingItems = @($pending.Values | Sort-Object IntentSequence)
     return [pscustomobject]@{
         Valid=$true; Operation='InstallRollback'; TransactionId=$TransactionId.ToString('D')
-        DeviceId=$DeviceId.ToString('D'); ParentOperationId=[string]$header.ParentOperationId; RecordCount=$lines.Count
+        DeviceId=$DeviceId.ToString('D'); ParentOperationId=$headerParentOperationId; RecordCount=$lines.Count
         CompletedOperations=@($operations.ToArray())
         PendingOperations=$pendingItems
         HasInterruptedOperations=($pendingItems.Count -gt 0)
