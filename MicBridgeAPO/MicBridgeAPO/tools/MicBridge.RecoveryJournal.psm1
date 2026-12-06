@@ -390,7 +390,9 @@ function Invoke-MBRecoveryPlan {
                 continue
             }
             try {
-                Invoke-MBRecoveryStep -Path $Path -StepId $id -ExpectedOperation $ExpectedOperation -ExpectedDeviceId $ExpectedDeviceId -ExpectedStepIds $ExpectedStepIds -ExpectedTransactionId $ExpectedTransactionId -Action $Actions[$id] -Verify $Verifiers[$id]
+                $stepArgs = @{ Path=$Path; StepId=$id; ExpectedOperation=$ExpectedOperation; ExpectedDeviceId=$ExpectedDeviceId; ExpectedStepIds=$ExpectedStepIds; Action=$Actions[$id]; Verify=$Verifiers[$id] }
+                if ($PSBoundParameters.ContainsKey('ExpectedTransactionId')) { $stepArgs.ExpectedTransactionId=$ExpectedTransactionId }
+                Invoke-MBRecoveryStep @stepArgs
             } catch {
                 # Independent steps may proceed; declared dependants are skipped.
                 $failures += [pscustomobject]@{ StepId=$id; Error=$_.Exception.Message }
