@@ -77,7 +77,7 @@ try {
     }
 
     $interrupted = Join-Path $root 'interrupted.jsonl'
-    [IO.File]::Copy($journal,$interrupted)
+    [IO.File]::Copy($transitionJournal,$interrupted)
     $intent = [ordered]@{
         SchemaVersion=1; RecordType='Mutation'; Sequence=([IO.File]::ReadAllLines($interrupted).Count - 1); State='Intent'; Operation='Test.Interrupted'
         TransactionId=$transactionId.ToString('D'); DeviceId=$deviceId.ToString('D')
