@@ -13,10 +13,28 @@ try{
  [IO.File]::WriteAllText($receipt,'{"SchemaVersion":6,"TransactionId":"fixture","OwnershipProven":false}',[Text.UTF8Encoding]::new($false))
  $created=New-MBLocalTransactionSigningKey -KeyName $keyName
  if(-not $created.Created -or -not $created.KeyFileAclVerified){throw 'FAIL: local CNG key creation/ACL verification failed.'}
+ $keyStatus=Get-MBLocalTransactionSigningKeyStatus -KeyName $keyName
+ if(-not $keyStatus.Exists -or -not $keyStatus.KeyFileAclVerified){throw 'FAIL: created machine key could not be reopened and verified.'}
+ $keyHandle=[Security.Cryptography.CngKey]::Open($keyName,[Security.Cryptography.CngProvider]::MicrosoftSoftwareKeyStorageProvider,[Security.Cryptography.CngKeyOpenOptions]::MachineKey)
+ try{$keyUniqueName=[string]$keyHandle.UniqueName}finally{$keyHandle.Dispose()}
+ $keyPath=Join-Path (Join-Path $env:ProgramData 'Microsoft\Crypto\Keys') $keyUniqueName
+ $keyAcl=Get-Acl -LiteralPath $keyPath
+ $keySids=@($keyAcl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]) |
+  Where-Object{$_.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow} |
+  ForEach-Object{$_.IdentityReference.Value} | Sort-Object -Unique)
+ if(($keySids -join ',') -ne 'S-1-5-18,S-1-5-32-544'){throw 'FAIL: machine key ACL is not limited to SYSTEM and Administrators.'}
+ $duplicateKeyRejected=$false
+ try{New-MBLocalTransactionSigningKey -KeyName $keyName|Out-Null}catch{$duplicateKeyRejected=$_.Exception.Message -match 'already exists'}
+ if(-not $duplicateKeyRejected){throw 'FAIL: existing machine key was replaced or accepted as a new key.'}
  $signed=New-MBInstallReceiptDetachedSignature -ReceiptPath $receipt -KeyName $keyName
  if(-not $signed.Created -or $signed.OwnershipProven -or $signed.IsExecutionAuthorized -or $signed.AdministratorResistant){throw 'FAIL: detached signature reported an unsafe trust state.'}
  $valid=Test-MBInstallReceiptDetachedSignature -ReceiptPath $receipt
  if(-not $valid.Valid -or $valid.OwnershipProven -or $valid.IsExecutionAuthorized){throw 'FAIL: detached receipt signature did not verify safely.'}
+ $sidecarAcl=Get-Acl -LiteralPath $sidecar
+ $sidecarSids=@($sidecarAcl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]) |
+  Where-Object{$_.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow} |
+  ForEach-Object{$_.IdentityReference.Value} | Sort-Object -Unique)
+ if(($sidecarSids -join ',') -ne 'S-1-5-18,S-1-5-32-544'){throw 'FAIL: signature sidecar ACL is not limited to SYSTEM and Administrators.'}
  $duplicateRejected=$false
  try{New-MBInstallReceiptDetachedSignature -ReceiptPath $receipt -KeyName $keyName|Out-Null}catch{$duplicateRejected=$_.Exception.Message -match 'already exists'}
  if(-not $duplicateRejected){throw 'FAIL: sidecar creation overwrote existing signature history.'}

@@ -10,16 +10,14 @@ function Set-MBReceiptSignatureSidecarAcl {
  $acl.SetAccessRuleProtection($true,$false)
  $system=New-Object Security.Principal.SecurityIdentifier('S-1-5-18')
  $admins=New-Object Security.Principal.SecurityIdentifier('S-1-5-32-544')
- $user=[Security.Principal.WindowsIdentity]::GetCurrent().User
- if($null -eq $user){throw 'Current Windows user SID is unavailable.'}
- foreach($sid in @($system,$admins,$user)){
+ foreach($sid in @($system,$admins)){
   $rule=New-Object Security.AccessControl.FileSystemAccessRule($sid,[Security.AccessControl.FileSystemRights]::FullControl,[Security.AccessControl.AccessControlType]::Allow)
   [void]$acl.AddAccessRule($rule)
  }
  Set-Acl -LiteralPath $Path -AclObject $acl -ErrorAction Stop
  $actual=Get-Acl -LiteralPath $Path -ErrorAction Stop
  if(-not $actual.AreAccessRulesProtected){throw 'Sidecar ACL inheritance remains enabled.'}
- $allowed=@('S-1-5-18','S-1-5-32-544',$user.Value)|Select-Object -Unique
+ $allowed=@('S-1-5-18','S-1-5-32-544')
  $rules=@($actual.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]))
  foreach($entry in $rules){
   if($entry.IsInherited -or ($entry.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow -and $entry.IdentityReference.Value -notin $allowed)){throw 'Sidecar ACL contains an unexpected principal or inherited rule.'}
@@ -66,8 +64,7 @@ function Test-MBInstallReceiptDetachedSignature {
  if(($parent.Attributes -band [IO.FileAttributes]::ReparsePoint)-ne 0){throw 'Receipt signature parent cannot be a reparse point.'}
  $acl=Get-Acl -LiteralPath $sidecar -ErrorAction Stop
  if(-not $acl.AreAccessRulesProtected){throw 'Receipt signature sidecar ACL is not protected.'}
- $userSid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
- $allowed=@('S-1-5-18','S-1-5-32-544',$userSid)|Select-Object -Unique
+ $allowed=@('S-1-5-18','S-1-5-32-544')
  $rules=@($acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]))
  foreach($entry in $rules){if($entry.IsInherited -or ($entry.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow -and $entry.IdentityReference.Value -notin $allowed)){throw 'Receipt signature sidecar ACL contains an unexpected rule.'}}
  foreach($sid in $allowed){

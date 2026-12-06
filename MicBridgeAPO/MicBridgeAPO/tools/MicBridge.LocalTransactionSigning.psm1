@@ -36,9 +36,7 @@ function Set-MBLocalTransactionKeyAcl {
     $acl.SetAccessRuleProtection($true,$false)
     $system = New-Object Security.Principal.SecurityIdentifier('S-1-5-18')
     $admins = New-Object Security.Principal.SecurityIdentifier('S-1-5-32-544')
-    $currentUser = [Security.Principal.WindowsIdentity]::GetCurrent().User
-    if ($null -eq $currentUser) { throw 'Could not resolve the current Windows user SID for the machine-key ACL.' }
-    foreach ($sid in @($system,$admins,$currentUser)) {
+    foreach ($sid in @($system,$admins)) {
         $rule = New-Object Security.AccessControl.FileSystemAccessRule($sid,
             [Security.AccessControl.FileSystemRights]::FullControl,
             [Security.AccessControl.AccessControlType]::Allow)
@@ -53,9 +51,7 @@ function Test-MBLocalTransactionKeyAcl {
     param([Parameter(Mandatory)][string]$KeyFilePath)
     $acl = Get-Acl -LiteralPath $KeyFilePath -ErrorAction Stop
     if (-not $acl.AreAccessRulesProtected) { throw 'Machine CNG key file still inherits access rules.' }
-    $currentUserSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-    if ([string]::IsNullOrWhiteSpace($currentUserSid)) { throw 'Could not resolve the current Windows user SID for machine-key ACL verification.' }
-    $allowed = @('S-1-5-18','S-1-5-32-544',$currentUserSid) | Select-Object -Unique
+    $allowed = @('S-1-5-18','S-1-5-32-544')
     foreach ($rule in $acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])) {
         if ($rule.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow -and
             $rule.IdentityReference.Value -notin $allowed) {
@@ -75,14 +71,16 @@ function Test-MBLocalTransactionKeyAcl {
 
 function New-MBLocalTransactionSigningKey {
     [CmdletBinding()]
-    param([string]$KeyName = ('MicBridgeAPO.InstallTransaction.' + [guid]::NewGuid().ToString('N')))
+    param([string]$KeyName = 'MicBridgeAPO.InstallTransaction.00000000000000000000000000000000')
     if ($KeyName -notmatch $script:MBLocalKeyNamePattern) { throw 'Local transaction key name is invalid.' }
     $existing = $null
     try {
         $existing = [Security.Cryptography.CngKey]::Open($KeyName,$script:MBLocalKeyProvider,[Security.Cryptography.CngKeyOpenOptions]::MachineKey)
         throw 'Local transaction signing key already exists; refusing to replace it.'
-    } catch {
-        if ($_.Exception.Message -like 'Local transaction signing key already exists*') { throw }
+    } catch [Security.Cryptography.CryptographicException] {
+        # NTE_BAD_KEYSET is the only accepted "not found" result. Other CNG
+        # failures (provider, permissions, corruption) must remain fail-closed.
+        if ($_.Exception.HResult -ne -2146893802) { throw }
     } finally { if ($null -ne $existing) { $existing.Dispose() } }
 
     $creation = New-Object Security.Cryptography.CngKeyCreationParameters
