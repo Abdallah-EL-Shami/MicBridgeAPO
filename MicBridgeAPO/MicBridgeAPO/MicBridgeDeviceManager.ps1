@@ -1197,7 +1197,29 @@ function Refresh-Devices {
     Write-UiLog -Stage 'DeviceDiscovery.Refresh' -Outcome 'ENTER' -Detail 'Enumerating capture endpoints; preserving endpoint selection and matching verification state.'
     $previousVerification = $script:lastVerificationResult
     $previousApplyResult = $script:lastApplyResult
+    # A new enumeration invalidates the visible freshness of the previous
+    # verification until this pass finishes and the selected endpoint is checked
+    # again. Keep the last apply receipt internally, but never display it as a
+    # current confirmation while discovery is in progress.
+    if ($script:selectedIds.Count -eq 1) {
+        $pendingEndpointId = [string]@($script:selectedIds)[0]
+        $pendingName = if ($null -ne $previousVerification -and
+            [string]::Equals([string]$previousVerification.EndpointId,$pendingEndpointId,[StringComparison]::OrdinalIgnoreCase)) {
+            [string]$previousVerification.Name
+        } else { '' }
+        $script:lastVerificationResult = [pscustomobject]@{
+            Status='Verifying'
+            EndpointId=$pendingEndpointId
+            Name=$pendingName
+            Detail='جارٍ تحديث قائمة الأجهزة وإعادة التحقق؛ التأكيد السابق غير معتمد أثناء الفحص.'
+            FailureStage='DeviceDiscovery.Refresh'
+            HResult=0
+        }
+    } else {
+        $script:lastVerificationResult = $null
+    }
     Update-VerificationCard
+    Update-StatusWindow
     $script:cachedDevices = @()
     $refresh.Enabled = $false
     $apply.Enabled = $false
@@ -1240,15 +1262,18 @@ function Refresh-Devices {
                 }
                 $script:lastApplyResult = $previousApplyResult
                 Write-UiLog -Stage 'DeviceDiscovery.Selection' -Outcome 'DISCONNECTED_PRESERVED' -Detail ('Selected endpoint remains remembered but is not active: endpointId="{0}"' -f $selectedEndpointId)
-            } elseif ($null -ne $previousVerification -and
-                [string]::Equals([string]$previousVerification.EndpointId,$selectedEndpointId,[StringComparison]::OrdinalIgnoreCase) -and
-                [string]$previousVerification.Status -eq 'Verified') {
-                $script:lastVerificationResult = $previousVerification
-                $script:lastApplyResult = $previousApplyResult
-                Write-UiLog -Stage 'DeviceDiscovery.Verification' -Outcome 'PRESERVED' -Detail ('Retained successful verification for unchanged active endpointId="{0}"' -f $selectedEndpointId)
             } else {
-                $script:lastVerificationResult = $null
+                $script:lastVerificationResult = [pscustomobject]@{
+                    Status='Verifying'
+                    EndpointId=$selectedEndpointId
+                    Name=$(if ($null -ne $previousVerification -and
+                        [string]::Equals([string]$previousVerification.EndpointId,$selectedEndpointId,[StringComparison]::OrdinalIgnoreCase)) { [string]$previousVerification.Name } else { '' })
+                    Detail='تم العثور على الميكروفون المحدد؛ جارٍ إجراء تحقق جديد قبل عرض أي تأكيد.'
+                    FailureStage='DeviceDiscovery.Reverification'
+                    HResult=0
+                }
                 $script:lastApplyResult = $previousApplyResult
+                Write-UiLog -Stage 'DeviceDiscovery.Verification' -Outcome 'REVERIFY_REQUIRED' -Detail ('Previous verification is not reused after a fresh inventory scan: endpointId="{0}"' -f $selectedEndpointId)
             }
         } else {
             $script:lastVerificationResult = $null
@@ -1475,6 +1500,19 @@ function Refresh-Devices {
     } catch {
         $script:cachedDevices = @()
         $hr = $_.Exception.HResult
+        if ($script:selectedIds.Count -eq 1) {
+            $failedEndpointId = [string]@($script:selectedIds)[0]
+            $script:lastVerificationResult = [pscustomobject]@{
+                Status='EnumerationFailed'
+                EndpointId=$failedEndpointId
+                Name=''
+                Detail=$_.Exception.Message
+                FailureStage='DeviceDiscovery.GetCaptureEndpoints'
+                HResult=$hr
+            }
+        } else {
+            $script:lastVerificationResult = $null
+        }
         Write-UiLog -Stage 'DeviceDiscovery.GetCaptureEndpoints' -Outcome 'FAIL' -Detail ('type={0} HRESULT=0x{1:X8} message="{2}"' -f $_.Exception.GetType().FullName,$hr,$_.Exception.Message)
         $notice.Text = 'تعذر تعداد الأجهزة: ' + $_.Exception.Message
         $countLabel.Text = 'فشل اكتشاف الأجهزة'
