@@ -3,6 +3,17 @@ Set-StrictMode -Version Latest
 $script:MBLocalKeyProvider = [Security.Cryptography.CngProvider]::MicrosoftSoftwareKeyStorageProvider
 $script:MBLocalKeyNamePattern = '^MicBridgeAPO\.InstallTransaction\.[A-Fa-f0-9]{32}$'
 
+function Test-MBLocalTransactionKeyNotFoundException {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][System.Exception]$Exception)
+    $current = $Exception
+    while ($null -ne $current) {
+        if ($current -is [Security.Cryptography.CryptographicException] -and $current.HResult -eq -2146893802) { return $true }
+        $current = $current.InnerException
+    }
+    return $false
+}
+
 function Get-MBLocalTransactionKeyFilePath {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$KeyName)
@@ -77,10 +88,10 @@ function New-MBLocalTransactionSigningKey {
     try {
         $existing = [Security.Cryptography.CngKey]::Open($KeyName,$script:MBLocalKeyProvider,[Security.Cryptography.CngKeyOpenOptions]::MachineKey)
         throw 'Local transaction signing key already exists; refusing to replace it.'
-    } catch [Security.Cryptography.CryptographicException] {
-        # NTE_BAD_KEYSET is the only accepted "not found" result. Other CNG
-        # failures (provider, permissions, corruption) must remain fail-closed.
-        if ($_.Exception.HResult -ne -2146893802) { throw }
+    } catch {
+        # Windows PowerShell may wrap CNG Open failures in MethodInvocationException.
+        # Only nested NTE_BAD_KEYSET is treated as a missing key.
+        if (-not (Test-MBLocalTransactionKeyNotFoundException -Exception $_.Exception)) { throw }
     } finally { if ($null -ne $existing) { $existing.Dispose() } }
 
     $creation = New-Object Security.Cryptography.CngKeyCreationParameters
@@ -119,8 +130,9 @@ function Initialize-MBLocalTransactionSigningKey {
     try {
         $status = Get-MBLocalTransactionSigningKeyStatus -KeyName $KeyName
         return [pscustomobject]@{Created=$false;Exists=$true;KeyName=$status.KeyName;KeySize=$status.KeySize;Algorithm=$status.Algorithm;ExportPolicy=$status.ExportPolicy;KeyFileAclVerified=$status.KeyFileAclVerified;IsReadOnly=$true}
-    } catch [Security.Cryptography.CryptographicException] {
-        if ($_.Exception.HResult -ne -2146893802) { throw }
+    } catch {
+        # Access denied, provider failures and corruption remain fail-closed.
+        if (-not (Test-MBLocalTransactionKeyNotFoundException -Exception $_.Exception)) { throw }
     }
     return New-MBLocalTransactionSigningKey -KeyName $KeyName
 }
