@@ -463,6 +463,17 @@ foreach ($candidate in $receiptCandidates) {
             $journalTransactionId = [guid]::Parse([string]$candidateResult.TransactionId)
             $journalDeviceId = [guid]::Parse([string]$candidateResult.EndpointDeviceId)
             $journalPath = Join-Path $journalDirectory ('install-apply-' + $journalTransactionId.ToString('N') + '.jsonl')
+            if (-not (Test-Path -LiteralPath $journalPath -PathType Leaf)) {
+                throw 'Install mutation journal file is missing or is not a regular file.'
+            }
+            $journalFileItem = Get-Item -LiteralPath $journalPath -Force -ErrorAction Stop
+            if ($journalFileItem.PSIsContainer -or (($journalFileItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+                throw 'Install mutation journal file is a directory or reparse point.'
+            }
+            $expectedJournalName = 'install-apply-' + $journalTransactionId.ToString('N') + '.jsonl'
+            if (-not [string]::Equals([IO.Path]::GetFileName($journalFileItem.FullName),$expectedJournalName,[StringComparison]::OrdinalIgnoreCase)) {
+                throw 'Install mutation journal path does not match its transaction identity.'
+            }
             $actualJournalSha256 = (Get-FileHash -LiteralPath $journalPath -Algorithm SHA256 -ErrorAction Stop).Hash
             if (-not [string]::Equals($actualJournalSha256,[string]$candidateResult.MutationJournalSha256,[StringComparison]::OrdinalIgnoreCase)) {
                 throw 'Install mutation journal digest does not match the machine-bound receipt.'
