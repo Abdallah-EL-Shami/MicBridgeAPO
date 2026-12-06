@@ -394,6 +394,7 @@ $script:suppressSelectionEvents = $false
 $script:cachedDevices = @()
 $script:lastDeviceSnapshotSignature = $null
 $script:lastDeviceWatchActiveIds = $null
+$script:deviceInventoryEstablished = $false
 $script:lastDeviceWatchError = $null
 $script:lastVerificationResult = $null
 $script:lastApplyResult = $null
@@ -1197,6 +1198,7 @@ function Refresh-Devices {
     Write-UiLog -Stage 'DeviceDiscovery.Refresh' -Outcome 'ENTER' -Detail 'Enumerating capture endpoints; preserving endpoint selection and matching verification state.'
     $previousVerification = $script:lastVerificationResult
     $previousApplyResult = $script:lastApplyResult
+    $previousActiveIds = $script:activeIds
     # A new enumeration invalidates the visible freshness of the previous
     # verification until this pass finishes and the selected endpoint is checked
     # again. Keep the last apply receipt internally, but never display it as a
@@ -1241,8 +1243,25 @@ function Refresh-Devices {
         $enumerationSucceeded = $true
         $newAvailable = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
         foreach ($device in $devices) { [void]$newAvailable.Add([string]$device.Id) }
-        $script:activeIds = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
-        foreach ($activeDevice in @($devices | Where-Object { [uint32]$_.State -eq 1 })) { [void]$script:activeIds.Add([string]$activeDevice.Id) }
+        $newActiveIds = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+        foreach ($activeDevice in @($devices | Where-Object { [uint32]$_.State -eq 1 })) { [void]$newActiveIds.Add([string]$activeDevice.Id) }
+        if ($script:deviceInventoryEstablished) {
+            foreach ($previousId in @($previousActiveIds)) {
+                if (-not $newActiveIds.Contains([string]$previousId) -and $script:selectedIds.Contains([string]$previousId)) {
+                    Write-UiLog -Stage 'DeviceDisconnected' -Outcome 'DETECTED' -Detail ('endpointId="{0}" source="device-inventory-refresh" registryChanged=false' -f ([string]$previousId -replace '"','\"'))
+                }
+            }
+            foreach ($currentId in @($newActiveIds)) {
+                if (-not $previousActiveIds.Contains([string]$currentId) -and $script:selectedIds.Contains([string]$currentId)) {
+                    Write-UiLog -Stage 'DeviceReconnected' -Outcome 'DETECTED' -Detail ('endpointId="{0}" source="device-inventory-refresh" registryChanged=false' -f ([string]$currentId -replace '"','\"'))
+                }
+            }
+        }
+        $script:activeIds = $newActiveIds
+        $script:deviceInventoryEstablished = $true
+        # Keep the watcher baseline synchronized even after a manual refresh;
+        # otherwise a later hot-plug can be missed or reported twice.
+        $script:lastDeviceWatchActiveIds = $newActiveIds
         # Refresh is observational: never erase the user's selection merely
         # because an endpoint is temporarily absent or inactive. The same ID is
         # restored to its checkbox when Windows enumerates it again.
@@ -2689,17 +2708,6 @@ $deviceWatchTimer.Add_Tick({
             $script:lastDeviceSnapshotSignature = $signature
             Write-UiLog -Stage 'DeviceWatch.Baseline' -Outcome 'ESTABLISHED' -Detail ('endpointCount={0}; activeCount={1}; registryChanged=false' -f $snapshot.Count,$currentActiveIds.Count)
         } elseif (-not [string]::Equals([string]$script:lastDeviceSnapshotSignature,$signature,[StringComparison]::Ordinal)) {
-            foreach ($previousId in @($script:lastDeviceWatchActiveIds)) {
-                if (-not $currentActiveIds.Contains([string]$previousId) -and $script:selectedIds.Contains([string]$previousId)) {
-                    Write-UiLog -Stage 'DeviceDisconnected' -Outcome 'DETECTED' -Detail ('endpointId="{0}" source="periodic-device-watch" registryChanged=false' -f ([string]$previousId -replace '"','\"'))
-                }
-            }
-            foreach ($currentId in @($currentActiveIds)) {
-                if (-not $script:lastDeviceWatchActiveIds.Contains([string]$currentId) -and $script:selectedIds.Contains([string]$currentId)) {
-                    Write-UiLog -Stage 'DeviceReconnected' -Outcome 'DETECTED' -Detail ('endpointId="{0}" source="periodic-device-watch" registryChanged=false' -f ([string]$currentId -replace '"','\"'))
-                }
-            }
-            $script:lastDeviceWatchActiveIds = $currentActiveIds
             Write-UiLog -Stage 'DeviceWatch.InventoryChanged' -Outcome 'REFRESH' -Detail ('previousSignatureKnown={0} endpointCount={1}' -f ($null -ne $script:lastDeviceSnapshotSignature),$snapshot.Count)
             Refresh-Devices
         }
