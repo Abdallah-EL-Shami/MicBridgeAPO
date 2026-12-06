@@ -27,7 +27,12 @@ function Get-MBInstallMutationJournalLines {
 
 function New-MBInstallMutationJournal {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Path,[Parameter(Mandatory)][guid]$TransactionId,[Parameter(Mandatory)][guid]$DeviceId)
+    param(
+        [Parameter(Mandatory)][string]$Path,
+        [Parameter(Mandatory)][guid]$TransactionId,
+        [Parameter(Mandatory)][guid]$DeviceId,
+        [guid]$ParentOperationId = [guid]::Empty
+    )
     if ($TransactionId -eq [guid]::Empty -or $DeviceId -eq [guid]::Empty) { throw 'Install mutation journal requires non-empty transaction and endpoint identities.' }
     $fullPath = [IO.Path]::GetFullPath($Path)
     $parent = Split-Path -Parent $fullPath
@@ -40,6 +45,7 @@ function New-MBInstallMutationJournal {
         Operation = 'InstallRollback'
         TransactionId = $TransactionId.ToString('D')
         DeviceId = $DeviceId.ToString('D')
+        ParentOperationId = if ($ParentOperationId -ne [guid]::Empty) { $ParentOperationId.ToString('D') } else { $null }
         CreatedUtc = [DateTimeOffset]::Now.ToString('o')
     }
     $bytes = [Text.UTF8Encoding]::new($false).GetBytes((ConvertTo-MBInstallMutationJsonLine -Value ([pscustomobject]$header)))
