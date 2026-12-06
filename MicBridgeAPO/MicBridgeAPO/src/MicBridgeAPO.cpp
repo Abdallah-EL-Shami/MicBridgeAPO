@@ -1405,11 +1405,12 @@ private:
         const bool sendReady = active && m_sendStartup.load(std::memory_order_acquire) == 1;
         // Connection reflects APO/input/send readiness, independently of wet-processing enablement.
         const bool connected = configured && apoReady && inputReady && sendReady;
+        const bool wetProcessing = wetCalls > m_lastStatusWetProcessCalls;
+        m_lastStatusWetProcessCalls = wetCalls;
         const bool wetAvailable = m_wetAvailable.load(std::memory_order_acquire);
         const float wetGain = std::max(0.0f, std::min(1.0f, m_wetGain.load(std::memory_order_acquire)));
         const float dryGain = m_cfg.fallback ? (1.0f - wetGain) : 0.0f;
-        const bool wetFull = wetAvailable && wetGain >= 0.9999f;
-        m_lastStatusWetProcessCalls = wetCalls;
+        const bool wetFull = wetAvailable && wetProcessing && wetGain >= 0.9999f;
         const ULONGLONG rxAgeMs = lastRx == 0 ? ULLONG_MAX : now - lastRx;
         const char* state = !configured ? "DISABLED" :
             (!userEnabled ? "BYPASS" : (!active || !receiving || !inputReady || !wetAvailable
