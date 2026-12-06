@@ -268,7 +268,7 @@ function Test-MBComProductRegistrationState {
             }
         }
         return $true
-    } catch { $script:MBComProductRegistrationStateDiagnostic='Invariant-12'; return $false }
+    } catch { $script:MBComProductRegistrationStateDiagnostic=('Invariant-12: '+$_.Exception.GetType().FullName+': '+$_.Exception.Message); return $false }
     finally {if($root){$root.Dispose()}}
 }
 
