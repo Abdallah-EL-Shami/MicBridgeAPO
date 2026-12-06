@@ -136,6 +136,7 @@ function Invoke-MBInstallFullRollback {
         $device=[guid]$state.DeviceId
         $mutationTransactionId=[guid]$preflight.Journal.TransactionId
         $mutationJournalPath=Join-Path $tx 'full-rollback-mutations.jsonl'
+        $mutationJournalModulePath=Join-Path $PSScriptRoot 'MicBridge.InstallMutationJournal.psm1'
         if(Test-Path -LiteralPath $mutationJournalPath) {
             $mutationReport=Get-MBInstallMutationJournalReport -Path $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device
             if(-not $mutationReport.Valid) { throw 'Full rollback mutation journal integrity validation failed.' }
@@ -159,6 +160,8 @@ function Invoke-MBInstallFullRollback {
         $dllArgs=Get-MBFullRollbackDllArguments -State $state -DataDirectory $data -InstallDirectory $install
 
         $endpointAction={
+            # GetNewClosure creates an isolated dynamic scope; import journal commands there.
+            Import-Module $mutationJournalModulePath -Force -ErrorAction Stop
             [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Intent -Operation 'Registry.EndpointFx.Restore')
             try {
                 Restore-MBEndpointRegistrySnapshot -Snapshot $endpointSnapshot | Out-Null
@@ -173,6 +176,8 @@ function Invoke-MBInstallFullRollback {
         Invoke-MBRecoveryStep -Path $journalPath -StepId 'RestoreEndpointFxValues' -ExpectedOperation InstallRollback -ExpectedDeviceId $device -ExpectedStepIds $stepIds -Action $endpointAction -Verify $endpointVerify
 
         $aclAction={
+            # GetNewClosure creates an isolated dynamic scope; import journal commands there.
+            Import-Module $mutationJournalModulePath -Force -ErrorAction Stop
             if(-not [string]::IsNullOrWhiteSpace([string]$state.FxSddl)) {
                 $operation='RegistryAcl.FxProperties.Restore'
                 [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Intent -Operation $operation)
@@ -207,6 +212,8 @@ function Invoke-MBInstallFullRollback {
         Invoke-MBRecoveryStep -Path $journalPath -StepId 'RestoreEndpointAcl' -ExpectedOperation InstallRollback -ExpectedDeviceId $device -ExpectedStepIds $stepIds -Action $aclAction -Verify $aclVerify
 
         $previousStateAction={
+            # GetNewClosure creates an isolated dynamic scope; import journal commands there.
+            Import-Module $mutationJournalModulePath -Force -ErrorAction Stop
             $operation='COM.CLSID.Restore'
             [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Intent -Operation $operation)
             try {
