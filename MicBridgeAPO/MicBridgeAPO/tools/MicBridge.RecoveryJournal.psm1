@@ -434,7 +434,7 @@ function Protect-MBRecoveryDirectory {
     $check = Get-Acl -LiteralPath $fullPath -ErrorAction Stop
     $adminsSid = 'S-1-5-32-544'
     $systemSid = 'S-1-5-18'
-    $ownerSid = $check.Owner.Translate([Security.Principal.SecurityIdentifier]).Value
+    $ownerSid = ([Security.Principal.NTAccount]$check.Owner).Translate([Security.Principal.SecurityIdentifier]).Value
     $verifiedRules = @($check.Access)
     $allowedSids = @($adminsSid,$systemSid)
     $aclValid = $check.AreAccessRulesProtected -and
