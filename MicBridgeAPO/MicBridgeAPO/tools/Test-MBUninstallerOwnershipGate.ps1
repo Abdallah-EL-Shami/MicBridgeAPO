@@ -64,4 +64,31 @@ if ($preTrust -match '(?im)\b(Start-Process|New-Item|Add-Content|Enter-MBRecover
     throw 'FAIL: uninstaller performs a process launch, file/log creation, or lock acquisition before signed package verification.'
 }
 
+# Exercise the journal verifier with isolated temporary files: a complete
+# transaction must validate, while a post-receipt append must change its digest
+# and make the journal structurally invalid. No machine Registry/ACL is touched.
+$journalModule = Join-Path $PSScriptRoot 'MicBridge.InstallMutationJournal.psm1'
+if (-not (Test-Path -LiteralPath $journalModule -PathType Leaf)) { throw 'FAIL: install mutation journal module is missing.' }
+Import-Module -Name $journalModule -Force -ErrorAction Stop
+$journalTestRoot = Join-Path ([IO.Path]::GetTempPath()) ('MicBridgeJournalGate-' + [guid]::NewGuid().ToString('N'))
+[void](New-Item -ItemType Directory -Path $journalTestRoot -Force)
+try {
+    $testTransactionId = [guid]::NewGuid()
+    $testDeviceId = [guid]::NewGuid()
+    $testJournalPath = Join-Path $journalTestRoot 'install-apply-test.jsonl'
+    [void](New-MBInstallMutationJournal -Path $testJournalPath -TransactionId $testTransactionId -DeviceId $testDeviceId)
+    Write-MBInstallMutationEvent -JournalPath $testJournalPath -TransactionId $testTransactionId -DeviceId $testDeviceId -State Intent -Operation 'Test.RegistryMutation' | Out-Null
+    Write-MBInstallMutationEvent -JournalPath $testJournalPath -TransactionId $testTransactionId -DeviceId $testDeviceId -State Succeeded -Operation 'Test.RegistryMutation' | Out-Null
+    $completeReport = Get-MBInstallMutationJournalReport -Path $testJournalPath -TransactionId $testTransactionId -DeviceId $testDeviceId
+    if (-not $completeReport.Valid -or $completeReport.PendingOperations.Count -ne 0 -or $completeReport.FailedOperations.Count -ne 0 -or $completeReport.CompletedOperations.Count -ne 1) { throw 'FAIL: completed install mutation journal was not accepted by the verifier.' }
+    $receiptBoundDigest = (Get-FileHash -LiteralPath $testJournalPath -Algorithm SHA256 -ErrorAction Stop).Hash
+    [IO.File]::AppendAllText($testJournalPath,[Environment]::NewLine,([Text.UTF8Encoding]::new($false)))
+    $modifiedDigest = (Get-FileHash -LiteralPath $testJournalPath -Algorithm SHA256 -ErrorAction Stop).Hash
+    if ([string]::Equals($receiptBoundDigest,$modifiedDigest,[StringComparison]::OrdinalIgnoreCase)) { throw 'FAIL: mutation journal digest did not change after modification.' }
+    $modifiedJournalRejected = $false
+    try { [void](Get-MBInstallMutationJournalReport -Path $testJournalPath -TransactionId $testTransactionId -DeviceId $testDeviceId) } catch { $modifiedJournalRejected = $true }
+    if (-not $modifiedJournalRejected) { throw 'FAIL: structurally modified mutation journal was accepted.' }
+} finally {
+    Remove-Item -LiteralPath $journalTestRoot -Recurse -Force -ErrorAction SilentlyContinue
+}
 Write-Host 'PASS: uninstaller parses and refuses to proceed before journal or system mutation unless independent ownership evidence is explicitly Proven.'
