@@ -96,6 +96,12 @@ function Write-MBInstallMutationEvent {
         # Validate the target and its parent before creating the lock file.
         $lines = Get-MBInstallMutationJournalLines -Path $fullPath -TransactionId $TransactionId -DeviceId $DeviceId
         $lockPath = $fullPath + '.lock'
+        if (Test-Path -LiteralPath $lockPath) {
+            $lockItem = Get-Item -LiteralPath $lockPath -Force -ErrorAction Stop
+            if ($lockItem.PSIsContainer -or (($lockItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+                throw 'Install mutation journal writer lock must be a regular non-reparse file.'
+            }
+        }
         $lockStream = New-Object IO.FileStream($lockPath,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None,1,[IO.FileOptions]::WriteThrough)
         # Re-read after acquiring the writer lock; another writer may have
         # completed between the initial path validation and lock acquisition.
@@ -130,6 +136,7 @@ function Write-MBInstallMutationEvent {
             Detail = (($Detail -replace '[\r\n\t]+',' ').Trim())
         }
         $bytes = [Text.UTF8Encoding]::new($false).GetBytes((ConvertTo-MBInstallMutationJsonLine -Value ([pscustomobject]$record)))
+        $stream = New-Object IO.FileStream($fullPath,[IO.FileMode]::Append,[IO.FileAccess]::Write,[IO.FileShare]::Read,4096,[IO.FileOptions]::WriteThrough)
         $stream.Write($bytes,0,$bytes.Length)
         $stream.Flush($true)
         [pscustomobject]@{ Sequence=$sequence; State=$State; Operation=$Operation; Durable=$true }
