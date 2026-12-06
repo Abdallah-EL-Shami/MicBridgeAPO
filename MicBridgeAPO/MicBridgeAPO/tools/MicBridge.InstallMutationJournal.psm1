@@ -102,7 +102,21 @@ function Write-MBInstallMutationEvent {
                 throw 'Install mutation journal writer lock must be a regular non-reparse file.'
             }
         }
-        $lockStream = New-Object IO.FileStream($lockPath,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None,1,[IO.FileOptions]::WriteThrough)
+        # FileShare.None rejects a competing opener immediately; retry only
+        # Windows sharing/lock violations so concurrent writers are serialized
+        # instead of spuriously failing. Other I/O errors remain fail-closed.
+        $lockDeadlineUtc = [DateTime]::UtcNow.AddSeconds(10)
+        while ($null -eq $lockStream) {
+            try {
+                $lockStream = New-Object IO.FileStream($lockPath,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None,1,[IO.FileOptions]::WriteThrough)
+            } catch [IO.IOException] {
+                $lockErrorCode = $_.Exception.HResult -band 0xFFFF
+                if ($lockErrorCode -notin @(32,33) -or [DateTime]::UtcNow -ge $lockDeadlineUtc) {
+                    throw
+                }
+                Start-Sleep -Milliseconds 25
+            }
+        }
         # Re-read after acquiring the writer lock; another writer may have
         # completed between the initial path validation and lock acquisition.
         $lines = Get-MBInstallMutationJournalLines -Path $fullPath -TransactionId $TransactionId -DeviceId $DeviceId
