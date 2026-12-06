@@ -21,9 +21,35 @@ foreach ($required in @('$parentItem.Attributes -band [IO.FileAttributes]::Repar
     if (-not $protectSource.Contains($required)) { throw "FAIL: recovery directory protection is missing reparse-point validation: $required" }
 }
 
+# Static contract for the final ACL verification: owner and the complete
+# explicit ACE set must be constrained to Administrators and SYSTEM.
+foreach ($required in @('$verifiedRules.Count -eq 2','$ownerSid -eq $adminsSid','$ruleSid -notin $allowedSids','$rule.AccessControlType -ne [Security.AccessControl.AccessControlType]::Allow','$rule.FileSystemRights -ne [Security.AccessControl.FileSystemRights]::FullControl','$rule.IsInherited')) {
+    if (-not $protectSource.Contains($required)) { throw "FAIL: recovery ACL verification is missing required restriction: $required" }
+}
+
 $tempRoot = Join-Path ([IO.Path]::GetTempPath()) ('MicBridgeRecoveryTest-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $tempRoot | Out-Null
 try {
+    if ($env:OS -eq 'Windows_NT') {
+        $protectedPath = Join-Path $tempRoot 'ProtectedRecovery'
+        Protect-MBRecoveryDirectory -Path $protectedPath | Out-Null
+        $protectedAcl = Get-Acl -LiteralPath $protectedPath -ErrorAction Stop
+        $protectedOwner = $protectedAcl.Owner.Translate([Security.Principal.SecurityIdentifier]).Value
+        $protectedRules = @($protectedAcl.Access)
+        $protectedSids = @($protectedRules | ForEach-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } | Sort-Object -Unique)
+        if (-not $protectedAcl.AreAccessRulesProtected -or $protectedOwner -ne 'S-1-5-32-544' -or
+            $protectedRules.Count -ne 2 -or ($protectedSids -join ',') -ne 'S-1-5-18,S-1-5-32-544') {
+            throw 'FAIL: protected recovery directory did not retain the exact Administrators/SYSTEM ACL.'
+        }
+        foreach ($rule in $protectedRules) {
+            if ($rule.AccessControlType -ne [Security.AccessControl.AccessControlType]::Allow -or
+                $rule.FileSystemRights -ne [Security.AccessControl.FileSystemRights]::FullControl -or
+                $rule.IsInherited) {
+                throw 'FAIL: protected recovery directory contains an unexpected access rule.'
+            }
+        }
+    }
+
     $journalPath = Join-Path $tempRoot 'recovery.json'
     $device = [guid]::NewGuid()
     $journal = New-MBRecoveryJournal -Path $journalPath -Operation Uninstall -DeviceId $device -StepIds @('RestoreEndpointValues','RestoreEndpointAcl','RestoreCom')
