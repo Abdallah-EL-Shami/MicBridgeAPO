@@ -757,7 +757,13 @@ $apoRegistrationPath = "HKLM:\SOFTWARE\Classes\AudioEngine\AudioProcessingObject
 $comRegistrationPath = "HKLM:\SOFTWARE\Classes\CLSID\$clsid"
 # The journal was created before endpoint ACL restoration; COM steps continue the same plan.
 Invoke-MBRecoveryStep -Path $uninstallJournal -StepId 'RestoreAudioEngineApo' -ExpectedOperation Uninstall -ExpectedDeviceId $parsedDeviceId -ExpectedStepIds $uninstallStepIds -Action {
-    if (Test-Path -LiteralPath $apoRegistrationPath) { Remove-Item -LiteralPath $apoRegistrationPath -Recurse -Force -ErrorAction Stop }
+    if (Test-Path -LiteralPath $apoRegistrationPath) {
+        if (-not (Test-MBComProductRegistrationState -Target AudioEngineAPO -InstallDirectory $installDir -RegistryHive HKLM)) {
+            $diagnostic = Get-MBComProductRegistrationStateDiagnostic
+            throw "AudioEngine APO registration changed after preflight; preserving it. $diagnostic"
+        }
+        Remove-Item -LiteralPath $apoRegistrationPath -Recurse -Force -ErrorAction Stop
+    }
     if ($b.PrevApoRegistrationExists) {
         & reg.exe import ([string]$b.PrevApoRegistrationFile) | Out-Null
         if ($LASTEXITCODE -ne 0) { throw 'Failed to restore the original AudioEngine APO registration.' }
@@ -768,7 +774,13 @@ Invoke-MBRecoveryStep -Path $uninstallJournal -StepId 'RestoreAudioEngineApo' -E
 
 Write-UninstallLog 'INFO' 'AudioEngine APO registration restoration completed and verified.'
 Invoke-MBRecoveryStep -Path $uninstallJournal -StepId 'RestoreComClsid' -ExpectedOperation Uninstall -ExpectedDeviceId $parsedDeviceId -ExpectedStepIds $uninstallStepIds -Action {
-    if (Test-Path -LiteralPath $comRegistrationPath) { Remove-Item -LiteralPath $comRegistrationPath -Recurse -Force -ErrorAction Stop }
+    if (Test-Path -LiteralPath $comRegistrationPath) {
+        if (-not (Test-MBComProductRegistrationState -Target CLSID -InstallDirectory $installDir -RegistryHive HKLM)) {
+            $diagnostic = Get-MBComProductRegistrationStateDiagnostic
+            throw "COM CLSID registration changed after preflight; preserving it. $diagnostic"
+        }
+        Remove-Item -LiteralPath $comRegistrationPath -Recurse -Force -ErrorAction Stop
+    }
     if ($b.PrevClsidRegistrationExists) {
         & reg.exe import ([string]$b.PrevClsidRegistrationFile) | Out-Null
         if ($LASTEXITCODE -ne 0) { throw 'Failed to restore the original COM CLSID registration.' }
