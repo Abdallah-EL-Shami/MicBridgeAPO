@@ -1,5 +1,12 @@
 Set-StrictMode -Version Latest
 
+# RegistryRights is defined in Microsoft.Win32.Registry on modern .NET.
+# Load it explicitly because PowerShell 7 does not guarantee this assembly
+# is loaded before the read-only COM preflight resolves the enum type.
+if (-not ('Microsoft.Win32.RegistryRights' -as [type])) {
+    Add-Type -AssemblyName Microsoft.Win32.Registry -ErrorAction Stop
+}
+
 $script:MBComClsid = '{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}'
 $script:MBComTargets = @{
     CLSID = [pscustomobject]@{ RelativeKey="SOFTWARE\Classes\CLSID\$($script:MBComClsid)"; SnapshotName='clsid.reg'; ExistsField='ClsidRegExisted'; BackupField='ClsidRegBackup'; HashField='ClsidRegSha256' }
