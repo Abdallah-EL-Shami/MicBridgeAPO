@@ -39,6 +39,37 @@ try {
         throw 'Failed mutation did not preserve both intent and failure outcome.'
     }
 
+    $report = Get-MBInstallMutationJournalReport -Path $journal -TransactionId $transactionId -DeviceId $deviceId
+    if (-not $report.Valid -or $report.HasInterruptedOperations -or $report.CompletedOperations.Count -ne 2 -or
+        $report.FailedOperations.Count -ne 1 -or $report.FailedOperations[0].Operation -ne 'Test.Registry.Failure') {
+        throw 'Mutation journal diagnostic report did not classify completed and failed operations correctly.'
+    }
+
+    $interrupted = Join-Path $root 'interrupted.jsonl'
+    [IO.File]::Copy($journal,$interrupted)
+    $intent = [ordered]@{
+        SchemaVersion=1; RecordType='Mutation'; Sequence=5; State='Intent'; Operation='Test.Interrupted'
+        TransactionId=$transactionId.ToString('D'); DeviceId=$deviceId.ToString('D')
+        Timestamp=[DateTimeOffset]::Now.ToString('o'); Detail=''
+    }
+    [IO.File]::AppendAllText($interrupted,(ConvertTo-Json -InputObject ([pscustomobject]$intent) -Compress) + [char]10,[Text.UTF8Encoding]::new($false))
+    $interruptedReport = Get-MBInstallMutationJournalReport -Path $interrupted -TransactionId $transactionId -DeviceId $deviceId
+    if (-not $interruptedReport.HasInterruptedOperations -or $interruptedReport.PendingOperations.Count -ne 1 -or
+        $interruptedReport.PendingOperations[0].Operation -ne 'Test.Interrupted') {
+        throw 'Diagnostic report failed to identify an operation interrupted after Intent.'
+    }
+
+    $badSequence = Join-Path $root 'bad-sequence.jsonl'
+    [IO.File]::Copy($journal,$badSequence)
+    $badLines = [IO.File]::ReadAllLines($badSequence)
+    $badRecord = $badLines[1] | ConvertFrom-Json
+    $badRecord.Sequence = 99
+    $badLines[1] = ConvertTo-Json -InputObject $badRecord -Compress
+    [IO.File]::WriteAllLines($badSequence,$badLines,[Text.UTF8Encoding]::new($false))
+    $sequenceRejected = $false
+    try { Get-MBInstallMutationJournalReport -Path $badSequence -TransactionId $transactionId -DeviceId $deviceId | Out-Null } catch { $sequenceRejected = $true }
+    if (-not $sequenceRejected) { throw 'Diagnostic report accepted a non-sequential event stream.' }
+
     $wrongIdentityRejected = $false
     try {
         Write-MBInstallMutationEvent -JournalPath $journal -TransactionId ([guid]::NewGuid()) -DeviceId $deviceId -State Intent -Operation 'Wrong.Identity' | Out-Null
@@ -53,7 +84,7 @@ try {
     } catch { $truncatedRejected = $true }
     if (-not $truncatedRejected) { throw 'Mutation journal accepted a truncated record stream.' }
 
-    Write-Host 'PASS: durable mutation intent precedes action; success/failure events, identity binding, and truncated-tail rejection verified.'
+    Write-Host 'PASS: durable intent, outcomes, identity, interrupted-operation diagnosis, sequence validation, and truncated-tail rejection verified.'
 } finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
 }
