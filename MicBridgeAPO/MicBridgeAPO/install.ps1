@@ -403,10 +403,11 @@ try {
     foreach ($requiredModule in @($localSigningModule,$receiptSignatureModule,$receiptModule)) {
         if (-not (Test-Path -LiteralPath $requiredModule -PathType Leaf)) { throw "Required local receipt-signing module is missing: $requiredModule" }
     }
-    Import-Module -Name $receiptSignatureModule -Force -ErrorAction Stop
     Import-Module -Name $receiptModule -Force -ErrorAction Stop
     Import-Module -Name $localSigningModule -Force -ErrorAction Stop
+    Import-Module -Name $receiptSignatureModule -Force -ErrorAction Stop
     if (-not (Get-Command -Name 'Initialize-MBLocalTransactionSigningKey' -ErrorAction SilentlyContinue)) { throw 'Local transaction signing key initializer was not exported into the installer scope.' }
+    if (-not (Get-Command -Name 'New-MBInstallReceiptDetachedSignature' -ErrorAction SilentlyContinue)) { throw 'Receipt detached-signature command was not exported into the installer scope.' }
     Initialize-MBLocalTransactionSigningKey | Out-Null
     Write-EarlyInstallLog 'INFO' 'Machine-local transaction signing key is available and its restricted ACL has been verified before installation mutations.'
     $fileLifecycleModule = Join-Path $PSScriptRoot 'tools\MicBridge.InstallerFileLifecycle.psm1'

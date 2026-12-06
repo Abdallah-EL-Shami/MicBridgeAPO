@@ -1,9 +1,10 @@
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
-Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallReceiptSignature.psm1') -Force -ErrorAction Stop
 Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallTransactionReceipt.psm1') -Force -ErrorAction Stop
 Import-Module (Join-Path $PSScriptRoot 'MicBridge.LocalTransactionSigning.psm1') -Force -ErrorAction Stop
+Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallReceiptSignature.psm1') -Force -ErrorAction Stop
 if (-not (Get-Command -Name 'Initialize-MBLocalTransactionSigningKey' -ErrorAction SilentlyContinue)) { throw 'Local transaction signing key initializer was not exported into the test scope.' }
+if (-not (Get-Command -Name 'New-MBInstallReceiptDetachedSignature' -ErrorAction SilentlyContinue)) { throw 'Receipt detached-signature command was not exported into the test scope.' }
 
 $root=Join-Path ([IO.Path]::GetTempPath()) ('MicBridgeReceipt-' + [guid]::NewGuid().ToString('N'))
 $install=Join-Path $root 'install'
