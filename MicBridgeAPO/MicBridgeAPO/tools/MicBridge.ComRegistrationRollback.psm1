@@ -1,11 +1,5 @@
 Set-StrictMode -Version Latest
 
-# RegistryRights is defined in Microsoft.Win32.Registry on modern .NET.
-# Load it explicitly because PowerShell 7 does not guarantee this assembly
-# is loaded before the read-only COM preflight resolves the enum type.
-if (-not ('Microsoft.Win32.RegistryRights' -as [type])) {
-    Add-Type -AssemblyName Microsoft.Win32.Registry -ErrorAction Stop
-}
 
 $script:MBComClsid = '{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}'
 $script:MBComTargets = @{
@@ -237,7 +231,7 @@ function Test-MBComProductRegistrationState {
     $root=$null
     $script:MBComProductRegistrationStateDiagnostic='Starting'
     try {
-        $readRights=[Microsoft.Win32.RegistryRights]::ReadKey -bor [Microsoft.Win32.RegistryRights]::ReadPermissions
+        $readRights=[System.Security.AccessControl.RegistryRights]::ReadKey -bor [System.Security.AccessControl.RegistryRights]::ReadPermissions
         $root=$base.OpenSubKey($relative,[Microsoft.Win32.RegistryKeyPermissionCheck]::ReadSubTree,$readRights)
         if(-not $root){$script:MBComProductRegistrationStateDiagnostic='Invariant-1'; return $false}
         foreach($expected in $expectedKeys){
