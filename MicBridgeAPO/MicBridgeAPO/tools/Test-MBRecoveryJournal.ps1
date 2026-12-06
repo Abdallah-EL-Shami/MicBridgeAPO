@@ -296,7 +296,7 @@ Invoke-MBRecoveryStep -Path $JournalPath -StepId 'RestoreEndpointValues' -Action
     # Each child dies after its external effect but before the journal can mark Completed.
     $cleanupChildPath = Join-Path $tempRoot 'cleanup-crash-child.ps1'
     $cleanupChildSource = @'
-param([string]$ModulePath,[string]$JournalPath,[string]$StatePath,[string]$StepId,[string]$Mode,[string]$DeviceId)
+param([string]$ModulePath,[string]$JournalPath,[string]$StatePath,[string]$StepId,[string]$Mode,[string]$DeviceId,[string]$TransactionId)
 $ErrorActionPreference = 'Stop'
 Import-Module -Name $ModulePath -Force
 $action = {
@@ -314,7 +314,7 @@ $verify = {
         'RemoveInstallDirectory' { -not (Test-Path -LiteralPath $StatePath) }
     }
 }
-Invoke-MBRecoveryStep -Path $JournalPath -StepId $StepId -ExpectedOperation Uninstall -ExpectedDeviceId ([guid]$DeviceId) -ExpectedStepIds @($StepId) -Action $action -Verify $verify
+Invoke-MBRecoveryStep -Path $JournalPath -StepId $StepId -ExpectedOperation Uninstall -ExpectedDeviceId ([guid]$DeviceId) -ExpectedStepIds @($StepId) -ExpectedTransactionId ([guid]$TransactionId) -Action $action -Verify $verify
 '@
     [IO.File]::WriteAllText($cleanupChildPath,$cleanupChildSource,(New-Object Text.UTF8Encoding($false)))
     foreach ($cleanupMode in @('RemoveDesktopShortcut','RestartAudioService','RemoveInstallDirectory')) {
@@ -326,10 +326,16 @@ Invoke-MBRecoveryStep -Path $JournalPath -StepId $StepId -ExpectedOperation Unin
             [IO.File]::WriteAllText($cleanupStatePath,'original')
         }
         $cleanupJournalPath = Join-Path $tempRoot ($cleanupMode + '.json')
-        New-MBRecoveryJournal -Path $cleanupJournalPath -Operation Uninstall -DeviceId $device -StepIds @($cleanupMode) | Out-Null
-        $child = Start-Process -FilePath $powershell -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',$cleanupChildPath,$modulePath,$cleanupJournalPath,$cleanupStatePath,$cleanupMode,$cleanupMode,$device.ToString()) -Wait -PassThru
+        $cleanupJournal = New-MBRecoveryJournal -Path $cleanupJournalPath -Operation Uninstall -DeviceId $device -StepIds @($cleanupMode)
+        $mismatchActionRan = $false
+        try {
+            Invoke-MBRecoveryStep -Path $cleanupJournalPath -StepId $cleanupMode -ExpectedOperation Uninstall -ExpectedDeviceId $device -ExpectedStepIds @($cleanupMode) -ExpectedTransactionId ([guid]::NewGuid()) -Action { $script:mismatchActionRan = $true } -Verify { $false }
+            throw 'FAIL: cleanup step accepted a mismatched transaction identity'
+        } catch { if ($_.Exception.Message -eq 'FAIL: cleanup step accepted a mismatched transaction identity') { throw } }
+        if ($mismatchActionRan) { throw 'FAIL: cleanup action ran for a mismatched transaction identity' }
+        $child = Start-Process -FilePath $powershell -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',$cleanupChildPath,$modulePath,$cleanupJournalPath,$cleanupStatePath,$cleanupMode,$cleanupMode,$device.ToString(),([guid]$cleanupJournal.TransactionId).ToString()) -Wait -PassThru
         if ($child.ExitCode -eq 0) { throw "FAIL: $cleanupMode crash child exited successfully" }
-        $crashedJournal = Read-MBRecoveryJournal -Path $cleanupJournalPath -ExpectedOperation Uninstall -ExpectedDeviceId $device -ExpectedStepIds @($cleanupMode)
+        $crashedJournal = Read-MBRecoveryJournal -Path $cleanupJournalPath -ExpectedOperation Uninstall -ExpectedDeviceId $device -ExpectedStepIds @($cleanupMode) -ExpectedTransactionId ([guid]$cleanupJournal.TransactionId)
         if ($crashedJournal.Steps[0].State -ne 'Running') { throw "FAIL: $cleanupMode interruption did not persist Running state" }
         $resumeAction = { throw "Action must not repeat after $cleanupMode effect was observed" }
         $resumeVerify = switch ($cleanupMode) {
@@ -337,8 +343,8 @@ Invoke-MBRecoveryStep -Path $JournalPath -StepId $StepId -ExpectedOperation Unin
             'RestartAudioService' { { (Test-Path -LiteralPath $cleanupStatePath -PathType Leaf) -and ([IO.File]::ReadAllText($cleanupStatePath) -eq 'restarted') } }
             'RemoveInstallDirectory' { { -not (Test-Path -LiteralPath $cleanupStatePath) } }
         }
-        Invoke-MBRecoveryStep -Path $cleanupJournalPath -StepId $cleanupMode -ExpectedOperation Uninstall -ExpectedDeviceId $device -ExpectedStepIds @($cleanupMode) -Action $resumeAction -Verify $resumeVerify
-        $resumedJournal = Read-MBRecoveryJournal -Path $cleanupJournalPath -ExpectedOperation Uninstall -ExpectedDeviceId $device -ExpectedStepIds @($cleanupMode)
+        Invoke-MBRecoveryStep -Path $cleanupJournalPath -StepId $cleanupMode -ExpectedOperation Uninstall -ExpectedDeviceId $device -ExpectedStepIds @($cleanupMode) -ExpectedTransactionId ([guid]$cleanupJournal.TransactionId) -Action $resumeAction -Verify $resumeVerify
+        $resumedJournal = Read-MBRecoveryJournal -Path $cleanupJournalPath -ExpectedOperation Uninstall -ExpectedDeviceId $device -ExpectedStepIds @($cleanupMode) -ExpectedTransactionId ([guid]$cleanupJournal.TransactionId)
         if ($resumedJournal.Steps[0].State -ne 'Completed' -or $resumedJournal.Steps[0].Attempts -ne 1) {
             throw "FAIL: $cleanupMode was not resumed without repeating its completed external effect"
         }
