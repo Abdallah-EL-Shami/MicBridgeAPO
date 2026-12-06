@@ -158,6 +158,9 @@ Invoke-MBRecoveryStep -Path $Journal -StepId 'RestoreComCLSID' -ExpectedOperatio
     }
     $ownedApo=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($apoSub,$true)
     try {
+        # Preserve the exact inherited ACL so the negative test leaves no
+        # explicit-rule residue that would invalidate the subsequent baseline.
+        $originalApoAcl=$ownedApo.GetAccessControl([Security.AccessControl.AccessControlSections]::Access)
         $acl=$ownedApo.GetAccessControl([Security.AccessControl.AccessControlSections]::Access)
         $acl.SetAccessRuleProtection($true,$true)
         $ownedApo.SetAccessControl($acl)
@@ -167,10 +170,11 @@ Invoke-MBRecoveryStep -Path $Journal -StepId 'RestoreComCLSID' -ExpectedOperatio
     }
     $ownedApo=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($apoSub,$true)
     try {
-        $acl=$ownedApo.GetAccessControl([Security.AccessControl.AccessControlSections]::Access)
-        $acl.SetAccessRuleProtection($false,$true)
-        $ownedApo.SetAccessControl($acl)
+        $ownedApo.SetAccessControl($originalApoAcl)
     } finally {$ownedApo.Dispose()}
+    if(-not (Test-MBComProductRegistrationState -Target AudioEngineAPO -InstallDirectory $install -RegistryHive HKCU)) {
+        throw 'FAIL: original HKCU fixture ACL was not restored after the negative ACL test.'
+    }
     $ownedApo=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($apoSub,$true)
     try {$ownedApo.SetValue('ThirdPartyValue','preserve-me',[Microsoft.Win32.RegistryValueKind]::String)} finally {$ownedApo.Dispose()}
     if(Test-MBComProductRegistrationState -Target AudioEngineAPO -InstallDirectory $install -RegistryHive HKCU) {
