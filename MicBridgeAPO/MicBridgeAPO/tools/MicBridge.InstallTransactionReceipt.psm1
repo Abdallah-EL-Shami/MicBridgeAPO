@@ -31,14 +31,33 @@ function Set-MBReceiptRestrictedAcl {
     $acl.SetAccessRuleProtection($true,$false)
     $system = New-Object Security.Principal.SecurityIdentifier('S-1-5-18')
     $admins = New-Object Security.Principal.SecurityIdentifier('S-1-5-32-544')
-    $current = [Security.Principal.WindowsIdentity]::GetCurrent().User
-    foreach ($sid in @($system,$admins,$current)) {
+    foreach ($sid in @($system,$admins)) {
         $rule = New-Object Security.AccessControl.FileSystemAccessRule($sid,
             [Security.AccessControl.FileSystemRights]::FullControl,
             [Security.AccessControl.AccessControlType]::Allow)
         [void]$acl.AddAccessRule($rule)
     }
     Set-Acl -LiteralPath $Path -AclObject $acl -ErrorAction Stop
+    $actual = Get-Acl -LiteralPath $Path -ErrorAction Stop
+    if (-not $actual.AreAccessRulesProtected) { throw 'Receipt ACL inheritance remains enabled.' }
+    $allowed = @('S-1-5-18','S-1-5-32-544')
+    $rules = @($actual.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]))
+    foreach ($entry in $rules) {
+        if ($entry.IsInherited -or $entry.IdentityReference.Value -notin $allowed -or
+            $entry.AccessControlType -ne [Security.AccessControl.AccessControlType]::Allow) {
+            throw 'Receipt ACL contains an unexpected principal, inherited rule, or deny rule.'
+        }
+    }
+    foreach ($sid in $allowed) {
+        $match = @($rules | Where-Object {
+            $_.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow -and
+            $_.IdentityReference.Value -eq $sid
+        })
+        if ($match.Count -ne 1 -or
+            (($match[0].FileSystemRights -band [Security.AccessControl.FileSystemRights]::FullControl) -ne [Security.AccessControl.FileSystemRights]::FullControl)) {
+            throw ('Receipt ACL is missing a required FullControl rule: ' + $sid)
+        }
+    }
 }
 
 function New-MBInstallTransactionReceipt {

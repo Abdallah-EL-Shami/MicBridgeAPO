@@ -6,6 +6,30 @@ Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallReceiptSignature.psm1')
 if (-not (Get-Command -Name 'Initialize-MBLocalTransactionSigningKey' -ErrorAction SilentlyContinue)) { throw 'Local transaction signing key initializer was not exported into the test scope.' }
 if (-not (Get-Command -Name 'New-MBInstallReceiptDetachedSignature' -ErrorAction SilentlyContinue)) { throw 'Receipt detached-signature command was not exported into the test scope.' }
 
+function Test-ReceiptRestrictedAcl {
+    param([Parameter(Mandatory)][string]$Path)
+    $acl = Get-Acl -LiteralPath $Path -ErrorAction Stop
+    if (-not $acl.AreAccessRulesProtected) { throw "FAIL: receipt-related ACL inherits permissions: $Path" }
+    $allowed = @('S-1-5-18','S-1-5-32-544')
+    $rules = @($acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]))
+    foreach ($entry in $rules) {
+        if ($entry.IsInherited -or $entry.IdentityReference.Value -notin $allowed -or
+            $entry.AccessControlType -ne [Security.AccessControl.AccessControlType]::Allow) {
+            throw "FAIL: receipt-related ACL contains an unexpected rule: $Path"
+        }
+    }
+    foreach ($sid in $allowed) {
+        $match = @($rules | Where-Object {
+            $_.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow -and
+            $_.IdentityReference.Value -eq $sid
+        })
+        if ($match.Count -ne 1 -or
+            (($match[0].FileSystemRights -band [Security.AccessControl.FileSystemRights]::FullControl) -ne [Security.AccessControl.FileSystemRights]::FullControl)) {
+            throw "FAIL: receipt-related ACL is missing a required principal: $Path"
+        }
+    }
+}
+
 $root=Join-Path ([IO.Path]::GetTempPath()) ('MicBridgeReceipt-' + [guid]::NewGuid().ToString('N'))
 $install=Join-Path $root 'install'
 $data=Join-Path $root 'data'
@@ -32,6 +56,7 @@ try {
     [IO.File]::WriteAllText($mutationJournal,"{`"RecordType`":`"Header`"}`n")
     $mutationJournalHash=(Get-FileHash -LiteralPath $mutationJournal -Algorithm SHA256).Hash
     $created=New-MBInstallTransactionReceipt -ReceiptPath $receipt -InstallRoot $install -ProductVersion '0.0.0-ci' -ReleaseManifestSha256 ('A'*64) -SignerThumbprint '29BAC42BFC53F2586559A9B95D1FEEB658E8891A' -TransactionId $installTransactionId -ReleaseManifestTransactionId $manifestTransactionId -CompositeBaselineEvidenceSha256 $compositeHash -EndpointStateEvidenceSha256 $endpointStateHash -PostInstallStateEvidenceSha256 $postInstallStateHash -EndpointDeviceId $endpointDeviceId -MutationJournalSha256 $mutationJournalHash -InstalledFiles @(@{RelativePath='MicBridgeAPO.dll';Sha256=$hash})
+    Test-ReceiptRestrictedAcl -Path $receipt
     if (-not $created.Created -or $created.TransactionId -ne $installTransactionId.ToString() -or $created.ReleaseManifestTransactionId -ne $manifestTransactionId.ToString() -or $created.InstalledFileCount -ne 1 -or $created.OwnershipProven -or $created.ComOwnershipProven -or $created.IsExecutionAuthorized) { throw 'FAIL: receipt creation returned invalid or unsafe capability flags.' }
     $verified=Test-MBInstallTransactionReceipt -ReceiptPath $receipt -VerifyInstalledFiles
     if ($verified.ReceiptSchemaVersion -ne 6 -or $verified.CompositeBaselineEvidenceSha256 -ne $compositeHash -or $verified.EndpointStateEvidenceSha256 -ne $endpointStateHash -or $verified.PostInstallStateEvidenceSha256 -ne $postInstallStateHash -or $verified.EndpointDeviceId -ne $endpointDeviceId.ToString('D') -or $verified.MutationJournalSha256 -ne $mutationJournalHash) { throw 'FAIL: receipt did not authenticate the endpoint identity and mutation journal binding.' }
@@ -45,6 +70,8 @@ try {
     $signedTransactionId=[guid]::NewGuid()
     $signedCreated=New-MBInstallTransactionReceipt -ReceiptPath $signedReceipt -InstallRoot $install -ProductVersion '0.0.0-ci' -ReleaseManifestSha256 ('E'*64) -SignerThumbprint '29BAC42BFC53F2586559A9B95D1FEEB658E8891A' -TransactionId $signedTransactionId -ReleaseManifestTransactionId ([guid]::NewGuid()) -EndpointDeviceId $endpointDeviceId -MutationJournalSha256 $mutationJournalHash -RequireDetachedSignature -InstalledFiles @(@{RelativePath='MicBridgeAPO.dll';Sha256=$hash})
     New-MBInstallReceiptDetachedSignature -ReceiptPath $signedReceipt -KeyName $keyName | Out-Null
+    Test-ReceiptRestrictedAcl -Path $signedReceipt
+    Test-ReceiptRestrictedAcl -Path ($signedReceipt + '.localsig.json')
     $signedVerified=Test-MBInstallTransactionReceipt -ReceiptPath $signedReceipt -VerifyInstalledFiles
     if (-not $signedCreated.Created -or $signedVerified.ReceiptSchemaVersion -ne 7 -or -not $signedVerified.DetachedSignatureRequired -or -not $signedVerified.DetachedSignatureVerified -or -not $signedVerified.InstalledFilesVerified -or $signedVerified.OwnershipProven -or $signedVerified.IsExecutionAuthorized) { throw 'FAIL: schema 7 receipt did not require and verify its detached local signature.' }
     $signedSelection=Select-MBActiveInstallTransactionReceipt -ReceiptPaths @($signedReceipt)
