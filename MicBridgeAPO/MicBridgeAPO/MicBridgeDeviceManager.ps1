@@ -1866,7 +1866,7 @@ $apply.Add_Click({
     $expectedThumbprint = '29BAC42BFC53F2586559A9B95D1FEEB658E8891A'
     $expectedCertSha256 = 'CF4104CA62A9A1384DE546B41B82E5C336462764AEA30488815922105EF7D369'
     try {
-        Write-UiLog -Stage 'Apply.Preflight' -Outcome 'ENTER' -Detail ('endpointId="{0}" installer="{1}"' -f $requestedId,$installer)
+        Write-UiLog -Stage 'Apply.Preflight' -Outcome 'ENTER' -Detail ('operationId="{0}" endpointId="{1}" installer="{2}"' -f $applyOperationId,$requestedId,$installer)
         if (-not (Test-Path -LiteralPath $installer -PathType Leaf)) { throw "ملف المثبّت غير موجود: $installer" }
         $signature = Get-AuthenticodeSignature -FilePath $installer
         if ($signature.Status -notin @([Management.Automation.SignatureStatus]::Valid,[Management.Automation.SignatureStatus]::NotTrusted) -or
@@ -1906,19 +1906,19 @@ $apply.Add_Click({
         $arguments = '-NoProfile -ExecutionPolicy AllSigned -File "{0}" -EndpointId "{1}" -PublisherSignatureVerified' -f $installer,$requestedId
         $process = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -Verb RunAs -ArgumentList $arguments -Wait -PassThru -ErrorAction Stop
         if ($process.ExitCode -ne 0) {
-            Write-UiLog -Stage 'Apply.Installer' -Outcome 'FAIL' -Detail ('endpointId="{0}" exitCode={1}' -f $requestedId,$process.ExitCode)
+            Write-UiLog -Stage 'Apply.Installer' -Outcome 'FAIL' -Detail ('operationId="{0}" endpointId="{1}" exitCode={2}' -f $applyOperationId,$requestedId,$process.ExitCode)
             throw "انتهى المثبّت برمز خطأ $($process.ExitCode). راجع Install.log وRecovery.log."
         }
         Write-UiLog -Stage 'Apply.Installer' -Outcome 'SUCCESS' -Detail ('operationId="{0}" endpointId="{1}" exitCode=0' -f $applyOperationId,$requestedId)
         $bindingCheck = Test-AppliedEndpointBinding -EndpointId $requestedId
         if (-not $bindingCheck.Success) {
-            Write-UiLog -Stage 'Apply.PostInstallVerification' -Outcome 'FAIL' -Detail ('endpointId="{0}" registryDeviceId="{1}" detail="{2}"' -f $requestedId,$bindingCheck.RegistryDeviceId,($bindingCheck.Detail -replace '"','\\"'))
+            Write-UiLog -Stage 'Apply.PostInstallVerification' -Outcome 'FAIL' -Detail ('operationId="{0}" endpointId="{1}" registryDeviceId="{2}" detail="{3}"' -f $applyOperationId,$requestedId,$bindingCheck.RegistryDeviceId,($bindingCheck.Detail -replace '"','\"'))
             throw ('انتهى المثبّت بنجاح، لكن تعذر إثبات ربط APO بالجهاز المحدد: ' + $bindingCheck.Detail)
         }
         $script:lastApplyResult = [pscustomobject]@{ Status='Applied'; EndpointId=$requestedId; RegistryDeviceId=$bindingCheck.RegistryDeviceId; Detail=$bindingCheck.Detail }
         Update-ApplyButtonState
         Update-VerificationCard
-        Write-UiLog -Stage 'Apply.PostInstallVerification' -Outcome 'VERIFIED' -Detail ('endpointId="{0}" registryDeviceId="{1}" detail="{2}"' -f $requestedId,$bindingCheck.RegistryDeviceId,($bindingCheck.Detail -replace '"','\\"'))
+        Write-UiLog -Stage 'Apply.PostInstallVerification' -Outcome 'VERIFIED' -Detail ('operationId="{0}" endpointId="{1}" registryDeviceId="{2}" detail="{3}"' -f $applyOperationId,$requestedId,$bindingCheck.RegistryDeviceId,($bindingCheck.Detail -replace '"','\"'))
         Update-StatusWindow
         Show-TransientNotice 'تم التثبيت والتحقق من تسجيل APO على الجهاز المحدد. حالة المعالجة الحية تظهر عند استخدام الميكروفون.'
     } catch {
