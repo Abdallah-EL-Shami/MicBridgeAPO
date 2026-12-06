@@ -84,49 +84,53 @@ function Write-MBInstallMutationEvent {
         [string]$Detail = ''
     )
     if ([string]::IsNullOrWhiteSpace($Operation) -or $Operation.Length -gt 160) { throw 'Install mutation operation label is invalid.' }
-    $lines = Get-MBInstallMutationJournalLines -Path $JournalPath -TransactionId $TransactionId -DeviceId $DeviceId
-    $report = Get-MBInstallMutationJournalReport -Path $JournalPath -TransactionId $TransactionId -DeviceId $DeviceId
-    $operationPending = @($report.PendingOperations | Where-Object { $_.Operation -ceq $Operation }).Count -gt 0
-    if ($State -eq 'Intent' -and $operationPending) {
-        throw "Cannot append Intent: operation '$Operation' already has an unresolved Intent."
-    }
-    if ($State -ne 'Intent' -and -not $operationPending) {
-        throw "Cannot append ${State}: operation '$Operation' has no unresolved Intent."
-    }
-    $header = $lines[0] | ConvertFrom-Json -ErrorAction Stop
-    $parentOperationId = if ($null -ne $header.ParentOperationId) { [string]$header.ParentOperationId } else { $null }
-    if ($null -ne $parentOperationId) {
-        $parsedParentOperationId = [guid]::Empty
-        if (-not [guid]::TryParse($parentOperationId,[ref]$parsedParentOperationId) -or $parsedParentOperationId -eq [guid]::Empty) {
-            throw 'Install mutation journal parent operation identity is malformed; refusing to append.'
-        }
-    }
-    $sequence = [long]($lines.Count - 1)
-    $record = [ordered]@{
-        SchemaVersion = 1
-        RecordType = 'Mutation'
-        Sequence = $sequence
-        State = $State
-        Operation = $Operation
-        TransactionId = $TransactionId.ToString('D')
-        DeviceId = $DeviceId.ToString('D')
-        ParentOperationId = $parentOperationId
-        Timestamp = [DateTimeOffset]::Now.ToString('o')
-        Detail = (($Detail -replace '[\r\n\t]+',' ').Trim())
-    }
-    $bytes = [Text.UTF8Encoding]::new($false).GetBytes((ConvertTo-MBInstallMutationJsonLine -Value ([pscustomobject]$record)))
+
+    # Hold one append handle while validating state and allocating Sequence.
+    # FileShare.Read permits readers but denies competing writers.
+    $fullPath = [IO.Path]::GetFullPath($JournalPath)
     $stream = $null
+    $bytes = $null
     try {
-        $stream = New-Object IO.FileStream([IO.Path]::GetFullPath($JournalPath),[IO.FileMode]::Append,[IO.FileAccess]::Write,[IO.FileShare]::Read,4096,[IO.FileOptions]::WriteThrough)
+        $stream = New-Object IO.FileStream($fullPath,[IO.FileMode]::Append,[IO.FileAccess]::Write,[IO.FileShare]::Read,4096,[IO.FileOptions]::WriteThrough)
+        $lines = Get-MBInstallMutationJournalLines -Path $fullPath -TransactionId $TransactionId -DeviceId $DeviceId
+        $report = Get-MBInstallMutationJournalReport -Path $fullPath -TransactionId $TransactionId -DeviceId $DeviceId
+        $operationPending = @($report.PendingOperations | Where-Object { $_.Operation -ceq $Operation }).Count -gt 0
+        if ($State -eq 'Intent' -and $operationPending) {
+            throw "Cannot append Intent: operation '$Operation' already has an unresolved Intent."
+        }
+        if ($State -ne 'Intent' -and -not $operationPending) {
+            throw "Cannot append ${State}: operation '$Operation' has no unresolved Intent."
+        }
+        $header = $lines[0] | ConvertFrom-Json -ErrorAction Stop
+        $parentOperationId = if ($null -ne $header.ParentOperationId) { [string]$header.ParentOperationId } else { $null }
+        if ($null -ne $parentOperationId) {
+            $parsedParentOperationId = [guid]::Empty
+            if (-not [guid]::TryParse($parentOperationId,[ref]$parsedParentOperationId) -or $parsedParentOperationId -eq [guid]::Empty) {
+                throw 'Install mutation journal parent operation identity is malformed; refusing to append.'
+            }
+        }
+        $sequence = [long]($lines.Count - 1)
+        $record = [ordered]@{
+            SchemaVersion = 1
+            RecordType = 'Mutation'
+            Sequence = $sequence
+            State = $State
+            Operation = $Operation
+            TransactionId = $TransactionId.ToString('D')
+            DeviceId = $DeviceId.ToString('D')
+            ParentOperationId = $parentOperationId
+            Timestamp = [DateTimeOffset]::Now.ToString('o')
+            Detail = (($Detail -replace '[\r\n\t]+',' ').Trim())
+        }
+        $bytes = [Text.UTF8Encoding]::new($false).GetBytes((ConvertTo-MBInstallMutationJsonLine -Value ([pscustomobject]$record)))
         $stream.Write($bytes,0,$bytes.Length)
         $stream.Flush($true)
+        [pscustomobject]@{ Sequence=$sequence; State=$State; Operation=$Operation; Durable=$true }
     } finally {
         if ($stream) { $stream.Dispose() }
-        [Array]::Clear($bytes,0,$bytes.Length)
+        if ($bytes) { [Array]::Clear($bytes,0,$bytes.Length) }
     }
-    [pscustomobject]@{ Sequence=$sequence; State=$State; Operation=$Operation; Durable=$true }
 }
-
 function Invoke-MBInstallMutation {
     [CmdletBinding()]
     param(
