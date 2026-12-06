@@ -85,13 +85,20 @@ function Write-MBInstallMutationEvent {
     )
     if ([string]::IsNullOrWhiteSpace($Operation) -or $Operation.Length -gt 160) { throw 'Install mutation operation label is invalid.' }
 
-    # Hold one append handle while validating state and allocating Sequence.
-    # FileShare.Read permits readers but denies competing writers.
+    # Serialize writers through a sidecar lock. Validate/read the journal
+    # before opening its append handle so readers never collide with our own
+    # write handle and competing writers cannot allocate the same Sequence.
     $fullPath = [IO.Path]::GetFullPath($JournalPath)
+    $lockStream = $null
     $stream = $null
     $bytes = $null
     try {
-        $stream = New-Object IO.FileStream($fullPath,[IO.FileMode]::Append,[IO.FileAccess]::Write,[IO.FileShare]::Read,4096,[IO.FileOptions]::WriteThrough)
+        # Validate the target and its parent before creating the lock file.
+        $lines = Get-MBInstallMutationJournalLines -Path $fullPath -TransactionId $TransactionId -DeviceId $DeviceId
+        $lockPath = $fullPath + '.lock'
+        $lockStream = New-Object IO.FileStream($lockPath,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None,1,[IO.FileOptions]::WriteThrough)
+        # Re-read after acquiring the writer lock; another writer may have
+        # completed between the initial path validation and lock acquisition.
         $lines = Get-MBInstallMutationJournalLines -Path $fullPath -TransactionId $TransactionId -DeviceId $DeviceId
         $report = Get-MBInstallMutationJournalReport -Path $fullPath -TransactionId $TransactionId -DeviceId $DeviceId
         $operationPending = @($report.PendingOperations | Where-Object { $_.Operation -ceq $Operation }).Count -gt 0
@@ -128,6 +135,7 @@ function Write-MBInstallMutationEvent {
         [pscustomobject]@{ Sequence=$sequence; State=$State; Operation=$Operation; Durable=$true }
     } finally {
         if ($stream) { $stream.Dispose() }
+        if ($lockStream) { $lockStream.Dispose() }
         if ($bytes) { [Array]::Clear($bytes,0,$bytes.Length) }
     }
 }
