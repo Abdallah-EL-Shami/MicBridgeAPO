@@ -87,7 +87,7 @@ if ($expectedPackageDll.Count -ne 1 -or
 # رفع الصلاحيات تلقائيًا
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $isAdmin) {
-    $a = "-NoProfile -ExecutionPolicy AllSigned -File `"$PSCommandPath`" -DeviceName `"$DeviceName`" -EndpointId `"$EndpointId`" -DllSource `"$DllSource`" -PublisherSignatureVerified"
+    $a = "-NoProfile -ExecutionPolicy AllSigned -File `"$PSCommandPath`" -DeviceName `"$DeviceName`" -EndpointId `"$EndpointId`" -ParentOperationId `"$ParentOperationId`" -DllSource `"$DllSource`" -PublisherSignatureVerified"
     if ($InstallApplication) { $a += ' -InstallApplication' }
     $elevatedProcess = $null
     try {
