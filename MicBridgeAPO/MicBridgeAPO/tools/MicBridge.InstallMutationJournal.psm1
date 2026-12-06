@@ -67,6 +67,14 @@ function Write-MBInstallMutationEvent {
     )
     if ([string]::IsNullOrWhiteSpace($Operation) -or $Operation.Length -gt 160) { throw 'Install mutation operation label is invalid.' }
     $lines = Get-MBInstallMutationJournalLines -Path $JournalPath -TransactionId $TransactionId -DeviceId $DeviceId
+    $report = Get-MBInstallMutationJournalReport -Path $JournalPath -TransactionId $TransactionId -DeviceId $DeviceId
+    $operationPending = @($report.PendingOperations | Where-Object { $_.Operation -ceq $Operation }).Count -gt 0
+    if ($State -eq 'Intent' -and $operationPending) {
+        throw "Cannot append Intent: operation '$Operation' already has an unresolved Intent."
+    }
+    if ($State -ne 'Intent' -and -not $operationPending) {
+        throw "Cannot append $State: operation '$Operation' has no unresolved Intent."
+    }
     $sequence = [long]($lines.Count - 1)
     $record = [ordered]@{
         SchemaVersion = 1
