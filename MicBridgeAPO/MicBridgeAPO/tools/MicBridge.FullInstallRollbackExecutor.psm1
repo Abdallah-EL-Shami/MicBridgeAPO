@@ -8,7 +8,7 @@ Import-Module (Join-Path $PSScriptRoot 'MicBridge.ComRegistrationRollback.psm1')
 Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallRollbackActions.psm1') -Force -ErrorAction Stop
 Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallFileRollback.psm1') -Force -ErrorAction Stop
 Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallMetadataRollback.psm1') -Force -ErrorAction Stop
-Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallMutationJournal.psm1') -Force -Global -ErrorAction Stop
+
 Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallRollbackEvidence.psm1') -Force -ErrorAction Stop
 
 # Recovery ScriptBlocks are reconstructed from transaction state on every
@@ -105,6 +105,10 @@ function Invoke-MBInstallFullRollback {
         [ValidateSet('HKLM','HKCU')][string]$RegistryHive='HKLM'
     )
     $ErrorActionPreference='Stop'
+    # Import into this function's module session state for the coordinator
+    # and its GetNewClosure recovery actions.
+    $mutationJournalModulePath=Join-Path $PSScriptRoot 'MicBridge.InstallMutationJournal.psm1'
+    Import-Module $mutationJournalModulePath -Force -ErrorAction Stop
     $tx=[IO.Path]::GetFullPath($TransactionDirectory).TrimEnd('\')
     $data=[IO.Path]::GetFullPath($DataDirectory).TrimEnd('\')
     $install=[IO.Path]::GetFullPath($InstallDirectory).TrimEnd('\')
@@ -136,9 +140,8 @@ function Invoke-MBInstallFullRollback {
         $device=[guid]$state.DeviceId
         $mutationTransactionId=[guid]$preflight.Journal.TransactionId
         $mutationJournalPath=Join-Path $tx 'full-rollback-mutations.jsonl'
-        $mutationJournalModulePath=Join-Path $PSScriptRoot 'MicBridge.InstallMutationJournal.psm1'
         if(Test-Path -LiteralPath $mutationJournalPath) {
-            $mutationReport=MicBridge.InstallMutationJournal\Get-MBInstallMutationJournalReport -Path $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device
+            $mutationReport=Get-MBInstallMutationJournalReport -Path $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device
             if(-not $mutationReport.Valid) { throw 'Full rollback mutation journal integrity validation failed.' }
             if($mutationReport.HasInterruptedOperations -or @($mutationReport.FailedOperations).Count -gt 0) {
                 # Assess live endpoint Registry/ACL state without writing any
@@ -152,7 +155,7 @@ function Invoke-MBInstallFullRollback {
                 throw ("Full rollback mutation journal contains operations requiring manual review; automatic replay remains blocked. " + ($reviewItems -join ', ') + " Evidence=" + $evidenceJson)
             }
         } else {
-            MicBridge.InstallMutationJournal\New-MBInstallMutationJournal -Path $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device | Out-Null
+            New-MBInstallMutationJournal -Path $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device | Out-Null
         }
         $endpointSnapshot=Get-MBFullRollbackEndpointSnapshot -State $state -RegistryHive $RegistryHive
         $captureSub="SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture\{$($device.ToString('D'))}"
@@ -160,15 +163,13 @@ function Invoke-MBInstallFullRollback {
         $dllArgs=Get-MBFullRollbackDllArguments -State $state -DataDirectory $data -InstallDirectory $install
 
         $endpointAction={
-            # GetNewClosure creates an isolated dynamic scope; import journal commands there.
-            Import-Module $mutationJournalModulePath -Force -ErrorAction Stop
-            [void](MicBridge.InstallMutationJournal\Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Intent -Operation 'Registry.EndpointFx.Restore')
+            [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Intent -Operation 'Registry.EndpointFx.Restore')
             try {
                 Restore-MBEndpointRegistrySnapshot -Snapshot $endpointSnapshot | Out-Null
-                [void](MicBridge.InstallMutationJournal\Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Succeeded -Operation 'Registry.EndpointFx.Restore')
+                [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Succeeded -Operation 'Registry.EndpointFx.Restore')
             } catch {
                 $failure=$_
-                [void](MicBridge.InstallMutationJournal\Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Failed -Operation 'Registry.EndpointFx.Restore' -Detail $failure.Exception.Message)
+                [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Failed -Operation 'Registry.EndpointFx.Restore' -Detail $failure.Exception.Message)
                 throw $failure
             }
         }.GetNewClosure()
@@ -180,24 +181,24 @@ function Invoke-MBInstallFullRollback {
             Import-Module $mutationJournalModulePath -Force -ErrorAction Stop
             if(-not [string]::IsNullOrWhiteSpace([string]$state.FxSddl)) {
                 $operation='RegistryAcl.FxProperties.Restore'
-                [void](MicBridge.InstallMutationJournal\Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Intent -Operation $operation)
+                [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Intent -Operation $operation)
                 try {
                     Restore-MBRegistryAclSddl -Hive $RegistryHive -SubKeyPath $fxSub -Sddl ([string]$state.FxSddl)
-                    [void](MicBridge.InstallMutationJournal\Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Succeeded -Operation $operation)
+                    [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Succeeded -Operation $operation)
                 } catch {
                     $failure=$_
-                    [void](MicBridge.InstallMutationJournal\Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Failed -Operation $operation -Detail $failure.Exception.Message)
+                    [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Failed -Operation $operation -Detail $failure.Exception.Message)
                     throw $failure
                 }
             }
             $operation='RegistryAcl.CaptureEndpoint.Restore'
-            [void](MicBridge.InstallMutationJournal\Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Intent -Operation $operation)
+            [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Intent -Operation $operation)
             try {
                 Restore-MBRegistryAclSddl -Hive $RegistryHive -SubKeyPath $captureSub -Sddl ([string]$state.DevSddl)
-                [void](MicBridge.InstallMutationJournal\Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Succeeded -Operation $operation)
+                [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Succeeded -Operation $operation)
             } catch {
                 $failure=$_
-                [void](MicBridge.InstallMutationJournal\Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Failed -Operation $operation -Detail $failure.Exception.Message)
+                [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Failed -Operation $operation -Detail $failure.Exception.Message)
                 throw $failure
             }
         }.GetNewClosure()
@@ -215,68 +216,68 @@ function Invoke-MBInstallFullRollback {
             # GetNewClosure creates an isolated dynamic scope; import journal commands there.
             Import-Module $mutationJournalModulePath -Force -ErrorAction Stop
             $operation='COM.CLSID.Restore'
-            [void](MicBridge.InstallMutationJournal\Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Intent -Operation $operation)
+            [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Intent -Operation $operation)
             try {
                 Restore-MBComRegistrySnapshot -Target CLSID -State $state -TransactionDirectory $tx -InstallDirectory $install -RegistryHive $RegistryHive | Out-Null
-                [void](MicBridge.InstallMutationJournal\Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Succeeded -Operation $operation)
+                [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Succeeded -Operation $operation)
             } catch {
                 $failure=$_
-                [void](MicBridge.InstallMutationJournal\Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Failed -Operation $operation -Detail $failure.Exception.Message)
+                [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Failed -Operation $operation -Detail $failure.Exception.Message)
                 throw $failure
             }
             $operation='COM.AudioEngineAPO.Restore'
-            [void](MicBridge.InstallMutationJournal\Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Intent -Operation $operation)
+            [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Intent -Operation $operation)
             try {
                 Restore-MBComRegistrySnapshot -Target AudioEngineAPO -State $state -TransactionDirectory $tx -InstallDirectory $install -RegistryHive $RegistryHive | Out-Null
-                [void](MicBridge.InstallMutationJournal\Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Succeeded -Operation $operation)
+                [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Succeeded -Operation $operation)
             } catch {
                 $failure=$_
-                [void](MicBridge.InstallMutationJournal\Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Failed -Operation $operation -Detail $failure.Exception.Message)
+                [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Failed -Operation $operation -Detail $failure.Exception.Message)
                 throw $failure
             }
             if([bool]$state.DllReplacementStarted) {
                 $operation='Files.DLL.Restore'
-                [void](MicBridge.InstallMutationJournal\Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Intent -Operation $operation)
+                [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Intent -Operation $operation)
                 try {
                     Restore-MBDllSnapshot @dllArgs | Out-Null
-                    [void](MicBridge.InstallMutationJournal\Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Succeeded -Operation $operation)
+                    [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Succeeded -Operation $operation)
                 } catch {
                     $failure=$_
-                    [void](MicBridge.InstallMutationJournal\Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Failed -Operation $operation -Detail $failure.Exception.Message)
+                    [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Failed -Operation $operation -Detail $failure.Exception.Message)
                     throw $failure
                 }
             }
             $operation='Files.Support.Restore'
-            [void](MicBridge.InstallMutationJournal\Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Intent -Operation $operation)
+            [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Intent -Operation $operation)
             try {
                 Restore-MBInstallSupportFiles -State $state -TransactionDirectory $tx -InstallDirectory $install | Out-Null
-                [void](MicBridge.InstallMutationJournal\Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Succeeded -Operation $operation)
+                [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Succeeded -Operation $operation)
             } catch {
                 $failure=$_
-                [void](MicBridge.InstallMutationJournal\Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Failed -Operation $operation -Detail $failure.Exception.Message)
+                [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Failed -Operation $operation -Detail $failure.Exception.Message)
                 throw $failure
             }
             $operation='Files.Metadata.Restore'
-            [void](MicBridge.InstallMutationJournal\Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Intent -Operation $operation)
+            [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Intent -Operation $operation)
             try {
                 Restore-MBInstallMetadataSnapshot -State $state -TransactionDirectory $tx -DataDirectory $data -DesktopDirectory $desktop | Out-Null
-                [void](MicBridge.InstallMutationJournal\Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Succeeded -Operation $operation)
+                [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Succeeded -Operation $operation)
             } catch {
                 $failure=$_
-                [void](MicBridge.InstallMutationJournal\Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Failed -Operation $operation -Detail $failure.Exception.Message)
+                [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Failed -Operation $operation -Detail $failure.Exception.Message)
                 throw $failure
             }
             if(-not [bool]$state.InstallDirExisted -and (Test-Path -LiteralPath $install -PathType Container)) {
                 $remaining=@(Get-ChildItem -LiteralPath $install -Force -ErrorAction Stop)
                 if($remaining.Count -eq 0) {
                     $operation='Directory.InstallRoot.Remove'
-                    [void](MicBridge.InstallMutationJournal\Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Intent -Operation $operation)
+                    [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Intent -Operation $operation)
                     try {
                         Remove-Item -LiteralPath $install -Force -ErrorAction Stop
-                        [void](MicBridge.InstallMutationJournal\Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Succeeded -Operation $operation)
+                        [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Succeeded -Operation $operation)
                     } catch {
                         $failure=$_
-                        [void](MicBridge.InstallMutationJournal\Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Failed -Operation $operation -Detail $failure.Exception.Message)
+                        [void](Write-MBInstallMutationEvent -JournalPath $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device -State Failed -Operation $operation -Detail $failure.Exception.Message)
                         throw $failure
                     }
                 }
