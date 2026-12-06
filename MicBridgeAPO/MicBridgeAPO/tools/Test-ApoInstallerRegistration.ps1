@@ -8,6 +8,7 @@ $rollbackValidationModule = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'M
 $legacyAuditModule = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'MicBridge.LegacyInstallAudit.psm1') -Raw
 $ui = Get-Content -LiteralPath (Join-Path $root 'MicBridgeDeviceManager.ps1') -Raw
 $readme = Get-Content -LiteralPath (Join-Path $root 'README.md') -Raw
+$comRegistrationRollback = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'MicBridge.ComRegistrationRollback.psm1') -Raw
 
 function Assert-Contains([string]$Text, [string]$Pattern, [string]$Message) {
     if ($Text -notmatch $Pattern) { throw "FAIL: $Message" }
@@ -96,8 +97,11 @@ Assert-Contains $uninstaller 'Remove only MicBridge from the live composite list
 Assert-Contains $uninstaller '\$currentLegacy' 'Uninstaller does not overwrite a vendor-updated legacy EFX value'
 Assert-Contains $uninstaller '\$expectedAssociation' 'Uninstaller restores association only when it still matches MicBridge state'
 Assert-Contains $uninstaller 'RegistryValueKind]::MultiString' 'Uninstaller restores the composite property with REG_MULTI_SZ type'
-Assert-Contains $uninstaller 'Remove-Item -LiteralPath \$apoRegistrationPath -Recurse -Force -ErrorAction Stop' 'Uninstaller stops if AudioEngine registration removal fails'
-Assert-Contains $uninstaller 'Remove-Item -LiteralPath \$comRegistrationPath -Recurse -Force -ErrorAction Stop' 'Uninstaller stops if COM registration removal fails'
+Assert-Contains $uninstaller 'Remove-MBComProductRegistrationIfUnchanged -Target AudioEngineAPO -InstallDirectory \$installDir -RegistryHive HKLM' 'Uninstaller stops if AudioEngine registration removal fails'
+Assert-Contains $uninstaller 'Remove-MBComProductRegistrationIfUnchanged -Target CLSID -InstallDirectory \$installDir -RegistryHive HKLM' 'Uninstaller stops if COM registration removal fails'
+Assert-Contains $comRegistrationRollback 'throw "\$Target registration changed or is not the exact MicBridge state; preserving it\.' 'COM removal aborts on changed registration'
+Assert-Contains $comRegistrationRollback 'handle-bound subtree deletion failed' 'COM removal aborts when registry subtree deletion fails'
+Assert-Contains $comRegistrationRollback 'handle-bound key deletion failed' 'COM removal aborts when registry key deletion fails'
 
 $uiSource = Get-Content -LiteralPath (Join-Path $root 'MicBridgeDeviceManager.ps1') -Raw
 $uiLauncher = Get-Content -LiteralPath (Join-Path $root 'MicBridgeUI.bat') -Raw
