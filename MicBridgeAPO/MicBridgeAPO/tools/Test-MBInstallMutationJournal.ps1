@@ -48,7 +48,7 @@ try {
     $interrupted = Join-Path $root 'interrupted.jsonl'
     [IO.File]::Copy($journal,$interrupted)
     $intent = [ordered]@{
-        SchemaVersion=1; RecordType='Mutation'; Sequence=5; State='Intent'; Operation='Test.Interrupted'
+        SchemaVersion=1; RecordType='Mutation'; Sequence=([IO.File]::ReadAllLines($interrupted).Count - 1); State='Intent'; Operation='Test.Interrupted'
         TransactionId=$transactionId.ToString('D'); DeviceId=$deviceId.ToString('D')
         Timestamp=[DateTimeOffset]::Now.ToString('o'); Detail=''
     }
