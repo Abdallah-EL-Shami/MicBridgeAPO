@@ -228,38 +228,39 @@ function Test-MBComProductRegistrationState {
     $relative=$script:MBComTargets[$Target].RelativeKey
     $base=if($RegistryHive -eq 'HKLM'){[Microsoft.Win32.Registry]::LocalMachine}else{[Microsoft.Win32.Registry]::CurrentUser}
     $root=$null
+    $script:MBComProductRegistrationStateDiagnostic='Starting'
     try {
         $readRights=[Microsoft.Win32.RegistryRights]::ReadKey -bor [Microsoft.Win32.RegistryRights]::ReadPermissions
         $root=$base.OpenSubKey($relative,[Microsoft.Win32.RegistryKeyPermissionCheck]::ReadSubTree,$readRights)
-        if(-not $root){return $false}
+        if(-not $root){$script:MBComProductRegistrationStateDiagnostic='Invariant-1'; return $false}
         foreach($expected in $expectedKeys){
             $key=$null
             try {
                 $key=if([string]::IsNullOrEmpty($expected.RelativePath)){$root}else{$root.OpenSubKey($expected.RelativePath,[Microsoft.Win32.RegistryKeyPermissionCheck]::ReadSubTree,$readRights)}
-                if(-not $key){return $false}
+                if(-not $key){$script:MBComProductRegistrationStateDiagnostic='Invariant-2'; return $false}
                 $security=$key.GetAccessControl([Security.AccessControl.AccessControlSections]'Access')
-                if($security.AreAccessRulesProtected){return $false}
+                if($security.AreAccessRulesProtected){$script:MBComProductRegistrationStateDiagnostic='Invariant-3'; return $false}
                 $explicitRules=$security.GetAccessRules($true,$false,[Security.Principal.SecurityIdentifier])
-                if($explicitRules.Count -gt 0){return $false}
+                if($explicitRules.Count -gt 0){$script:MBComProductRegistrationStateDiagnostic='Invariant-4'; return $false}
                 $actualNames=@($key.GetValueNames() | Sort-Object -CaseSensitive)
                 $expectedNames=@($expected.Values | ForEach-Object {[string]$_.Name} | Sort-Object -CaseSensitive)
-                if($actualNames.Count -ne $expectedNames.Count){return $false}
+                if($actualNames.Count -ne $expectedNames.Count){$script:MBComProductRegistrationStateDiagnostic='Invariant-5'; return $false}
                 for($i=0;$i -lt $actualNames.Count;$i++){
-                    if(-not [string]::Equals([string]$actualNames[$i],[string]$expectedNames[$i],[StringComparison]::Ordinal)){return $false}
+                    if(-not [string]::Equals([string]$actualNames[$i],[string]$expectedNames[$i],[StringComparison]::Ordinal)){$script:MBComProductRegistrationStateDiagnostic='Invariant-6'; return $false}
                 }
                 $actualChildren=@($key.GetSubKeyNames() | Sort-Object -CaseSensitive)
                 $expectedChildren=@($expected.ChildNames | Sort-Object -CaseSensitive)
-                if($actualChildren.Count -ne $expectedChildren.Count){return $false}
+                if($actualChildren.Count -ne $expectedChildren.Count){$script:MBComProductRegistrationStateDiagnostic='Invariant-7'; return $false}
                 for($i=0;$i -lt $actualChildren.Count;$i++){
-                    if(-not [string]::Equals([string]$actualChildren[$i],[string]$expectedChildren[$i],[StringComparison]::OrdinalIgnoreCase)){return $false}
+                    if(-not [string]::Equals([string]$actualChildren[$i],[string]$expectedChildren[$i],[StringComparison]::OrdinalIgnoreCase)){$script:MBComProductRegistrationStateDiagnostic='Invariant-8'; return $false}
                 }
                 foreach($value in $expected.Values){
-                    if($key.GetValueKind([string]$value.Name).ToString() -cne [string]$value.Kind){return $false}
+                    if($key.GetValueKind([string]$value.Name).ToString() -cne [string]$value.Kind){$script:MBComProductRegistrationStateDiagnostic='Invariant-9'; return $false}
                     $actual=$key.GetValue([string]$value.Name,$null,[Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
                     if($value.Kind -eq 'DWord'){
-                        if([int64]$actual -ne [int64]$value.Value){return $false}
+                        if([int64]$actual -ne [int64]$value.Value){$script:MBComProductRegistrationStateDiagnostic='Invariant-10'; return $false}
                     } elseif(-not [string]::Equals([string]$actual,[string]$value.Value,[StringComparison]::OrdinalIgnoreCase)){
-                        return $false
+                        $script:MBComProductRegistrationStateDiagnostic='Invariant-11'; return $false
                     }
                 }
             } finally {
@@ -267,7 +268,7 @@ function Test-MBComProductRegistrationState {
             }
         }
         return $true
-    } catch { return $false }
+    } catch { $script:MBComProductRegistrationStateDiagnostic='Invariant-12'; return $false }
     finally {if($root){$root.Dispose()}}
 }
 

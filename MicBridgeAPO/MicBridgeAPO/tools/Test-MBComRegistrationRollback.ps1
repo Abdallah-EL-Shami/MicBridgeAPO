@@ -149,9 +149,12 @@ Invoke-MBRecoveryStep -Path $Journal -StepId 'RestoreComCLSID' -ExpectedOperatio
         $ownedApo.SetValue('MaxInstances',-1,[Microsoft.Win32.RegistryValueKind]::DWord)
         $ownedApo.SetValue('APOInterface0','{FD7F2B29-24D0-4B5C-B177-592C39F9CA10}',[Microsoft.Win32.RegistryValueKind]::String)
     } finally {$ownedApo.Dispose()}
-    if(-not (Test-MBComProductRegistrationState -Target CLSID -InstallDirectory $install -RegistryHive HKCU) -or
-       -not (Test-MBComProductRegistrationState -Target AudioEngineAPO -InstallDirectory $install -RegistryHive HKCU)) {
-        throw 'FAIL: exact installed MicBridge COM registration was not recognized.'
+    $clsidProductState=Test-MBComProductRegistrationState -Target CLSID -InstallDirectory $install -RegistryHive HKCU
+    $clsidProductDiagnostic=$script:MBComProductRegistrationStateDiagnostic
+    $apoProductState=Test-MBComProductRegistrationState -Target AudioEngineAPO -InstallDirectory $install -RegistryHive HKCU
+    $apoProductDiagnostic=$script:MBComProductRegistrationStateDiagnostic
+    if(-not $clsidProductState -or -not $apoProductState) {
+        throw "FAIL: exact installed MicBridge COM registration was not recognized. CLSID=$clsidProductState ($clsidProductDiagnostic); APO=$apoProductState ($apoProductDiagnostic)."
     }
     $ownedApo=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($apoSub,$true)
     try {
