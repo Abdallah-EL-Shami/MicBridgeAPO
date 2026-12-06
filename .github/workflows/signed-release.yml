@@ -186,6 +186,12 @@ jobs:
           if (-not (Test-Path -LiteralPath $receiptModule -PathType Leaf)) { throw "Required transaction receipt module missing: $receiptModule" }
           Copy-Item -LiteralPath $receiptModule -Destination $toolsPackage
           if (-not (Test-Path -LiteralPath (Join-Path $toolsPackage 'MicBridge.InstallTransactionReceipt.psm1') -PathType Leaf)) { throw 'Transaction receipt module was not staged in the required tools directory.' }
+          foreach ($signingModuleName in @('MicBridge.InstallReceiptSignature.psm1','MicBridge.LocalTransactionSigning.psm1')) {
+            $signingModule = Join-Path $source ('tools/' + $signingModuleName)
+            if (-not (Test-Path -LiteralPath $signingModule -PathType Leaf)) { throw "Required receipt-signing module is missing: $signingModule" }
+            Copy-Item -LiteralPath $signingModule -Destination $toolsPackage
+            if (-not (Test-Path -LiteralPath (Join-Path $toolsPackage $signingModuleName) -PathType Leaf)) { throw "Receipt-signing module was not staged: $signingModuleName" }
+          }
           $provenanceModule = Join-Path $source 'tools/MicBridge.InstallProvenanceManifest.psm1'
           if (-not (Test-Path -LiteralPath $provenanceModule -PathType Leaf)) { throw "Required provenance verifier missing: $provenanceModule" }
           Copy-Item -LiteralPath $provenanceModule -Destination $toolsPackage

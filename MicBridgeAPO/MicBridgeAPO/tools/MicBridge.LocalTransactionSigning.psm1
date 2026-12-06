@@ -112,6 +112,19 @@ function New-MBLocalTransactionSigningKey {
     } finally { if ($null -ne $key) { $key.Dispose() } }
 }
 
+function Initialize-MBLocalTransactionSigningKey {
+    [CmdletBinding()]
+    param([string]$KeyName = 'MicBridgeAPO.InstallTransaction.00000000000000000000000000000000')
+    if ($KeyName -notmatch $script:MBLocalKeyNamePattern) { throw 'Local transaction key name is invalid.' }
+    try {
+        $status = Get-MBLocalTransactionSigningKeyStatus -KeyName $KeyName
+        return [pscustomobject]@{Created=$false;Exists=$true;KeyName=$status.KeyName;KeySize=$status.KeySize;Algorithm=$status.Algorithm;ExportPolicy=$status.ExportPolicy;KeyFileAclVerified=$status.KeyFileAclVerified;IsReadOnly=$true}
+    } catch [Security.Cryptography.CryptographicException] {
+        if ($_.Exception.HResult -ne -2146893802) { throw }
+    }
+    return New-MBLocalTransactionSigningKey -KeyName $KeyName
+}
+
 function Get-MBLocalTransactionSigningKeyStatus {
     [CmdletBinding()]
     param([string]$KeyName = 'MicBridgeAPO.InstallTransaction.00000000000000000000000000000000')
@@ -213,4 +226,4 @@ function Test-MBLocalTransactionEvidenceSignature {
     }
 }
 
-Export-ModuleMember -Function New-MBLocalTransactionSigningKey,Get-MBLocalTransactionSigningKeyStatus,Sign-MBLocalTransactionEvidence,Test-MBLocalTransactionEvidenceSignature
+Export-ModuleMember -Function New-MBLocalTransactionSigningKey,Initialize-MBLocalTransactionSigningKey,Get-MBLocalTransactionSigningKeyStatus,Sign-MBLocalTransactionEvidence,Test-MBLocalTransactionEvidenceSignature

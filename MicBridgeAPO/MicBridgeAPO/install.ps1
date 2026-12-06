@@ -397,6 +397,17 @@ try {
     Import-Module -Name $recoveryModule -Force -ErrorAction Stop
     $operationLockPath = Join-Path $dataDir 'operation'
     $operationLock = Enter-MBRecoveryOperationLock -Path $operationLockPath -TimeoutSeconds 0
+    $localSigningModule = Join-Path $PSScriptRoot 'tools\MicBridge.LocalTransactionSigning.psm1'
+    $receiptSignatureModule = Join-Path $PSScriptRoot 'tools\MicBridge.InstallReceiptSignature.psm1'
+    $receiptModule = Join-Path $PSScriptRoot 'tools\MicBridge.InstallTransactionReceipt.psm1'
+    foreach ($requiredModule in @($localSigningModule,$receiptSignatureModule,$receiptModule)) {
+        if (-not (Test-Path -LiteralPath $requiredModule -PathType Leaf)) { throw "Required local receipt-signing module is missing: $requiredModule" }
+    }
+    Import-Module -Name $localSigningModule -Force -ErrorAction Stop
+    Import-Module -Name $receiptSignatureModule -Force -ErrorAction Stop
+    Import-Module -Name $receiptModule -Force -ErrorAction Stop
+    Initialize-MBLocalTransactionSigningKey | Out-Null
+    Write-EarlyInstallLog 'INFO' 'Machine-local transaction signing key is available and its restricted ACL has been verified before installation mutations.'
     $fileLifecycleModule = Join-Path $PSScriptRoot 'tools\MicBridge.InstallerFileLifecycle.psm1'
     if (-not (Test-Path -LiteralPath $fileLifecycleModule -PathType Leaf)) {
         throw "Installer file lifecycle manager is missing: $fileLifecycleModule"
@@ -1411,10 +1422,11 @@ foreach ($name in @('MicBridgeAPO.dll','MicBridgeUI.ps1','MicBridgeUI.bat','unin
 $receiptPath = Join-Path $dataDir ('install-transaction-' + [guid]::NewGuid().ToString('N') + '.receipt')
 $baselineSha256 = (Get-FileHash -LiteralPath $backupFile -Algorithm SHA256 -ErrorAction Stop).Hash
 $compositeBaselineSha256 = (Get-FileHash -LiteralPath $compositeBackupFile -Algorithm SHA256 -ErrorAction Stop).Hash
-$receiptResult = New-MBInstallTransactionReceipt -ReceiptPath $receiptPath -InstallRoot $installDir -ProductVersion $verifiedPackage.ProductVersion -ReleaseManifestSha256 $manifestSha256 -BaselineEvidenceSha256 $baselineSha256 -CompositeBaselineEvidenceSha256 $compositeBaselineSha256 -PostInstallStateEvidenceSha256 $postState.EvidenceSha256 -EndpointDeviceId ([guid]$dev.Id) -MutationJournalSha256 $mutationJournalSha256 -SignerThumbprint $verifiedPackage.SignerThumbprint -TransactionId ([guid]::Parse([string]$rollbackJournal.TransactionId)) -ReleaseManifestTransactionId ([guid]::Parse([string]$verifiedPackage.InstallTransactionId)) -InstalledFiles @($receiptFiles.ToArray())
+$receiptResult = New-MBInstallTransactionReceipt -ReceiptPath $receiptPath -InstallRoot $installDir -ProductVersion $verifiedPackage.ProductVersion -ReleaseManifestSha256 $manifestSha256 -BaselineEvidenceSha256 $baselineSha256 -CompositeBaselineEvidenceSha256 $compositeBaselineSha256 -PostInstallStateEvidenceSha256 $postState.EvidenceSha256 -EndpointDeviceId ([guid]$dev.Id) -MutationJournalSha256 $mutationJournalSha256 -SignerThumbprint $verifiedPackage.SignerThumbprint -TransactionId ([guid]::Parse([string]$rollbackJournal.TransactionId)) -ReleaseManifestTransactionId ([guid]::Parse([string]$verifiedPackage.InstallTransactionId)) -RequireDetachedSignature -InstalledFiles @($receiptFiles.ToArray())
+New-MBInstallReceiptDetachedSignature -ReceiptPath $receiptPath | Out-Null
 $receiptCheck = Test-MBInstallTransactionReceipt -ReceiptPath $receiptPath -VerifyInstalledFiles
 if (-not $receiptResult.Created -or -not $receiptCheck.ReceiptIntegrityVerified -or
-    -not $receiptCheck.InstalledFilesVerified -or $receiptCheck.EndpointDeviceId -ne ([guid]$dev.Id).ToString('D') -or
+    -not $receiptCheck.InstalledFilesVerified -or -not $receiptCheck.DetachedSignatureVerified -or $receiptCheck.EndpointDeviceId -ne ([guid]$dev.Id).ToString('D') -or
     $receiptCheck.MutationJournalSha256 -ne $mutationJournalSha256 -or $receiptCheck.OwnershipProven -or
     $receiptCheck.ComOwnershipProven -or $receiptCheck.IsExecutionAuthorized) {
     throw 'Post-install provenance receipt could not be independently verified; installation is not considered complete.'

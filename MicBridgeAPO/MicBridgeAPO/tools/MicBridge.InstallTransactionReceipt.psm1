@@ -1,4 +1,5 @@
 Set-StrictMode -Version Latest
+Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallReceiptSignature.psm1') -Force
 
 function Get-MBReceiptCanonicalPath {
     param([Parameter(Mandatory)][string]$Path)
@@ -56,7 +57,8 @@ function New-MBInstallTransactionReceipt {
         [string]$EndpointStateEvidenceSha256,
         [string]$PostInstallStateEvidenceSha256,
         [guid]$EndpointDeviceId = [guid]::Empty,
-        [string]$MutationJournalSha256
+        [string]$MutationJournalSha256,
+        [switch]$RequireDetachedSignature
     )
     Add-Type -AssemblyName System.Security
     $receiptFull = Get-MBReceiptCanonicalPath -Path $ReceiptPath
@@ -80,6 +82,7 @@ function New-MBInstallTransactionReceipt {
     $hasEndpointBinding = ($EndpointDeviceId -ne [guid]::Empty)
     if ($hasJournalBinding -ne $hasEndpointBinding) { throw 'Mutation journal digest and endpoint identity must be supplied together.' }
     if ($hasJournalBinding -and $MutationJournalSha256 -notmatch '^[A-Fa-f0-9]{64}$') { throw 'Mutation journal SHA-256 is invalid.' }
+    if ($RequireDetachedSignature -and -not $hasJournalBinding) { throw 'A signed schema 7 receipt requires endpoint identity and mutation journal binding.' }
 
     $records = [Collections.Generic.List[object]]::new()
     $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
@@ -117,7 +120,8 @@ function New-MBInstallTransactionReceipt {
     if ($ReleaseManifestTransactionId -eq [guid]::Empty) { throw 'Signed release manifest transaction ID is required.' }
     if ($TransactionId -eq [guid]::Empty) { $TransactionId = [guid]::NewGuid() }
     $payload = [ordered]@{
-        SchemaVersion=$(if ($hasJournalBinding) { 6 } else { 5 })
+        SchemaVersion=$(if ($RequireDetachedSignature) { 7 } elseif ($hasJournalBinding) { 6 } else { 5 })
+        DetachedSignatureRequired=[bool]$RequireDetachedSignature
         ProductId='MicBridgeAPO'
         TransactionId=$TransactionId.ToString()
         ReleaseManifestTransactionId=$ReleaseManifestTransactionId.ToString()
@@ -179,11 +183,20 @@ function Test-MBInstallTransactionReceipt {
         $payload = [Text.Encoding]::UTF8.GetString($plain) | ConvertFrom-Json -ErrorAction Stop
         $transaction = [guid]::Empty
         $releaseManifestTransaction = [guid]::Empty
-        if ($payload.SchemaVersion -notin @(2,3,4,5,6) -or $payload.ProductId -ne 'MicBridgeAPO' -or
+        if ($payload.SchemaVersion -notin @(2,3,4,5,6,7) -or $payload.ProductId -ne 'MicBridgeAPO' -or
             -not [guid]::TryParse([string]$payload.TransactionId,[ref]$transaction) -or $transaction -eq [guid]::Empty -or
             -not [guid]::TryParse([string]$payload.ReleaseManifestTransactionId,[ref]$releaseManifestTransaction) -or $releaseManifestTransaction -eq [guid]::Empty -or
             [string]$payload.ReleaseManifestSha256 -notmatch '^[A-Fa-f0-9]{64}$' -or
             [string]$payload.SignerThumbprint -notmatch '^[A-Fa-f0-9]{40}$') { throw 'Install transaction receipt schema or identity is invalid.' }
+        $detachedSignatureVerified = $false
+        if ($payload.SchemaVersion -ge 7) {
+            if ($payload.DetachedSignatureRequired -ne $true) { throw 'Schema 7 receipt must explicitly require a detached local signature.' }
+            $signatureCheck = Test-MBInstallReceiptDetachedSignature -ReceiptPath $receiptFull
+            if (-not $signatureCheck.Valid) { throw 'Required detached local receipt signature did not verify.' }
+            $detachedSignatureVerified = $true
+        } elseif ($payload.PSObject.Properties['DetachedSignatureRequired'] -and $payload.DetachedSignatureRequired -eq $true) {
+            throw 'Receipt declares a detached signature requirement without using the signed receipt schema.'
+        }
         $compositeDigest = $null
         if ($payload.SchemaVersion -ge 3) {
             $compositeDigest = [string]$payload.CompositeBaselineEvidenceSha256
@@ -252,6 +265,8 @@ function Test-MBInstallTransactionReceipt {
             EndpointDeviceId=$endpointDeviceId
             MutationJournalSha256=$mutationJournalDigest
             ReceiptSchemaVersion=[int]$payload.SchemaVersion
+            DetachedSignatureRequired=([bool]($payload.SchemaVersion -ge 7))
+            DetachedSignatureVerified=$detachedSignatureVerified
             SignerThumbprint=[string]$payload.SignerThumbprint
             InstallRoot=$root
             InstalledFiles=@($verified.ToArray())

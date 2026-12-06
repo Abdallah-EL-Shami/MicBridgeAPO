@@ -5,13 +5,15 @@ $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
 $installerPath = Join-Path $repoRoot 'MicBridgeAPO/MicBridgeAPO/install.ps1'
 $lifecycleModulePath = Join-Path $repoRoot 'MicBridgeAPO/MicBridgeAPO/tools/MicBridge.InstallerFileLifecycle.psm1'
 $receiptModulePath = Join-Path $repoRoot 'MicBridgeAPO/MicBridgeAPO/tools/MicBridge.InstallTransactionReceipt.psm1'
+$receiptSignatureModulePath = Join-Path $repoRoot 'MicBridgeAPO/MicBridgeAPO/tools/MicBridge.InstallReceiptSignature.psm1'
+$localSigningModulePath = Join-Path $repoRoot 'MicBridgeAPO/MicBridgeAPO/tools/MicBridge.LocalTransactionSigning.psm1'
 $applicationReceiptModulePath = Join-Path $repoRoot 'MicBridgeAPO/MicBridgeAPO/tools/MicBridge.ApplicationInstallReceipt.psm1'
 $applicationReceiptTestPath = Join-Path $repoRoot 'MicBridgeAPO/MicBridgeAPO/tools/Test-MBApplicationInstallReceipt.ps1'
 $applicationFileTransactionPath = Join-Path $repoRoot 'MicBridgeAPO/MicBridgeAPO/tools/MicBridge.ApplicationFileTransaction.psm1'
 $applicationFileTransactionTestPath = Join-Path $repoRoot 'MicBridgeAPO/MicBridgeAPO/tools/Test-MBApplicationFileTransaction.ps1'
 $buildWorkflowPath = Join-Path $repoRoot '.github/workflows/build.yml'
 $releaseWorkflowPath = Join-Path $repoRoot '.github/workflows/signed-release.yml'
-foreach ($path in @($installerPath,$buildWorkflowPath,$releaseWorkflowPath,$lifecycleModulePath,$receiptModulePath,$applicationReceiptModulePath,$applicationReceiptTestPath,$applicationFileTransactionPath,$applicationFileTransactionTestPath)) {
+foreach ($path in @($installerPath,$buildWorkflowPath,$releaseWorkflowPath,$lifecycleModulePath,$receiptModulePath,$applicationReceiptModulePath,$applicationReceiptTestPath,$applicationFileTransactionPath,$applicationFileTransactionTestPath,$receiptSignatureModulePath,$localSigningModulePath)) {
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Required provenance integration file is missing: $path" }
 }
 $installer = Get-Content -LiteralPath $installerPath -Raw
@@ -81,6 +83,8 @@ if ($publishCleanupBlock -notmatch '(?s)try\s*\{.*Register-MBInstallerPendingFil
 }
 $moduleText = Get-Content -LiteralPath $lifecycleModulePath -Raw
 $receiptModuleText = Get-Content -LiteralPath $receiptModulePath -Raw
+$receiptSignatureModuleText = Get-Content -LiteralPath $receiptSignatureModulePath -Raw
+$localSigningModuleText = Get-Content -LiteralPath $localSigningModulePath -Raw
 $applicationReceiptModuleText = Get-Content -LiteralPath $applicationReceiptModulePath -Raw
 $applicationReceiptTestText = Get-Content -LiteralPath $applicationReceiptTestPath -Raw
 foreach ($required in @('New-MBApplicationInstallReceipt','Test-MBApplicationInstallReceipt','application-install.receipt','OwnershipProven=$false','ComOwnershipProven=$false','IsExecutionAuthorized=$false')) {
@@ -117,11 +121,13 @@ if ($rollbackInventoryIndex -lt 0 -or $rollbackIdentityIndex -le $rollbackInvent
 }
 
 $receiptCreate = $installer.IndexOf('New-MBInstallTransactionReceipt',[StringComparison]::Ordinal)
+$receiptSign = $installer.IndexOf('New-MBInstallReceiptDetachedSignature -ReceiptPath $receiptPath',[StringComparison]::Ordinal)
 $receiptVerify = $installer.IndexOf('Test-MBInstallTransactionReceipt -ReceiptPath $receiptPath -VerifyInstalledFiles',[StringComparison]::Ordinal)
 $success = $installer.IndexOf("Write-InstallLog 'INFO' 'Installation completed successfully.'",[StringComparison]::Ordinal)
-if ($receiptCreate -lt 0 -or $receiptVerify -le $receiptCreate -or $success -le $receiptVerify) {
-    throw 'FAIL: transaction receipt must be created and independently verified before installation success.'
-}
+if ($receiptCreate -lt 0 -or $receiptSign -le $receiptCreate -or $receiptVerify -le $receiptSign -or $success -le $receiptVerify -or $installer -notmatch '-RequireDetachedSignature' -or $installer -notmatch 'DetachedSignatureVerified') { throw 'FAIL: schema 7 receipt must be signed and independently verified before installation success.' }
+foreach ($required in @('Initialize-MBLocalTransactionSigningKey','MicBridge.InstallReceiptSignature.psm1','MicBridge.LocalTransactionSigning.psm1')) { if (-not $installer.Contains($required)) { throw "FAIL: installer signing integration is missing: $required" } }
+foreach ($required in @('DetachedSignatureRequired','Test-MBInstallReceiptDetachedSignature','SchemaVersion=$(if ($RequireDetachedSignature) { 7')) { if (-not $receiptModuleText.Contains($required)) { throw "FAIL: receipt schema 7 invariant is missing: $required" } }
+if (-not $receiptSignatureModuleText.Contains('Test-MBLocalTransactionEvidenceSignature') -or -not $localSigningModuleText.Contains('Initialize-MBLocalTransactionSigningKey')) { throw 'FAIL: detached signature verifier or stable machine key initializer is missing.' }
 foreach ($required in @(
     'BaselineEvidenceSha256',
     '$baselineSha256 = (Get-FileHash -LiteralPath $backupFile',
@@ -138,7 +144,7 @@ foreach ($required in @(
 
 foreach ($workflow in @(@{Name='build.yml';Text=$build},@{Name='signed-release.yml';Text=$release})) {
     $requiredWorkflowFiles = @('Test-MBInstallerFileLifecycle.ps1','Test-MBInstallerProvenanceGate.ps1','INSTALL-TRUST-AR.md')
-    $requiredWorkflowFiles += @('MicBridge.ApplicationInstallReceipt.psm1','Test-MBApplicationInstallReceipt.ps1')
+    $requiredWorkflowFiles += @('MicBridge.ApplicationInstallReceipt.psm1','Test-MBApplicationInstallReceipt.ps1','MicBridge.InstallReceiptSignature.psm1','MicBridge.LocalTransactionSigning.psm1')
     if ($workflow.Text -notmatch '(?s)Test-MBApplicationInstallReceipt[.]ps1.*?Windows PowerShell 5[.]1 application receipt test failed') {
         throw "FAIL: $($workflow.Name) must run the application receipt contract on PowerShell 7 and Windows PowerShell 5.1."
     }
