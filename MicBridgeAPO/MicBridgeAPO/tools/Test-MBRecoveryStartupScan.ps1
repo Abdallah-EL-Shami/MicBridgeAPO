@@ -17,7 +17,8 @@ foreach ($entry in @(
     [pscustomobject]@{ Name='installer'; Source=$install },
     [pscustomobject]@{ Name='uninstaller'; Source=$uninstall }
 )) {
-    if ($entry.Source -notmatch "Get-ChildItem\s+-LiteralPath\s+\$dataDir\s+-Directory\s+-Filter\s+'transactions-v2-\*'") {
+    $legacyScanPattern = 'Get-ChildItem\s+-LiteralPath\s+' + [regex]::Escape('$dataDir') + '\s+-Directory\s+-Filter\s+''transactions-v2-\*'''
+    if ($entry.Source -notmatch $legacyScanPattern) {
         throw "FAIL: $($entry.Name) no longer scans the established transactions-v2-* directory layout."
     }
     if ($entry.Source -notmatch "rollback-recovery\.json" -or
