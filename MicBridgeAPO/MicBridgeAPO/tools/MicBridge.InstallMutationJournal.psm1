@@ -73,7 +73,7 @@ function Write-MBInstallMutationEvent {
         throw "Cannot append Intent: operation '$Operation' already has an unresolved Intent."
     }
     if ($State -ne 'Intent' -and -not $operationPending) {
-        throw "Cannot append $State: operation '$Operation' has no unresolved Intent."
+        throw "Cannot append ${State}: operation '$Operation' has no unresolved Intent."
     }
     $sequence = [long]($lines.Count - 1)
     $record = [ordered]@{
