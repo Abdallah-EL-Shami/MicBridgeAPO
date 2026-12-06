@@ -212,6 +212,10 @@ $checks = [ordered]@{
     ReceivedReaStreamPackets = ($rxPackets -gt 0)
     StoppedSummaryAvailable = ($stoppedLine.Count -gt 0)
     NoRingOverflowDrops = ($stoppedLine.Count -gt 0 -and $sendRingDrops -eq 0 -and $recvRingDrops -eq 0)
+    SharedUdpPortOwnedByCantabileAndAudioDG = (
+        [bool](@($udpOwnersAfter | Where-Object { $_.Process -ieq 'Cantabile' }).Count -gt 0) -and
+        [bool](@($udpOwnersAfter | Where-Object { $_.Process -ieq 'audiodg' }).Count -gt 0)
+    )
     DllObservedInAudiodg = ($moduleSamples.Count -gt 0)
     StatusSnapshotObserved = ($statusSamples.Count -gt 0)
     StatusEndpointMatchesRequested = $statusEndpointMatches
@@ -232,6 +236,8 @@ $report.Add("TX packets: $txPackets")
 $report.Add("RX packets: $rxPackets")
 $report.Add("Send ring drops: $sendRingDrops")
 $report.Add("Receive ring drops: $recvRingDrops")
+$udpProcessNames = @($udpOwnersAfter | ForEach-Object { $_.Process } | Sort-Object -Unique)
+$report.Add("UDP/58710 process names: $($udpProcessNames -join ', ')")
 $report.Add('Checkpoint scope: Runtime checkpoints below use only log lines newly appended during this capture window; earlier events are reported separately.')
 $report.Add("Historical relevant log lines before capture: $($historicalLog.Count) (last 80 maximum)")
 $report.Add('--- Historical evidence before test window ---')
