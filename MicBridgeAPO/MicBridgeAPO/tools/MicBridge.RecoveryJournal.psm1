@@ -210,6 +210,7 @@ function Read-MBRecoveryJournal {
         if ($PSBoundParameters.ContainsKey('ExpectedOperation')) { $restoreArgs.ExpectedOperation=$ExpectedOperation }
         if ($PSBoundParameters.ContainsKey('ExpectedDeviceId')) { $restoreArgs.ExpectedDeviceId=$ExpectedDeviceId }
         if ($PSBoundParameters.ContainsKey('ExpectedStepIds')) { $restoreArgs.ExpectedStepIds=$ExpectedStepIds }
+        if ($PSBoundParameters.ContainsKey('ExpectedTransactionId')) { $restoreArgs.ExpectedTransactionId=$ExpectedTransactionId }
         return Restore-MBRecoveryPreviousJournal @restoreArgs
     }
     return $j
