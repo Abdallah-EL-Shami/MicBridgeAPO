@@ -48,4 +48,29 @@ if ($uninstall -match 'Invoke-MBInstallFullRollback') {
     throw 'FAIL: uninstaller must not independently replay an interrupted install rollback.'
 }
 
+
+# New cross-process operation locks must be created only after the dedicated
+# Recovery root has been ACL-protected in both entry points.
+foreach ($entry in @(
+    [pscustomobject]@{ Name='installer'; Source=$install },
+    [pscustomobject]@{ Name='uninstaller'; Source=$uninstall }
+)) {
+    $protectAt = $entry.Source.IndexOf('Protect-MBRecoveryDirectory -Path $recoveryDir',[StringComparison]::Ordinal)
+    $lockAt = $entry.Source.IndexOf('Enter-MBRecoveryOperationLock -Path $operationLockPath',[StringComparison]::Ordinal)
+    if ($protectAt -lt 0 -or $lockAt -lt 0 -or $protectAt -ge $lockAt) {
+        throw "FAIL: $($entry.Name) must protect the Recovery root before acquiring the operation lock."
+    }
+    if (-not $entry.Source.Contains("$recoveryDir = Join-Path $dataDir 'Recovery'")) {
+        throw "FAIL: $($entry.Name) does not use the dedicated ProgramData Recovery root."
+    }
+}
+# New uninstall journals are stored under Recovery, but existing legacy journals
+# take precedence so an interrupted old transaction is resumed at its original path.
+if (-not $uninstall.Contains("$protectedUninstallJournal = Join-Path $recoveryDir 'uninstall-recovery.json'") -or
+    -not $uninstall.Contains("$legacyUninstallJournal = Join-Path $dataDir 'uninstall-recovery.json'") -or
+    -not $uninstall.Contains("$protectedCleanupJournal = Join-Path $recoveryDir 'uninstall-cleanup-recovery.json'") -or
+    -not $uninstall.Contains("$legacyCleanupJournal = Join-Path $dataDir 'uninstall-cleanup-recovery.json'")) {
+    throw 'FAIL: protected uninstall journals or legacy compatibility paths are missing.'
+}
+
 Write-Host 'PASS: installer and uninstaller retain legacy transaction discovery and fail-closed ambiguity rules.'
