@@ -192,7 +192,8 @@ function Test-MBComProductRegistrationState {
     param(
         [Parameter(Mandatory)][ValidateSet('CLSID','AudioEngineAPO')][string]$Target,
         [Parameter(Mandatory)][string]$InstallDirectory,
-        [ValidateSet('HKLM','HKCU')][string]$RegistryHive='HKLM'
+        [ValidateSet('HKLM','HKCU')][string]$RegistryHive='HKLM',
+        [Parameter()][Microsoft.Win32.RegistryKey]$OpenedRoot
     )
     # Exact, read-only post-install shape check. Any extra/missing key, value,
     # changed type, or changed data is treated as an external/ambiguous mutation.
@@ -232,7 +233,8 @@ function Test-MBComProductRegistrationState {
     $script:MBComProductRegistrationStateDiagnostic='Starting'
     try {
         $readRights=[System.Security.AccessControl.RegistryRights]::ReadKey -bor [System.Security.AccessControl.RegistryRights]::ReadPermissions
-        $root=$base.OpenSubKey($relative,[Microsoft.Win32.RegistryKeyPermissionCheck]::ReadSubTree,$readRights)
+        $ownsRoot=($null -eq $OpenedRoot)
+        $root=if($OpenedRoot){$OpenedRoot}else{$base.OpenSubKey($relative,[Microsoft.Win32.RegistryKeyPermissionCheck]::ReadSubTree,$readRights)}
         if(-not $root){$script:MBComProductRegistrationStateDiagnostic='Invariant-1'; return $false}
         foreach($expected in $expectedKeys){
             $key=$null
@@ -270,11 +272,63 @@ function Test-MBComProductRegistrationState {
         }
         return $true
     } catch { $script:MBComProductRegistrationStateDiagnostic=('Invariant-12: '+$_.Exception.GetType().FullName+': '+$_.Exception.Message); return $false }
-    finally {if($root){$root.Dispose()}}
+    finally {if($root -and $ownsRoot){$root.Dispose()}}
+}
+
+function Remove-MBComProductRegistrationIfUnchanged {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][ValidateSet('CLSID','AudioEngineAPO')][string]$Target,
+        [Parameter(Mandatory)][string]$InstallDirectory,
+        [ValidateSet('HKLM','HKCU')][string]$RegistryHive='HKLM'
+    )
+    # Open the exact fixed key once with read and DELETE rights. Validate through
+    # this same handle, then delete its contents and the key by handle rather than
+    # reopening a registry path after preflight (path-substitution/rename window).
+    $spec=$script:MBComTargets[$Target]
+    $base=if($RegistryHive -eq 'HKLM'){[Microsoft.Win32.Registry]::LocalMachine}else{[Microsoft.Win32.Registry]::CurrentUser}
+    $rights=[System.Security.AccessControl.RegistryRights]::ReadKey -bor
+        [System.Security.AccessControl.RegistryRights]::ReadPermissions -bor
+        [System.Security.AccessControl.RegistryRights]::Delete
+    $root=$null
+    try {
+        $root=$base.OpenSubKey($spec.RelativeKey,[Microsoft.Win32.RegistryKeyPermissionCheck]::ReadSubTree,$rights)
+        if(-not $root){return $true}
+        if(-not (Test-MBComProductRegistrationState -Target $Target -InstallDirectory $InstallDirectory -RegistryHive $RegistryHive -OpenedRoot $root)) {
+            $diagnostic=Get-MBComProductRegistrationStateDiagnostic
+            throw "$Target registration changed or is not the exact MicBridge state; preserving it. $diagnostic"
+        }
+        if(-not ('MicBridge.NativeRegistryKeyDelete' -as [type])) {
+            Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+namespace MicBridge {
+    public static class NativeRegistryKeyDelete {
+        [DllImport("advapi32.dll", CharSet=CharSet.Unicode, EntryPoint="RegDeleteTreeW")]
+        public static extern int RegDeleteTree(IntPtr hKey, IntPtr subKey);
+        [DllImport("ntdll.dll", EntryPoint="NtDeleteKey")]
+        public static extern int NtDeleteKey(IntPtr hKey);
+    }
+}
+'@ -ErrorAction Stop
+        }
+        $handle=$root.Handle.DangerousGetHandle()
+        $deleteTreeStatus=[MicBridge.NativeRegistryKeyDelete]::RegDeleteTree($handle,[IntPtr]::Zero)
+        if($deleteTreeStatus -ne 0) { throw "$Target handle-bound subtree deletion failed with Win32 status $deleteTreeStatus." }
+        $deleteKeyStatus=[MicBridge.NativeRegistryKeyDelete]::NtDeleteKey($handle)
+        if($deleteKeyStatus -ne 0) { throw "$Target handle-bound key deletion failed with NTSTATUS 0x$('{0:X8}' -f [uint32]$deleteKeyStatus)." }
+    } finally {
+        if($root){$root.Dispose()}
+    }
+    $hivePath=if($RegistryHive -eq 'HKLM'){'HKLM:'}else{'HKCU:'}
+    if(Test-Path -LiteralPath (Join-Path $hivePath $spec.RelativeKey)) {
+        throw "$Target registration still exists after handle-bound deletion; stopping uninstall."
+    }
+    return $true
 }
 
 function Get-MBComProductRegistrationStateDiagnostic {
     return [string]$script:MBComProductRegistrationStateDiagnostic
 }
 
-Export-ModuleMember -Function Test-MBComRegistrySnapshotRestored,Restore-MBComRegistrySnapshot,Test-MBComProductRegistrationState,Get-MBComProductRegistrationStateDiagnostic
+Export-ModuleMember -Function Test-MBComRegistrySnapshotRestored,Restore-MBComRegistrySnapshot,Test-MBComProductRegistrationState,Remove-MBComProductRegistrationIfUnchanged,Get-MBComProductRegistrationStateDiagnostic

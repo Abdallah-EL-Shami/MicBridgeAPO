@@ -176,8 +176,16 @@ Invoke-MBRecoveryStep -Path $Journal -StepId 'RestoreComCLSID' -ExpectedOperatio
     if(Test-MBComProductRegistrationState -Target AudioEngineAPO -InstallDirectory $install -RegistryHive HKCU) {
         throw 'FAIL: COM preflight accepted a third-party value added after installation.'
     }
+    $changedRegistrationRejected=$false
+    try { Remove-MBComProductRegistrationIfUnchanged -Target AudioEngineAPO -InstallDirectory $install -RegistryHive HKCU | Out-Null } catch { $changedRegistrationRejected=$true }
+    if(-not $changedRegistrationRejected) { throw 'FAIL: handle-bound COM deletion accepted a registration changed after preflight.' }
     $ownedApo=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($apoSub,$true)
-    try {$ownedApo.DeleteValue('ThirdPartyValue',$false)} finally {$ownedApo.Dispose()}
+    try {
+        if([string]$ownedApo.GetValue('ThirdPartyValue') -ne 'preserve-me') { throw 'FAIL: changed COM registration was not preserved.' }
+        $ownedApo.DeleteValue('ThirdPartyValue',$false)
+    } finally {$ownedApo.Dispose()}
+    Remove-MBComProductRegistrationIfUnchanged -Target AudioEngineAPO -InstallDirectory $install -RegistryHive HKCU | Out-Null
+    if(Test-Path "HKCU:\$apoSub") { throw 'FAIL: verified APO registration was not removed by handle.' }
     $ownedClsid=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($clsidSub,$true)
     try {$foreignChild=$ownedClsid.CreateSubKey('ThirdPartySubkey');$foreignChild.Dispose()} finally {$ownedClsid.Dispose()}
     if(Test-MBComProductRegistrationState -Target CLSID -InstallDirectory $install -RegistryHive HKCU) {
@@ -186,7 +194,21 @@ Invoke-MBRecoveryStep -Path $Journal -StepId 'RestoreComCLSID' -ExpectedOperatio
     [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($clsidSub,$false)
     [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($apoSub,$false)
 
-    Write-Host 'PASS: HKCU-only COM snapshot restore, exact export verification, idempotence, absent-key cleanup, foreign registration preservation, and tamper rejection'
+    # Recreate the exact CLSID product shape and prove deletion is bound to the
+    # already-validated registry handle, not a later path lookup.
+    $ownedClsid=[Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($clsidSub)
+    try {
+        $ownedClsid.SetValue('', 'MicBridge APO', [Microsoft.Win32.RegistryValueKind]::String)
+        $ownedInproc=$ownedClsid.CreateSubKey('InprocServer32')
+        try {
+            $ownedInproc.SetValue('', $testDll, [Microsoft.Win32.RegistryValueKind]::String)
+            $ownedInproc.SetValue('ThreadingModel','Both',[Microsoft.Win32.RegistryValueKind]::String)
+        } finally {$ownedInproc.Dispose()}
+    } finally {$ownedClsid.Dispose()}
+    Remove-MBComProductRegistrationIfUnchanged -Target CLSID -InstallDirectory $install -RegistryHive HKCU | Out-Null
+    if(Test-Path "HKCU:\$clsidSub") { throw 'FAIL: verified CLSID registration was not removed by handle.' }
+
+    Write-Host 'PASS: HKCU-only COM snapshot restore, exact export verification, idempotence, absent-key cleanup, foreign registration preservation, changed-state deletion rejection, handle-bound deletion, and tamper rejection'
 } finally {
     if($inproc){$inproc.Dispose()}; if($clsidKey){$clsidKey.Dispose()}; if($apoKey){$apoKey.Dispose()}
     [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($clsidSub,$false)
