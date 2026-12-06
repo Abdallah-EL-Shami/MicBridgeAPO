@@ -39,6 +39,37 @@ try {
         throw 'Failed mutation did not preserve both intent and failure outcome.'
     }
 
+    # Invalid state transitions must fail without changing the durable event stream.
+    $transitionJournal = Join-Path $root 'transition-validation.jsonl'
+    $transitionCreated = New-MBInstallMutationJournal -Path $transitionJournal -TransactionId $transactionId -DeviceId $deviceId
+    if (-not $transitionCreated.Created) { throw 'Transition-validation journal was not created.' }
+
+    foreach ($terminalState in @('Succeeded','Failed')) {
+        $before = [IO.File]::ReadAllLines($transitionJournal).Count
+        $rejected = $false
+        try {
+            Write-MBInstallMutationEvent -JournalPath $transitionJournal -TransactionId $transactionId -DeviceId $deviceId -State $terminalState -Operation ('Test.NoIntent.' + $terminalState) | Out-Null
+        } catch { $rejected = $true }
+        if (-not $rejected -or [IO.File]::ReadAllLines($transitionJournal).Count -ne $before) {
+            throw "Mutation journal accepted $terminalState without a preceding Intent or changed the file."
+        }
+    }
+
+    [void](Write-MBInstallMutationEvent -JournalPath $transitionJournal -TransactionId $transactionId -DeviceId $deviceId -State Intent -Operation 'Test.DuplicateIntent')
+    $beforeDuplicate = [IO.File]::ReadAllLines($transitionJournal).Count
+    $duplicateRejected = $false
+    try {
+        Write-MBInstallMutationEvent -JournalPath $transitionJournal -TransactionId $transactionId -DeviceId $deviceId -State Intent -Operation 'Test.DuplicateIntent' | Out-Null
+    } catch { $duplicateRejected = $true }
+    if (-not $duplicateRejected -or [IO.File]::ReadAllLines($transitionJournal).Count -ne $beforeDuplicate) {
+        throw 'Mutation journal accepted a duplicate unresolved Intent or changed the file.'
+    }
+    [void](Write-MBInstallMutationEvent -JournalPath $transitionJournal -TransactionId $transactionId -DeviceId $deviceId -State Succeeded -Operation 'Test.DuplicateIntent')
+    $transitionReport = Get-MBInstallMutationJournalReport -Path $transitionJournal -TransactionId $transactionId -DeviceId $deviceId
+    if (-not $transitionReport.Valid -or $transitionReport.HasInterruptedOperations -or $transitionReport.CompletedOperations.Count -ne 1) {
+        throw 'Valid Intent-to-Succeeded transition was not accepted after rejected transitions.'
+    }
+
     $report = Get-MBInstallMutationJournalReport -Path $journal -TransactionId $transactionId -DeviceId $deviceId
     if (-not $report.Valid -or $report.HasInterruptedOperations -or $report.CompletedOperations.Count -ne 2 -or
         $report.FailedOperations.Count -ne 1 -or $report.FailedOperations[0].Operation -ne 'Test.Registry.Failure') {
