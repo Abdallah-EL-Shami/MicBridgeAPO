@@ -106,7 +106,11 @@ Write-UninstallLog 'INFO' 'Uninstaller process started after signed-package veri
 $recoveryModule = Join-Path $PSScriptRoot 'tools\MicBridge.RecoveryJournal.psm1'
 try {
     Import-Module -Name $recoveryModule -Force -ErrorAction Stop
-    $operationLockPath = Join-Path $dataDir 'operation'
+    # Share the protected operation lock with the installer. Existing legacy journals
+    # remain readable/resumable; only newly-created uninstall journals use this root.
+    $recoveryDir = Join-Path $dataDir 'Recovery'
+    $null = Protect-MBRecoveryDirectory -Path $recoveryDir
+    $operationLockPath = Join-Path $recoveryDir 'operation'
     $operationLock = Enter-MBRecoveryOperationLock -Path $operationLockPath -TimeoutSeconds 0
 } catch {
     Write-UninstallLog 'ERROR' "Uninstaller could not initialize its recovery lock/module; no removal or restoration started. $($_.Exception.ToString())"
@@ -599,7 +603,10 @@ if (-not (Test-MBComProductRegistrationState -Target CLSID -InstallDirectory $in
 }
 
 # Create the uninstall recovery plan after all read-only preflight checks and before the first mutation.
-$uninstallJournal = Join-Path $dataDir 'uninstall-recovery.json'
+$legacyUninstallJournal = Join-Path $dataDir 'uninstall-recovery.json'
+$protectedUninstallJournal = Join-Path $recoveryDir 'uninstall-recovery.json'
+# Prefer an existing legacy journal so an interrupted uninstall resumes in place.
+$uninstallJournal = if (Test-Path -LiteralPath $legacyUninstallJournal -PathType Leaf) { $legacyUninstallJournal } else { $protectedUninstallJournal }
 $uninstallStepIds = @('RestoreEndpointValues','RestoreWindowsAudioSetting','RestoreEndpointAcl','RestoreAudioEngineApo','RestoreComClsid')
 if (-not (Test-Path -LiteralPath $uninstallJournal -PathType Leaf)) {
     $uninstallJournalState = New-MBRecoveryJournal -Path $uninstallJournal -Operation Uninstall -DeviceId $parsedDeviceId -StepIds $uninstallStepIds
@@ -787,7 +794,10 @@ Invoke-MBRecoveryStep -Path $uninstallJournal -StepId 'RestoreComClsid' -Expecte
 Write-UninstallLog 'INFO' 'COM CLSID restoration completed and verified.'
 # File/shortcut/service cleanup is a separate durable phase. Keep the existing
 # registry/COM/ACL journal unchanged so older in-progress uninstall journals remain resumable.
-$cleanupJournal = Join-Path $dataDir 'uninstall-cleanup-recovery.json'
+$legacyCleanupJournal = Join-Path $dataDir 'uninstall-cleanup-recovery.json'
+$protectedCleanupJournal = Join-Path $recoveryDir 'uninstall-cleanup-recovery.json'
+# Keep resuming a pre-existing cleanup journal at its original path.
+$cleanupJournal = if (Test-Path -LiteralPath $legacyCleanupJournal -PathType Leaf) { $legacyCleanupJournal } else { $protectedCleanupJournal }
 $cleanupStepIds = @('RemoveDesktopShortcut','RestartAudioService','RemoveInstallDirectory')
 if (-not (Test-Path -LiteralPath $cleanupJournal -PathType Leaf)) {
     $cleanupJournalState = New-MBRecoveryJournal -Path $cleanupJournal -Operation Uninstall -DeviceId $parsedDeviceId -StepIds $cleanupStepIds
