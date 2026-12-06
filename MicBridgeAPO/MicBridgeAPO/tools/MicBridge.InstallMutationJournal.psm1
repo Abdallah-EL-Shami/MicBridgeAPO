@@ -37,7 +37,7 @@ function New-MBInstallMutationJournal {
     $header = [ordered]@{
         SchemaVersion = 1
         RecordType = 'Header'
-        Operation = 'InstallApply'
+        Operation = 'InstallRollback'
         TransactionId = $TransactionId.ToString('D')
         DeviceId = $DeviceId.ToString('D')
         CreatedUtc = [DateTimeOffset]::Now.ToString('o')
