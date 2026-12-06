@@ -136,8 +136,12 @@ function Invoke-MBInstallFullRollback {
         $mutationTransactionId=[guid]$preflight.Journal.TransactionId
         $mutationJournalPath=Join-Path $tx 'full-rollback-mutations.jsonl'
         if(Test-Path -LiteralPath $mutationJournalPath) {
-            $mutationJournalState=Test-MBInstallMutationJournal -Path $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device
-            if(-not $mutationJournalState.Valid) { throw 'Full rollback mutation journal identity validation failed.' }
+            $mutationReport=Get-MBInstallMutationJournalReport -Path $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device
+            if(-not $mutationReport.Valid) { throw 'Full rollback mutation journal integrity validation failed.' }
+            if($mutationReport.HasInterruptedOperations) {
+                $pendingNames=@($mutationReport.PendingOperations | ForEach-Object { [string]$_.Operation })
+                throw ("Full rollback mutation journal contains interrupted operations; refusing automatic replay until reviewed: " + ($pendingNames -join ', '))
+            }
         } else {
             New-MBInstallMutationJournal -Path $mutationJournalPath -TransactionId $mutationTransactionId -DeviceId $device | Out-Null
         }
