@@ -95,6 +95,51 @@ function Read-StatusSnapshot {
     return $values
 }
 
+function Get-StatusNumber {
+    param([hashtable]$Snapshot, [string]$Name)
+    $number = 0.0
+    if ($Snapshot.ContainsKey($Name)) {
+        [void][double]::TryParse([string]$Snapshot[$Name],
+            [Globalization.NumberStyles]::Float,
+            [Globalization.CultureInfo]::InvariantCulture,
+            [ref]$number)
+    }
+    return $number
+}
+
+function Get-StatusHealth {
+    param([hashtable]$Snapshot, [string]$RequestedEndpointId)
+    $ageMs = [double]::PositiveInfinity
+    $timestampValid = $false
+    $fileTime = 0L
+    if ($Snapshot.ContainsKey('ts') -and [long]::TryParse([string]$Snapshot['ts'], [ref]$fileTime)) {
+        # The APO publishes Windows FILETIME ticks (100 ns since 1601-01-01 UTC).
+        $ageMs = ([DateTime]::UtcNow.ToFileTimeUtc() - [double]$fileTime) / 10000.0
+        $timestampValid = ($ageMs -ge -1000 -and $ageMs -le 2500)
+    }
+    $requestedToken = $RequestedEndpointId.Trim('{}')
+    $reportedEndpoint = if ($Snapshot.ContainsKey('endpointId')) { [string]$Snapshot['endpointId'] } else { '' }
+    $endpointMatches = -not [string]::IsNullOrWhiteSpace($reportedEndpoint) -and
+        $reportedEndpoint -ne 'UNAVAILABLE' -and
+        $reportedEndpoint.IndexOf($requestedToken, [StringComparison]::OrdinalIgnoreCase) -ge 0
+    return [pscustomobject]@{
+        TimestampAgeMs = $ageMs
+        TimestampFresh = $timestampValid
+        EndpointMatches = $endpointMatches
+        ApoReady = ($Snapshot['apoReady'] -eq '1')
+        InputReady = ($Snapshot['inputReady'] -eq '1')
+        SendReady = ($Snapshot['sendReady'] -eq '1')
+        Connected = ($Snapshot['connected'] -eq '1')
+        ProcessCalls = Get-StatusNumber $Snapshot 'processCalls'
+        ProcessFrames = Get-StatusNumber $Snapshot 'processFrames'
+        TxPackets = Get-StatusNumber $Snapshot 'tx'
+        RxPackets = Get-StatusNumber $Snapshot 'rx'
+        RxAgeMs = Get-StatusNumber $Snapshot 'rxAgeMs'
+        SendDrops = Get-StatusNumber $Snapshot 'sendDrops'
+        ReceiveDrops = Get-StatusNumber $Snapshot 'receiveDrops'
+    }
+}
+
 function Write-Report([string]$Path, [string[]]$Lines) {
     $Lines | Set-Content -LiteralPath $Path -Encoding UTF8
 }
@@ -143,18 +188,18 @@ Write-Host ("Press Enter, record from the selected device ({0}) in your audio ap
 $moduleSamples = New-Object System.Collections.Generic.List[string]
 $deadline = (Get-Date).AddSeconds($DurationSeconds)
 $statusSamples = New-Object System.Collections.Generic.List[object]
+$statusBeforeHealth = Get-StatusHealth $statusBefore $EndpointId
 while ((Get-Date) -lt $deadline) {
     foreach ($m in @(Get-ApoModules)) { $moduleSamples.Add("PID=$($m.Pid) PATH=$($m.Path)") }
     $snapshot = Read-StatusSnapshot
-    if ($snapshot.Count -gt 0) { $statusSamples.Add($snapshot) }
+    if ($snapshot.Count -gt 0) {
+        $health = Get-StatusHealth $snapshot $EndpointId
+        $statusSamples.Add([pscustomobject]@{ Snapshot=$snapshot; Health=$health })
+    }
     Start-Sleep -Seconds 1
 }
 $statusAfter = Read-StatusSnapshot
-$statusEndpointMatches = $false
-$statusFreshObserved = ($statusSamples.Count -gt 0)
-if ($statusAfter.ContainsKey('EndpointId')) {
-    $statusEndpointMatches = ($statusAfter['EndpointId'] -eq $EndpointId)
-}
+$statusAfterHealth = Get-StatusHealth $statusAfter $EndpointId
 $after = if (Test-Path -LiteralPath $logPath) { @(Get-Content -LiteralPath $logPath -Tail 800) } else { @() }
 $udpOwnersAfter = @(Get-Udp58710Owners)
 $newLog = @()
@@ -167,16 +212,30 @@ $historicalLog = @($before | Where-Object {
     $_ -match 'DllGetClassObject entry|ClassFactory::CreateInstance|NonDelegatingQueryInterface|Initialize (succeeded|rejected)|Is(Input|Output)FormatSupported (accepted|rejected)|LockForProcess (entered|succeeded|rejected)|APOProcess summary|Started: rate=|Stopped: tx='
 })
 $historicalLog = @($historicalLog | Select-Object -Last 80)
-$stoppedLine = @($newLog | Where-Object { $_ -match 'Stopped: tx=\d+ rx=\d+' } | Select-Object -Last 1)
-$txPackets = 0; $rxPackets = 0; $sendRingDrops = 0; $recvRingDrops = 0
-if ($stoppedLine.Count -gt 0 -and $stoppedLine[0] -match 'Stopped: tx=(\d+) rx=(\d+)') {
-    $txPackets = [int]$Matches[1]
-    $rxPackets = [int]$Matches[2]
-    if ($stoppedLine[0] -match 'sendRingDrops=(\d+) recvRingDrops=(\d+)') {
-        $sendRingDrops = [int64]$Matches[1]
-        $recvRingDrops = [int64]$Matches[2]
-    }
+$txPackets = [int64]$statusAfterHealth.TxPackets
+$rxPackets = [int64]$statusAfterHealth.RxPackets
+$sendRingDrops = [int64]$statusAfterHealth.SendDrops
+$recvRingDrops = [int64]$statusAfterHealth.ReceiveDrops
+$freshSamples = @($statusSamples | Where-Object { $_.Health.TimestampFresh })
+$endpointMatchedSamples = @($freshSamples | Where-Object { $_.Health.EndpointMatches })
+$readySamples = @($freshSamples | Where-Object {
+    $_.Health.ApoReady -and $_.Health.InputReady -and $_.Health.SendReady -and $_.Health.Connected
+})
+$processCallsAdvanced = $false
+$processFramesAdvanced = $false
+$txPacketsAdvanced = $false
+$rxPacketsAdvanced = $false
+foreach ($sample in $freshSamples) {
+    if ($sample.Health.ProcessCalls -gt $statusBeforeHealth.ProcessCalls) { $processCallsAdvanced = $true }
+    if ($sample.Health.ProcessFrames -gt $statusBeforeHealth.ProcessFrames) { $processFramesAdvanced = $true }
+    if ($sample.Health.TxPackets -gt $statusBeforeHealth.TxPackets) { $txPacketsAdvanced = $true }
+    if ($sample.Health.RxPackets -gt $statusBeforeHealth.RxPackets) { $rxPacketsAdvanced = $true }
 }
+$recentReceiveSamples = @($freshSamples | Where-Object {
+    $_.Health.RxAgeMs -ge 0 -and $_.Health.RxAgeMs -lt 1500 -and $_.Health.RxPackets -gt 0
+})
+$processCalls = [int64]$statusAfterHealth.ProcessCalls
+$processFrames = [int64]$statusAfterHealth.ProcessFrames
 $qiResults = @($newLog | Where-Object {
     $_ -match 'MicBridgeAPO::NonDelegatingQueryInterface iid=.* hr=0x[0-9A-Fa-f]{8}'
 })
@@ -205,30 +264,35 @@ $checks = [ordered]@{
     LockForProcessSucceeded = $lockSuccess
     UdpBridgeStarted = [bool]($newLog -match 'Started: rate=')
     UdpReceiveBindFailed = [bool]($newLog -match 'recv: bind .* failed|recv: SO_REUSEADDR failed')
-    ApoProcessSummaryAvailable = ($processSummary.Count -gt 0)
-    ApoProcessCallsObserved = ($processCalls -gt 0)
-    ApoProcessFramesObserved = ($processFrames -gt 0)
-    SentRawPackets = ($txPackets -gt 0)
-    ReceivedReaStreamPackets = ($rxPackets -gt 0)
-    StoppedSummaryAvailable = ($stoppedLine.Count -gt 0)
-    NoRingOverflowDrops = ($stoppedLine.Count -gt 0 -and $sendRingDrops -eq 0 -and $recvRingDrops -eq 0)
+    StatusSnapshotObserved = ($statusSamples.Count -gt 0)
+    StatusTimestampFresh = ($freshSamples.Count -gt 0)
+    StatusEndpointMatchesRequested = ($endpointMatchedSamples.Count -gt 0)
+    ApoReadyInputReadySendReadyConnected = ($readySamples.Count -gt 0)
+    ApoProcessCallsAdvanced = $processCallsAdvanced
+    ApoProcessFramesAdvanced = $processFramesAdvanced
+    SendPacketsAdvanced = $txPacketsAdvanced
+    ReceivePacketsAdvanced = $rxPacketsAdvanced
+    ReaStreamReceiveRecent = ($recentReceiveSamples.Count -gt 0)
+    NoRingOverflowDrops = ($sendRingDrops -eq 0 -and $recvRingDrops -eq 0)
     SharedUdpPortOwnedByCantabileAndAudioDG = (
         [bool](@($udpOwnersAfter | Where-Object { $_.Process -ieq 'Cantabile' }).Count -gt 0) -and
         [bool](@($udpOwnersAfter | Where-Object { $_.Process -ieq 'audiodg' }).Count -gt 0)
     )
     DllObservedInAudiodg = ($moduleSamples.Count -gt 0)
-    StatusSnapshotObserved = ($statusSamples.Count -gt 0)
-    StatusEndpointMatchesRequested = $statusEndpointMatches
-    StatusHasTimestamp = $statusFreshObserved
 }
 $report = New-Object System.Collections.Generic.List[string]
 $report.Add('')
 $report.Add("Finished: $(Get-Date -Format o)")
 $report.Add("DurationSeconds: $DurationSeconds")
 $report.Add("Status samples observed: $($statusSamples.Count)")
-$report.Add("Status endpoint matches requested: $statusEndpointMatches")
+$report.Add("Fresh status samples: $($freshSamples.Count)")
+$report.Add("Endpoint-matching fresh samples: $($endpointMatchedSamples.Count)")
+$report.Add("Ready fresh samples: $($readySamples.Count)")
+$report.Add("Process counters advanced: calls=$processCallsAdvanced frames=$processFramesAdvanced")
+$report.Add("Bridge counters advanced: tx=$txPacketsAdvanced rx=$rxPacketsAdvanced")
+$report.Add("Recent receive samples (<1500 ms): $($recentReceiveSamples.Count)")
 if ($statusAfter.Count -gt 0) {
-    foreach ($key in @('EndpointId','State','TxPackets','RxPackets','ProcessCalls','ProcessFrames','Timestamp')) {
+    foreach ($key in @('endpointId','state','bridgeStartCode','apoReady','inputReady','sendReady','connected','tx','rx','processCalls','processFrames','rxAgeMs','sendDrops','receiveDrops','ts')) {
         if ($statusAfter.ContainsKey($key)) { $report.Add(("Status {0}: {1}" -f $key,$statusAfter[$key])) }
     }
 }
@@ -238,7 +302,7 @@ $report.Add("Send ring drops: $sendRingDrops")
 $report.Add("Receive ring drops: $recvRingDrops")
 $udpProcessNames = @($udpOwnersAfter | ForEach-Object { $_.Process } | Sort-Object -Unique)
 $report.Add("UDP/58710 process names: $($udpProcessNames -join ', ')")
-$report.Add('Checkpoint scope: Runtime checkpoints below use only log lines newly appended during this capture window; earlier events are reported separately.')
+$report.Add('Checkpoint scope: COM checkpoints use newly appended log lines; live processing and bridge checkpoints use fresh status.txt samples captured during this test window.')
 $report.Add("Historical relevant log lines before capture: $($historicalLog.Count) (last 80 maximum)")
 $report.Add('--- Historical evidence before test window ---')
 foreach ($line in $historicalLog) { $report.Add("HISTORICAL: $line") }
