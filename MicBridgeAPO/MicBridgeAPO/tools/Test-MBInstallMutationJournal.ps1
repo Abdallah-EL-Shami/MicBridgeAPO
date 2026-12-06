@@ -10,6 +10,8 @@ try {
     $deviceId = [guid]::NewGuid()
     $created = New-MBInstallMutationJournal -Path $journal -TransactionId $transactionId -DeviceId $deviceId
     if (-not $created.Created -or -not $created.Durable) { throw 'Mutation journal was not durably created.' }
+    $header = [IO.File]::ReadAllLines($journal) | Select-Object -First 1 | ConvertFrom-Json
+    if ($header.Operation -ne 'InstallRollback') { throw 'Mutation journal operation must identify full rollback, not install apply.' }
 
     $result = Invoke-MBInstallMutation -JournalPath $journal -TransactionId $transactionId -DeviceId $deviceId -Operation 'Test.Registry.Write' -Action {
         $recordsInsideAction = @([IO.File]::ReadAllLines($journal) | ForEach-Object { $_ | ConvertFrom-Json })
