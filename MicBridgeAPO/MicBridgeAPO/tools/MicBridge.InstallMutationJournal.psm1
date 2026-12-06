@@ -18,6 +18,12 @@ function Get-MBInstallMutationJournalLines {
         [guid]$header.TransactionId -ne $TransactionId -or [guid]$header.DeviceId -ne $DeviceId) {
         throw 'Install mutation journal identity or schema mismatch.'
     }
+    if ($null -ne $header.ParentOperationId) {
+        $headerParentOperationId = [guid]::Empty
+        if (-not [guid]::TryParse([string]$header.ParentOperationId,[ref]$headerParentOperationId) -or $headerParentOperationId -eq [guid]::Empty) {
+            throw 'Install mutation journal parent operation identity is malformed.'
+        }
+    }
     $raw = [IO.File]::ReadAllBytes($Path)
     try {
         if ($raw.Length -eq 0 -or $raw[$raw.Length - 1] -ne 10) { throw 'Install mutation journal has an incomplete trailing record; refusing to append.' }
@@ -149,6 +155,7 @@ function Get-MBInstallMutationJournalReport {
         if ([int]$record.SchemaVersion -ne 1 -or $record.RecordType -ne 'Mutation' -or
             [long]$record.Sequence -ne ($index - 1) -or
             [guid]$record.TransactionId -ne $TransactionId -or [guid]$record.DeviceId -ne $DeviceId -or
+            [string]$record.ParentOperationId -cne [string]$header.ParentOperationId -or
             [string]::IsNullOrWhiteSpace([string]$record.Operation) -or
             $record.State -notin @('Intent','Succeeded','Failed')) {
             throw "Mutation journal record $index is malformed or out of sequence."
