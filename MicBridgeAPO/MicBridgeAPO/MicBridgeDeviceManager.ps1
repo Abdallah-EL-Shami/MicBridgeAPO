@@ -460,8 +460,12 @@ $script:windowRadius = 28
 $form.Add_Paint({
     $g = $_.Graphics
     $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
-    $pen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(90,65,145,255),2)
-    $rect = [Drawing.Rectangle]::new(1,1,($form.ClientSize.Width-3),($form.ClientSize.Height-3))
+    $g.PixelOffsetMode = [Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+
+    # Thin full-window blue gradient frame with a restrained inner glow.
+    # Keep every pass inside the rounded form region so the native window
+    # chrome and the custom title bar remain unchanged.
+    $rect = [Drawing.Rectangle]::new(3,3,($form.ClientSize.Width-7),($form.ClientSize.Height-7))
     $d = [Math]::Min(56,[Math]::Min($rect.Width,$rect.Height))
     $path = New-Object Drawing.Drawing2D.GraphicsPath
     $path.AddArc($rect.Left,$rect.Top,$d,$d,180,90)
@@ -469,8 +473,23 @@ $form.Add_Paint({
     $path.AddArc(($rect.Right-$d),($rect.Bottom-$d),$d,$d,0,90)
     $path.AddArc($rect.Left,($rect.Bottom-$d),$d,$d,90,90)
     $path.CloseFigure()
-    $g.DrawPath($pen,$path)
-    $path.Dispose(); $pen.Dispose()
+
+    $gradientRect = [Drawing.Rectangle]::new(0,0,[Math]::Max(1,$form.ClientSize.Width),[Math]::Max(1,$form.ClientSize.Height))
+    $glowBrush = New-Object Drawing.Drawing2D.LinearGradientBrush($gradientRect,[Drawing.Color]::FromArgb(22,67,145,255),[Drawing.Color]::FromArgb(18,32,210,255),[Drawing.Drawing2D.LinearGradientMode]::ForwardDiagonal)
+    $glowPen = New-Object Drawing.Pen($glowBrush,5.0)
+    $glowPen.LineJoin = [Drawing.Drawing2D.LineJoin]::Round
+    $g.DrawPath($glowPen,$path)
+    $glowPen.Dispose()
+    $glowBrush.Dispose()
+
+    $edgeBrush = New-Object Drawing.Drawing2D.LinearGradientBrush($gradientRect,[Drawing.Color]::FromArgb(235,74,151,255),[Drawing.Color]::FromArgb(220,35,205,255),[Drawing.Drawing2D.LinearGradientMode]::ForwardDiagonal)
+    $edgePen = New-Object Drawing.Pen($edgeBrush,1.25)
+    $edgePen.Alignment = [Drawing.Drawing2D.PenAlignment]::Center
+    $edgePen.LineJoin = [Drawing.Drawing2D.LineJoin]::Round
+    $g.DrawPath($edgePen,$path)
+    $edgePen.Dispose()
+    $edgeBrush.Dispose()
+    $path.Dispose()
 })
 $form.Add_Resize({
     if ($form.Width -lt 2 -or $form.Height -lt 2) { return }
