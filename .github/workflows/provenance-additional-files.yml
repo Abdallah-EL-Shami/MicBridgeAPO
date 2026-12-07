@@ -18,3 +18,6 @@ jobs:
       - name: Test strict and opt-in additional-file behavior
         shell: pwsh
         run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBInstallProvenanceAdditionalFiles.ps1
+      - name: Test signed component manifest schema and scope
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBComponentManifest.ps1
