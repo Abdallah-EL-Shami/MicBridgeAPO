@@ -889,6 +889,9 @@ if ($receiptFiles.Count -gt 0) {
     foreach ($skippedReceipt in @($receiptSelection.SkippedRolledBackReceipts)) {
         Write-UpgradeLog 'INFO' "Preserving rolled-back receipt as history; excluded from active-install selection by completed TransactionId='$($skippedReceipt.TransactionId)'. Receipt='$($skippedReceipt.ReceiptPath)'."
     }
+    foreach ($supersededReceipt in @($receiptSelection.SupersededReceipts)) {
+        Write-UpgradeLog 'INFO' "Preserving superseded receipt as history; verified replacement TransactionId='$($supersededReceipt.ReplacementTransactionId)'; predecessor TransactionId='$($supersededReceipt.TransactionId)'; reason='$($supersededReceipt.Reason)'. Receipt='$($supersededReceipt.ReceiptPath)'."
+    }
     if (-not [string]::IsNullOrWhiteSpace([string]$receiptSelection.ActiveReceiptPath)) {
         $activeReceipt = Get-Item -LiteralPath $receiptSelection.ActiveReceiptPath -Force -ErrorAction Stop
         $receiptFiles = @($activeReceipt)
