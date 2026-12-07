@@ -309,78 +309,89 @@ function Get-MBInstallReceiptSupersessionEvidence {
         [Parameter(Mandatory)][string]$InstallLogPath,
         [Parameter(Mandatory)][string]$UpgradeLogPath
     )
-    # Logs are correlation evidence, never standalone authority. Every referenced
-    # receipt is independently authenticated below, and each edge must connect
-    # receipts with the same install root and pinned signer.
+    # Historical logs are correlation evidence, not cryptographic proof by themselves.
+    # Both receipts are DPAPI/machine-bound verified; the replacement's installed
+    # files are re-hashed, and signer/root/transaction/path/timeline must all agree.
     $receiptById = @{}
     foreach ($path in @($ReceiptPaths)) {
-        $check = Test-MBInstallTransactionReceipt -ReceiptPath $path
+        $fullPath = [IO.Path]::GetFullPath($path)
+        $check = Test-MBInstallTransactionReceipt -ReceiptPath $fullPath
         if (-not $check.ReceiptIntegrityVerified -or -not $check.MachineBound) {
-            throw "Install receipt failed integrity or machine-binding verification during supersession analysis: $path"
+            throw "Install receipt failed integrity or machine-binding verification during supersession analysis: $fullPath"
         }
         $id = ([guid]$check.TransactionId).ToString('D')
         if ($receiptById.ContainsKey($id)) { throw "Duplicate install receipt transaction identity is ambiguous: $id" }
-        $receiptById[$id] = [pscustomobject]@{ Path=$path; Check=$check }
+        $receiptById[$id] = [pscustomobject]@{ Path=$fullPath; Check=$check }
     }
-
     if (-not (Test-Path -LiteralPath $InstallLogPath -PathType Leaf) -or
-        -not (Test-Path -LiteralPath $UpgradeLogPath -PathType Leaf)) {
-        return @()
-    }
-    $timestampPattern = '^(?<time>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}) \[INFO\] '
+        -not (Test-Path -LiteralPath $UpgradeLogPath -PathType Leaf)) { return @() }
+
+    $timePattern = '^(?<time>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}) \[INFO\] '
     $upgradeEvents = [Collections.Generic.List[object]]::new()
     foreach ($line in [IO.File]::ReadLines($UpgradeLogPath)) {
-        if ($line -match ($timestampPattern + "Current installer receipt verified\. TransactionId='(?<id>[0-9a-fA-F-]{36})'; Version='(?<version>[^']+)'\.")) {
-            $id = [guid]::Empty
-            if (-not [guid]::TryParse($Matches.id,[ref]$id) -or $id -eq [guid]::Empty) { continue }
-            $time = [DateTime]::ParseExact($Matches.time,'yyyy-MM-dd HH:mm:ss.fff',[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::AssumeLocal).ToUniversalTime()
-            $upgradeEvents.Add([pscustomobject]@{ Time=$time; Id=$id.ToString('D'); Version=[string]$Matches.version })
+        if ($line -match ($timePattern + "Current installer receipt verified\. TransactionId='(?<id>[0-9a-fA-F-]{36})'; Version='(?<version>[^']+)'\.")) {
+            $eventId = ([guid]$Matches.id).ToString('D')
+            $eventVersion = [string]$Matches.version
+            $eventTimeText = [string]$Matches.time
+            if (-not $receiptById.ContainsKey($eventId)) { continue }
+            $eventTime = [DateTime]::ParseExact($eventTimeText,'yyyy-MM-dd HH:mm:ss.fff',[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::AssumeLocal).ToUniversalTime()
+            $upgradeEvents.Add([pscustomobject]@{ Time=$eventTime; Id=$eventId; Version=$eventVersion })
         }
     }
+
     $installEvents = [Collections.Generic.List[object]]::new()
-    $lines = [IO.File]::ReadAllLines($InstallLogPath)
-    for ($i=0; $i -lt $lines.Length; $i++) {
-        $line = $lines[$i]
-        if ($line -match ($timestampPattern + "Installation provenance receipt created and verified\. TransactionId='(?<id>[0-9a-fA-F-]{36})'; Receipt='(?<path>[^']+)'\.")) {
-            $id = [guid]::Empty
-            if (-not [guid]::TryParse($Matches.id,[ref]$id) -or $id -eq [guid]::Empty) { continue }
-            $createdAt = [DateTime]::ParseExact($Matches.time,'yyyy-MM-dd HH:mm:ss.fff',[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::AssumeLocal).ToUniversalTime()
+    $installLines = [IO.File]::ReadAllLines($InstallLogPath)
+    for ($i=0; $i -lt $installLines.Length; $i++) {
+        if ($installLines[$i] -match ($timePattern + '(?:\[ParentOperationId=[0-9a-fA-F-]{36}\] )?Installation provenance receipt created and verified\. TransactionId=''(?<id>[0-9a-fA-F-]{36})''; Receipt=''(?<path>[^'']+)''\.')) {
+            $eventId = ([guid]$Matches.id).ToString('D')
+            $eventPath = [string]$Matches.path
+            $eventTimeText = [string]$Matches.time
+            $createdAt = [DateTime]::ParseExact($eventTimeText,'yyyy-MM-dd HH:mm:ss.fff',[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::AssumeLocal).ToUniversalTime()
             $successAt = $null
-            for ($j=$i+1; $j -lt [Math]::Min($lines.Length,$i+8); $j++) {
-                if ($lines[$j] -match ($timestampPattern + 'Installation completed successfully\.')) {
-                    $successAt = [DateTime]::ParseExact($Matches.time,'yyyy-MM-dd HH:mm:ss.fff',[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::AssumeLocal).ToUniversalTime()
+            for ($j=$i+1; $j -lt [Math]::Min($installLines.Length,$i+8); $j++) {
+                if ($installLines[$j] -match ($timePattern + '(?:\[ParentOperationId=[0-9a-fA-F-]{36}\] )?Installation completed successfully\.')) {
+                    $successTimeText = [string]$Matches.time
+                    $successAt = [DateTime]::ParseExact($successTimeText,'yyyy-MM-dd HH:mm:ss.fff',[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::AssumeLocal).ToUniversalTime()
                     break
                 }
-                if ($lines[$j] -match ($timestampPattern + 'Installation failed:')) { break }
+                if ($installLines[$j] -match ($timePattern + '.*Installation failed:')) { break }
             }
-            if ($null -ne $successAt -and $successAt -ge $createdAt) {
-                $installEvents.Add([pscustomobject]@{ Time=$createdAt; SuccessTime=$successAt; Id=$id.ToString('D'); Path=[string]$Matches.path })
+            if ($null -ne $successAt -and $successAt -ge $createdAt -and $receiptById.ContainsKey($eventId)) {
+                $expectedPath = [IO.Path]::GetFullPath($receiptById[$eventId].Path)
+                $loggedPath = [IO.Path]::GetFullPath($eventPath)
+                if ([string]::Equals($expectedPath,$loggedPath,[StringComparison]::OrdinalIgnoreCase)) {
+                    $installEvents.Add([pscustomobject]@{ Time=$createdAt; SuccessTime=$successAt; Id=$eventId; Path=$loggedPath })
+                }
             }
         }
     }
 
     $edges = [Collections.Generic.List[object]]::new()
+    $edgeKeys = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($prior in $upgradeEvents) {
-        if (-not $receiptById.ContainsKey($prior.Id)) { continue }
         $old = $receiptById[$prior.Id].Check
         if (-not [string]::Equals([string]$old.ProductVersion,$prior.Version,[StringComparison]::OrdinalIgnoreCase)) { continue }
-        $next = @($installEvents | Where-Object { $_.Time -gt $prior.Time -and $_.Id -ne $prior.Id } | Sort-Object Time | Select-Object -First 1)
-        if ($next.Count -ne 1 -or -not $receiptById.ContainsKey($next[0].Id)) { continue }
-        $new = $receiptById[$next[0].Id].Check
+        $nextEvents = @($installEvents | Where-Object { $_.Time -gt $prior.Time -and $_.Id -ne $prior.Id } | Sort-Object Time)
+        if ($nextEvents.Count -eq 0) { continue }
+        $next = $nextEvents[0]
+        $new = Test-MBInstallTransactionReceipt -ReceiptPath $next.Path -VerifyInstalledFiles
+        if (-not $new.ReceiptIntegrityVerified -or -not $new.MachineBound -or -not $new.InstalledFilesVerified) { continue }
         if (-not [string]::Equals([string]$old.InstallRoot,[string]$new.InstallRoot,[StringComparison]::OrdinalIgnoreCase) -or
             -not [string]::Equals([string]$old.SignerThumbprint,[string]$new.SignerThumbprint,[StringComparison]::OrdinalIgnoreCase)) { continue }
+        $key = $prior.Id + '>' + $next.Id
+        if (-not $edgeKeys.Add($key)) { continue }
         $edges.Add([pscustomobject]@{
             PreviousTransactionId=$prior.Id
-            ReplacementTransactionId=$next[0].Id
+            ReplacementTransactionId=$next.Id
             PreviousVersion=[string]$old.ProductVersion
             ReplacementVersion=[string]$new.ProductVersion
             UpgradeVerifiedAtUtc=$prior.Time
-            ReplacementInstalledAtUtc=$next[0].Time
-            ReplacementInstallCompletedAtUtc=$next[0].SuccessTime
+            ReplacementInstalledAtUtc=$next.Time
+            ReplacementInstallCompletedAtUtc=$next.SuccessTime
+            EvidenceKind='VerifiedReceiptsAndCorrelatedSuccessfulInstallLogs'
+            CryptographicLogProof=$false
         })
     }
-    # A receipt is superseded only when a completed, independently receipted
-    # replacement is evidenced. Keep the edge list so callers can audit the chain.
     return @($edges.ToArray())
 }
 
@@ -389,7 +400,8 @@ function Select-MBActiveInstallTransactionReceipt {
     param(
         [Parameter(Mandatory)][string[]]$ReceiptPaths,
         [string[]]$CompletedRollbackTransactionIds = @(),
-        [object[]]$SupersessionEvidence = @()
+        [string]$InstallLogPath,
+        [string]$UpgradeLogPath
     )
     $completed = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($identity in @($CompletedRollbackTransactionIds)) {
@@ -399,9 +411,28 @@ function Select-MBActiveInstallTransactionReceipt {
         }
         [void]$completed.Add($parsed.ToString('D'))
     }
+    if (($InstallLogPath -and -not $UpgradeLogPath) -or ($UpgradeLogPath -and -not $InstallLogPath)) {
+        throw 'Both install and upgrade log paths are required for historical supersession correlation.'
+    }
+    $receiptItems = @($ReceiptPaths | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) } |
+        ForEach-Object { Get-Item -LiteralPath $_ -Force -ErrorAction Stop })
+    $receiptChecks = @{}
+    foreach ($receiptItem in $receiptItems) {
+        $check = Test-MBInstallTransactionReceipt -ReceiptPath $receiptItem.FullName
+        if (-not $check.ReceiptIntegrityVerified -or -not $check.MachineBound) {
+            throw "Install receipt failed integrity or machine-binding verification: $($receiptItem.FullName)"
+        }
+        $id = ([guid]$check.TransactionId).ToString('D')
+        if ($receiptChecks.ContainsKey($id)) { throw "Duplicate install receipt transaction identity is ambiguous: $id" }
+        $receiptChecks[$id] = $check
+    }
+    $supersessionEvidence = @()
+    if ($InstallLogPath -and $UpgradeLogPath) {
+        $supersessionEvidence = @(Get-MBInstallReceiptSupersessionEvidence -ReceiptPaths @($receiptItems | ForEach-Object { $_.FullName }) -InstallLogPath $InstallLogPath -UpgradeLogPath $UpgradeLogPath)
+    }
     $superseded = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     $replacementById = @{}
-    foreach ($edge in @($SupersessionEvidence)) {
+    foreach ($edge in $supersessionEvidence) {
         $previous = [guid]::Empty; $replacement = [guid]::Empty
         if (-not [guid]::TryParse([string]$edge.PreviousTransactionId,[ref]$previous) -or $previous -eq [guid]::Empty -or
             -not [guid]::TryParse([string]$edge.ReplacementTransactionId,[ref]$replacement) -or $replacement -eq [guid]::Empty -or
@@ -409,7 +440,17 @@ function Select-MBActiveInstallTransactionReceipt {
             throw 'Supersession evidence contains an invalid or self-referential transaction identity.'
         }
         $previousId=$previous.ToString('D'); $replacementId=$replacement.ToString('D')
-        if ($completed.Contains($previousId)) { continue }
+        if (-not $receiptChecks.ContainsKey($previousId) -or -not $receiptChecks.ContainsKey($replacementId)) {
+            throw 'Supersession evidence references a receipt that is not present in the authenticated receipt inventory.'
+        }
+        if (-not [string]::Equals([string]$receiptChecks[$previousId].InstallRoot,[string]$receiptChecks[$replacementId].InstallRoot,[StringComparison]::OrdinalIgnoreCase) -or
+            -not [string]::Equals([string]$receiptChecks[$previousId].SignerThumbprint,[string]$receiptChecks[$replacementId].SignerThumbprint,[StringComparison]::OrdinalIgnoreCase)) {
+            throw 'Supersession evidence crosses an install root or release signer boundary.'
+        }
+        if ($completed.Contains($previousId) -or $completed.Contains($replacementId)) { continue }
+        if ($replacementById.ContainsKey($previousId) -and $replacementById[$previousId] -ne $replacementId) {
+            throw "Conflicting supersession replacements make receipt history ambiguous: $previousId"
+        }
         [void]$superseded.Add($previousId)
         $replacementById[$previousId]=$replacementId
     }
