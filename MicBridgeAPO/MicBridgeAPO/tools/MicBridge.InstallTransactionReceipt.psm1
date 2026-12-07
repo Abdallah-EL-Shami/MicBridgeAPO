@@ -432,6 +432,7 @@ function Select-MBActiveInstallTransactionReceipt {
     }
     $superseded = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     $replacementById = @{}
+    $predecessorByReplacementId = @{}
     foreach ($edge in $supersessionEvidence) {
         $previous = [guid]::Empty; $replacement = [guid]::Empty
         if (-not [guid]::TryParse([string]$edge.PreviousTransactionId,[ref]$previous) -or $previous -eq [guid]::Empty -or
@@ -451,8 +452,13 @@ function Select-MBActiveInstallTransactionReceipt {
         if ($replacementById.ContainsKey($previousId) -and $replacementById[$previousId] -ne $replacementId) {
             throw "Conflicting supersession replacements make receipt history ambiguous: $previousId"
         }
+        if ($predecessorByReplacementId.ContainsKey($replacementId) -and $predecessorByReplacementId[$replacementId] -ne $previousId) {
+            throw "Multiple predecessor receipts point to the same replacement; receipt history is ambiguous: $replacementId"
+        }
+        if ($completed.Contains($replacementId)) { continue }
         [void]$superseded.Add($previousId)
         $replacementById[$previousId]=$replacementId
+        $predecessorByReplacementId[$replacementId]=$previousId
     }
 
     # Authenticate every receipt before classifying any candidate. A receipt
@@ -495,7 +501,7 @@ function Select-MBActiveInstallTransactionReceipt {
             ActiveTransactionId=$active[0].TransactionId
             SkippedRolledBackReceipts=@($skipped.ToArray())
             SupersededReceipts=@($supersededItems.ToArray())
-            SelectionBasis='UniqueReceiptAfterVerifiedCompletedRollbacks'
+            SelectionBasis=$(if ($supersededItems.Count -gt 0) { 'UniqueReceiptAfterVerifiedRollbackAndSupersessionEvidence' } else { 'UniqueReceiptAfterVerifiedCompletedRollbacks' })
         }
     }
     return [pscustomobject]@{
