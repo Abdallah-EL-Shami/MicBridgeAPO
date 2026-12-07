@@ -217,6 +217,7 @@ $rxPackets = [int64]$statusAfterHealth.RxPackets
 $sendRingDrops = [int64]$statusAfterHealth.SendDrops
 $recvRingDrops = [int64]$statusAfterHealth.ReceiveDrops
 $freshSamples = @($statusSamples | Where-Object { $_.Health.TimestampFresh })
+$uniqueFreshTimestamps = @($freshSamples | ForEach-Object { [string]$_.Snapshot['ts'] } | Sort-Object -Unique)
 $endpointMatchedSamples = @($freshSamples | Where-Object { $_.Health.EndpointMatches })
 $readySamples = @($freshSamples | Where-Object {
     $_.Health.ApoReady -and $_.Health.InputReady -and $_.Health.SendReady -and $_.Health.Connected
@@ -271,7 +272,11 @@ $checks = [ordered]@{
     SendPacketsAdvanced = $txPacketsAdvanced
     ReceivePacketsAdvanced = $rxPacketsAdvanced
     ReaStreamReceiveRecent = ($recentReceiveSamples.Count -gt 0)
-    NoRingOverflowDrops = ($sendRingDrops -eq 0 -and $recvRingDrops -eq 0)
+    NoRingOverflowDrops = (
+        $statusAfter.ContainsKey('sendDrops') -and $statusAfter.ContainsKey('receiveDrops') -and
+        $sendRingDrops -eq 0 -and $recvRingDrops -eq 0
+    )
+    StatusTimestampAdvanced = ($uniqueFreshTimestamps.Count -ge 2)
     SharedUdpPortOwnedByCantabileAndAudioDG = (
         [bool](@($udpOwnersAfter | Where-Object { $_.Process -ieq 'Cantabile' }).Count -gt 0) -and
         [bool](@($udpOwnersAfter | Where-Object { $_.Process -ieq 'audiodg' }).Count -gt 0)
@@ -284,13 +289,14 @@ $report.Add("Finished: $(Get-Date -Format o)")
 $report.Add("DurationSeconds: $DurationSeconds")
 $report.Add("Status samples observed: $($statusSamples.Count)")
 $report.Add("Fresh status samples: $($freshSamples.Count)")
+$report.Add("Unique fresh timestamps: $($uniqueFreshTimestamps.Count)")
 $report.Add("Endpoint-matching fresh samples: $($endpointMatchedSamples.Count)")
 $report.Add("Ready fresh samples: $($readySamples.Count)")
 $report.Add("Process counters advanced: calls=$processCallsAdvanced frames=$processFramesAdvanced")
 $report.Add("Bridge counters advanced: tx=$txPacketsAdvanced rx=$rxPacketsAdvanced")
 $report.Add("Recent receive samples (<1500 ms): $($recentReceiveSamples.Count)")
 if ($statusAfter.Count -gt 0) {
-    foreach ($key in @('endpointId','state','bridgeStartCode','apoReady','inputReady','sendReady','connected','tx','rx','processCalls','processFrames','rxAgeMs','sendDrops','receiveDrops','ts')) {
+    foreach ($key in @('endpointId','state','bridgeStartCode','apoReady','inputReady','sendReady','connected','tx','rx','processCalls','processFrames','rxAgeMs','sendDrops','receiveDrops','invalidCalls','processRejectCode','rejectConnection','rejectBufferInvalid','rejectBufferFlags','rejectNullBuffer','rejectFrameCapacity','rejectDecode','rejectEncode','ts')) {
         if ($statusAfter.ContainsKey($key)) { $report.Add(("Status {0}: {1}" -f $key,$statusAfter[$key])) }
     }
 }
@@ -298,6 +304,11 @@ $report.Add("TX packets: $txPackets")
 $report.Add("RX packets: $rxPackets")
 $report.Add("Send ring drops: $sendRingDrops")
 $report.Add("Receive ring drops: $recvRingDrops")
+if ($statusAfter.Count -gt 0) {
+    foreach ($key in @('invalidCalls','processRejectCode','rejectConnection','rejectBufferInvalid','rejectBufferFlags','rejectNullBuffer','rejectFrameCapacity','rejectDecode','rejectEncode')) {
+        if ($statusAfter.ContainsKey($key)) { $report.Add(("Diagnostic {0}: {1}" -f $key,$statusAfter[$key])) }
+    }
+}
 $udpProcessNames = @($udpOwnersAfter | ForEach-Object { $_.Process } | Sort-Object -Unique)
 $report.Add("UDP/58710 process names: $($udpProcessNames -join ', ')")
 $report.Add('Checkpoint scope: COM checkpoints use newly appended log lines; live processing and bridge checkpoints use fresh status.txt samples captured during this test window.')
