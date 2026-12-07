@@ -446,7 +446,7 @@ function Select-MBActiveInstallTransactionReceipt {
     }
     if ($active.Count -gt 1) {
         $ids = @($active | ForEach-Object { $_.TransactionId }) -join ','
-        throw "Multiple non-rolled-back, non-superseded install receipts are present; active selection is ambiguous: $ids"
+        throw "Multiple non-rolled-back install receipts are present; active selection is ambiguous: $ids"
     }
     if ($active.Count -eq 1) {
         return [pscustomobject]@{
