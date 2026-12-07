@@ -103,6 +103,9 @@ jobs:
       - name: Test machine-bound application installation receipt (temp-only)
         shell: pwsh
         run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBApplicationInstallReceipt.ps1
+      - name: Test signed application component manifest (temp-only)
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBComponentManifest.ps1
       - name: Test installer signed-package gate and post-install receipt ordering (static)
         shell: pwsh
         run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBInstallerProvenanceGate.ps1
@@ -118,6 +121,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Windows PowerShell 5.1 transaction receipt test failed.' }
           powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBApplicationInstallReceipt.ps1
           if ($LASTEXITCODE -ne 0) { throw 'Windows PowerShell 5.1 application receipt test failed.' }
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBComponentManifest.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'Windows PowerShell 5.1 component manifest test failed.' }
           powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBApplicationFileTransaction.ps1
           if ($LASTEXITCODE -ne 0) { throw 'Windows PowerShell 5.1 application file transaction test failed.' }
       - name: Test MicBridgeUI UTF-16LE packaging and Windows PowerShell 5.1 parsing
@@ -248,6 +253,10 @@ jobs:
           if (-not (Test-Path -LiteralPath $provenanceModule -PathType Leaf)) { throw "Required provenance verifier missing: $provenanceModule" }
           Copy-Item -LiteralPath $provenanceModule -Destination $toolsPackage
           if (-not (Test-Path -LiteralPath (Join-Path $toolsPackage 'MicBridge.InstallProvenanceManifest.psm1') -PathType Leaf)) { throw 'Provenance verifier was not staged in the required tools directory.' }
+          $componentManifestModule = Join-Path $source 'tools/MicBridge.ComponentManifest.psm1'
+          if (-not (Test-Path -LiteralPath $componentManifestModule -PathType Leaf)) { throw "Required component manifest verifier missing: $componentManifestModule" }
+          Copy-Item -LiteralPath $componentManifestModule -Destination $toolsPackage
+          if (-not (Test-Path -LiteralPath (Join-Path $toolsPackage 'MicBridge.ComponentManifest.psm1') -PathType Leaf)) { throw 'Component manifest verifier was not staged in the required tools directory.' }
           $fileLeaseModule = Join-Path $source 'tools/MicBridge.InstallPackageFileLease.psm1'
           if (-not (Test-Path -LiteralPath $fileLeaseModule -PathType Leaf)) { throw "Required mutation-resistant file lease module missing: $fileLeaseModule" }
           Copy-Item -LiteralPath $fileLeaseModule -Destination $toolsPackage
