@@ -116,13 +116,11 @@ namespace MicBridge {
 
         protected override void OnPaint(PaintEventArgs e) {
             Color surface = Parent != null ? Parent.BackColor : Color.FromArgb(22, 32, 51);
-            // Preserve the parent card gradient behind this custom checkbox.
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             int side = 18;
             int x = (Width - side) / 2;
             int y = (Height - side) / 2;
             Rectangle box = new Rectangle(x, y, side, side);
-            RectangleF fillRect = new RectangleF(x + 0.5f, y + 0.5f, side - 1f, side - 1f);
             using (GraphicsPath path = new GraphicsPath()) {
                 int d = 5;
                 path.AddArc(box.Left, box.Top, d, d, 180, 90);
@@ -130,7 +128,6 @@ namespace MicBridge {
                 path.AddArc(box.Right - d, box.Bottom - d, d, d, 0, 90);
                 path.AddArc(box.Left, box.Bottom - d, d, d, 90, 90);
                 path.CloseFigure();
-
                 Color fill = Checked
                     ? (pressed ? Color.FromArgb(18, 91, 72) : Color.FromArgb(24, 116, 86))
                     : (pressed ? Color.FromArgb(35, 55, 72) : (hover ? Color.FromArgb(31, 54, 72) : Color.FromArgb(15, 26, 43)));
@@ -141,28 +138,20 @@ namespace MicBridge {
                     fill = Color.FromArgb(35, 42, 54);
                     border = Color.FromArgb(75, 86, 103);
                 }
-                using (SolidBrush brush = new SolidBrush(fill))
-                    e.Graphics.FillPath(brush, path);
-                using (Pen pen = new Pen(border, 1.25f))
-                    e.Graphics.DrawPath(pen, path);
+                using (SolidBrush brush = new SolidBrush(fill)) e.Graphics.FillPath(brush, path);
+                using (Pen pen = new Pen(border, 1.25f)) e.Graphics.DrawPath(pen, path);
             }
-
             if (Checked) {
                 using (Pen tick = new Pen(Enabled ? Color.FromArgb(235, 255, 247) : Color.FromArgb(145, 160, 155), 2.2f)) {
                     tick.StartCap = LineCap.Round;
                     tick.EndCap = LineCap.Round;
                     e.Graphics.DrawLines(tick, new Point[] {
-                        new Point(x + 4, y + 9),
-                        new Point(x + 7, y + 12),
-                        new Point(x + 14, y + 5)
+                        new Point(x + 4, y + 9), new Point(x + 7, y + 12), new Point(x + 14, y + 5)
                     });
                 }
             }
-
-            if (Focused && ShowFocusCues) {
-                Rectangle focus = new Rectangle(x - 3, y - 3, side + 6, side + 6);
-                ControlPaint.DrawFocusRectangle(e.Graphics, focus, ForeColor, surface);
-            }
+            // No WinForms focus rectangle: it creates an unwanted square halo
+            // around the themed checkbox on the rounded device card.
         }
     }
 }
@@ -178,6 +167,10 @@ namespace MicBridge {
         [DllImport("user32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         public static extern bool ShowScrollBar(IntPtr hWnd, int wBar, [MarshalAs(UnmanagedType.Bool)] bool bShow);
+    }
+    public static class NativeTheme {
+        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode, PreserveSig = true)]
+        public static extern int SetWindowTheme(IntPtr hWnd, string appName, string classList);
     }
 }
 '@
@@ -510,13 +503,29 @@ $titleBar.Size = New-Object Drawing.Size(690,48)
 $titleBar.BackColor = [Drawing.Color]::FromArgb(10,18,34)
 $form.Controls.Add($titleBar)
 $titleText = New-Object Windows.Forms.Label
-$titleText.Text = ('◉  MicBridge APO · ' + $appVersion)
-$titleText.Location = [Drawing.Point]::new(18,7)
-$titleText.Size = New-Object Drawing.Size(520,34)
+$titleText.Text = ('MicBridge APO · ' + $appVersion)
+$titleText.Location = [Drawing.Point]::new(66,7)
+$titleText.Size = New-Object Drawing.Size(500,34)
 $titleText.Font = New-Object Drawing.Font('Segoe UI Semibold',11)
 $titleText.ForeColor = [Drawing.Color]::FromArgb(235,243,255)
 $titleText.TextAlign = 'MiddleLeft'
 $titleBar.Controls.Add($titleText)
+$brandIcon = New-Object Windows.Forms.Panel
+$brandIcon.Location = [Drawing.Point]::new(18,6)
+$brandIcon.Size = New-Object Drawing.Size(36,36)
+$brandIcon.BackColor = [Drawing.Color]::FromArgb(10,18,34)
+$brandIcon.Add_Paint({
+    param($sender,$paintArgs)
+    $g = $paintArgs.Graphics
+    $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $blue = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(12,92,210))
+    $g.FillEllipse($blue,0,0,36,36); $blue.Dispose()
+    $pen = New-Object Drawing.Pen([Drawing.Color]::White,2.0)
+    $pen.StartCap = [Drawing.Drawing2D.LineCap]::Round; $pen.EndCap = [Drawing.Drawing2D.LineCap]::Round
+    $pts = [Drawing.Point[]]@(([Drawing.Point]::new(5,18)),([Drawing.Point]::new(10,18)),([Drawing.Point]::new(13,10)),([Drawing.Point]::new(17,26)),([Drawing.Point]::new(21,14)),([Drawing.Point]::new(24,18)),([Drawing.Point]::new(30,18)))
+    $g.DrawLines($pen,$pts); $pen.Dispose()
+})
+$titleBar.Controls.Add($brandIcon)
 $minButton = New-Object Windows.Forms.Label
 $minButton.Text = '—'; $minButton.Size = New-Object Drawing.Size(42,32)
 $minButton.Location = [Drawing.Point]::new(590,8)
@@ -541,15 +550,16 @@ $closeButton.Add_Click({ $form.Close() })
 $titleBar.Controls.Add($closeButton)
 $titleBar.Add_MouseDown({ if ($_.Button -eq [Windows.Forms.MouseButtons]::Left) { [MicBridgeDeviceWindowDrag]::BeginDrag($form.Handle) } })
 $titleText.Add_MouseDown({ if ($_.Button -eq [Windows.Forms.MouseButtons]::Left) { [MicBridgeDeviceWindowDrag]::BeginDrag($form.Handle) } })
+$brandIcon.Add_MouseDown({ if ($_.Button -eq [Windows.Forms.MouseButtons]::Left) { [MicBridgeDeviceWindowDrag]::BeginDrag($form.Handle) } })
 
 
 # Unified two-tab shell. Keep the custom title bar on the form; all functional
 # controls live inside their respective pages so both views share one window.
 $tabs = New-Object Windows.Forms.TabControl
-$tabs.Location = [Drawing.Point]::new(8,48)
-$tabs.Size = New-Object Drawing.Size(674,($form.ClientSize.Height - 56))
+$tabs.Location = [Drawing.Point]::new(8,62)
+$tabs.Size = New-Object Drawing.Size(674,($form.ClientSize.Height - 70))
 $tabs.Anchor = 'Top,Bottom,Left,Right'
-$tabs.Font = New-Object Drawing.Font('Segoe UI Semibold',9)
+$tabs.Font = New-Object Drawing.Font('Segoe UI Semibold',11)
 $tabs.RightToLeft = 'No'
 $tabs.RightToLeftLayout = $false
 $tabs.Appearance = [Windows.Forms.TabAppearance]::FlatButtons
@@ -574,17 +584,31 @@ if ($null -ne $doubleBufferedProperty) { [void]$doubleBufferedProperty.SetValue(
 # These are drawn directly by WinForms so the gear's center remains truly transparent.
 $tabs.DrawMode = [Windows.Forms.TabDrawMode]::OwnerDrawFixed
 $tabs.SizeMode = [Windows.Forms.TabSizeMode]::Fixed
-$tabs.ItemSize = New-Object Drawing.Size(170,38)
+$tabs.ItemSize = New-Object Drawing.Size(275,58)
+$tabs.Padding = New-Object Drawing.Point(58,8)
+# Disable the native themed TabControl renderer for this HWND. The native
+# renderer otherwise paints its own pale frame/header strips behind OwnerDraw.
+$applyTabNativeTheme = {
+    try {
+        $hr = [MicBridge.NativeTheme]::SetWindowTheme($tabs.Handle,[string]::Empty,[string]::Empty)
+        Write-UiLog -Stage 'UI.Tabs.NativeTheme' -Outcome $(if ($hr -eq 0) { 'DISABLED' } else { 'HRESULT' }) -Detail ('HRESULT=0x{0:X8}' -f $hr)
+        $tabs.Invalidate($true)
+    } catch {
+        Write-UiLog -Stage 'UI.Tabs.NativeTheme' -Outcome 'FAIL' -Detail $_.Exception.ToString()
+    }
+}.GetNewClosure()
+$tabs.Add_HandleCreated($applyTabNativeTheme)
+if ($tabs.IsHandleCreated) { & $applyTabNativeTheme }
+
 $tabs.Add_DrawItem({
     param($sender,$e)
     $page = $sender.TabPages[$e.Index]
     $bounds = $e.Bounds
     $g = $e.Graphics
     $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $g.PixelOffsetMode = [Drawing.Drawing2D.PixelOffsetMode]::HighQuality
 
-    # Paint one shared rounded capsule behind both tab headers.
-    # The inactive tab remains the capsule surface; only the active tab gets
-    # its own blue gradient and restrained edge glow.
+    # A single dark rounded track contains two visibly separate pill tabs.
     if ($e.Index -eq 0) {
         $first = $sender.GetTabRect(0)
         $second = $sender.GetTabRect(1)
@@ -592,64 +616,69 @@ $tabs.Add_DrawItem({
         $top = [Math]::Min($first.Top,$second.Top) + 1
         $right = [Math]::Max($first.Right,$second.Right) - 1
         $bottom = [Math]::Max($first.Bottom,$second.Bottom) - 1
-        $capsule = [Drawing.Rectangle]::new($left,$top,($right-$left),($bottom-$top))
-        $capsulePath = New-Object Drawing.Drawing2D.GraphicsPath
-        $diameter = [Math]::Min(18,[Math]::Min($capsule.Width,$capsule.Height))
-        $capsulePath.AddArc($capsule.Left,$capsule.Top,$diameter,$diameter,180,90)
-        $capsulePath.AddArc(($capsule.Right-$diameter),$capsule.Top,$diameter,$diameter,270,90)
-        $capsulePath.AddArc(($capsule.Right-$diameter),($capsule.Bottom-$diameter),$diameter,$diameter,0,90)
-        $capsulePath.AddArc($capsule.Left,($capsule.Bottom-$diameter),$diameter,$diameter,90,90)
-        $capsulePath.CloseFigure()
-        $capsuleBrush = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(9,17,31))
-        $g.FillPath($capsuleBrush,$capsulePath)
-        $capsuleBrush.Dispose()
-        $capsulePath.Dispose()
+        $track = [Drawing.Rectangle]::new($left,$top,($right-$left),($bottom-$top))
+        $trackPath = New-Object Drawing.Drawing2D.GraphicsPath
+        $trackD = [Math]::Min(30,[Math]::Min($track.Width,$track.Height))
+        $trackPath.AddArc($track.Left,$track.Top,$trackD,$trackD,180,90)
+        $trackPath.AddArc(($track.Right-$trackD),$track.Top,$trackD,$trackD,270,90)
+        $trackPath.AddArc(($track.Right-$trackD),($track.Bottom-$trackD),$trackD,$trackD,0,90)
+        $trackPath.AddArc($track.Left,($track.Bottom-$trackD),$trackD,$trackD,90,90)
+        $trackPath.CloseFigure()
+        $trackBrush = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(8,14,27))
+        $g.FillPath($trackBrush,$trackPath)
+        $trackBrush.Dispose()
+        $trackPath.Dispose()
     }
 
     $selected = ($sender.SelectedIndex -eq $e.Index)
+    $pillRect = [Drawing.Rectangle]::new(($bounds.Left+5),($bounds.Top+5),($bounds.Width-10),($bounds.Height-10))
+    $pillPath = New-Object Drawing.Drawing2D.GraphicsPath
+    $pillD = [Math]::Min(26,[int]($pillRect.Height))
+    $pillPath.AddArc($pillRect.Left,$pillRect.Top,$pillD,$pillD,90,180)
+    $pillPath.AddArc(($pillRect.Right-$pillD),$pillRect.Top,$pillD,$pillD,270,180)
+    $pillPath.CloseFigure()
+
     if ($selected) {
-        $activeRect = [Drawing.Rectangle]::new(($bounds.Left+2),($bounds.Top+2),($bounds.Width-4),($bounds.Height-4))
-        $activePath = New-Object Drawing.Drawing2D.GraphicsPath
-        $radius = [Math]::Min(10,[int]($activeRect.Height/2))
-        $d = $radius * 2
-        $activePath.AddArc($activeRect.Left,$activeRect.Top,$d,$d,180,90)
-        $activePath.AddArc(($activeRect.Right-$d),$activeRect.Top,$d,$d,270,90)
-        $activePath.AddArc(($activeRect.Right-$d),($activeRect.Bottom-$d),$d,$d,0,90)
-        $activePath.AddArc($activeRect.Left,($activeRect.Bottom-$d),$d,$d,90,90)
-        $activePath.CloseFigure()
-        foreach ($glow in @(@{A=28;W=6},@{A=48;W=3},@{A=95;W=1.2})) {
-            $glowPen = New-Object Drawing.Pen([Drawing.Color]::FromArgb($glow.A,55,145,255),[single]$glow.W)
-            $g.DrawPath($glowPen,$activePath)
+        # Fill first, then draw the glow so the active edge remains visible.
+        $gradient = New-Object Drawing.Drawing2D.LinearGradientBrush($pillRect,[Drawing.Color]::FromArgb(47,132,244),[Drawing.Color]::FromArgb(19,72,157),[Drawing.Drawing2D.LinearGradientMode]::Vertical)
+        $g.FillPath($gradient,$pillPath)
+        $gradient.Dispose()
+        foreach ($glow in @(@{A=24;W=7.0},@{A=42;W=4.0},@{A=86;W=1.35})) {
+            $glowPen = New-Object Drawing.Pen([Drawing.Color]::FromArgb($glow.A,63,153,255),[single]$glow.W)
+            $glowPen.LineJoin = [Drawing.Drawing2D.LineJoin]::Round
+            $g.DrawPath($glowPen,$pillPath)
             $glowPen.Dispose()
         }
-        $gradient = New-Object Drawing.Drawing2D.LinearGradientBrush($activeRect,[Drawing.Color]::FromArgb(37,112,218),[Drawing.Color]::FromArgb(20,67,145),[Drawing.Drawing2D.LinearGradientMode]::Vertical)
-        $g.FillPath($gradient,$activePath)
-        $gradient.Dispose()
-        $activePath.Dispose()
+    } else {
+        # Independent inactive pill: no pale outline and no rectangular fill.
+        $inactiveBrush = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(13,25,43))
+        $g.FillPath($inactiveBrush,$pillPath)
+        $inactiveBrush.Dispose()
     }
+    $pillPath.Dispose()
 
-    $iconX = $bounds.Right - 27
+    $iconX = $bounds.Right - 31
     $iconY = $bounds.Top + [int]($bounds.Height / 2)
     $iconColor = if ($selected) { [Drawing.Color]::White } else { [Drawing.Color]::FromArgb(151,165,185) }
     if ($page.Text -eq 'الحالة') {
-        $wavePen = New-Object Drawing.Pen($iconColor,2.5)
+        $wavePen = New-Object Drawing.Pen($iconColor,3.0)
         $wavePen.StartCap = [Drawing.Drawing2D.LineCap]::Round
         $wavePen.EndCap = [Drawing.Drawing2D.LineCap]::Round
         $wavePoints = [Drawing.Point[]]@(
-            ([Drawing.Point]::new(($iconX-13),$iconY)),
-            ([Drawing.Point]::new(($iconX-8),$iconY)),
-            ([Drawing.Point]::new(($iconX-4),($iconY-8))),
-            ([Drawing.Point]::new($iconX,($iconY+8))),
-            ([Drawing.Point]::new(($iconX+4),($iconY-3))),
-            ([Drawing.Point]::new(($iconX+8),$iconY)),
-            ([Drawing.Point]::new(($iconX+13),$iconY))
+            ([Drawing.Point]::new(($iconX-16),$iconY)),
+            ([Drawing.Point]::new(($iconX-10),$iconY)),
+            ([Drawing.Point]::new(($iconX-5),($iconY-10))),
+            ([Drawing.Point]::new($iconX,($iconY+10))),
+            ([Drawing.Point]::new(($iconX+5),($iconY-4))),
+            ([Drawing.Point]::new(($iconX+10),$iconY)),
+            ([Drawing.Point]::new(($iconX+16),$iconY))
         )
         $g.DrawLines($wavePen,$wavePoints)
         $wavePen.Dispose()
     } elseif ($page.Text -eq 'اختيار الأجهزة') {
         $gearPath = New-Object Drawing.Drawing2D.GraphicsPath([Drawing.Drawing2D.FillMode]::Alternate)
         $gearPoints = New-Object 'System.Collections.Generic.List[Drawing.PointF]'
-        $gearRadii = [single[]]@(10.5,10.5,14.0,14.0)
+        $gearRadii = [single[]]@(12.0,12.0,16.0,16.0)
         for ($i = 0; $i -lt 32; $i++) {
             $angle = ((-90.0 + ($i * 11.25)) * [Math]::PI / 180.0)
             $radius = $gearRadii[$i % 4]
@@ -666,7 +695,7 @@ $tabs.Add_DrawItem({
         $gearPath.Dispose()
     }
 
-    $textRect = [Drawing.RectangleF]::new(($bounds.Left+7),$bounds.Top,($bounds.Width-43),$bounds.Height)
+    $textRect = [Drawing.RectangleF]::new(($bounds.Left+10),$bounds.Top,($bounds.Width-58),$bounds.Height)
     $format = New-Object Drawing.StringFormat
     $format.Alignment = [Drawing.StringAlignment]::Far
     $format.LineAlignment = [Drawing.StringAlignment]::Center
@@ -1389,7 +1418,7 @@ function Refresh-Devices {
             $check.Appearance = [Windows.Forms.Appearance]::Normal
             $check.FlatStyle = [Windows.Forms.FlatStyle]::Flat
             $check.UseVisualStyleBackColor = $false
-            $check.BackColor = [Drawing.Color]::FromArgb(22,32,51)
+            $check.BackColor = [Drawing.Color]::Transparent
             $check.ForeColor = [Drawing.Color]::FromArgb(65,224,174)
             $check.FlatAppearance.BorderColor = [Drawing.Color]::FromArgb(91,119,153)
             $check.FlatAppearance.BorderSize = 1
@@ -1507,20 +1536,27 @@ function Refresh-Devices {
                 $g = $paintArgs.Graphics
                 $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
                 $r = [Drawing.Rectangle]::new(1,1,($sender.Width-3),($sender.Height-3))
-                $d = 14
+                $d = $r.Height
                 $p = New-Object Drawing.Drawing2D.GraphicsPath
-                $p.AddArc($r.Left,$r.Top,$d,$d,180,90)
-                $p.AddArc(($r.Right-$d),$r.Top,$d,$d,270,90)
-                $p.AddArc(($r.Right-$d),($r.Bottom-$d),$d,$d,0,90)
-                $p.AddArc($r.Left,($r.Bottom-$d),$d,$d,90,90)
+                $p.AddArc($r.Left,$r.Top,$d,$d,90,180)
+                $p.AddArc(($r.Right-$d),$r.Top,$d,$d,270,180)
                 $p.CloseFigure()
-                $b = New-Object Drawing.Drawing2D.LinearGradientBrush($r,[Drawing.Color]::FromArgb(34,157,117),[Drawing.Color]::FromArgb(18,91,72),[Drawing.Drawing2D.LinearGradientMode]::Vertical)
+                $b = New-Object Drawing.Drawing2D.LinearGradientBrush($r,[Drawing.Color]::FromArgb(43,224,169),[Drawing.Color]::FromArgb(12,158,111),[Drawing.Drawing2D.LinearGradientMode]::Horizontal)
                 $g.FillPath($b,$p)
-                $pen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(85,102,235,184),1.0)
+                $pen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(120,120,255,205),1.0)
                 $g.DrawPath($pen,$p)
-                $flags = [System.Windows.Forms.TextFormatFlags]::HorizontalCenter -bor [System.Windows.Forms.TextFormatFlags]::VerticalCenter -bor [System.Windows.Forms.TextFormatFlags]::RightToLeft
-                [Windows.Forms.TextRenderer]::DrawText($g,[string]$sender.Text,$sender.Font,$r,$sender.ForeColor,$flags)
-                $pen.Dispose(); $b.Dispose(); $p.Dispose()
+                $checkX = $r.Left + 13
+                $checkY = $r.Top + [int]($r.Height/2)
+                $checkBrush = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(225,255,245))
+                $g.FillEllipse($checkBrush,($checkX-9),($checkY-9),18,18)
+                $tick = New-Object Drawing.Pen([Drawing.Color]::FromArgb(12,145,100),2.0)
+                $tick.StartCap = [Drawing.Drawing2D.LineCap]::Round
+                $tick.EndCap = [Drawing.Drawing2D.LineCap]::Round
+                $g.DrawLines($tick,[Drawing.Point[]]@(([Drawing.Point]::new($checkX-4,$checkY)),([Drawing.Point]::new($checkX-1,$checkY+3)),([Drawing.Point]::new($checkX+5,$checkY-4))))
+                $textRect = [Drawing.Rectangle]::new(($r.Left+27),$r.Top,($r.Width-31),$r.Height)
+                $flags = [System.Windows.Forms.TextFormatFlags]::HorizontalCenter -bor [System.Windows.Forms.TextFormatFlags]::VerticalCenter -bor [System.Windows.Forms.TextFormatFlags]::RightToLeft -bor [System.Windows.Forms.TextFormatFlags]::NoPadding
+                [Windows.Forms.TextRenderer]::DrawText($g,'محدد',$sender.Font,$textRect,[Drawing.Color]::White,$flags)
+                $tick.Dispose(); $checkBrush.Dispose(); $pen.Dispose(); $b.Dispose(); $p.Dispose()
             })
             $selectedBadge.Visible = $false
             $card.Controls.Add($selectedBadge)
@@ -2230,15 +2266,15 @@ $stateCard.Add_Paint({
     }
 })
 $stateIcon = New-Object Windows.Forms.Panel
-$stateIcon.Location = [Drawing.Point]::new(12,8)
-$stateIcon.Size = New-Object Drawing.Size(68,68)
+$stateIcon.Location = [Drawing.Point]::new(24,28)
+$stateIcon.Size = New-Object Drawing.Size(150,150)
 $stateIcon.BackColor = [Drawing.Color]::Transparent
 $stateIcon.Tag = 'PROCESSING'
 $stateIcon.Add_Paint({
     param($sender,$paintArgs)
     $g = $paintArgs.Graphics
     $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
-    $g.ScaleTransform(1.2,1.2)
+    $g.ScaleTransform(2.2,2.2)
     # The rings glow green while active; the microphone remains cyan.
     # When the full audio path is inactive, both become neutral gray.
     if ($script:waveActive) {
@@ -2268,21 +2304,22 @@ $stateIcon.Add_Paint({
     $glowPen.Dispose(); $ringPen.Dispose(); $ringPen2.Dispose(); $micPen.Dispose()
 }) 
 $stateCard.Controls.Add($stateIcon)
-$lblState = New-CardLabel $stateCard 86 8 390 30 'value'
+$lblState = New-CardLabel $stateCard 202 42 360 42 'value'
+$lblState.Font = New-Object Drawing.Font('Segoe UI Semibold',20)
 $lblState.Text = 'الحالة: جارٍ قراءة حالة الصوت'
 $lblState.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
-$lblStateDetail = New-CardLabel $stateCard 86 39 390 22 'muted'
+$lblStateDetail = New-CardLabel $stateCard 202 88 390 28 'muted'
 $lblStateDetail.Text = 'يتم تحديث البيانات تلقائياً'
 $connectedBadge = New-Object Windows.Forms.Panel
 $connectedBadge.Location = [Drawing.Point]::new(500,12)
-$connectedBadge.Size = New-Object Drawing.Size(112,26)
+$connectedBadge.Size = New-Object Drawing.Size(112,34)
 $connectedBadge.BackColor = [Drawing.Color]::FromArgb(25,82,68)
 Set-RoundedCorners $connectedBadge 12
 $connectedBadge.Visible = $false
-$connectedIcon = Add-StatusIcon $connectedBadge 6 2 22 'check' ([Drawing.Color]::FromArgb(75,230,170))
+$connectedIcon = Add-StatusIcon $connectedBadge 6 6 22 'check' ([Drawing.Color]::FromArgb(75,230,170))
 $connectedLabel = New-Object Windows.Forms.Label
-$connectedLabel.Location = [Drawing.Point]::new(31,1)
-$connectedLabel.Size = New-Object Drawing.Size(73,24)
+$connectedLabel.Location = [Drawing.Point]::new(31,4)
+$connectedLabel.Size = New-Object Drawing.Size(73,26)
 $connectedLabel.Font = $script:headingFont
 $connectedLabel.ForeColor = [Drawing.Color]::FromArgb(105,240,185)
 $connectedLabel.TextAlign = 'MiddleCenter'
@@ -2584,12 +2621,6 @@ function Refresh-Ui {
             $stateIcon.Tag = 'PROCESSING'; $stateIcon.Invalidate()
             $lblState.Text = 'الحالة: المعالجة تعمل'; $lblState.ForeColor = [Drawing.Color]::FromArgb(65,224,174); $lblStateDetail.Text = 'تم رصد جلسة معالجة نشطة'
         }
-        'RECOVERING' {
-            $stateIcon.Tag = 'PROCESSING'; $stateIcon.Invalidate()
-            $lblState.Text = 'الحالة: استعادة الصوت المعالَج'; $lblState.ForeColor = [Drawing.Color]::FromArgb(110,177,255)
-            $wetPct = if ($h.ContainsKey('wetPercent')) { [double](Num $h 'wetPercent') } else { 0.0 }
-            $lblStateDetail.Text = ('العودة التدريجية إلى Wet 100% · الحالي {0:N1}%' -f $wetPct)
-        }
         'FALLBACK' {
             $stateIcon.Tag = 'FALLBACK'; $stateIcon.Invalidate()
             $lblState.Text = 'الحالة: تمرير الميكروفون الأصلي'; $lblState.ForeColor = [Drawing.Color]::FromArgb(255,184,112); $lblStateDetail.Text = 'الجسر غير نشط أو لا تصل بيانات ReaStream حديثة أو لم تُرصد معالجة صوتية فعلية'
@@ -2608,15 +2639,6 @@ function Refresh-Ui {
         }
     }
 
-    if ($h.ContainsKey('wetPercent') -and $h.ContainsKey('dryPercent')) {
-        $wetPct = [double](Num $h 'wetPercent')
-        $dryPct = [double](Num $h 'dryPercent')
-        if ($h['state'] -eq 'PROCESSING') {
-            $lblStateDetail.Text = ('خرج Windows: Wet {0:N1}% · Dry {1:N1}%' -f $wetPct,$dryPct)
-        } elseif ($h['state'] -eq 'FALLBACK') {
-            $lblStateDetail.Text = ('خرج Windows: Wet {0:N1}% · Dry {1:N1}% · مسار احتياطي' -f $wetPct,$dryPct)
-        }
-    }
     $tx = [long](Num $h 'tx')
     $rx = [long](Num $h 'rx')
     $now = [DateTime]::UtcNow
