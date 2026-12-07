@@ -2257,13 +2257,14 @@ $stateIcon.Add_Paint({
     $glowPen.Dispose(); $ringPen.Dispose(); $ringPen2.Dispose(); $micPen.Dispose()
 }) 
 $stateCard.Controls.Add($stateIcon)
-$lblState = New-CardLabel $stateCard 86 8 390 30 'value'
+$lblState = New-CardLabel $stateCard 202 42 360 42 'value'
+$lblState.Font = New-Object Drawing.Font('Segoe UI Semibold',20)
 $lblState.Text = 'الحالة: جارٍ قراءة حالة الصوت'
 $lblState.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
-$lblStateDetail = New-CardLabel $stateCard 86 39 390 22 'muted'
+$lblStateDetail = New-CardLabel $stateCard 202 88 390 28 'muted'
 $lblStateDetail.Text = 'يتم تحديث البيانات تلقائياً'
 $connectedBadge = New-Object Windows.Forms.Panel
-$connectedBadge.Location = [Drawing.Point]::new(558,66)
+$connectedBadge.Location = [Drawing.Point]::new(500,12)
 $connectedBadge.Size = New-Object Drawing.Size(112,34)
 $connectedBadge.BackColor = [Drawing.Color]::FromArgb(25,82,68)
 Set-RoundedCorners $connectedBadge 12
