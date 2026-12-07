@@ -22,14 +22,17 @@ foreach($workflow in @($buildWorkflow,$releaseWorkflow)) {
 }
 $entrySignature=$source.IndexOf('Get-AuthenticodeSignature -FilePath $PSCommandPath',[StringComparison]::Ordinal)
 $moduleSignature=$source.IndexOf('Get-AuthenticodeSignature -FilePath $modulePath',[StringComparison]::Ordinal)
+$dependencySignature=$source.IndexOf('Get-AuthenticodeSignature -FilePath $dependencyPath',[StringComparison]::Ordinal)
+$receiptImport=$source.IndexOf('Import-Module -Name $receiptModulePath',[StringComparison]::Ordinal)
 $import=$source.IndexOf('Import-Module -Name $modulePath',[StringComparison]::Ordinal)
+$receiptScan=$source.IndexOf("Get-ChildItem -LiteralPath $DataDirectory -File -Filter 'install-transaction-*.receipt'",[StringComparison]::Ordinal)
 $audit=$source.IndexOf('Test-MBLegacyInstallationState',[StringComparison]::Ordinal)
 $json=$source.IndexOf('ConvertTo-Json -Depth 8',[StringComparison]::Ordinal)
-if($entrySignature -lt 0 -or $moduleSignature -le $entrySignature -or $import -le $moduleSignature -or $audit -le $import -or $json -le $audit) {
-    throw 'FAIL: entrypoint and module signatures must be pinned and verified before import, audit and report.'
+if($entrySignature -lt 0 -or $moduleSignature -le $entrySignature -or $dependencySignature -le $moduleSignature -or $import -le $dependencySignature -or $receiptImport -le $import -or $receiptScan -le $receiptImport -or $audit -le $receiptScan -or $json -le $audit) {
+    throw 'FAIL: all receipt dependency signatures must be pinned and verified before import; read-only receipt inventory must precede audit report serialization.'
 }
 if($source.Contains('PublisherSignatureVerified')) { throw 'FAIL: inventory command must not rely on a caller-supplied trust bypass switch.' }
-foreach($required in @('29BAC42BFC53F2586559A9B95D1FEEB658E8891A','CF4104CA62A9A1384DE546B41B82E5C336462764AEA30488815922105EF7D369','CleanupAllowed = $false','OwnershipProven = $false','OriginalWindowsBaselineProven = $false','-ExpectedDeviceId $ExpectedDeviceId')) {
+foreach($required in @('29BAC42BFC53F2586559A9B95D1FEEB658E8891A','CF4104CA62A9A1384DE546B41B82E5C336462764AEA30488815922105EF7D369','CleanupAllowed = $false','OwnershipProven = $false','OriginalWindowsBaselineProven = $false','-ExpectedDeviceId $ExpectedDeviceId','ReceiptInventory = @($receiptInventory.ToArray())','ReceiptInventoryCount = $receiptInventory.Count','DPAPIMachineBoundIntegrityVerified','InvalidOrUnverifiable','DetachedSignatureVerified')) {
     if(-not $source.Contains($required)) { throw "FAIL: inventory trust/report contract missing: $required" }
 }
 if($source -match '(?i)\b(Remove-Item|Remove-ItemProperty|Set-ItemProperty|New-ItemProperty|reg\.exe\s+(delete|add)|Start-Process|Checkpoint-Computer)\b') {
