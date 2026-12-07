@@ -196,9 +196,29 @@ if ($InstallApplication) {
             throw 'APO receipt directory is not a regular directory; application publication is blocked.'
         }
         $existingApoReceipts = @(Get-ChildItem -LiteralPath $dataDir -File -Filter 'install-transaction-*.receipt' -Force -ErrorAction Stop)
-        if ($existingApoReceipts.Count -gt 0) {
-            Write-MBApplicationSetupLog -Stage 'ApplicationSetup.APOReceiptConflict' -Outcome 'BLOCKED' -Detail ("APO transaction receipts were preserved; count={0}; no application files or APO state were changed." -f $existingApoReceipts.Count)
-            throw "Application setup is blocked because APO transaction receipt(s) exist in '$dataDir'. A coordinated application/APO upgrade is required; all receipts and APO data were preserved."
+        $preserveApoDll = ($existingApoReceipts.Count -gt 0)
+        if ($preserveApoDll) {
+            # APO receipts may still describe the DLL currently loaded by Windows Audio.
+            # Never replace that binary during an application-only update. Continue only
+            # when the installed DLL is already byte-for-byte identical to this signed release.
+            $signedDllRecords = @($verifiedPackage.VerifiedFiles | Where-Object {
+                [string]::Equals([string]$_.RelativePath,'MicBridgeAPO.dll',[StringComparison]::OrdinalIgnoreCase)
+            })
+            $installedDll = Join-Path $installDir 'MicBridgeAPO.dll'
+            if ($signedDllRecords.Count -ne 1 -or -not (Test-Path -LiteralPath $installedDll -PathType Leaf)) {
+                Write-MBApplicationSetupLog -Stage 'ApplicationSetup.APOReceiptConflict' -Outcome 'BLOCKED' -Detail ("APO receipts preserved; signed DLL or installed DLL is missing/ambiguous; receiptCount={0}; no files changed." -f $existingApoReceipts.Count)
+                throw 'Application setup cannot preserve the active APO binary because the signed release DLL or installed DLL is missing/ambiguous. APO receipts and files were preserved.'
+            }
+            $installedDllItem = Get-Item -LiteralPath $installedDll -Force -ErrorAction Stop
+            if (($installedDllItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+                throw 'Installed APO DLL is a reparse point; application publication is blocked.'
+            }
+            $installedDllHash = (Get-FileHash -LiteralPath $installedDll -Algorithm SHA256 -ErrorAction Stop).Hash
+            if (-not $installedDllHash.Equals([string]$signedDllRecords[0].Sha256,[StringComparison]::OrdinalIgnoreCase)) {
+                Write-MBApplicationSetupLog -Stage 'ApplicationSetup.APOReceiptConflict' -Outcome 'BLOCKED' -Detail ("APO DLL differs from signed release; receiptCount={0}; installedHash={1}; releaseHash={2}; no files changed." -f $existingApoReceipts.Count,$installedDllHash,$signedDllRecords[0].Sha256)
+                throw 'Application setup is blocked because the installed APO DLL differs from the signed release. A coordinated APO upgrade is required; no DLL or receipt was changed.'
+            }
+            Write-MBApplicationSetupLog -Stage 'ApplicationSetup.APOReceiptProtected' -Outcome 'INFO' -Detail ("Preserving byte-identical installed APO DLL; receipts={0}; hash={1}. Only non-DLL application files may be published." -f $existingApoReceipts.Count,$installedDllHash)
         }
     }
     $transactionRoot = Join-Path $dataDir 'ApplicationTransactions'
@@ -231,22 +251,34 @@ if ($InstallApplication) {
         Import-Module -Name $receiptModule -Force -ErrorAction Stop
 
         $applicationFiles = New-Object 'System.Collections.Generic.List[object]'
+        $applicationReceiptFiles = New-Object 'System.Collections.Generic.List[object]'
         foreach ($record in @($verifiedPackage.VerifiedFiles)) {
-            $applicationFiles.Add([pscustomobject]@{ RelativePath=[string]$record.RelativePath; Sha256=[string]$record.Sha256 })
+            $fileRecord = [pscustomobject]@{ RelativePath=[string]$record.RelativePath; Sha256=[string]$record.Sha256 }
+            $applicationReceiptFiles.Add($fileRecord)
+            if (-not ($preserveApoDll -and [string]::Equals([string]$record.RelativePath,'MicBridgeAPO.dll',[StringComparison]::OrdinalIgnoreCase))) {
+                $applicationFiles.Add($fileRecord)
+            }
         }
         foreach ($metadataName in @('install-manifest.json','install-manifest.p7s')) {
             $metadataPath = Join-Path $PSScriptRoot $metadataName
             if (-not (Test-Path -LiteralPath $metadataPath -PathType Leaf)) { throw "Required signed release metadata is missing: $metadataName" }
-            $applicationFiles.Add([pscustomobject]@{
+            $metadataRecord = [pscustomobject]@{
                 RelativePath=$metadataName
                 Sha256=(Get-FileHash -LiteralPath $metadataPath -Algorithm SHA256 -ErrorAction Stop).Hash
-            })
+            }
+            $applicationFiles.Add($metadataRecord)
+            $applicationReceiptFiles.Add($metadataRecord)
         }
-        $relativeNames = @($applicationFiles | ForEach-Object { [string]$_.RelativePath })
+        $relativeNames = @($applicationReceiptFiles | ForEach-Object { [string]$_.RelativePath })
+        $publishRelativeNames = @($applicationFiles | ForEach-Object { [string]$_.RelativePath })
         foreach ($requiredName in @('install.ps1','MicBridgeAPO.dll','MicBridgeUI.ps1','MicBridgeDeviceManager.ps1','tools/MicBridge.InstallProvenanceManifest.psm1','tools/MicBridge.ApplicationFileTransaction.psm1','tools/MicBridge.ApplicationInstallReceipt.psm1','install-manifest.json','install-manifest.p7s')) {
             if (@($relativeNames | Where-Object { [string]::Equals($_,$requiredName,[StringComparison]::OrdinalIgnoreCase) }).Count -ne 1) {
                 throw "The verified release payload must contain exactly one required application file: $requiredName"
             }
+        }
+        if ($applicationFiles.Count -lt 1 -or
+            ($preserveApoDll -and @($publishRelativeNames | Where-Object { [string]::Equals($_,'MicBridgeAPO.dll',[StringComparison]::OrdinalIgnoreCase) }).Count -ne 0)) {
+            throw 'Application publication file selection is invalid; APO binary isolation was not maintained.'
         }
 
         Set-MBApplicationSetupStage -Stage 'ApplicationSetup.PublishTransaction' -Detail $transactionDirectory
@@ -274,7 +306,7 @@ if ($InstallApplication) {
 
         Set-MBApplicationSetupStage -Stage 'ApplicationSetup.CreateReceipt' -Detail $receiptPath
         $manifestHash = (Get-FileHash -LiteralPath (Join-Path $installDir 'install-manifest.json') -Algorithm SHA256 -ErrorAction Stop).Hash
-        $receiptFiles = @($applicationFiles.ToArray() | ForEach-Object {
+        $receiptFiles = @($applicationReceiptFiles.ToArray() | ForEach-Object {
             [pscustomobject]@{ RelativePath=[string]$_.RelativePath; Sha256=[string]$_.Sha256 }
         })
         $receiptResult = New-MBApplicationInstallReceipt -ReceiptPath $receiptPath -InstallRoot $installDir -ProductVersion ([string]$verifiedPackage.ProductVersion) -ReleaseManifestSha256 $manifestHash -SignerThumbprint $trustedReleaseThumbprint -ReleaseManifestTransactionId ([guid]::Parse([string]$verifiedPackage.InstallTransactionId)) -InstalledFiles $receiptFiles
