@@ -60,7 +60,7 @@ try {
     Write-Output 'PASS: component identity and lineage fields are validated; signed component files are pinned; sibling files are not claimed; ownership and execution capabilities remain false.'
 }
 finally {
-    if($null -ne $verified) { try { Close-MBInstallProvenanceLeases -Verification $verified.UnderlyingVerification } catch {} }
+    if($null -ne $verified) { try { Close-MBComponentManifestLeases -Verification $verified } catch { throw } }
     if($null -ne $cert) { $cert.Dispose() }
     $rsa.Dispose()
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue

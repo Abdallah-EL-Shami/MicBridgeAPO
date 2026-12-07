@@ -282,6 +282,11 @@ function Test-MBInstallProvenanceManifest {
 function Close-MBInstallProvenanceLeases {
     [CmdletBinding()]
     param([Parameter(Mandatory)][object]$Verification)
+    $leaseModule=Join-Path $PSScriptRoot 'MicBridge.InstallPackageFileLease.psm1'
+    if(-not (Test-Path -LiteralPath $leaseModule -PathType Leaf)) {
+        throw 'Mutation-resistant package file lease module is missing during lease cleanup.'
+    }
+    Import-Module -Name $leaseModule -Force -ErrorAction Stop
     foreach($record in @($Verification.VerifiedFiles)) {
         if($null -ne $record.LeaseResult) {
             Close-MBInstallPackageFileLease -LeaseResult $record.LeaseResult
