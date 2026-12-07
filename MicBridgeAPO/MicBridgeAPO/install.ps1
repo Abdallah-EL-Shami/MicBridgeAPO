@@ -885,7 +885,7 @@ if ($receiptFiles.Count -gt 0) {
     $receiptModule = Join-Path $PSScriptRoot 'tools\\MicBridge.InstallTransactionReceipt.psm1'
     if (-not (Test-Path -LiteralPath $receiptModule -PathType Leaf)) { throw 'Install receipt verifier is missing; upgrade is blocked.' }
     Import-Module -Name $receiptModule -Force -ErrorAction Stop
-    $receiptSelection = Select-MBActiveInstallTransactionReceipt -ReceiptPaths @($receiptFiles | ForEach-Object { $_.FullName }) -CompletedRollbackTransactionIds @($completedRollbackTransactionIds)
+    $receiptSelection = Select-MBActiveInstallTransactionReceipt -ReceiptPaths @($receiptFiles | ForEach-Object { $_.FullName }) -CompletedRollbackTransactionIds @($completedRollbackTransactionIds) -InstallLogPath $installLog -UpgradeLogPath $upgradeLog
     foreach ($skippedReceipt in @($receiptSelection.SkippedRolledBackReceipts)) {
         Write-UpgradeLog 'INFO' "Preserving rolled-back receipt as history; excluded from active-install selection by completed TransactionId='$($skippedReceipt.TransactionId)'. Receipt='$($skippedReceipt.ReceiptPath)'."
     }
