@@ -168,6 +168,10 @@ namespace MicBridge {
         [return: MarshalAs(UnmanagedType.Bool)]
         public static extern bool ShowScrollBar(IntPtr hWnd, int wBar, [MarshalAs(UnmanagedType.Bool)] bool bShow);
     }
+    public static class NativeTheme {
+        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode, PreserveSig = true)]
+        public static extern int SetWindowTheme(IntPtr hWnd, string appName, string classList);
+    }
 }
 '@
 }
@@ -563,16 +567,29 @@ $tabs.DrawMode = [Windows.Forms.TabDrawMode]::OwnerDrawFixed
 $tabs.SizeMode = [Windows.Forms.TabSizeMode]::Fixed
 $tabs.ItemSize = New-Object Drawing.Size(275,58)
 $tabs.Padding = New-Object Drawing.Point(58,8)
+# Disable the native themed TabControl renderer for this HWND. The native
+# renderer otherwise paints its own pale frame/header strips behind OwnerDraw.
+$applyTabNativeTheme = {
+    try {
+        $hr = [MicBridge.NativeTheme]::SetWindowTheme($tabs.Handle,[string]::Empty,[string]::Empty)
+        Write-UiLog -Stage 'UI.Tabs.NativeTheme' -Outcome $(if ($hr -eq 0) { 'DISABLED' } else { 'HRESULT' }) -Detail ('HRESULT=0x{0:X8}' -f $hr)
+        $tabs.Invalidate($true)
+    } catch {
+        Write-UiLog -Stage 'UI.Tabs.NativeTheme' -Outcome 'FAIL' -Detail $_.Exception.ToString()
+    }
+}.GetNewClosure()
+$tabs.Add_HandleCreated($applyTabNativeTheme)
+if ($tabs.IsHandleCreated) { & $applyTabNativeTheme }
+
 $tabs.Add_DrawItem({
     param($sender,$e)
     $page = $sender.TabPages[$e.Index]
     $bounds = $e.Bounds
     $g = $e.Graphics
     $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $g.PixelOffsetMode = [Drawing.Drawing2D.PixelOffsetMode]::HighQuality
 
-    # Paint one shared rounded capsule behind both tab headers.
-    # The inactive tab remains the capsule surface; only the active tab gets
-    # its own blue gradient and restrained edge glow.
+    # A single dark rounded track contains two visibly separate pill tabs.
     if ($e.Index -eq 0) {
         $first = $sender.GetTabRect(0)
         $second = $sender.GetTabRect(1)
@@ -580,64 +597,69 @@ $tabs.Add_DrawItem({
         $top = [Math]::Min($first.Top,$second.Top) + 1
         $right = [Math]::Max($first.Right,$second.Right) - 1
         $bottom = [Math]::Max($first.Bottom,$second.Bottom) - 1
-        $capsule = [Drawing.Rectangle]::new($left,$top,($right-$left),($bottom-$top))
-        $capsulePath = New-Object Drawing.Drawing2D.GraphicsPath
-        $diameter = [Math]::Min(28,[Math]::Min($capsule.Width,$capsule.Height))
-        $capsulePath.AddArc($capsule.Left,$capsule.Top,$diameter,$diameter,180,90)
-        $capsulePath.AddArc(($capsule.Right-$diameter),$capsule.Top,$diameter,$diameter,270,90)
-        $capsulePath.AddArc(($capsule.Right-$diameter),($capsule.Bottom-$diameter),$diameter,$diameter,0,90)
-        $capsulePath.AddArc($capsule.Left,($capsule.Bottom-$diameter),$diameter,$diameter,90,90)
-        $capsulePath.CloseFigure()
-        $capsuleBrush = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(9,17,31))
-        $g.FillPath($capsuleBrush,$capsulePath)
-        $capsuleBrush.Dispose()
-        $capsulePath.Dispose()
+        $track = [Drawing.Rectangle]::new($left,$top,($right-$left),($bottom-$top))
+        $trackPath = New-Object Drawing.Drawing2D.GraphicsPath
+        $trackD = [Math]::Min(30,[Math]::Min($track.Width,$track.Height))
+        $trackPath.AddArc($track.Left,$track.Top,$trackD,$trackD,180,90)
+        $trackPath.AddArc(($track.Right-$trackD),$track.Top,$trackD,$trackD,270,90)
+        $trackPath.AddArc(($track.Right-$trackD),($track.Bottom-$trackD),$trackD,$trackD,0,90)
+        $trackPath.AddArc($track.Left,($track.Bottom-$trackD),$trackD,$trackD,90,90)
+        $trackPath.CloseFigure()
+        $trackBrush = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(8,14,27))
+        $g.FillPath($trackBrush,$trackPath)
+        $trackBrush.Dispose()
+        $trackPath.Dispose()
     }
 
     $selected = ($sender.SelectedIndex -eq $e.Index)
+    $pillRect = [Drawing.Rectangle]::new(($bounds.Left+5),($bounds.Top+5),($bounds.Width-10),($bounds.Height-10))
+    $pillPath = New-Object Drawing.Drawing2D.GraphicsPath
+    $pillD = [Math]::Min(26,[int]($pillRect.Height))
+    $pillPath.AddArc($pillRect.Left,$pillRect.Top,$pillD,$pillD,90,180)
+    $pillPath.AddArc(($pillRect.Right-$pillD),$pillRect.Top,$pillD,$pillD,270,180)
+    $pillPath.CloseFigure()
+
     if ($selected) {
-        $activeRect = [Drawing.Rectangle]::new(($bounds.Left+2),($bounds.Top+2),($bounds.Width-4),($bounds.Height-4))
-        $activePath = New-Object Drawing.Drawing2D.GraphicsPath
-        $radius = [Math]::Min(26,[int]($activeRect.Height/2))
-        $d = $radius * 2
-        $activePath.AddArc($activeRect.Left,$activeRect.Top,$d,$d,180,90)
-        $activePath.AddArc(($activeRect.Right-$d),$activeRect.Top,$d,$d,270,90)
-        $activePath.AddArc(($activeRect.Right-$d),($activeRect.Bottom-$d),$d,$d,0,90)
-        $activePath.AddArc($activeRect.Left,($activeRect.Bottom-$d),$d,$d,90,90)
-        $activePath.CloseFigure()
-        foreach ($glow in @(@{A=28;W=6},@{A=48;W=3},@{A=95;W=1.2})) {
-            $glowPen = New-Object Drawing.Pen([Drawing.Color]::FromArgb($glow.A,55,145,255),[single]$glow.W)
-            $g.DrawPath($glowPen,$activePath)
+        # Fill first, then draw the glow so the active edge remains visible.
+        $gradient = New-Object Drawing.Drawing2D.LinearGradientBrush($pillRect,[Drawing.Color]::FromArgb(47,132,244),[Drawing.Color]::FromArgb(19,72,157),[Drawing.Drawing2D.LinearGradientMode]::Vertical)
+        $g.FillPath($gradient,$pillPath)
+        $gradient.Dispose()
+        foreach ($glow in @(@{A=24;W=7.0},@{A=42;W=4.0},@{A=86;W=1.35})) {
+            $glowPen = New-Object Drawing.Pen([Drawing.Color]::FromArgb($glow.A,63,153,255),[single]$glow.W)
+            $glowPen.LineJoin = [Drawing.Drawing2D.LineJoin]::Round
+            $g.DrawPath($glowPen,$pillPath)
             $glowPen.Dispose()
         }
-        $gradient = New-Object Drawing.Drawing2D.LinearGradientBrush($activeRect,[Drawing.Color]::FromArgb(37,112,218),[Drawing.Color]::FromArgb(20,67,145),[Drawing.Drawing2D.LinearGradientMode]::Vertical)
-        $g.FillPath($gradient,$activePath)
-        $gradient.Dispose()
-        $activePath.Dispose()
+    } else {
+        # Independent inactive pill: no pale outline and no rectangular fill.
+        $inactiveBrush = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(13,25,43))
+        $g.FillPath($inactiveBrush,$pillPath)
+        $inactiveBrush.Dispose()
     }
+    $pillPath.Dispose()
 
-    $iconX = $bounds.Right - 27
+    $iconX = $bounds.Right - 31
     $iconY = $bounds.Top + [int]($bounds.Height / 2)
     $iconColor = if ($selected) { [Drawing.Color]::White } else { [Drawing.Color]::FromArgb(151,165,185) }
     if ($page.Text -eq 'الحالة') {
-        $wavePen = New-Object Drawing.Pen($iconColor,2.5)
+        $wavePen = New-Object Drawing.Pen($iconColor,3.0)
         $wavePen.StartCap = [Drawing.Drawing2D.LineCap]::Round
         $wavePen.EndCap = [Drawing.Drawing2D.LineCap]::Round
         $wavePoints = [Drawing.Point[]]@(
-            ([Drawing.Point]::new(($iconX-13),$iconY)),
-            ([Drawing.Point]::new(($iconX-8),$iconY)),
-            ([Drawing.Point]::new(($iconX-4),($iconY-8))),
-            ([Drawing.Point]::new($iconX,($iconY+8))),
-            ([Drawing.Point]::new(($iconX+4),($iconY-3))),
-            ([Drawing.Point]::new(($iconX+8),$iconY)),
-            ([Drawing.Point]::new(($iconX+13),$iconY))
+            ([Drawing.Point]::new(($iconX-16),$iconY)),
+            ([Drawing.Point]::new(($iconX-10),$iconY)),
+            ([Drawing.Point]::new(($iconX-5),($iconY-10))),
+            ([Drawing.Point]::new($iconX,($iconY+10))),
+            ([Drawing.Point]::new(($iconX+5),($iconY-4))),
+            ([Drawing.Point]::new(($iconX+10),$iconY)),
+            ([Drawing.Point]::new(($iconX+16),$iconY))
         )
         $g.DrawLines($wavePen,$wavePoints)
         $wavePen.Dispose()
     } elseif ($page.Text -eq 'اختيار الأجهزة') {
         $gearPath = New-Object Drawing.Drawing2D.GraphicsPath([Drawing.Drawing2D.FillMode]::Alternate)
         $gearPoints = New-Object 'System.Collections.Generic.List[Drawing.PointF]'
-        $gearRadii = [single[]]@(10.5,10.5,14.0,14.0)
+        $gearRadii = [single[]]@(12.0,12.0,16.0,16.0)
         for ($i = 0; $i -lt 32; $i++) {
             $angle = ((-90.0 + ($i * 11.25)) * [Math]::PI / 180.0)
             $radius = $gearRadii[$i % 4]
@@ -654,7 +676,7 @@ $tabs.Add_DrawItem({
         $gearPath.Dispose()
     }
 
-    $textRect = [Drawing.RectangleF]::new(($bounds.Left+10),$bounds.Top,($bounds.Width-50),$bounds.Height)
+    $textRect = [Drawing.RectangleF]::new(($bounds.Left+10),$bounds.Top,($bounds.Width-58),$bounds.Height)
     $format = New-Object Drawing.StringFormat
     $format.Alignment = [Drawing.StringAlignment]::Far
     $format.LineAlignment = [Drawing.StringAlignment]::Center
