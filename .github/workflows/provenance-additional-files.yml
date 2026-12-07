@@ -1,0 +1,20 @@
+name: Provenance additional-files compatibility
+
+on:
+  push:
+    branches:
+      - integration/rc2749-ui2757-install-repair
+    paths:
+      - 'MicBridgeAPO/MicBridgeAPO/tools/MicBridge.InstallProvenanceManifest.psm1'
+      - 'MicBridgeAPO/MicBridgeAPO/tools/MicBridge.InstallPackageFileLease.psm1'
+      - 'MicBridgeAPO/MicBridgeAPO/tools/Test-MBInstallProvenanceAdditionalFiles.ps1'
+      - '.github/workflows/provenance-additional-files.yml'
+
+jobs:
+  component-scope:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test strict and opt-in additional-file behavior
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBInstallProvenanceAdditionalFiles.ps1
