@@ -72,6 +72,8 @@ if (-not $isAdmin) {
 $installDir = Join-Path $env:ProgramFiles 'MicBridgeAPO'
 $dataDir = Join-Path $env:ProgramData 'MicBridgeAPO'
 $uninstallLog = Join-Path $dataDir 'Uninstall.log'
+$installLog = Join-Path $dataDir 'Install.log'
+$upgradeLog = Join-Path $dataDir 'Upgrade.log'
 function Resolve-MBLogPath([string]$PrimaryPath, [string]$FallbackPath) {
     try {
         $parent = Split-Path -Parent $PrimaryPath
@@ -480,7 +482,7 @@ if ($pendingRollbackJournals.Count -gt 0) {
 
 $verifiedInstallReceipt = $null
 if ($receiptCandidates.Count -gt 0) {
-    $receiptSelection = Select-MBActiveInstallTransactionReceipt -ReceiptPaths @($receiptCandidates | ForEach-Object { $_.FullName }) -CompletedRollbackTransactionIds @($completedRollbackTransactionIds)
+    $receiptSelection = Select-MBActiveInstallTransactionReceipt -ReceiptPaths @($receiptCandidates | ForEach-Object { $_.FullName }) -CompletedRollbackTransactionIds @($completedRollbackTransactionIds) -InstallLogPath $installLog -UpgradeLogPath $upgradeLog
     foreach ($skippedReceipt in @($receiptSelection.SkippedRolledBackReceipts)) {
         Write-UninstallLog 'INFO' "Preserving rolled-back receipt as history; excluded by completed TransactionId='$($skippedReceipt.TransactionId)'. Receipt='$($skippedReceipt.ReceiptPath)'."
     }
