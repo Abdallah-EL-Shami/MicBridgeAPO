@@ -460,6 +460,16 @@ function Select-MBActiveInstallTransactionReceipt {
         $replacementById[$previousId]=$replacementId
         $predecessorByReplacementId[$replacementId]=$previousId
     }
+    foreach ($startId in @($replacementById.Keys)) {
+        $visited = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        $cursorId = [string]$startId
+        while ($replacementById.ContainsKey($cursorId)) {
+            if (-not $visited.Add($cursorId)) {
+                throw "A cycle was detected in the install receipt supersession chain: $cursorId"
+            }
+            $cursorId = [string]$replacementById[$cursorId]
+        }
+    }
 
     # Authenticate every receipt before classifying any candidate. A receipt
     # cannot be hidden by either rollback or supersession evidence if it is corrupt.
