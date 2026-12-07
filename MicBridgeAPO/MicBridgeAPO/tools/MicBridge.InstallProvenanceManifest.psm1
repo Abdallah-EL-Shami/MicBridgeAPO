@@ -20,6 +20,7 @@ function Test-MBInstallProvenanceManifest {
         [switch]$RequireCertificateChain,
         [switch]$PinFiles,
         [switch]$AllowAdditionalFiles
+    )
     try {
     Add-Type -AssemblyName System.Security.Cryptography.Pkcs -ErrorAction Stop
 } catch {
