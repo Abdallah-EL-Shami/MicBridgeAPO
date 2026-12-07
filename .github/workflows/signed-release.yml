@@ -7,7 +7,7 @@ on:
       - 'v*'
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: signed-release-${{ github.ref }}
@@ -482,3 +482,31 @@ jobs:
           path: MicBridgeAPO-Package/**
           if-no-files-found: error
           retention-days: 90
+
+      - name: Publish signed package as GitHub prerelease
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-StrictMode -Version Latest
+          if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
+            throw 'GitHub CLI is unavailable; signed artifact remains available in the Actions run, but no GitHub Release was published.'
+          }
+          if ($env:GITHUB_REF_TYPE -ne 'tag' -or $env:GITHUB_REF_NAME -notlike 'v*') {
+            throw 'Refusing to publish a release from a non-version tag.'
+          }
+          $package = Join-Path $PWD 'MicBridgeAPO-Package'
+          $assets = @(Get-ChildItem -LiteralPath $package -File -Recurse -Force | ForEach-Object { $_.FullName })
+          if ($assets.Count -eq 0) { throw 'Signed package contains no files to publish.' }
+          $arguments = @(
+            'release','create',$env:GITHUB_REF_NAME,
+            '--verify-tag','--prerelease',
+            '--title',('MicBridgeAPO ' + $env:GITHUB_REF_NAME),
+            '--notes','Signed MicBridgeAPO installation package. Verify the published certificate fingerprint and package manifest before installation.'
+          ) + $assets
+          & gh @arguments
+          if ($LASTEXITCODE -ne 0) {
+            throw "GitHub Release creation or asset upload failed with exit code $LASTEXITCODE. The signed Actions artifact is retained separately."
+          }
+          Write-Host "GITHUB PRERELEASE PUBLISHED: $env:GITHUB_REF_NAME; assets=$($assets.Count)"
