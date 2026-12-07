@@ -245,13 +245,7 @@ $createInstanceSuccess = [bool]($newLog -match 'ClassFactory::CreateInstance non
 $initializeSuccess = [bool]($newLog -match 'Initialize succeeded')
 $formatAcceptedLines = @($newLog | Where-Object { $_ -match 'Is(Input|Output)FormatSupported accepted hr=0x00000000' })
 $formatRejectedLines = @($newLog | Where-Object { $_ -match 'Is(Input|Output)FormatSupported rejected hr=0x[0-9A-Fa-f]{8}' })
-$lockSuccess = [bool]($newLog -match 'LockForProcess succeeded')
-$processSummary = @($newLog | Where-Object { $_ -match 'APOProcess summary: calls=\d+ frames=\d+' } | Select-Object -Last 1)
-$processCalls = 0; $processFrames = 0
-if ($processSummary.Count -gt 0 -and $processSummary[0] -match 'calls=(\d+) frames=(\d+)') {
-    $processCalls = [int64]$Matches[1]
-    $processFrames = [int64]$Matches[2]
-}
+$lockSuccess = [bool]($newLog -match 'LockForProcess (?:ACCEPT|COMPLETE result=S_OK)')
 $checks = [ordered]@{
     DllGetClassObject = [bool]($newLog -match 'DllGetClassObject entry')
     FactoryCreateInstanceRequested = [bool]($newLog -match 'ClassFactory::CreateInstance requested')
@@ -323,4 +317,4 @@ foreach ($line in $newLog) { $report.Add($line) }
 $report | Add-Content -LiteralPath $outPath -Encoding UTF8
 $checks.GetEnumerator() | ForEach-Object { Write-Host ("{0,-26} {1}" -f $_.Key, $_.Value) }
 Write-Host "Test finished. Report: $outPath"
-Write-Host 'This test does not modify the Registry or audio settings. Missing module enumeration alone does not prove the APO was not loaded.'
+Write-Host 'This test does not modify the Registry or audio settings. Wet percentage is intentionally not evaluated in this phase. Missing module enumeration alone does not prove the APO was not loaded.'
