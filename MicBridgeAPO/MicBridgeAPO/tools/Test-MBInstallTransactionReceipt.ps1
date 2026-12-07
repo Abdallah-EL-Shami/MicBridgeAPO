@@ -30,6 +30,49 @@ function Test-ReceiptRestrictedAcl {
     }
 }
 
+function New-LegacyReceiptFixture {
+    param(
+        [Parameter(Mandatory)][string]$ReceiptPath,
+        [Parameter(Mandatory)][int]$SchemaVersion,
+        [Parameter(Mandatory)][string]$InstallRoot,
+        [Parameter(Mandatory)][string]$RelativePath,
+        [Parameter(Mandatory)][string]$FileSha256
+    )
+    if ($SchemaVersion -notin @(2,3)) { throw 'Only legacy schema 2 and 3 fixtures are supported.' }
+    $canonicalRoot=[IO.Path]::GetFullPath($InstallRoot).TrimEnd([IO.Path]::DirectorySeparatorChar,[IO.Path]::AltDirectorySeparatorChar)
+    $canonicalReceipt=[IO.Path]::GetFullPath($ReceiptPath)
+    $entropyBytes=[Text.Encoding]::UTF8.GetBytes("MicBridgeAPO.InstallReceipt.v1|$canonicalReceipt")
+    $sha=[Security.Cryptography.SHA256]::Create()
+    try { $entropy=$sha.ComputeHash($entropyBytes) } finally { $sha.Dispose();[Array]::Clear($entropyBytes,0,$entropyBytes.Length) }
+    $payload=[ordered]@{
+        SchemaVersion=$SchemaVersion
+        ProductId='MicBridgeAPO'
+        TransactionId=([guid]::NewGuid().ToString('D'))
+        ReleaseManifestTransactionId=([guid]::NewGuid().ToString('D'))
+        ProductVersion="legacy-schema-$SchemaVersion"
+        ReleaseManifestSha256=('A'*64)
+        SignerThumbprint='29BAC42BFC53F2586559A9B95D1FEEB658E8891A'
+        InstallRoot=$canonicalRoot
+        CreatedUtc=[DateTime]::UtcNow.AddDays(-100).ToString('o')
+        BaselineEvidenceSha256=('B'*64)
+        InstalledFiles=@(@{RelativePath=$RelativePath;Sha256=$FileSha256})
+    }
+    if ($SchemaVersion -ge 3) { $payload.CompositeBaselineEvidenceSha256=('C'*64) }
+    $json=ConvertTo-Json -InputObject ([pscustomobject]$payload) -Depth 8 -Compress
+    $plain=[Text.UTF8Encoding]::new($false).GetBytes($json)
+    $protected=$null
+    try {
+        $protected=[Security.Cryptography.ProtectedData]::Protect($plain,$entropy,[Security.Cryptography.DataProtectionScope]::LocalMachine)
+        [IO.File]::WriteAllBytes($canonicalReceipt,$protected)
+        Test-ReceiptRestrictedAcl -Path $canonicalReceipt
+    } finally {
+        [Array]::Clear($plain,0,$plain.Length)
+        [Array]::Clear($entropy,0,$entropy.Length)
+        if ($protected) { [Array]::Clear($protected,0,$protected.Length) }
+    }
+    [pscustomobject]@{Path=$canonicalReceipt;TransactionId=$payload.TransactionId;SchemaVersion=$SchemaVersion}
+}
+
 $root=Join-Path ([IO.Path]::GetTempPath()) ('MicBridgeReceipt-' + [guid]::NewGuid().ToString('N'))
 $install=Join-Path $root 'install'
 $data=Join-Path $root 'data'
@@ -66,6 +109,27 @@ try {
     $unpairedBindingRejected=$false
     try { New-MBInstallTransactionReceipt -ReceiptPath (Join-Path $data 'unpaired.receipt') -InstallRoot $install -ProductVersion '0.0.0-ci' -ReleaseManifestSha256 ('A'*64) -SignerThumbprint '29BAC42BFC53F2586559A9B95D1FEEB658E8891A' -TransactionId ([guid]::NewGuid()) -ReleaseManifestTransactionId $manifestTransactionId -EndpointDeviceId $endpointDeviceId -InstalledFiles @(@{RelativePath='MicBridgeAPO.dll';Sha256=$hash}) | Out-Null } catch { $unpairedBindingRejected=$_.Exception.Message -match 'must be supplied together' }
     if (-not $unpairedBindingRejected) { throw 'FAIL: receipt accepted an endpoint identity without its mutation journal digest.' }
+    # Backward-compatibility fixtures use the exact legacy DPAPI entropy contract.
+    # They are generated locally on the CI machine and never copied from a real device.
+    $legacySchema2Path=Join-Path $data 'legacy-schema2.receipt'
+    $legacySchema3Path=Join-Path $data 'legacy-schema3.receipt'
+    $legacySchema2=New-LegacyReceiptFixture -ReceiptPath $legacySchema2Path -SchemaVersion 2 -InstallRoot $install -RelativePath 'MicBridgeAPO.dll' -FileSha256 $hash
+    $legacySchema3=New-LegacyReceiptFixture -ReceiptPath $legacySchema3Path -SchemaVersion 3 -InstallRoot $install -RelativePath 'MicBridgeAPO.dll' -FileSha256 $hash
+    $legacy2Verified=Test-MBInstallTransactionReceipt -ReceiptPath $legacySchema2.Path -VerifyInstalledFiles
+    $legacy3Verified=Test-MBInstallTransactionReceipt -ReceiptPath $legacySchema3.Path -VerifyInstalledFiles
+    if (-not $legacy2Verified.ReceiptIntegrityVerified -or -not $legacy2Verified.MachineBound -or -not $legacy2Verified.InstalledFilesVerified -or $legacy2Verified.ReceiptSchemaVersion -ne 2 -or -not [string]::IsNullOrWhiteSpace([string]$legacy2Verified.CompositeBaselineEvidenceSha256) -or -not [string]::IsNullOrWhiteSpace([string]$legacy2Verified.EndpointDeviceId) -or $legacy2Verified.DetachedSignatureRequired -or $legacy2Verified.OwnershipProven -or $legacy2Verified.ComOwnershipProven -or $legacy2Verified.IsExecutionAuthorized) {
+        throw 'FAIL: legacy schema 2 receipt did not verify with the correct historical field availability and safe capability flags.'
+    }
+    if (-not $legacy3Verified.ReceiptIntegrityVerified -or -not $legacy3Verified.MachineBound -or -not $legacy3Verified.InstalledFilesVerified -or $legacy3Verified.ReceiptSchemaVersion -ne 3 -or $legacy3Verified.CompositeBaselineEvidenceSha256 -ne ('C'*64) -or -not [string]::IsNullOrWhiteSpace([string]$legacy3Verified.EndpointDeviceId) -or $legacy3Verified.DetachedSignatureRequired -or $legacy3Verified.OwnershipProven -or $legacy3Verified.ComOwnershipProven -or $legacy3Verified.IsExecutionAuthorized) {
+        throw 'FAIL: legacy schema 3 receipt did not verify with the correct historical field availability and safe capability flags.'
+    }
+    $legacy2Selection=Select-MBActiveInstallTransactionReceipt -ReceiptPaths @($legacySchema2.Path)
+    $legacy3Selection=Select-MBActiveInstallTransactionReceipt -ReceiptPaths @($legacySchema3.Path)
+    if ($legacy2Selection.ActiveTransactionId -ne $legacySchema2.TransactionId -or $legacy3Selection.ActiveTransactionId -ne $legacySchema3.TransactionId) {
+        throw 'FAIL: a valid legacy schema 2 or schema 3 receipt could not be uniquely selected.'
+    }
+    Write-Host 'PASS: legacy schema 2 and 3 DPAPI fixtures verify on-machine, preserve schema-specific field availability, verify installed-file hashes, and remain non-authorizing.'
+
     $signedReceipt=Join-Path $data 'install-transaction-signed.receipt'
     $signedTransactionId=[guid]::NewGuid()
     $signedCreated=New-MBInstallTransactionReceipt -ReceiptPath $signedReceipt -InstallRoot $install -ProductVersion '0.0.0-ci' -ReleaseManifestSha256 ('E'*64) -SignerThumbprint '29BAC42BFC53F2586559A9B95D1FEEB658E8891A' -TransactionId $signedTransactionId -ReleaseManifestTransactionId ([guid]::NewGuid()) -EndpointDeviceId $endpointDeviceId -MutationJournalSha256 $mutationJournalHash -RequireDetachedSignature -InstalledFiles @(@{RelativePath='MicBridgeAPO.dll';Sha256=$hash})
