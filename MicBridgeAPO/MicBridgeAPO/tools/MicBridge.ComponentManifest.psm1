@@ -47,7 +47,17 @@ function Test-MBComponentManifest {
     }
     if($RequireCertificateChain) { $verifyArgs.RequireCertificateChain=$true }
     if($PinFiles) { $verifyArgs.PinFiles=$true }
+    $manifestHashBefore=(Get-FileHash -LiteralPath $manifestFull -Algorithm SHA256 -ErrorAction Stop).Hash
+    $signatureFull=[IO.Path]::GetFullPath($SignaturePath)
+    $signatureHashBefore=(Get-FileHash -LiteralPath $signatureFull -Algorithm SHA256 -ErrorAction Stop).Hash
     $verified=Test-MBInstallProvenanceManifest @verifyArgs
+    $manifestHashAfter=(Get-FileHash -LiteralPath $manifestFull -Algorithm SHA256 -ErrorAction Stop).Hash
+    $signatureHashAfter=(Get-FileHash -LiteralPath $signatureFull -Algorithm SHA256 -ErrorAction Stop).Hash
+    if(-not $manifestHashBefore.Equals($manifestHashAfter,[StringComparison]::OrdinalIgnoreCase) -or
+       -not $signatureHashBefore.Equals($signatureHashAfter,[StringComparison]::OrdinalIgnoreCase)) {
+        if($PinFiles) { Close-MBInstallProvenanceLeases -Verification $verified }
+        throw 'Component manifest or detached signature changed during verification.'
+    }
     [pscustomobject]@{
         IsReadOnly=$true;ComponentManifestVerified=[bool]$verified.ManifestVerified
         ComponentFilesVerified=[bool]$verified.FileProvenanceVerified
@@ -55,6 +65,8 @@ function Test-MBComponentManifest {
         ComponentId=[string]$manifest.ComponentId;ReleaseId=$releaseId.ToString('D')
         ComponentTransactionId=$componentTransaction.ToString('D')
         ComponentVersion=[string]$manifest.ComponentVersion;ProductVersion=[string]$manifest.ProductVersion
+        ManifestPath=$manifestFull;SignaturePath=$signatureFull
+        ManifestSha256=$manifestHashAfter.ToUpperInvariant();SignatureSha256=$signatureHashAfter.ToUpperInvariant()
         SignerThumbprint=[string]$verified.SignerThumbprint;VerifiedFiles=@($verified.VerifiedFiles)
         AdditionalFilesAllowed=$true;OwnershipProven=$false;ComOwnershipProven=$false
         IsExecutionAuthorized=$false;UnderlyingVerification=$verified
