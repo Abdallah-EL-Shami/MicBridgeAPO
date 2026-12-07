@@ -554,6 +554,10 @@ try {
     $packageScan = [Collections.Generic.Stack[string]]::new()
     if (Test-Path -LiteralPath $installDir -PathType Container) { $packageScan.Push($installDir) }
     $verifiedHistoricalPaths = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    # Keep successfully verified historical package handles pinned until the
+    # legacy audit has consumed their verified path inventory. This prevents a
+    # file from being replaced between provenance verification and classification.
+    $nestedVerificationLeases = [Collections.Generic.List[object]]::new()
     while ($packageScan.Count -gt 0) {
         $scanDirectory = $packageScan.Pop()
         foreach ($childDirectory in @(Get-ChildItem -LiteralPath $scanDirectory -Directory -Force -ErrorAction Stop)) {
@@ -582,6 +586,8 @@ try {
             [void]$verifiedHistoricalPaths.Add(($nestedPrefix + '/install-manifest.json').TrimStart('/'))
             [void]$verifiedHistoricalPaths.Add(($nestedPrefix + '/install-manifest.p7s').TrimStart('/'))
             Write-EarlyInstallLog 'INFO' "Historical signed package verified for read-only inventory: '$scanDirectory'; files=$(@($nestedVerification.VerifiedFiles).Count)."
+            $nestedVerificationLeases.Add($nestedVerification)
+            $nestedVerification = $null
         } catch {
             Write-EarlyInstallLog 'WARN' "Historical package was not classified as verified; its files remain unclassified and blocking: '$scanDirectory'; error='$($_.Exception.Message)'."
         } finally {
@@ -590,6 +596,10 @@ try {
     }
     $verifiedAuditPaths += @($verifiedHistoricalPaths)
     $legacyAudit = Test-MBLegacyInstallationState -InstallDirectory $installDir -DataDirectory $dataDir -RegistryRoot 'HKLM:\' -VerifiedPackageRelativePaths $verifiedAuditPaths
+    foreach ($nestedLeaseVerification in $nestedVerificationLeases) {
+        Close-MBInstallProvenanceLeases -Verification $nestedLeaseVerification
+    }
+    $nestedVerificationLeases.Clear()
     Write-EarlyInstallLog 'INFO' "Read-only legacy audit outcome='$($legacyAudit.Outcome)'; findings=$(@($legacyAudit.Findings).Count)."
     # Product-looking live state is deferred until device discovery: a valid receipt may
     # authorize the managed-upgrade path, while receipt-free product state is blocked
@@ -615,6 +625,9 @@ try {
     }
     Write-EarlyInstallLog 'INFO' 'Clean-install gate accepted preserved legacy recovery evidence only; it will not be restored or reused.'
 } catch {
+    foreach ($nestedLeaseVerification in $nestedVerificationLeases) {
+        try { Close-MBInstallProvenanceLeases -Verification $nestedLeaseVerification } catch {}
+    }
     Close-MBInstallProvenanceLeases -Verification $verifiedPackage
     Write-EarlyInstallLog 'ERROR' "Read-only legacy audit gate blocked installation. $($_.Exception.ToString())"
     throw
