@@ -454,7 +454,7 @@ function Select-MBActiveInstallTransactionReceipt {
             ActiveTransactionId=$active[0].TransactionId
             SkippedRolledBackReceipts=@($skipped.ToArray())
             SupersededReceipts=@($supersededItems.ToArray())
-            SelectionBasis='UniqueReceiptAfterVerifiedRollbacksAndSupersedingUpgrades'
+            SelectionBasis='UniqueReceiptAfterVerifiedCompletedRollbacks'
         }
     }
     return [pscustomobject]@{
