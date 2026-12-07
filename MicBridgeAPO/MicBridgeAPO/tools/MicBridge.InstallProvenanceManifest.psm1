@@ -18,8 +18,8 @@ function Test-MBInstallProvenanceManifest {
         [Parameter(Mandatory)][string[]]$TrustedSignerThumbprints,
         [string[]]$RevokedSignerThumbprints=@(),
         [switch]$RequireCertificateChain,
-        [switch]$PinFiles
-    )
+        [switch]$PinFiles,
+        [switch]$AllowAdditionalFiles
     try {
     Add-Type -AssemblyName System.Security.Cryptography.Pkcs -ErrorAction Stop
 } catch {
@@ -166,7 +166,7 @@ function Test-MBInstallProvenanceManifest {
             # Every package directory must contain a descendant entry. Empty leaf
             # directories have no file lease to pin their path against replacement.
             $firstChild=Get-ChildItem -LiteralPath $entry.FullName -Force -ErrorAction Stop | Select-Object -First 1
-            if($null -eq $firstChild) {
+            if($null -eq $firstChild -and -not $AllowAdditionalFiles) {
                 throw "Install tree contains an empty directory that cannot be covered by a payload lease: $($entry.FullName)"
             }
             continue
@@ -177,12 +177,12 @@ function Test-MBInstallProvenanceManifest {
         $relativeActual=$full.Substring($root.Length + 1).Replace('\','/')
         if(-not $actualFiles.Add($relativeActual)) { throw "Install tree contains a duplicate normalized file path: $relativeActual" }
     }
-    if($actualFiles.Count -ne $seen.Count) {
+    if(-not $AllowAdditionalFiles -and $actualFiles.Count -ne $seen.Count) {
         throw "Install tree file set differs from the signed manifest: signed=$($seen.Count), actual=$($actualFiles.Count)."
     }
     foreach($actualPath in $actualFiles) {
         $candidate=[IO.Path]::GetFullPath((Join-Path $root $actualPath))
-        if(-not $seen.Contains($candidate)) {
+        if(-not $AllowAdditionalFiles -and -not $seen.Contains($candidate)) {
             throw "Install tree contains an unlisted file not covered by the signed manifest: $actualPath"
         }
     }
@@ -219,7 +219,7 @@ function Test-MBInstallProvenanceManifest {
                 }
                 if($entry.PSIsContainer) {
                     $firstChild=Get-ChildItem -LiteralPath $entry.FullName -Force -ErrorAction Stop | Select-Object -First 1
-                    if($null -eq $firstChild) {
+                    if($null -eq $firstChild -and -not $AllowAdditionalFiles) {
                         throw "Install tree gained or retained an empty directory during pinning: $($entry.FullName)"
                     }
                     continue
@@ -232,12 +232,12 @@ function Test-MBInstallProvenanceManifest {
                     throw "Pinned install tree contains a duplicate normalized file path: $relativeActual"
                 }
             }
-            if($pinnedActualFiles.Count -ne $seen.Count) {
+            if(-not $AllowAdditionalFiles -and $pinnedActualFiles.Count -ne $seen.Count) {
                 throw "Install tree changed while package handles were being pinned: signed=$($seen.Count), pinned=$($pinnedActualFiles.Count)."
             }
             foreach($actualPath in $pinnedActualFiles) {
                 $candidate=[IO.Path]::GetFullPath((Join-Path $root $actualPath))
-                if(-not $seen.Contains($candidate)) {
+                if(-not $AllowAdditionalFiles -and -not $seen.Contains($candidate)) {
                     throw "Install tree contains a file outside the signed manifest after pinning: $actualPath"
                 }
             }
@@ -257,6 +257,7 @@ function Test-MBInstallProvenanceManifest {
         FileProvenanceVerified=$true
         VerificationConsistency=$(if($PinFiles){'ExclusiveHandlePinned'}else{'PathBasedNonAtomic'})
         PackageFilesPinnedForUse=[bool]$PinFiles
+        AdditionalFilesAllowed=[bool]$AllowAdditionalFiles
         RaceSafeForExecution=$false
         BootstrapTrustEstablished=$false
         CertificateChainValidated=$chainValidated
