@@ -108,53 +108,42 @@ foreach ($required in @('AfterPublish','foreign-edit','tampered.txt','durable ba
     if (-not $applicationFileTransactionTestText.Contains($required)) { throw "FAIL: application file transaction test omits required fault/security case: $required" }
 }
 
-# Application-only publication must never replace a receipt-bound APO binary.
-$applicationSetupStart = $installer.IndexOf("if ($InstallApplication) {", $diagnosticsIndex, [StringComparison]::Ordinal)
+# Application-only publication remains blocked when APO receipts exist.
+# The signed package manifest covers both application files and the APO DLL; until
+# those provenance domains are separated, no partial publication is permitted.
+$applicationSetupStart = $installer.IndexOf('if ($InstallApplication) {', $diagnosticsIndex, [StringComparison]::Ordinal)
 $applicationSetupEnd = $installer.IndexOf('# Initialize operation-specific diagnostics', $applicationSetupStart, [StringComparison]::Ordinal)
 if ($applicationSetupStart -lt 0 -or $applicationSetupEnd -le $applicationSetupStart) {
     throw 'FAIL: application-only publication block could not be isolated for safety assertions.'
 }
 $applicationSetupBlock = $installer.Substring($applicationSetupStart,$applicationSetupEnd-$applicationSetupStart)
-foreach ($required in @(
-    '$preserveApoDll = ($existingApoReceipts.Count -gt 0)',
-    'ApplicationSetup.APOReceiptProtected',
-    'installedDllHash',
-    'signedDllRecords',
-    'ApplicationSetup.APOReceiptConflict',
-    '$applicationReceiptFiles',
-    '$publishRelativeNames',
-    'APO binary isolation was not maintained'
-)) {
-    if (-not $applicationSetupBlock.Contains($required)) {
-        throw "FAIL: application-only update is missing APO binary isolation invariant: $required"
-    }
+if ($applicationSetupBlock -notmatch '(?s)install-transaction-.*?ApplicationSetup[.]APOReceiptConflict.*?BLOCKED.*?no application files or APO state were changed') {
+    throw 'FAIL: application-only publication must fail closed when APO transaction receipts exist.'
 }
-if ($applicationSetupBlock -notmatch '(?s)if \(\$preserveApoDll\).*?Get-FileHash -LiteralPath \$installedDll.*?Equals\(\[string\]\$signedDllRecords\[0\]\.Sha256.*?throw .*?differs from the signed release') {
-    throw 'FAIL: receipt-bound APO DLL must be hash-matched to the signed package before application-only publication.'
+if ($applicationSetupBlock -notmatch '(?s)if \(\$existingApoReceipts[.]Count -gt 0\).*?throw .*?coordinated application/APO upgrade is required') {
+    throw 'FAIL: receipt conflict must stop application publication before any application files are changed.'
 }
-if ($applicationSetupBlock -notmatch '(?s)foreach \(\$record in @\(\$verifiedPackage\.VerifiedFiles\)\).*?if \(-not \(\$preserveApoDll -and .*?MicBridgeAPO\.dll.*?\$applicationFiles\.Add\(\$fileRecord\)') {
-    throw 'FAIL: application-only publication must omit MicBridgeAPO.dll when APO receipts exist.'
-}
-if ($applicationSetupBlock -notmatch '(?s)\$receiptFiles = @\(\$applicationReceiptFiles\.ToArray\(\)') {
-    throw 'FAIL: application receipt must continue covering the full signed payload, including the preserved APO DLL.'
+if ($applicationSetupBlock -notmatch '(?s)foreach \(\$record in @\(\$verifiedPackage[.]VerifiedFiles\)\).*?MicBridgeAPO[.]dll') {
+    throw 'FAIL: signed release provenance must continue to cover the APO DLL in the full package.'
 }
 
-# Historical package files are classified only after independent signed-manifest
-# verification with the pinned signer. Invalid packages remain unclassified/blocking.
+# Historical package files are classified only after independent verification
+# with the pinned release signer. Failed/ambiguous packages remain blocking.
 foreach ($required in @(
     '$verifiedHistoricalPaths',
-    'nestedVerification = Test-MBInstallProvenanceManifest',
+    'Test-MBInstallProvenanceManifest',
     '-TrustedSignerThumbprints @($trustedReleaseThumbprint) -PinFiles',
     '$verifiedAuditPaths += @($verifiedHistoricalPaths)',
     'Historical package was not classified as verified',
-    'its files remain unclassified and blocking'
+    'its files remain unclassified and blocking',
+    'Close-MBInstallProvenanceLeases'
 )) {
     if (-not $installer.Contains($required)) {
         throw "FAIL: historical package audit is missing signed provenance boundary: $required"
     }
 }
-if ($installer -notmatch '(?s)nestedVerification\.SignatureVerified.*?nestedVerification\.ManifestVerified.*?nestedVerification\.FileProvenanceVerified.*?nestedVerification\.PackageFilesPinnedForUse') {
-    throw 'FAIL: nested historical package classification must require every signed manifest and pinned-file verification result.'
+if ($installer -notmatch '(?s)nestedVerification[.]SignatureVerified.*?nestedVerification[.]ManifestVerified.*?nestedVerification[.]FileProvenanceVerified.*?nestedVerification[.]PackageFilesPinnedForUse') {
+    throw 'FAIL: nested historical package classification must require signature, manifest, file provenance and pinned-file verification.'
 }
 
 $rollbackInventoryIndex = $installer.IndexOf('$completedRollbackTransactionIds = [Collections.Generic.HashSet[string]]::new',[StringComparison]::Ordinal)
