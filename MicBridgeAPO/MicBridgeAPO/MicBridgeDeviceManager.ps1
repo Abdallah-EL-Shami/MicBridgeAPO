@@ -150,10 +150,8 @@ namespace MicBridge {
                     });
                 }
             }
-            if (Focused && ShowFocusCues) {
-                Rectangle focus = new Rectangle(x - 3, y - 3, side + 6, side + 6);
-                ControlPaint.DrawFocusRectangle(e.Graphics, focus, ForeColor, surface);
-            }
+            // No WinForms focus rectangle: it creates an unwanted square halo
+            // around the themed checkbox on the rounded device card.
         }
     }
 }
@@ -1378,7 +1376,7 @@ function Refresh-Devices {
             $check.Appearance = [Windows.Forms.Appearance]::Normal
             $check.FlatStyle = [Windows.Forms.FlatStyle]::Flat
             $check.UseVisualStyleBackColor = $false
-            $check.BackColor = [Drawing.Color]::FromArgb(22,32,51)
+            $check.BackColor = [Drawing.Color]::Transparent
             $check.ForeColor = [Drawing.Color]::FromArgb(65,224,174)
             $check.FlatAppearance.BorderColor = [Drawing.Color]::FromArgb(91,119,153)
             $check.FlatAppearance.BorderSize = 1
