@@ -248,6 +248,21 @@ try {
         @($supersessionSelection.SkippedRolledBackReceipts).Count -ne 1) {
         throw 'FAIL: successful receipt-backed upgrade did not supersede exactly its verified predecessor while preserving rollback classification.'
     }
+    # A merge is not a valid linear upgrade chain: two predecessor receipts
+    # claiming the same replacement must remain unresolved.
+    $mergePredecessorReceipt=Join-Path $data 'install-transaction-merge-predecessor.receipt'
+    $mergePredecessorId=[guid]::NewGuid()
+    New-MBInstallTransactionReceipt -ReceiptPath $mergePredecessorReceipt -InstallRoot $install -ProductVersion '0.0.0-ci' -ReleaseManifestSha256 ('D'*64) -SignerThumbprint '29BAC42BFC53F2586559A9B95D1FEEB658E8891A' -TransactionId $mergePredecessorId -ReleaseManifestTransactionId ([guid]::NewGuid()) -InstalledFiles @(@{RelativePath='MicBridgeAPO.dll';Sha256=$hash}) | Out-Null
+    [IO.File]::WriteAllLines($upgradeLogPath,@(
+        "$upgradeStamp [INFO] Current installer receipt verified. TransactionId='$installTransactionId'; Version='0.0.0-ci'.",
+        "$upgradeStamp [INFO] Current installer receipt verified. TransactionId='$mergePredecessorId'; Version='0.0.0-ci'."
+    ))
+    $mergeRejected=$false
+    try { Select-MBActiveInstallTransactionReceipt -ReceiptPaths @($receipt,$mergePredecessorReceipt,$replacementReceipt) -InstallLogPath $installLogPath -UpgradeLogPath $upgradeLogPath | Out-Null }
+    catch { $mergeRejected=$_.Exception.Message -match 'Multiple predecessor receipts point to the same replacement' }
+    if (-not $mergeRejected) { throw 'FAIL: selector accepted a many-predecessors-to-one-replacement receipt merge.' }
+    # Restore the single-predecessor fixture for the remaining assertions.
+    [IO.File]::WriteAllLines($upgradeLogPath,@("$upgradeStamp [INFO] Current installer receipt verified. TransactionId='$installTransactionId'; Version='0.0.0-ci'."))
     $ambiguousWithoutLineageRejected=$false
     try { Select-MBActiveInstallTransactionReceipt -ReceiptPaths @($receipt,$replacementReceipt) | Out-Null }
     catch { $ambiguousWithoutLineageRejected=$_.Exception.Message -match 'Multiple non-rolled-back install receipts' }
