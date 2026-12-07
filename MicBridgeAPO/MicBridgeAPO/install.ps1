@@ -1,6 +1,6 @@
 ﻿# تثبيت MicBridge APO على المايك المحدد بالاسم.
 param(
-    [string]$DeviceName = 'AT2040USB',
+    [string]$DeviceName = '',
     [string]$EndpointId = '',
     [guid]$ParentOperationId = [guid]::Empty,
     [string]$DllSource  = (Join-Path $PSScriptRoot 'MicBridgeAPO.dll'),
@@ -395,8 +395,16 @@ $ksNodeTypeAny = '{00000000-0000-0000-0000-000000000000}'
 $recoveryModule = Join-Path $PSScriptRoot 'tools\MicBridge.RecoveryJournal.psm1'
 try {
     Import-Module -Name $recoveryModule -Force -ErrorAction Stop
-    $operationLockPath = Join-Path $dataDir 'operation'
-    $operationLock = Enter-MBRecoveryOperationLock -Path $operationLockPath -TimeoutSeconds 0
+    # New operation locks and uninstall journals live under a dedicated protected root.
+    # Legacy transactions-v2-* rollback journals remain in place for backward compatibility.
+    $recoveryDir = Join-Path $dataDir 'Recovery'
+    $null = Protect-MBRecoveryDirectory -Path $recoveryDir
+    # Retain the established lock for compatibility with rollback executors and
+    # older in-flight installers; the protected lock serializes new entry points.
+    $legacyOperationLockPath = Join-Path $dataDir 'operation'
+    $operationLock = Enter-MBRecoveryOperationLock -Path $legacyOperationLockPath -TimeoutSeconds 0
+    $operationLockPath = Join-Path $recoveryDir 'operation'
+    $protectedOperationLock = Enter-MBRecoveryOperationLock -Path $operationLockPath -TimeoutSeconds 0
     $localSigningModule = Join-Path $PSScriptRoot 'tools\MicBridge.LocalTransactionSigning.psm1'
     $receiptSignatureModule = Join-Path $PSScriptRoot 'tools\MicBridge.InstallReceiptSignature.psm1'
     $receiptModule = Join-Path $PSScriptRoot 'tools\MicBridge.InstallTransactionReceipt.psm1'
@@ -427,6 +435,8 @@ try {
         }
     }
 } catch {
+    if ($operationLock) { $operationLock.Dispose(); $operationLock = $null }
+    if ($protectedOperationLock) { $protectedOperationLock.Dispose(); $protectedOperationLock = $null }
     Write-EarlyInstallLog 'ERROR' "Installer could not initialize its recovery lock/module; installation did not start. $($_.Exception.ToString())"
     Write-RecoveryLog 'ERROR' "Installer initialization failed before any installation changes. $($_.Exception.ToString())"
     throw
@@ -478,7 +488,8 @@ if (Test-Path -LiteralPath $dataDir -PathType Container) {
     }
     if ($pendingRollbackJournals.Count -gt 1) {
         $paths = $pendingRollbackJournals -join '; '
-        if ($operationLock) { $operationLock.Dispose(); $operationLock = $null }
+        if ($operationLock) { $operationLock.Dispose(); $operationLock = $null
+        if ($protectedOperationLock) { $protectedOperationLock.Dispose(); $protectedOperationLock = $null } }
         throw "Multiple interrupted MicBridge rollback transactions were found. Their order is ambiguous; no automatic replay was attempted. Preserve: $paths"
     }
     if ($pendingRollbackJournals.Count -eq 1) {
@@ -489,13 +500,15 @@ if (Test-Path -LiteralPath $dataDir -PathType Container) {
         $pendingDeviceId = [guid]::Parse([string]$pendingJournal.DeviceId)
         $fullRollbackModule = Join-Path $PSScriptRoot 'tools\MicBridge.FullInstallRollbackExecutor.psm1'
         if (-not (Test-Path -LiteralPath $fullRollbackModule -PathType Leaf)) {
-            if ($operationLock) { $operationLock.Dispose(); $operationLock = $null }
+            if ($operationLock) { $operationLock.Dispose(); $operationLock = $null
+        if ($protectedOperationLock) { $protectedOperationLock.Dispose(); $protectedOperationLock = $null } }
             throw "Full rollback executor is missing; preserve the pending transaction: $fullRollbackModule"
         }
         Import-Module -Name $fullRollbackModule -Force -ErrorAction Stop
         # Release the installer's outer lock; the full executor acquires the
         # same lock while replaying and verifying the entire durable transaction.
-        if ($operationLock) { $operationLock.Dispose(); $operationLock = $null }
+        if ($operationLock) { $operationLock.Dispose(); $operationLock = $null
+        if ($protectedOperationLock) { $protectedOperationLock.Dispose(); $protectedOperationLock = $null } }
         $recoveryResult = Invoke-MBInstallFullRollback -TransactionDirectory $pendingTransactionDirectory -DataDirectory $dataDir -InstallDirectory $installDir -ExpectedDeviceId $pendingDeviceId
         if (-not $recoveryResult.Success) {
             throw "Interrupted MicBridge rollback did not complete. Preserve the transaction directory: $pendingTransactionDirectory"
@@ -506,14 +519,16 @@ if (Test-Path -LiteralPath $dataDir -PathType Container) {
             throw "Full rollback executor returned without completing every main step. Preserve: $pendingTransactionDirectory"
         }
         # Re-acquire the installer lock before starting a new transaction.
-        $operationLock = Enter-MBRecoveryOperationLock -Path $operationLockPath -TimeoutSeconds 0
+        $operationLock = Enter-MBRecoveryOperationLock -Path $legacyOperationLockPath -TimeoutSeconds 0
+        $protectedOperationLock = Enter-MBRecoveryOperationLock -Path $operationLockPath -TimeoutSeconds 0
         Write-RecoveryLog 'INFO' "Interrupted rollback completed and verified. Journal='$pendingJournalPath'."
         Write-Host "Recovered the interrupted MicBridge installation transaction before starting a new installation."
     }
 }
 } catch {
     if ($verifiedPackage) { try { Close-MBInstallProvenanceLeases -Verification $verifiedPackage } catch {} }
-    if ($operationLock) { $operationLock.Dispose(); $operationLock = $null }
+    if ($operationLock) { $operationLock.Dispose(); $operationLock = $null
+        if ($protectedOperationLock) { $protectedOperationLock.Dispose(); $protectedOperationLock = $null } }
     Write-EarlyInstallLog 'ERROR' "Install preflight stopped before a new install transaction began. $($_.Exception.ToString())"
     Write-RecoveryLog 'ERROR' "Pre-install recovery/rollback preflight failed; new installation did not start. $($_.Exception.ToString())"
     throw
@@ -746,7 +761,10 @@ if (-not [string]::IsNullOrWhiteSpace($EndpointId)) {
         $props = Get-ItemProperty -LiteralPath "$($k.PSPath)\Properties" -ErrorAction SilentlyContinue
         if (-not $props) { continue }
         $names = $props.PSObject.Properties | Where-Object { $_.Name -notlike 'PS*' -and $_.Value -is [string] }
-        if ($names | Where-Object { $_.Value -like "*$DeviceName*" }) {
+        # An empty DeviceName means interactive selection from every active capture
+        # endpoint; an explicit name remains a strict filter for scripted installs.
+        if ([string]::IsNullOrWhiteSpace($DeviceName) -or
+            ($names | Where-Object { $_.Value -like "*$DeviceName*" })) {
             $found += [pscustomobject]@{ Id = $k.PSChildName; Names = (($names | Select-Object -First 3 | ForEach-Object Value) -join ' | ') }
         }
     }
@@ -756,7 +774,22 @@ if (-not [string]::IsNullOrWhiteSpace($EndpointId)) {
         Write-Host "لم تبدأ تغييرات التثبيت؛ سجل التشخيص: $installLog"
         exit 3
     }
-    if ($found.Count -gt 1) { $found | Format-Table | Out-String | Write-Host; throw "أكثر من جهاز يطابق الاسم. اكتب اسمًا أدق عبر -DeviceName" }
+    if ($found.Count -gt 1) {
+        $found | ForEach-Object -Begin { $index = 1 } -Process {
+            Write-Host ("[{0}] {1}  ({2})" -f $index,$_.Names,$_.Id)
+            $index++
+        }
+        if (-not [string]::IsNullOrWhiteSpace($DeviceName)) {
+            throw "أكثر من جهاز يطابق الاسم المحدد. استخدم EndpointId أو اسمًا أدق عبر -DeviceName."
+        }
+        $selectionText = Read-Host 'اختر رقم الميكروفون الذي تريد ربط MicBridge به'
+        $selection = 0
+        if (-not [int]::TryParse($selectionText,[ref]$selection) -or
+            $selection -lt 1 -or $selection -gt $found.Count) {
+            throw 'اختيار الميكروفون غير صالح. لم تبدأ أي تغييرات على الأجهزة.'
+        }
+        $found = @($found[$selection - 1])
+    }
 }
 $dev = $found[0]
 Write-InstallLog 'INFO' "Selected capture endpoint resolved. RegistryDeviceId='$($dev.Id)'; EndpointId='$EndpointId'; Name='$($dev.Names)'."
@@ -1468,7 +1501,8 @@ Write-Host "إن لم يعمل فأعد تشغيل الجهاز مرة واحد�
             Import-Module -Name $fullRollbackModule -Force -ErrorAction Stop
             # The installer already owns this lock; release it before the
             # full executor acquires the same operation lock for replay.
-            if ($operationLock) { $operationLock.Dispose(); $operationLock = $null }
+            if ($operationLock) { $operationLock.Dispose(); $operationLock = $null
+        if ($protectedOperationLock) { $protectedOperationLock.Dispose(); $protectedOperationLock = $null } }
             $rollbackResult = Invoke-MBInstallFullRollback -TransactionDirectory (Split-Path -Parent $transactionStateFile) -DataDirectory $dataDir -InstallDirectory $installDir -ExpectedDeviceId $rollbackDeviceId
             if (-not $rollbackResult.Success) { throw 'Full rollback executor did not report success.' }
             Import-Module -Name $recoveryModule -Force -Global -ErrorAction Stop
@@ -1500,5 +1534,6 @@ Write-Host "إن لم يعمل فأعد تشغيل الجهاز مرة واحد�
         catch { Write-Warning "Could not release one or more package provenance leases cleanly: $($_.Exception.Message)" }
     }
     if ($operationLock) { $operationLock.Dispose() }
+    if ($protectedOperationLock) { $protectedOperationLock.Dispose() }
 
 }

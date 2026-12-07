@@ -75,7 +75,8 @@ function Restore-MBRecoveryPreviousJournal {
         [Parameter(Mandatory)][string]$Path,
         [string]$ExpectedOperation,
         [guid]$ExpectedDeviceId,
-        [string[]]$ExpectedStepIds
+        [string[]]$ExpectedStepIds,
+        [guid]$ExpectedTransactionId
     )
     $writeLock = $null
     $temp = $null
@@ -87,6 +88,7 @@ function Restore-MBRecoveryPreviousJournal {
         if ($ExpectedOperation) { $primaryArgs.ExpectedOperation=$ExpectedOperation }
         if ($null -ne $ExpectedDeviceId -and $ExpectedDeviceId -ne [guid]::Empty) { $primaryArgs.ExpectedDeviceId=$ExpectedDeviceId }
         if ($null -ne $ExpectedStepIds -and $ExpectedStepIds.Count -gt 0) { $primaryArgs.ExpectedStepIds=$ExpectedStepIds }
+        if ($null -ne $ExpectedTransactionId -and $ExpectedTransactionId -ne [guid]::Empty) { $primaryArgs.ExpectedTransactionId=$ExpectedTransactionId }
         try {
             # A writer may have repaired/replaced the primary while we waited.
             # Prefer that newer valid primary over an older .previous snapshot.
@@ -102,6 +104,7 @@ function Restore-MBRecoveryPreviousJournal {
         if ($ExpectedOperation) { $fallbackArgs.ExpectedOperation=$ExpectedOperation }
         if ($null -ne $ExpectedDeviceId -and $ExpectedDeviceId -ne [guid]::Empty) { $fallbackArgs.ExpectedDeviceId=$ExpectedDeviceId }
         if ($null -ne $ExpectedStepIds -and $ExpectedStepIds.Count -gt 0) { $fallbackArgs.ExpectedStepIds=$ExpectedStepIds }
+        if ($null -ne $ExpectedTransactionId -and $ExpectedTransactionId -ne [guid]::Empty) { $fallbackArgs.ExpectedTransactionId=$ExpectedTransactionId }
         $fallback = Read-MBRecoveryJournal @fallbackArgs
         $directory = Split-Path -Parent $Path
         if (-not (Test-Path -LiteralPath $directory -PathType Container)) {
@@ -139,6 +142,7 @@ function Read-MBRecoveryJournal {
         [ValidateSet('InstallRollback','Uninstall','EndpointDetach')][string]$ExpectedOperation,
         [guid]$ExpectedDeviceId,
         [string[]]$ExpectedStepIds,
+        [guid]$ExpectedTransactionId,
         [switch]$NoPreviousFallback
     )
     $sourcePath = $Path
@@ -183,6 +187,7 @@ function Read-MBRecoveryJournal {
         if ($PSBoundParameters.ContainsKey('ExpectedOperation')) { $restoreArgs.ExpectedOperation=$ExpectedOperation }
         if ($PSBoundParameters.ContainsKey('ExpectedDeviceId')) { $restoreArgs.ExpectedDeviceId=$ExpectedDeviceId }
         if ($PSBoundParameters.ContainsKey('ExpectedStepIds')) { $restoreArgs.ExpectedStepIds=$ExpectedStepIds }
+        if ($PSBoundParameters.ContainsKey('ExpectedTransactionId')) { $restoreArgs.ExpectedTransactionId=$ExpectedTransactionId }
         return Restore-MBRecoveryPreviousJournal @restoreArgs
     }
     if ($ExpectedOperation -and $j.Operation -ne $ExpectedOperation) {
@@ -190,6 +195,9 @@ function Read-MBRecoveryJournal {
     }
     if ($PSBoundParameters.ContainsKey('ExpectedDeviceId') -and $parsedDeviceId -ne $ExpectedDeviceId) {
         throw 'Recovery journal endpoint identity does not match the requested device; refusing recovery.'
+    }
+    if ($PSBoundParameters.ContainsKey('ExpectedTransactionId') -and $parsedTransactionId -ne $ExpectedTransactionId) {
+        throw 'Recovery journal transaction identity does not match the caller; refusing recovery.'
     }
     if ($PSBoundParameters.ContainsKey('ExpectedStepIds') -and $null -ne $ExpectedStepIds) {
         if ($ExpectedStepIds.Count -ne $ids.Count) { throw 'Recovery journal step plan does not match the caller; refusing recovery.' }
@@ -202,6 +210,7 @@ function Read-MBRecoveryJournal {
         if ($PSBoundParameters.ContainsKey('ExpectedOperation')) { $restoreArgs.ExpectedOperation=$ExpectedOperation }
         if ($PSBoundParameters.ContainsKey('ExpectedDeviceId')) { $restoreArgs.ExpectedDeviceId=$ExpectedDeviceId }
         if ($PSBoundParameters.ContainsKey('ExpectedStepIds')) { $restoreArgs.ExpectedStepIds=$ExpectedStepIds }
+        if ($PSBoundParameters.ContainsKey('ExpectedTransactionId')) { $restoreArgs.ExpectedTransactionId=$ExpectedTransactionId }
         return Restore-MBRecoveryPreviousJournal @restoreArgs
     }
     return $j
@@ -217,6 +226,7 @@ function Invoke-MBRecoveryStep {
         [ValidateSet('InstallRollback','Uninstall','EndpointDetach')][string]$ExpectedOperation,
         [guid]$ExpectedDeviceId,
         [string[]]$ExpectedStepIds,
+        [guid]$ExpectedTransactionId,
         [int]$LockTimeoutSeconds = 0
     )
     $lockPath = "$Path.lock"
@@ -235,6 +245,7 @@ function Invoke-MBRecoveryStep {
         if ($ExpectedOperation) { $readArgs.ExpectedOperation=$ExpectedOperation }
         if ($PSBoundParameters.ContainsKey('ExpectedDeviceId')) { $readArgs.ExpectedDeviceId=$ExpectedDeviceId }
         if ($PSBoundParameters.ContainsKey('ExpectedStepIds')) { $readArgs.ExpectedStepIds=$ExpectedStepIds }
+        if ($PSBoundParameters.ContainsKey('ExpectedTransactionId')) { $readArgs.ExpectedTransactionId=$ExpectedTransactionId }
         $j = Read-MBRecoveryJournal @readArgs
         $stepMatches = @($j.Steps | Where-Object { $_.Id -eq $StepId })
         if ($stepMatches.Count -ne 1) {
@@ -319,6 +330,7 @@ function Invoke-MBRecoveryPlan {
         [Parameter(Mandatory)][ValidateSet('InstallRollback','Uninstall','EndpointDetach')][string]$ExpectedOperation,
         [Parameter(Mandatory)][guid]$ExpectedDeviceId,
         [Parameter(Mandatory)][string[]]$ExpectedStepIds,
+        [guid]$ExpectedTransactionId,
         [Parameter(Mandatory)][hashtable]$Actions,
         [Parameter(Mandatory)][hashtable]$Verifiers,
         [hashtable]$Dependencies = @{},
@@ -362,9 +374,11 @@ function Invoke-MBRecoveryPlan {
     }
     $failures = @()
     try {
-        $null = Read-MBRecoveryJournal -Path $Path -ExpectedOperation $ExpectedOperation -ExpectedDeviceId $ExpectedDeviceId -ExpectedStepIds $ExpectedStepIds
+        $journalReadArgs = @{ Path=$Path; ExpectedOperation=$ExpectedOperation; ExpectedDeviceId=$ExpectedDeviceId; ExpectedStepIds=$ExpectedStepIds }
+        if ($PSBoundParameters.ContainsKey('ExpectedTransactionId')) { $journalReadArgs.ExpectedTransactionId=$ExpectedTransactionId }
+        $null = Read-MBRecoveryJournal @journalReadArgs
         foreach ($id in $ExpectedStepIds) {
-            $current = Read-MBRecoveryJournal -Path $Path -ExpectedOperation $ExpectedOperation -ExpectedDeviceId $ExpectedDeviceId -ExpectedStepIds $ExpectedStepIds
+            $current = Read-MBRecoveryJournal @journalReadArgs
             $blockedBy = @()
             $stepDependencies = @()
             if ($Dependencies.ContainsKey($id)) { $stepDependencies = @($Dependencies[$id]) }
@@ -377,7 +391,9 @@ function Invoke-MBRecoveryPlan {
                 continue
             }
             try {
-                Invoke-MBRecoveryStep -Path $Path -StepId $id -ExpectedOperation $ExpectedOperation -ExpectedDeviceId $ExpectedDeviceId -ExpectedStepIds $ExpectedStepIds -Action $Actions[$id] -Verify $Verifiers[$id]
+                $stepArgs = @{ Path=$Path; StepId=$id; ExpectedOperation=$ExpectedOperation; ExpectedDeviceId=$ExpectedDeviceId; ExpectedStepIds=$ExpectedStepIds; Action=$Actions[$id]; Verify=$Verifiers[$id] }
+                if ($PSBoundParameters.ContainsKey('ExpectedTransactionId')) { $stepArgs.ExpectedTransactionId=$ExpectedTransactionId }
+                Invoke-MBRecoveryStep @stepArgs
             } catch {
                 # Independent steps may proceed; declared dependants are skipped.
                 $failures += [pscustomobject]@{ StepId=$id; Error=$_.Exception.Message }
@@ -390,7 +406,7 @@ function Invoke-MBRecoveryPlan {
         $summary = ($failures | ForEach-Object { "$($_.StepId): $($_.Error)" }) -join ' | '
         throw "Recovery plan incomplete; completed independent steps were retained and failed steps remain retryable. $summary"
     }
-    return Read-MBRecoveryJournal -Path $Path -ExpectedOperation $ExpectedOperation -ExpectedDeviceId $ExpectedDeviceId -ExpectedStepIds $ExpectedStepIds
+    return Read-MBRecoveryJournal @journalReadArgs
 }
 
 function Protect-MBRecoveryDirectory {
@@ -432,8 +448,34 @@ function Protect-MBRecoveryDirectory {
     }
     Set-Acl -LiteralPath $fullPath -AclObject $acl -ErrorAction Stop
     $check = Get-Acl -LiteralPath $fullPath -ErrorAction Stop
-    if (-not $check.AreAccessRulesProtected -or $check.Owner -notmatch 'S-1-5-32-544|Administrators') {
-        throw 'Recovery directory ACL verification failed; refusing to continue.'
+    $adminsSid = 'S-1-5-32-544'
+    $systemSid = 'S-1-5-18'
+    $ownerSid = ([Security.Principal.NTAccount]::new([string]$check.Owner)).Translate([Security.Principal.SecurityIdentifier]).Value
+    $verifiedRules = @($check.Access)
+    $allowedSids = @($adminsSid,$systemSid)
+    $aclValid = $check.AreAccessRulesProtected -and
+        $ownerSid -eq $adminsSid -and
+        $verifiedRules.Count -eq 2
+    foreach ($rule in $verifiedRules) {
+        $ruleAccount = New-Object Security.Principal.NTAccount($rule.IdentityReference.Value)
+        $ruleSid = $ruleAccount.Translate([Security.Principal.SecurityIdentifier]).Value
+        if ($ruleSid -notin $allowedSids -or
+            $rule.AccessControlType -ne [Security.AccessControl.AccessControlType]::Allow -or
+            $rule.FileSystemRights -ne [Security.AccessControl.FileSystemRights]::FullControl -or
+            $rule.InheritanceFlags -ne ([Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [Security.AccessControl.InheritanceFlags]::ObjectInherit) -or
+            $rule.PropagationFlags -ne [Security.AccessControl.PropagationFlags]::None -or
+            $rule.IsInherited) {
+            $aclValid = $false
+            break
+        }
+    }
+    if ($aclValid) {
+        $actualSids = @($verifiedRules | ForEach-Object { (New-Object Security.Principal.NTAccount($_.IdentityReference.Value)).Translate([Security.Principal.SecurityIdentifier]).Value } | Sort-Object -Unique)
+        $expectedSids = @($allowedSids | Sort-Object -Unique)
+        if (($actualSids -join ',') -ne ($expectedSids -join ',')) { $aclValid = $false }
+    }
+    if (-not $aclValid) {
+        throw 'Recovery directory ACL verification failed: expected only explicit Administrators and SYSTEM FullControl rules with protected inheritance.'
     }
     return $check.Sddl
 }

@@ -125,6 +125,10 @@ function Invoke-MBInstallFullRollback {
         $preflight=Test-MBInstallRollbackTransaction -JournalPath $journalPath -StatePath $statePath -TransactionDirectory $tx -DataDirectory $data -ExpectedDeviceId $ExpectedDeviceId -ExpectedStepIds $stepIds -RegistryHive $RegistryHive
         if(-not $preflight.IsValid -or -not $preflight.ReplaySafe) { throw "Full rollback preflight failed; no recovery actions attempted. $($preflight.Errors -join '; ')" }
         $state=$preflight.State
+        # Bind every subsequent journal read and mutation step to the independently
+        # validated transaction identity in the immutable state snapshot.
+        $expectedTransactionId=[guid]$state.TransactionId
+        if($expectedTransactionId -eq [guid]::Empty) { throw 'Rollback snapshot transaction identity is empty; refusing recovery.' }
         # Validate every component snapshot before the first endpoint Registry
         # or ACL mutation. Old/partial transaction schemas fail closed here.
         $fileSnapshotPreflight=Test-MBInstallFileRollbackState -State $state -TransactionDirectory $tx -InstallDirectory $install
@@ -176,7 +180,7 @@ function Invoke-MBInstallFullRollback {
             }
         }.GetNewClosure()
         $endpointVerify={ Test-MBEndpointRegistrySnapshot -Snapshot $endpointSnapshot }.GetNewClosure()
-        Invoke-MBRecoveryStep -Path $journalPath -StepId 'RestoreEndpointFxValues' -ExpectedOperation InstallRollback -ExpectedDeviceId $device -ExpectedStepIds $stepIds -Action $endpointAction -Verify $endpointVerify
+        Invoke-MBRecoveryStep -Path $journalPath -StepId 'RestoreEndpointFxValues' -ExpectedOperation InstallRollback -ExpectedDeviceId $device -ExpectedStepIds $stepIds -ExpectedTransactionId $expectedTransactionId -Action $endpointAction -Verify $endpointVerify
 
         $aclAction={
             # Recovery actions execute in isolated closures; publish the journal commands globally for this process.
@@ -214,7 +218,7 @@ function Invoke-MBInstallFullRollback {
             }
             return (Test-MBRegistryAclSddl -Hive $RegistryHive -SubKeyPath $fxSub -ExpectedSddl ([string]$state.FxSddl))
         }.GetNewClosure()
-        Invoke-MBRecoveryStep -Path $journalPath -StepId 'RestoreEndpointAcl' -ExpectedOperation InstallRollback -ExpectedDeviceId $device -ExpectedStepIds $stepIds -Action $aclAction -Verify $aclVerify
+        Invoke-MBRecoveryStep -Path $journalPath -StepId 'RestoreEndpointAcl' -ExpectedOperation InstallRollback -ExpectedDeviceId $device -ExpectedStepIds $stepIds -ExpectedTransactionId $expectedTransactionId -Action $aclAction -Verify $aclVerify
 
         $previousStateAction={
             # Recovery actions execute in isolated closures; publish the journal commands globally for this process.
@@ -298,9 +302,9 @@ function Invoke-MBInstallFullRollback {
             $installOk=([bool]$state.InstallDirExisted -or -not (Test-Path -LiteralPath $install -PathType Container))
             return ($clsidOk -and $apoOk -and $dllOk -and $filesOk -and $metadataOk -and $installOk)
         }.GetNewClosure()
-        Invoke-MBRecoveryStep -Path $journalPath -StepId 'RestorePreviousInstallState' -ExpectedOperation InstallRollback -ExpectedDeviceId $device -ExpectedStepIds $stepIds -Action $previousStateAction -Verify $previousStateVerify
+        Invoke-MBRecoveryStep -Path $journalPath -StepId 'RestorePreviousInstallState' -ExpectedOperation InstallRollback -ExpectedDeviceId $device -ExpectedStepIds $stepIds -ExpectedTransactionId $expectedTransactionId -Action $previousStateAction -Verify $previousStateVerify
 
-        $completed=Read-MBRecoveryJournal -Path $journalPath -ExpectedOperation InstallRollback -ExpectedDeviceId $device -ExpectedStepIds $stepIds
+        $completed=Read-MBRecoveryJournal -Path $journalPath -ExpectedOperation InstallRollback -ExpectedDeviceId $device -ExpectedStepIds $stepIds -ExpectedTransactionId $expectedTransactionId
         if(@($completed.Steps | Where-Object State -ne 'Completed').Count -gt 0) { throw 'Full rollback journal did not reach Completed for every main step.' }
         return [pscustomobject]@{Success=$true;TransactionId=[string]$completed.TransactionId;JournalPath=$journalPath;CompletedSteps=@($completed.Steps.Id)}
     } finally {

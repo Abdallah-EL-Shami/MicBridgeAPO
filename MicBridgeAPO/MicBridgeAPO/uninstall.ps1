@@ -106,7 +106,11 @@ Write-UninstallLog 'INFO' 'Uninstaller process started after signed-package veri
 $recoveryModule = Join-Path $PSScriptRoot 'tools\MicBridge.RecoveryJournal.psm1'
 try {
     Import-Module -Name $recoveryModule -Force -ErrorAction Stop
-    $operationLockPath = Join-Path $dataDir 'operation'
+    # Share the protected operation lock with the installer. Existing legacy journals
+    # remain readable/resumable; only newly-created uninstall journals use this root.
+    $recoveryDir = Join-Path $dataDir 'Recovery'
+    $null = Protect-MBRecoveryDirectory -Path $recoveryDir
+    $operationLockPath = Join-Path $recoveryDir 'operation'
     $operationLock = Enter-MBRecoveryOperationLock -Path $operationLockPath -TimeoutSeconds 0
 } catch {
     Write-UninstallLog 'ERROR' "Uninstaller could not initialize its recovery lock/module; no removal or restoration started. $($_.Exception.ToString())"
@@ -599,12 +603,19 @@ if (-not (Test-MBComProductRegistrationState -Target CLSID -InstallDirectory $in
 }
 
 # Create the uninstall recovery plan after all read-only preflight checks and before the first mutation.
-$uninstallJournal = Join-Path $dataDir 'uninstall-recovery.json'
+$legacyUninstallJournal = Join-Path $dataDir 'uninstall-recovery.json'
+$protectedUninstallJournal = Join-Path $recoveryDir 'uninstall-recovery.json'
+# Prefer an existing legacy journal so an interrupted uninstall resumes in place.
+$uninstallJournal = if (Test-Path -LiteralPath $legacyUninstallJournal -PathType Leaf) { $legacyUninstallJournal } else { $protectedUninstallJournal }
 $uninstallStepIds = @('RestoreEndpointValues','RestoreWindowsAudioSetting','RestoreEndpointAcl','RestoreAudioEngineApo','RestoreComClsid')
 if (-not (Test-Path -LiteralPath $uninstallJournal -PathType Leaf)) {
-    New-MBRecoveryJournal -Path $uninstallJournal -Operation Uninstall -DeviceId $parsedDeviceId -StepIds $uninstallStepIds | Out-Null
+    $uninstallJournalState = New-MBRecoveryJournal -Path $uninstallJournal -Operation Uninstall -DeviceId $parsedDeviceId -StepIds $uninstallStepIds
 } else {
-    Read-MBRecoveryJournal -Path $uninstallJournal -ExpectedOperation Uninstall -ExpectedDeviceId $parsedDeviceId -ExpectedStepIds $uninstallStepIds | Out-Null
+    $uninstallJournalState = Read-MBRecoveryJournal -Path $uninstallJournal -ExpectedOperation Uninstall -ExpectedDeviceId $parsedDeviceId -ExpectedStepIds $uninstallStepIds
+}
+$uninstallTransactionId = [guid]::Empty
+if (-not [guid]::TryParse([string]$uninstallJournalState.TransactionId,[ref]$uninstallTransactionId) -or $uninstallTransactionId -eq [guid]::Empty) {
+    throw 'Uninstall recovery journal has no valid transaction identity; refusing to resume.'
 }
 
 if (Test-Path $backupFile) {
@@ -614,7 +625,7 @@ if (Test-Path $backupFile) {
     $fxPath = "$capRoot\$($b.DeviceId)\FxProperties"
 
     # Restore endpoint FX values as one durable, verified step.
-    Invoke-MBRecoveryStep -Path $uninstallJournal -StepId 'RestoreEndpointValues' -ExpectedOperation Uninstall -ExpectedDeviceId $parsedDeviceId -ExpectedStepIds $uninstallStepIds -Action {
+    Invoke-MBRecoveryStep -Path $uninstallJournal -StepId 'RestoreEndpointValues' -ExpectedOperation Uninstall -ExpectedDeviceId $parsedDeviceId -ExpectedStepIds $uninstallStepIds -ExpectedTransactionId $uninstallTransactionId -Action {
         # 1) القيم (والمفاتيح ما زالت بصلاحيات كاملة للمسؤولين)
         if (Test-Path $fxPath) {
             # The current installer leaves the legacy single-CLSID value untouched.
@@ -704,14 +715,14 @@ if (Test-Path $backupFile) {
     # Older releases saved this value from the wrong registry path. It is not a
     # trustworthy snapshot of the real Windows setting, so never restore/delete it.
     Write-UninstallLog 'INFO' 'Endpoint FX values cleanup/restoration step completed and verified.'
-    Invoke-MBRecoveryStep -Path $uninstallJournal -StepId 'RestoreWindowsAudioSetting' -ExpectedOperation Uninstall -ExpectedDeviceId $parsedDeviceId -ExpectedStepIds $uninstallStepIds -Action {
+    Invoke-MBRecoveryStep -Path $uninstallJournal -StepId 'RestoreWindowsAudioSetting' -ExpectedOperation Uninstall -ExpectedDeviceId $parsedDeviceId -ExpectedStepIds $uninstallStepIds -ExpectedTransactionId $uninstallTransactionId -Action {
         Write-Warning 'Leaving DisableProtectedAudioDG unchanged: legacy backup data is not a trustworthy snapshot.'
     } -Verify {
         return $true
     }
 
     Write-UninstallLog 'INFO' 'Windows AudioDG setting deliberately left unchanged; legacy value was not trusted.'
-    Invoke-MBRecoveryStep -Path $uninstallJournal -StepId 'RestoreEndpointAcl' -ExpectedOperation Uninstall -ExpectedDeviceId $parsedDeviceId -ExpectedStepIds $uninstallStepIds -Action {
+    Invoke-MBRecoveryStep -Path $uninstallJournal -StepId 'RestoreEndpointAcl' -ExpectedOperation Uninstall -ExpectedDeviceId $parsedDeviceId -ExpectedStepIds $uninstallStepIds -ExpectedTransactionId $uninstallTransactionId -Action {
         if ($b.FxKeySddl -and (Test-Path $fxPath)) { Restore-Sddl $fxSub $b.FxKeySddl }
         Restore-Sddl $devSub $b.DevKeySddl
     } -Verify {
@@ -756,7 +767,7 @@ if ($remainingReferences.Count -gt 0 -and -not ($b.PrevClsidRegistrationExists -
 $apoRegistrationPath = "HKLM:\SOFTWARE\Classes\AudioEngine\AudioProcessingObjects\$clsid"
 $comRegistrationPath = "HKLM:\SOFTWARE\Classes\CLSID\$clsid"
 # The journal was created before endpoint ACL restoration; COM steps continue the same plan.
-Invoke-MBRecoveryStep -Path $uninstallJournal -StepId 'RestoreAudioEngineApo' -ExpectedOperation Uninstall -ExpectedDeviceId $parsedDeviceId -ExpectedStepIds $uninstallStepIds -Action {
+Invoke-MBRecoveryStep -Path $uninstallJournal -StepId 'RestoreAudioEngineApo' -ExpectedOperation Uninstall -ExpectedDeviceId $parsedDeviceId -ExpectedStepIds $uninstallStepIds -ExpectedTransactionId $uninstallTransactionId -Action {
     if (Test-Path -LiteralPath $apoRegistrationPath) {
         Remove-MBComProductRegistrationIfUnchanged -Target AudioEngineAPO -InstallDirectory $installDir -RegistryHive HKLM | Out-Null
     }
@@ -769,7 +780,7 @@ Invoke-MBRecoveryStep -Path $uninstallJournal -StepId 'RestoreAudioEngineApo' -E
 }
 
 Write-UninstallLog 'INFO' 'AudioEngine APO registration restoration completed and verified.'
-Invoke-MBRecoveryStep -Path $uninstallJournal -StepId 'RestoreComClsid' -ExpectedOperation Uninstall -ExpectedDeviceId $parsedDeviceId -ExpectedStepIds $uninstallStepIds -Action {
+Invoke-MBRecoveryStep -Path $uninstallJournal -StepId 'RestoreComClsid' -ExpectedOperation Uninstall -ExpectedDeviceId $parsedDeviceId -ExpectedStepIds $uninstallStepIds -ExpectedTransactionId $uninstallTransactionId -Action {
     if (Test-Path -LiteralPath $comRegistrationPath) {
         Remove-MBComProductRegistrationIfUnchanged -Target CLSID -InstallDirectory $installDir -RegistryHive HKLM | Out-Null
     }
@@ -783,17 +794,24 @@ Invoke-MBRecoveryStep -Path $uninstallJournal -StepId 'RestoreComClsid' -Expecte
 Write-UninstallLog 'INFO' 'COM CLSID restoration completed and verified.'
 # File/shortcut/service cleanup is a separate durable phase. Keep the existing
 # registry/COM/ACL journal unchanged so older in-progress uninstall journals remain resumable.
-$cleanupJournal = Join-Path $dataDir 'uninstall-cleanup-recovery.json'
+$legacyCleanupJournal = Join-Path $dataDir 'uninstall-cleanup-recovery.json'
+$protectedCleanupJournal = Join-Path $recoveryDir 'uninstall-cleanup-recovery.json'
+# Keep resuming a pre-existing cleanup journal at its original path.
+$cleanupJournal = if (Test-Path -LiteralPath $legacyCleanupJournal -PathType Leaf) { $legacyCleanupJournal } else { $protectedCleanupJournal }
 $cleanupStepIds = @('RemoveDesktopShortcut','RestartAudioService','RemoveInstallDirectory')
 if (-not (Test-Path -LiteralPath $cleanupJournal -PathType Leaf)) {
-    New-MBRecoveryJournal -Path $cleanupJournal -Operation Uninstall -DeviceId $parsedDeviceId -StepIds $cleanupStepIds | Out-Null
+    $cleanupJournalState = New-MBRecoveryJournal -Path $cleanupJournal -Operation Uninstall -DeviceId $parsedDeviceId -StepIds $cleanupStepIds
 } else {
-    Read-MBRecoveryJournal -Path $cleanupJournal -ExpectedOperation Uninstall -ExpectedDeviceId $parsedDeviceId -ExpectedStepIds $cleanupStepIds | Out-Null
+    $cleanupJournalState = Read-MBRecoveryJournal -Path $cleanupJournal -ExpectedOperation Uninstall -ExpectedDeviceId $parsedDeviceId -ExpectedStepIds $cleanupStepIds
+}
+$cleanupTransactionId = [guid]::Empty
+if (-not [guid]::TryParse([string]$cleanupJournalState.TransactionId,[ref]$cleanupTransactionId) -or $cleanupTransactionId -eq [guid]::Empty) {
+    throw 'Uninstall cleanup journal has no valid transaction identity; refusing to resume.'
 }
 
 $shortcutPath = Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) 'MicBridge.lnk'
 $shortcutOwnershipFile = Join-Path $dataDir 'desktop-shortcut.sha256'
-Invoke-MBRecoveryStep -Path $cleanupJournal -StepId 'RemoveDesktopShortcut' -ExpectedOperation Uninstall -ExpectedDeviceId $parsedDeviceId -ExpectedStepIds $cleanupStepIds -Action {
+Invoke-MBRecoveryStep -Path $cleanupJournal -StepId 'RemoveDesktopShortcut' -ExpectedOperation Uninstall -ExpectedDeviceId $parsedDeviceId -ExpectedStepIds $cleanupStepIds -ExpectedTransactionId $cleanupTransactionId -Action {
     # The ownership marker is MicBridge data: reject directories/reparse points before reading or deleting it.
     if (Test-Path -LiteralPath $shortcutOwnershipFile) {
         $markerItem = Get-Item -LiteralPath $shortcutOwnershipFile -Force -ErrorAction Stop
@@ -831,7 +849,7 @@ Invoke-MBRecoveryStep -Path $cleanupJournal -StepId 'RemoveDesktopShortcut' -Exp
 }
 
 $serviceRestartMarker = "$cleanupJournal.service-restarted"
-Invoke-MBRecoveryStep -Path $cleanupJournal -StepId 'RestartAudioService' -ExpectedOperation Uninstall -ExpectedDeviceId $parsedDeviceId -ExpectedStepIds $cleanupStepIds -Action {
+Invoke-MBRecoveryStep -Path $cleanupJournal -StepId 'RestartAudioService' -ExpectedOperation Uninstall -ExpectedDeviceId $parsedDeviceId -ExpectedStepIds $cleanupStepIds -ExpectedTransactionId $cleanupTransactionId -Action {
     Remove-Item -LiteralPath $serviceRestartMarker -Force -ErrorAction SilentlyContinue
     Restart-Service -Name Audiosrv -Force -ErrorAction Stop
     Start-Sleep -Seconds 2
@@ -843,7 +861,7 @@ Invoke-MBRecoveryStep -Path $cleanupJournal -StepId 'RestartAudioService' -Expec
 Write-UninstallLog 'INFO' 'Audio service restart step completed and verified.'
 
 $preserveInstallDirectory = [bool]($b.PrevClsidRegistrationExists -or $b.PrevApoRegistrationExists)
-Invoke-MBRecoveryStep -Path $cleanupJournal -StepId 'RemoveInstallDirectory' -ExpectedOperation Uninstall -ExpectedDeviceId $parsedDeviceId -ExpectedStepIds $cleanupStepIds -Action {
+Invoke-MBRecoveryStep -Path $cleanupJournal -StepId 'RemoveInstallDirectory' -ExpectedOperation Uninstall -ExpectedDeviceId $parsedDeviceId -ExpectedStepIds $cleanupStepIds -ExpectedTransactionId $cleanupTransactionId -Action {
     if ($preserveInstallDirectory) {
         Write-Warning 'Original COM registration existed before MicBridge. The installation directory is retained to avoid deleting a DLL that the restored registration may reference.'
         Write-UninstallLog 'WARN' "Preserved install directory '$installDir' because a pre-existing COM registration may reference its DLL."

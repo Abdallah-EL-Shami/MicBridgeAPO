@@ -270,7 +270,7 @@ Invoke-MBRecoveryStep -Path $Journal -StepId 'RestoreCom' -ExpectedOperation Ins
     $state.TransactionId = [guid]::NewGuid().ToString('D')
     [IO.File]::WriteAllText((Join-Path $tx 'state.json'),(ConvertTo-Json -InputObject $state -Depth 20),(New-Object Text.UTF8Encoding($false)))
     $mismatchedPreflight = Test-MBInstallRollbackTransaction -JournalPath $preflightJournalPath -StatePath (Join-Path $tx 'state.json') -TransactionDirectory $tx -DataDirectory $data -ExpectedDeviceId $device -ExpectedStepIds $preflightSteps
-    if ($mismatchedPreflight.IsValid -or -not ($mismatchedPreflight.Errors -match 'transaction identities do not match')) {
+    if ($mismatchedPreflight.IsValid -or -not ($mismatchedPreflight.Errors -match 'transaction identity')) {
         throw 'FAIL: preflight accepted a state snapshot from a different transaction'
     }
     if (-not (Get-Command New-MBRecoveryJournal -ErrorAction SilentlyContinue)) {

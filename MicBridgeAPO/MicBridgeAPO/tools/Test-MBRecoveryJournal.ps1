@@ -21,11 +21,58 @@ foreach ($required in @('$parentItem.Attributes -band [IO.FileAttributes]::Repar
     if (-not $protectSource.Contains($required)) { throw "FAIL: recovery directory protection is missing reparse-point validation: $required" }
 }
 
+# Static contract for the final ACL verification: owner and the complete
+# explicit ACE set must be constrained to Administrators and SYSTEM.
+foreach ($required in @('$verifiedRules.Count -eq 2','$ownerSid -eq $adminsSid','$ruleSid -notin $allowedSids','$rule.AccessControlType -ne [Security.AccessControl.AccessControlType]::Allow','$rule.FileSystemRights -ne [Security.AccessControl.FileSystemRights]::FullControl','$rule.IsInherited')) {
+    if (-not $protectSource.Contains($required)) { throw "FAIL: recovery ACL verification is missing required restriction: $required" }
+}
+
 $tempRoot = Join-Path ([IO.Path]::GetTempPath()) ('MicBridgeRecoveryTest-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $tempRoot | Out-Null
 try {
-    $journalPath = Join-Path $tempRoot 'recovery.json'
+    if ($env:OS -eq 'Windows_NT') {
+        $protectedPath = Join-Path $tempRoot 'ProtectedRecovery'
+        Protect-MBRecoveryDirectory -Path $protectedPath | Out-Null
+        $protectedAcl = Get-Acl -LiteralPath $protectedPath -ErrorAction Stop
+        $protectedOwner = ([Security.Principal.NTAccount]::new([string]$protectedAcl.Owner)).Translate([Security.Principal.SecurityIdentifier]).Value
+        $protectedRules = @($protectedAcl.Access)
+        $protectedSids = @($protectedRules | ForEach-Object { ([Security.Principal.NTAccount]::new([string]$_.IdentityReference)).Translate([Security.Principal.SecurityIdentifier]).Value } | Sort-Object -Unique)
+        if (-not $protectedAcl.AreAccessRulesProtected -or $protectedOwner -ne 'S-1-5-32-544' -or
+            $protectedRules.Count -ne 2 -or ($protectedSids -join ',') -ne 'S-1-5-18,S-1-5-32-544') {
+            throw 'FAIL: protected recovery directory did not retain the exact Administrators/SYSTEM ACL.'
+        }
+        foreach ($rule in $protectedRules) {
+            if ($rule.AccessControlType -ne [Security.AccessControl.AccessControlType]::Allow -or
+                $rule.FileSystemRights -ne [Security.AccessControl.FileSystemRights]::FullControl -or
+                $rule.IsInherited) {
+                throw 'FAIL: protected recovery directory contains an unexpected access rule.'
+            }
+        }
+    }
+
     $device = [guid]::NewGuid()
+
+    # Backward-compatibility fixture: the pre-hardening schema-v1 journal shape
+    # remains readable without requiring callers to provide a transaction ID.
+    $legacyPath = Join-Path $tempRoot 'legacy-schema-v1.json'
+    $legacyTransaction = [guid]::NewGuid()
+    $legacyNow = [DateTimeOffset]::UtcNow.ToString('o')
+    $legacyFixture = [ordered]@{
+        SchemaVersion = 1
+        TransactionId = $legacyTransaction.ToString('D')
+        Operation = 'Uninstall'
+        DeviceId = $device.ToString('D')
+        CreatedUtc = $legacyNow
+        UpdatedUtc = $legacyNow
+        Steps = @([ordered]@{ Id='LegacyRestore'; State='Pending'; Attempts=0; LastError=$null })
+    }
+    [IO.File]::WriteAllText($legacyPath,($legacyFixture | ConvertTo-Json -Depth 8), (New-Object Text.UTF8Encoding($false)))
+    $legacyRead = Read-MBRecoveryJournal -Path $legacyPath -ExpectedOperation Uninstall -ExpectedDeviceId $device -ExpectedStepIds @('LegacyRestore')
+    if ([guid]$legacyRead.TransactionId -ne $legacyTransaction -or $legacyRead.Steps[0].State -ne 'Pending') {
+        throw 'FAIL: pre-hardening schema-v1 recovery journal is not backward compatible'
+    }
+
+    $journalPath = Join-Path $tempRoot 'recovery.json'
     $journal = New-MBRecoveryJournal -Path $journalPath -Operation Uninstall -DeviceId $device -StepIds @('RestoreEndpointValues','RestoreEndpointAcl','RestoreCom')
     if ($journal.SchemaVersion -ne 1 -or $journal.Steps.Count -ne 3) { throw 'FAIL: journal creation/schema' }
 
@@ -61,6 +108,38 @@ Invoke-MBRecoveryStep -Path $JournalPath -StepId 'RestoreEndpointValues' -Action
     $step = @($afterResume.Steps | Where-Object Id -eq 'RestoreEndpointValues')[0]
     if ($step.State -ne 'Completed' -or $step.Attempts -ne 1) { throw 'FAIL: recovery did not recognize the already-applied effect' }
 
+    # A single transaction must survive separate hard process deaths at
+    # different steps. Resume the first interrupted step, then interrupt the
+    # second step, and finally resume the same journal again.
+    $multiCrashPath = Join-Path $tempRoot 'multi-crash.json'
+    $multiCrashSteps = @('ApplyFirstEffect','ApplySecondEffect')
+    $multiCrashJournal = New-MBRecoveryJournal -Path $multiCrashPath -Operation Uninstall -DeviceId $device -StepIds $multiCrashSteps
+    $multiCrashChildPath = Join-Path $tempRoot 'multi-crash-child.ps1'
+    $multiCrashChildSource = @'
+param([string]$ModulePath,[string]$JournalPath,[string]$StatePath,[string]$StepId,[string]$DeviceId,[string]$TransactionId)
+$ErrorActionPreference = 'Stop'
+Import-Module -Name $ModulePath -Force
+Invoke-MBRecoveryStep -Path $JournalPath -StepId $StepId -ExpectedOperation Uninstall -ExpectedDeviceId ([guid]$DeviceId) -ExpectedStepIds @('ApplyFirstEffect','ApplySecondEffect') -ExpectedTransactionId ([guid]$TransactionId) -Action {
+    [IO.File]::WriteAllText($StatePath,$StepId)
+    [Environment]::FailFast("Injected second-stage transaction interruption: $StepId")
+} -Verify { (Test-Path -LiteralPath $StatePath -PathType Leaf) -and ([IO.File]::ReadAllText($StatePath) -eq $StepId) }
+'@
+    [IO.File]::WriteAllText($multiCrashChildPath,$multiCrashChildSource,(New-Object Text.UTF8Encoding($false)))
+    foreach ($multiStep in $multiCrashSteps) {
+        $multiState = Join-Path $tempRoot ($multiStep + '.state')
+        $multiChild = Start-Process -FilePath $powershell -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',$multiCrashChildPath,$modulePath,$multiCrashPath,$multiState,$multiStep,$device.ToString(),([guid]$multiCrashJournal.TransactionId).ToString()) -Wait -PassThru
+        if ($multiChild.ExitCode -eq 0) { throw "FAIL: repeated-interruption child unexpectedly completed $multiStep" }
+        $interrupted = Read-MBRecoveryJournal -Path $multiCrashPath -ExpectedOperation Uninstall -ExpectedDeviceId $device -ExpectedStepIds $multiCrashSteps -ExpectedTransactionId ([guid]$multiCrashJournal.TransactionId)
+        $interruptedStep = @($interrupted.Steps | Where-Object Id -eq $multiStep)[0]
+        if ($interruptedStep.State -ne 'Running' -or $interruptedStep.Attempts -ne 1) { throw "FAIL: $multiStep did not retain its first durable Running state after interruption" }
+        Invoke-MBRecoveryStep -Path $multiCrashPath -StepId $multiStep -ExpectedOperation Uninstall -ExpectedDeviceId $device -ExpectedStepIds $multiCrashSteps -ExpectedTransactionId ([guid]$multiCrashJournal.TransactionId) -Action { throw "Action must not repeat for $multiStep after its effect is present" } -Verify { (Test-Path -LiteralPath $multiState -PathType Leaf) -and ([IO.File]::ReadAllText($multiState) -eq $multiStep) }
+    }
+    $multiFinished = Read-MBRecoveryJournal -Path $multiCrashPath -ExpectedOperation Uninstall -ExpectedDeviceId $device -ExpectedStepIds $multiCrashSteps -ExpectedTransactionId ([guid]$multiCrashJournal.TransactionId)
+    if (@($multiFinished.Steps | Where-Object { $_.State -ne 'Completed' -or $_.Attempts -ne 1 }).Count -ne 0) {
+        throw 'FAIL: repeated transaction interruptions did not resume both effects exactly once'
+    }
+    Write-Host 'PASS: one transaction resumes safely after multiple hard process interruptions'
+
     # Each atomic replacement keeps a deterministic last-known-good journal.
     $stablePrevious = "$journalPath.previous"
     if (-not (Test-Path -LiteralPath $stablePrevious -PathType Leaf)) {
@@ -77,6 +156,12 @@ Invoke-MBRecoveryStep -Path $JournalPath -StepId 'RestoreEndpointValues' -Action
     $fallbackJournal = New-MBRecoveryJournal -Path $fallbackPath -Operation Uninstall -DeviceId $device -StepIds @('RestoreOne') 
     Invoke-MBRecoveryStep -Path $fallbackPath -StepId 'RestoreOne' -Action { [IO.File]::WriteAllText((Join-Path $tempRoot 'fallback-effect'),'ok') } -Verify { Test-Path (Join-Path $tempRoot 'fallback-effect') }
     [IO.File]::WriteAllText($fallbackPath,'{corrupted')
+    $mismatchedFallbackRejected = $false
+    try {
+        Read-MBRecoveryJournal -Path $fallbackPath -ExpectedOperation Uninstall -ExpectedDeviceId $device -ExpectedStepIds @('RestoreOne') -ExpectedTransactionId ([guid]::NewGuid()) | Out-Null
+    } catch { $mismatchedFallbackRejected = $_.Exception.Message -like '*transaction identity*' }
+    if (-not $mismatchedFallbackRejected) { throw 'FAIL: .previous recovery accepted a different transaction identity' }
+    if ((Get-Content -LiteralPath $fallbackPath -Raw) -ne '{corrupted') { throw 'FAIL: mismatched .previous snapshot replaced the primary journal' }
     $recovered = Read-MBRecoveryJournal -Path $fallbackPath -ExpectedOperation Uninstall -ExpectedDeviceId $device -ExpectedStepIds @('RestoreOne')
     if ($recovered.TransactionId -ne $fallbackJournal.TransactionId) { throw 'FAIL: fallback journal identity was not preserved' }
     $restoredPrimary = Get-Content -LiteralPath $fallbackPath -Raw | ConvertFrom-Json
@@ -270,7 +355,7 @@ Invoke-MBRecoveryStep -Path $JournalPath -StepId 'RestoreEndpointValues' -Action
     # Each child dies after its external effect but before the journal can mark Completed.
     $cleanupChildPath = Join-Path $tempRoot 'cleanup-crash-child.ps1'
     $cleanupChildSource = @'
-param([string]$ModulePath,[string]$JournalPath,[string]$StatePath,[string]$StepId,[string]$Mode,[string]$DeviceId)
+param([string]$ModulePath,[string]$JournalPath,[string]$StatePath,[string]$StepId,[string]$Mode,[string]$DeviceId,[string]$TransactionId)
 $ErrorActionPreference = 'Stop'
 Import-Module -Name $ModulePath -Force
 $action = {
@@ -288,7 +373,7 @@ $verify = {
         'RemoveInstallDirectory' { -not (Test-Path -LiteralPath $StatePath) }
     }
 }
-Invoke-MBRecoveryStep -Path $JournalPath -StepId $StepId -ExpectedOperation Uninstall -ExpectedDeviceId ([guid]$DeviceId) -ExpectedStepIds @($StepId) -Action $action -Verify $verify
+Invoke-MBRecoveryStep -Path $JournalPath -StepId $StepId -ExpectedOperation Uninstall -ExpectedDeviceId ([guid]$DeviceId) -ExpectedStepIds @($StepId) -ExpectedTransactionId ([guid]$TransactionId) -Action $action -Verify $verify
 '@
     [IO.File]::WriteAllText($cleanupChildPath,$cleanupChildSource,(New-Object Text.UTF8Encoding($false)))
     foreach ($cleanupMode in @('RemoveDesktopShortcut','RestartAudioService','RemoveInstallDirectory')) {
@@ -300,10 +385,16 @@ Invoke-MBRecoveryStep -Path $JournalPath -StepId $StepId -ExpectedOperation Unin
             [IO.File]::WriteAllText($cleanupStatePath,'original')
         }
         $cleanupJournalPath = Join-Path $tempRoot ($cleanupMode + '.json')
-        New-MBRecoveryJournal -Path $cleanupJournalPath -Operation Uninstall -DeviceId $device -StepIds @($cleanupMode) | Out-Null
-        $child = Start-Process -FilePath $powershell -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',$cleanupChildPath,$modulePath,$cleanupJournalPath,$cleanupStatePath,$cleanupMode,$cleanupMode,$device.ToString()) -Wait -PassThru
+        $cleanupJournal = New-MBRecoveryJournal -Path $cleanupJournalPath -Operation Uninstall -DeviceId $device -StepIds @($cleanupMode)
+        $mismatchActionRan = $false
+        try {
+            Invoke-MBRecoveryStep -Path $cleanupJournalPath -StepId $cleanupMode -ExpectedOperation Uninstall -ExpectedDeviceId $device -ExpectedStepIds @($cleanupMode) -ExpectedTransactionId ([guid]::NewGuid()) -Action { $script:mismatchActionRan = $true } -Verify { $false }
+            throw 'FAIL: cleanup step accepted a mismatched transaction identity'
+        } catch { if ($_.Exception.Message -eq 'FAIL: cleanup step accepted a mismatched transaction identity') { throw } }
+        if ($mismatchActionRan) { throw 'FAIL: cleanup action ran for a mismatched transaction identity' }
+        $child = Start-Process -FilePath $powershell -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',$cleanupChildPath,$modulePath,$cleanupJournalPath,$cleanupStatePath,$cleanupMode,$cleanupMode,$device.ToString(),([guid]$cleanupJournal.TransactionId).ToString()) -Wait -PassThru
         if ($child.ExitCode -eq 0) { throw "FAIL: $cleanupMode crash child exited successfully" }
-        $crashedJournal = Read-MBRecoveryJournal -Path $cleanupJournalPath -ExpectedOperation Uninstall -ExpectedDeviceId $device -ExpectedStepIds @($cleanupMode)
+        $crashedJournal = Read-MBRecoveryJournal -Path $cleanupJournalPath -ExpectedOperation Uninstall -ExpectedDeviceId $device -ExpectedStepIds @($cleanupMode) -ExpectedTransactionId ([guid]$cleanupJournal.TransactionId)
         if ($crashedJournal.Steps[0].State -ne 'Running') { throw "FAIL: $cleanupMode interruption did not persist Running state" }
         $resumeAction = { throw "Action must not repeat after $cleanupMode effect was observed" }
         $resumeVerify = switch ($cleanupMode) {
@@ -311,8 +402,8 @@ Invoke-MBRecoveryStep -Path $JournalPath -StepId $StepId -ExpectedOperation Unin
             'RestartAudioService' { { (Test-Path -LiteralPath $cleanupStatePath -PathType Leaf) -and ([IO.File]::ReadAllText($cleanupStatePath) -eq 'restarted') } }
             'RemoveInstallDirectory' { { -not (Test-Path -LiteralPath $cleanupStatePath) } }
         }
-        Invoke-MBRecoveryStep -Path $cleanupJournalPath -StepId $cleanupMode -ExpectedOperation Uninstall -ExpectedDeviceId $device -ExpectedStepIds @($cleanupMode) -Action $resumeAction -Verify $resumeVerify
-        $resumedJournal = Read-MBRecoveryJournal -Path $cleanupJournalPath -ExpectedOperation Uninstall -ExpectedDeviceId $device -ExpectedStepIds @($cleanupMode)
+        Invoke-MBRecoveryStep -Path $cleanupJournalPath -StepId $cleanupMode -ExpectedOperation Uninstall -ExpectedDeviceId $device -ExpectedStepIds @($cleanupMode) -ExpectedTransactionId ([guid]$cleanupJournal.TransactionId) -Action $resumeAction -Verify $resumeVerify
+        $resumedJournal = Read-MBRecoveryJournal -Path $cleanupJournalPath -ExpectedOperation Uninstall -ExpectedDeviceId $device -ExpectedStepIds @($cleanupMode) -ExpectedTransactionId ([guid]$cleanupJournal.TransactionId)
         if ($resumedJournal.Steps[0].State -ne 'Completed' -or $resumedJournal.Steps[0].Attempts -ne 1) {
             throw "FAIL: $cleanupMode was not resumed without repeating its completed external effect"
         }

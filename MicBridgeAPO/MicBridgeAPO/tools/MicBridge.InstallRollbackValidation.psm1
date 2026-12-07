@@ -396,8 +396,17 @@ function Test-MBInstallRollbackTransaction {
             }
         }
 
-        $journal = Read-MBRecoveryJournal -Path $JournalPath -ExpectedOperation InstallRollback -ExpectedDeviceId $ExpectedDeviceId -ExpectedStepIds $ExpectedStepIds -ErrorAction Stop
+        # The immutable transaction snapshot is the source of the expected
+        # transaction identity. Validate it before reading the journal so the
+        # journal parser (including .previous fallback) rejects a different
+        # transaction at the read boundary, not only in a later comparison.
         $state = Get-Content -LiteralPath $StatePath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+        $expectedTransactionId = [guid]::Empty
+        if (-not [guid]::TryParse([string]$state.TransactionId,[ref]$expectedTransactionId) -or
+            $expectedTransactionId -eq [guid]::Empty) {
+            throw 'Rollback snapshot transaction identity is missing or invalid; refusing journal validation.'
+        }
+        $journal = Read-MBRecoveryJournal -Path $JournalPath -ExpectedOperation InstallRollback -ExpectedDeviceId $ExpectedDeviceId -ExpectedStepIds $ExpectedStepIds -ExpectedTransactionId $expectedTransactionId -ErrorAction Stop
         $snapshot = Test-MBInstallRollbackSnapshot -State $state -TransactionDirectory $TransactionDirectory -DataDirectory $DataDirectory -ExpectedDeviceId $ExpectedDeviceId -RegistryHive $RegistryHive
         if (-not $snapshot.IsValid -or -not $snapshot.ReplaySafe) {
             foreach ($errorText in @($snapshot.Errors)) { [void]$errors.Add([string]$errorText) }

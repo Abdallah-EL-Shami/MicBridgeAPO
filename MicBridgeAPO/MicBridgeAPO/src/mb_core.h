@@ -253,6 +253,7 @@ public:
 
     bool wetOk() const { return wetOk_; }
     bool touchedWet() const { return touched_; }
+    float wetGain() const { return g_; }
     uint64_t lastFill() const { return fillBefore_.load(std::memory_order_relaxed); }
     uint32_t underruns() const { return underruns_.load(std::memory_order_relaxed); }
     uint32_t overruns() const { return overruns_.load(std::memory_order_relaxed); }

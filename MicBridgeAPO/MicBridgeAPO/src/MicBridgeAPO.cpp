@@ -881,28 +881,32 @@ public:
         // Keep the real-time callback free of diagnostic file I/O.
         // UnlockForProcess reports aggregate counters on the control path.
         ++m_processCalls;
-        if (nIn < 1 || nOut < 1 || !ppIn || !ppOut || !ppIn[0] || !ppOut[0]) { ++m_invalidCalls; return; }
+        if (nIn < 1 || nOut < 1 || !ppIn || !ppOut || !ppIn[0] || !ppOut[0]) { ++m_invalidCalls; ++m_processRejectConnection; m_lastProcessReject.store(1, std::memory_order_relaxed); return; }
         APO_CONNECTION_PROPERTY* in = ppIn[0];
         APO_CONNECTION_PROPERTY* out = ppOut[0];
-        if (!in || !out) { ++m_invalidCalls; return; }
+        if (!in || !out) { ++m_invalidCalls; ++m_processRejectConnection; m_lastProcessReject.store(1, std::memory_order_relaxed); return; }
 
         // BUFFER_INVALID is not silence and its sample memory must not be read.
         // Match the SYSVAD APO contract: leave the output connection untouched.
         if (in->u32BufferFlags == BUFFER_INVALID) {
-            ++m_invalidCalls;
+            ++m_invalidCalls; ++m_processRejectBufferInvalid;
+            m_lastProcessReject.store(2, std::memory_order_relaxed);
             return;
         }
         if (in->u32BufferFlags != BUFFER_VALID && in->u32BufferFlags != BUFFER_SILENT) {
-            ++m_invalidCalls;
+            ++m_invalidCalls; ++m_processRejectBufferFlags;
+            m_lastProcessReject.store(3, std::memory_order_relaxed);
             return;
         }
-        if (!in->pBuffer || !out->pBuffer) { ++m_invalidCalls; return; }
+        if (!in->pBuffer || !out->pBuffer) { ++m_invalidCalls; ++m_processRejectNullBuffer;
+            m_lastProcessReject.store(4, std::memory_order_relaxed); return; }
         const UINT32 frames = in->u32ValidFrameCount;
         const uint32_t ch = m_ch;
         const bool silent = (in->u32BufferFlags == BUFFER_SILENT);
         if (frames > m_maxFrames || m_floatInput.size() < static_cast<size_t>(frames) * ch ||
             m_floatOutput.size() < static_cast<size_t>(frames) * ch) {
-            ++m_invalidCalls;
+            ++m_invalidCalls; ++m_processRejectFrameCapacity;
+            m_lastProcessReject.store(5, std::memory_order_relaxed);
             out->u32ValidFrameCount = 0;
             out->u32BufferFlags = BUFFER_INVALID;
             return;
@@ -911,6 +915,8 @@ public:
         if (silent) ++m_silentCalls;
         if (m_resetProcessRequested.exchange(false, std::memory_order_acq_rel)) {
             m_blender.Reset();
+            m_wetGain.store(0.0f, std::memory_order_release);
+            m_wetAvailable.store(false, std::memory_order_release);
             m_recvRing.skip(m_recvRing.available());
         }
 
@@ -920,7 +926,8 @@ public:
             std::fill(inb, inb + static_cast<size_t>(frames) * ch, 0.0f);
         } else if (!mb_audio::Decode(reinterpret_cast<const void*>(in->pBuffer),
                                      inb, frames, m_audioFormat)) {
-            ++m_invalidCalls;
+            ++m_invalidCalls; ++m_processRejectDecode;
+            m_lastProcessReject.store(6, std::memory_order_relaxed);
             out->u32ValidFrameCount = 0;
             out->u32BufferFlags = BUFFER_INVALID;
             return;
@@ -938,7 +945,8 @@ public:
                 return;
             }
             if (!mb_audio::Encode(inb, reinterpret_cast<void*>(out->pBuffer), frames, m_audioFormat)) {
-                ++m_invalidCalls;
+                ++m_invalidCalls; ++m_processRejectEncode;
+                m_lastProcessReject.store(7, std::memory_order_relaxed);
                 out->u32ValidFrameCount = 0;
                 out->u32BufferFlags = BUFFER_INVALID;
             }
@@ -971,13 +979,18 @@ public:
             memcpy(outb, inb, static_cast<size_t>(frames) * ch * sizeof(float));
         }
         m_blender.Process(outb, frames, ch, m_recvRing, true, tmp);
-        if (m_blender.wetOk()) m_wetProcessCalls.fetch_add(1, std::memory_order_relaxed);
+        const bool wetAvailable = m_blender.wetOk();
+        const float wetGain = m_blender.wetGain();
+        m_wetAvailable.store(wetAvailable, std::memory_order_release);
+        m_wetGain.store(wetGain, std::memory_order_release);
+        if (wetAvailable) m_wetProcessCalls.fetch_add(1, std::memory_order_relaxed);
         if (silent && !m_blender.touchedWet()) {
             out->u32BufferFlags = BUFFER_SILENT;
             return;
         }
         if (!mb_audio::Encode(outb, reinterpret_cast<void*>(out->pBuffer), frames, m_audioFormat)) {
-            ++m_invalidCalls;
+            ++m_invalidCalls; ++m_processRejectEncode;
+            m_lastProcessReject.store(7, std::memory_order_relaxed);
             out->u32ValidFrameCount = 0;
             out->u32BufferFlags = BUFFER_INVALID;
             return;
@@ -1058,6 +1071,7 @@ private:
 
     // ------------------------------------------------------------ تشغيل/إيقاف الجسر
     void StartBridge() {
+        m_bridgeStartCode.store(0, std::memory_order_release); // 0=starting/not yet classified
         StopBridge();
         LoadConfig(m_cfg);
         wchar_t controlPath[MAX_PATH] = {};
@@ -1066,6 +1080,7 @@ private:
                             std::memory_order_release);
         m_lastRxTick.store(0, std::memory_order_release);
         if (!m_cfg.enabled) {
+            m_bridgeStartCode.store(1, std::memory_order_release); // disabled by INI
             m_latencyHns.store(0, std::memory_order_release);
             Log("Disabled in INI: pass-through");
             WriteStatus();
@@ -1073,6 +1088,7 @@ private:
         }
         if (m_cfg.port < 1 || m_cfg.port > 65535 || !m_cfg.sendId[0] || !m_cfg.recvId[0] ||
             strcmp(m_cfg.sendId, m_cfg.recvId) == 0) {
+            m_bridgeStartCode.store(2, std::memory_order_release); // invalid bridge configuration
             Log("Invalid bridge configuration: port=%d sendId='%s' receiveId='%s'",
                 m_cfg.port, m_cfg.sendId, m_cfg.recvId);
             WriteStatus();
@@ -1081,6 +1097,7 @@ private:
         WSADATA wsa;
         int wsaRc = WSAStartup(MAKEWORD(2, 2), &wsa);
         if (wsaRc != 0) {
+            m_bridgeStartCode.store(3, std::memory_order_release); // Winsock initialization failed
             Log("WSAStartup failed: rc=%d", wsaRc);
             WriteStatus();
             return;
@@ -1099,6 +1116,7 @@ private:
             // The largest supported rate ratio is 384 kHz / 8 kHz = 48:1.
             m_rs.assign(65536, 0.f);
         } catch (...) {
+            m_bridgeStartCode.store(4, std::memory_order_release); // scratch allocation failed
             Log("Bridge startup failed: scratch allocation threw; keeping pass-through");
             m_scratch.clear();
             m_rs.clear();
@@ -1133,7 +1151,8 @@ private:
         m_thSend = CreateThread(nullptr, 0, SendThunk, this, 0, nullptr);
         m_thRecv = CreateThread(nullptr, 0, RecvThunk, this, 0, nullptr);
         if (!m_sendEvt || !m_thSend || !m_thRecv) {
-            Log("Bridge startup failed: event=%d sendThread=%d recvThread=%d winerr=%lu",
+            m_bridgeStartCode.store(5, std::memory_order_release); // event or worker thread creation failed
+            Log("Bridge startup failed: event=%d sendThread=%d recvThread=%d winerr=%lu", 
                 m_sendEvt != nullptr, m_thSend != nullptr, m_thRecv != nullptr, GetLastError());
             StopBridge();
             WriteStatus();
@@ -1156,6 +1175,7 @@ private:
         const int sendState = m_sendStartup.load(std::memory_order_acquire);
         const int recvState = m_recvStartup.load(std::memory_order_acquire);
         if (sendState != 1 || recvState != 1) {
+            m_bridgeStartCode.store(6, std::memory_order_release); // worker socket startup failed or timed out
             Log("Bridge startup degraded: sendState=%d recvState=%d; keeping safe pass-through", sendState, recvState);
             StopBridge();
             WriteStatus();
@@ -1163,6 +1183,7 @@ private:
         }
         m_latencyHns.store((HNSTIME)((m_jitter * 10000000ull) / m_rate), std::memory_order_release);
         m_active = true;
+        m_bridgeStartCode.store(7, std::memory_order_release); // both workers ready; bridge active
         WriteStatus();
         Log("Started: rate=%u ch=%u maxFrames=%u send='%s' recv='%s' port=%d jitter=%llu samples latencyHns=%lld",
             m_rate, m_ch, m_maxFrames, m_cfg.sendId, m_cfg.recvId, m_cfg.port, (unsigned long long)m_jitter,
@@ -1387,6 +1408,7 @@ private:
         const bool configured = m_cfg.enabled;
         const bool userEnabled = m_userEnabled.load(std::memory_order_acquire);
         const bool active = m_active.load(std::memory_order_acquire);
+        const int bridgeStartCode = m_bridgeStartCode.load(std::memory_order_acquire);
         const ULONGLONG now = GetTickCount64();
         const ULONGLONG lastRx = m_lastRxTick.load(std::memory_order_acquire);
         const bool receiving = lastRx != 0 && now - lastRx < 1500;
@@ -1401,9 +1423,15 @@ private:
         const bool connected = configured && apoReady && inputReady && sendReady;
         const bool wetProcessing = wetCalls > m_lastStatusWetProcessCalls;
         m_lastStatusWetProcessCalls = wetCalls;
+        const bool wetAvailable = m_wetAvailable.load(std::memory_order_acquire);
+        const float wetGain = std::max(0.0f, std::min(1.0f, m_wetGain.load(std::memory_order_acquire)));
+        const float dryGain = m_cfg.fallback ? (1.0f - wetGain) : 0.0f;
+        const bool wetFull = wetAvailable && wetProcessing && wetGain >= 0.9999f;
         const ULONGLONG rxAgeMs = lastRx == 0 ? ULLONG_MAX : now - lastRx;
         const char* state = !configured ? "DISABLED" :
-            (!userEnabled ? "BYPASS" : (!active || !receiving || !wetProcessing ? "FALLBACK" : "PROCESSING"));
+            (!userEnabled ? "BYPASS" : (!active || !receiving || !inputReady || !wetAvailable
+                ? (wetGain > 0.0f ? "RECOVERING" : "FALLBACK")
+                : (wetFull ? "PROCESSING" : "RECOVERING")));
         FILETIME ft{};
         GetSystemTimeAsFileTime(&ft);
         ULARGE_INTEGER stamp{};
@@ -1420,8 +1448,9 @@ private:
         }
         char body[2048] = {};
         const int length = sprintf_s(body, sizeof(body),
-            "ts=%llu\nstate=%s\nendpointId=%s\nwet=%d\nbufMs=%.2f\nblockMs=%.2f\nrate=%u\nch=%u\ntx=%u\nrx=%u\nunderruns=%u\nbind=%d\nprocessCalls=%llu\nprocessFrames=%llu\nrxAgeMs=%llu\nsendErrors=%u\ninvalidCalls=%llu\nsendDrops=%llu\nreceiveDrops=%llu\napoReady=%d\ninputReady=%d\nsendReady=%d\nconnected=%d\n",
-            (unsigned long long)stamp.QuadPart, state, endpointIdUtf8, wetProcessing ? 1 : 0,
+            "ts=%llu\nstate=%s\nendpointId=%s\nbridgeStartCode=%d\nwet=%d\nwetAvailable=%d\nwetPercent=%.1f\ndryPercent=%.1f\nbufMs=%.2f\nblockMs=%.2f\nrate=%u\nch=%u\ntx=%u\nrx=%u\nunderruns=%u\nbind=%d\nprocessCalls=%llu\nprocessFrames=%llu\nrxAgeMs=%llu\nsendErrors=%u\ninvalidCalls=%llu\nprocessRejectCode=%u\nrejectConnection=%llu\nrejectBufferInvalid=%llu\nrejectBufferFlags=%llu\nrejectNullBuffer=%llu\nrejectFrameCapacity=%llu\nrejectDecode=%llu\nrejectEncode=%llu\nsendDrops=%llu\nreceiveDrops=%llu\napoReady=%d\ninputReady=%d\nsendReady=%d\nconnected=%d\n",
+            (unsigned long long)stamp.QuadPart, state, endpointIdUtf8, bridgeStartCode, wetFull ? 1 : 0,
+            wetAvailable ? 1 : 0, wetGain * 100.0f, dryGain * 100.0f,
             m_rate ? (double)m_jitter * 1000.0 / m_rate : 0.0,
             m_rate ? (double)m_maxFrames * 1000.0 / m_rate : 0.0,
             m_rate, m_ch, m_pktTx.load(std::memory_order_relaxed),
@@ -1430,6 +1459,14 @@ private:
             (unsigned long long)processCalls, (unsigned long long)processFrames,
             (unsigned long long)rxAgeMs, m_sendErrors.load(std::memory_order_relaxed),
             (unsigned long long)m_invalidCalls.load(std::memory_order_relaxed),
+            m_lastProcessReject.load(std::memory_order_relaxed),
+            (unsigned long long)m_processRejectConnection.load(std::memory_order_relaxed),
+            (unsigned long long)m_processRejectBufferInvalid.load(std::memory_order_relaxed),
+            (unsigned long long)m_processRejectBufferFlags.load(std::memory_order_relaxed),
+            (unsigned long long)m_processRejectNullBuffer.load(std::memory_order_relaxed),
+            (unsigned long long)m_processRejectFrameCapacity.load(std::memory_order_relaxed),
+            (unsigned long long)m_processRejectDecode.load(std::memory_order_relaxed),
+            (unsigned long long)m_processRejectEncode.load(std::memory_order_relaxed),
             (unsigned long long)m_sendRingDrops.load(std::memory_order_relaxed),
             (unsigned long long)m_recvRingDrops.load(std::memory_order_relaxed),
             apoReady ? 1 : 0, inputReady ? 1 : 0, sendReady ? 1 : 0, connected ? 1 : 0);
@@ -1463,6 +1500,9 @@ private:
     Config m_cfg{};
     uint32_t m_rate = 48000, m_ch = 1, m_maxFrames = 0;
     std::atomic<bool> m_active{false}, m_stop{false}, m_userEnabled{true}, m_apoReady{false};
+    // 0=starting/unclassified, 1=disabled, 2=bad config, 3=WSA failure,
+    // 4=allocation failure, 5=event/thread failure, 6=worker startup failure, 7=active.
+    std::atomic<int> m_bridgeStartCode{0};
     std::atomic<ULONGLONG> m_lastRxTick{0}, m_lastInputTick{0};
     std::atomic<HNSTIME> m_latencyHns{0};
     std::atomic<bool> m_resetProcessRequested{false}, m_resetRecvRequested{false};
@@ -1481,8 +1521,17 @@ private:
     HANDLE m_sendEvt = nullptr, m_thSend = nullptr, m_thRecv = nullptr;
     std::atomic<uint32_t> m_pktRx{0}, m_pktTx{0}, m_underruns{0}, m_badPackets{0}, m_idMismatches{0}, m_sendErrors{0};
     std::atomic<uint64_t> m_wetProcessCalls{0};
+    std::atomic<float> m_wetGain{0.0f};
+    std::atomic<bool> m_wetAvailable{false};
     uint64_t m_lastStatusWetProcessCalls = 0;
     std::atomic<uint64_t> m_processCalls{0}, m_processFrames{0}, m_silentCalls{0}, m_invalidCalls{0};
+    // Real-time callback diagnostics: counters only; file I/O stays on control/worker threads.
+    // Last reject codes: 1=connection, 2=BUFFER_INVALID, 3=buffer flags, 4=null buffer,
+    // 5=frame/scratch capacity, 6=decode failure, 7=encode failure.
+    std::atomic<uint32_t> m_lastProcessReject{0};
+    std::atomic<uint64_t> m_processRejectConnection{0}, m_processRejectBufferInvalid{0},
+        m_processRejectBufferFlags{0}, m_processRejectNullBuffer{0}, m_processRejectFrameCapacity{0},
+        m_processRejectDecode{0}, m_processRejectEncode{0};
 };
 
 // ---------------------------------------------------------------- Class factory
