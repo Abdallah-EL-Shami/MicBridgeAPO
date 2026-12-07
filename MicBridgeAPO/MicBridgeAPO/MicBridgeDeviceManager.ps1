@@ -116,52 +116,25 @@ namespace MicBridge {
 
         protected override void OnPaint(PaintEventArgs e) {
             Color surface = Parent != null ? Parent.BackColor : Color.FromArgb(22, 32, 51);
-            // Preserve the parent card gradient behind this custom checkbox.
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            int side = 18;
-            int x = (Width - side) / 2;
-            int y = (Height - side) / 2;
+            int side = 26, x = (Width - side) / 2, y = (Height - side) / 2;
             Rectangle box = new Rectangle(x, y, side, side);
-            RectangleF fillRect = new RectangleF(x + 0.5f, y + 0.5f, side - 1f, side - 1f);
-            using (GraphicsPath path = new GraphicsPath()) {
-                int d = 5;
-                path.AddArc(box.Left, box.Top, d, d, 180, 90);
-                path.AddArc(box.Right - d, box.Top, d, d, 270, 90);
-                path.AddArc(box.Right - d, box.Bottom - d, d, d, 0, 90);
-                path.AddArc(box.Left, box.Bottom - d, d, d, 90, 90);
-                path.CloseFigure();
-
-                Color fill = Checked
-                    ? (pressed ? Color.FromArgb(18, 91, 72) : Color.FromArgb(24, 116, 86))
-                    : (pressed ? Color.FromArgb(35, 55, 72) : (hover ? Color.FromArgb(31, 54, 72) : Color.FromArgb(15, 26, 43)));
-                Color border = Checked
-                    ? Color.FromArgb(105, 235, 184)
-                    : (hover ? Color.FromArgb(125, 157, 193) : Color.FromArgb(91, 119, 153));
-                if (!Enabled) {
-                    fill = Color.FromArgb(35, 42, 54);
-                    border = Color.FromArgb(75, 86, 103);
-                }
-                using (SolidBrush brush = new SolidBrush(fill))
-                    e.Graphics.FillPath(brush, path);
-                using (Pen pen = new Pen(border, 1.25f))
-                    e.Graphics.DrawPath(pen, path);
-            }
-
+            Color fill = Checked ? (pressed ? Color.FromArgb(18,155,112) : Color.FromArgb(24,190,137))
+                : (pressed ? Color.FromArgb(35,55,72) : (hover ? Color.FromArgb(31,54,72) : Color.FromArgb(15,26,43)));
+            Color border = Checked ? Color.FromArgb(125,255,207)
+                : (hover ? Color.FromArgb(145,177,213) : Color.FromArgb(105,137,177));
+            if (!Enabled) { fill = Color.FromArgb(35,42,54); border = Color.FromArgb(75,86,103); }
+            using (SolidBrush brush = new SolidBrush(fill)) e.Graphics.FillEllipse(brush, box);
+            using (Pen pen = new Pen(border, Checked ? 1.8f : 1.5f)) e.Graphics.DrawEllipse(pen, box);
             if (Checked) {
-                using (Pen tick = new Pen(Enabled ? Color.FromArgb(235, 255, 247) : Color.FromArgb(145, 160, 155), 2.2f)) {
-                    tick.StartCap = LineCap.Round;
-                    tick.EndCap = LineCap.Round;
-                    e.Graphics.DrawLines(tick, new Point[] {
-                        new Point(x + 4, y + 9),
-                        new Point(x + 7, y + 12),
-                        new Point(x + 14, y + 5)
-                    });
+                using (Pen tick = new Pen(Enabled ? Color.FromArgb(235,255,247) : Color.FromArgb(145,160,155), 2.6f)) {
+                    tick.StartCap = LineCap.Round; tick.EndCap = LineCap.Round;
+                    e.Graphics.DrawLines(tick, new Point[] { new Point(x+6,y+13), new Point(x+11,y+18), new Point(x+20,y+8) });
                 }
             }
-
             if (Focused && ShowFocusCues) {
-                Rectangle focus = new Rectangle(x - 3, y - 3, side + 6, side + 6);
-                ControlPaint.DrawFocusRectangle(e.Graphics, focus, ForeColor, surface);
+                Rectangle focus = new Rectangle(x-4,y-4,side+8,side+8);
+                ControlPaint.DrawFocusRectangle(e.Graphics,focus,ForeColor,surface);
             }
         }
     }
@@ -433,8 +406,8 @@ $form = New-Object Windows.Forms.Form
 $form.Text = ('MicBridge · ' + $appVersion)
 $workingArea = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
 $initialHeight = [Math]::Min(970,[Math]::Max(600,$workingArea.Height - 40))
-$form.Size = New-Object Drawing.Size(690, $initialHeight)
-$form.MinimumSize = New-Object Drawing.Size(690, 600)
+$form.Size = New-Object Drawing.Size(740, $initialHeight)
+$form.MinimumSize = New-Object Drawing.Size(740, 600)
 $form.StartPosition = 'CenterScreen'
 $form.BackColor = [Drawing.Color]::FromArgb(8,14,27)
 $form.Font = $script:normalFont
@@ -487,20 +460,36 @@ $form.Add_Resize({
 })
 $titleBar = New-Object Windows.Forms.Panel
 $titleBar.Location = [Drawing.Point]::new(0,0)
-$titleBar.Size = New-Object Drawing.Size(690,48)
+$titleBar.Size = New-Object Drawing.Size(740,48)
 $titleBar.BackColor = [Drawing.Color]::FromArgb(10,18,34)
 $form.Controls.Add($titleBar)
 $titleText = New-Object Windows.Forms.Label
-$titleText.Text = ('◉  MicBridge APO · ' + $appVersion)
-$titleText.Location = [Drawing.Point]::new(18,7)
-$titleText.Size = New-Object Drawing.Size(520,34)
+$titleText.Text = ('MicBridge APO · ' + $appVersion)
+$titleText.Location = [Drawing.Point]::new(66,7)
+$titleText.Size = New-Object Drawing.Size(500,34)
 $titleText.Font = New-Object Drawing.Font('Segoe UI Semibold',11)
 $titleText.ForeColor = [Drawing.Color]::FromArgb(235,243,255)
 $titleText.TextAlign = 'MiddleLeft'
 $titleBar.Controls.Add($titleText)
+$brandIcon = New-Object Windows.Forms.Panel
+$brandIcon.Location = [Drawing.Point]::new(18,6)
+$brandIcon.Size = New-Object Drawing.Size(36,36)
+$brandIcon.BackColor = [Drawing.Color]::FromArgb(10,18,34)
+$brandIcon.Add_Paint({
+    param($sender,$paintArgs)
+    $g = $paintArgs.Graphics
+    $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $blue = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(12,92,210))
+    $g.FillEllipse($blue,0,0,36,36); $blue.Dispose()
+    $pen = New-Object Drawing.Pen([Drawing.Color]::White,2.0)
+    $pen.StartCap = [Drawing.Drawing2D.LineCap]::Round; $pen.EndCap = [Drawing.Drawing2D.LineCap]::Round
+    $pts = [Drawing.Point[]]@(([Drawing.Point]::new(5,18)),([Drawing.Point]::new(10,18)),([Drawing.Point]::new(13,10)),([Drawing.Point]::new(17,26)),([Drawing.Point]::new(21,14)),([Drawing.Point]::new(24,18)),([Drawing.Point]::new(30,18)))
+    $g.DrawLines($pen,$pts); $pen.Dispose()
+})
+$titleBar.Controls.Add($brandIcon)
 $minButton = New-Object Windows.Forms.Label
-$minButton.Text = '—'; $minButton.Size = New-Object Drawing.Size(42,32)
-$minButton.Location = [Drawing.Point]::new(590,8)
+$minButton.Text = '—'; $minButton.Size = New-Object Drawing.Size(34,32)
+$minButton.Location = [Drawing.Point]::new(610,8)
 $minButton.BackColor = [Drawing.Color]::FromArgb(10,18,34)
 $minButton.ForeColor = [Drawing.Color]::FromArgb(170,190,220)
 $minButton.Font = New-Object Drawing.Font('Segoe UI',15)
@@ -509,9 +498,28 @@ $minButton.Add_MouseEnter({ $minButton.BackColor = [Drawing.Color]::FromArgb(35,
 $minButton.Add_MouseLeave({ $minButton.BackColor = [Drawing.Color]::FromArgb(10,18,34) })
 $minButton.Add_Click({ $form.WindowState = 'Minimized' })
 $titleBar.Controls.Add($minButton)
+$maximizeButton = New-Object Windows.Forms.Label
+$maximizeButton.Text = '□'; $maximizeButton.Size = New-Object Drawing.Size(34,32)
+$maximizeButton.Location = [Drawing.Point]::new(655,8)
+$maximizeButton.BackColor = [Drawing.Color]::FromArgb(10,18,34)
+$maximizeButton.ForeColor = [Drawing.Color]::FromArgb(170,190,220)
+$maximizeButton.Font = New-Object Drawing.Font('Segoe UI',13)
+$maximizeButton.TextAlign = 'MiddleCenter'; $maximizeButton.Cursor = [Windows.Forms.Cursors]::Hand
+$maximizeButton.Add_MouseEnter({ $maximizeButton.BackColor = [Drawing.Color]::FromArgb(35,55,82) })
+$maximizeButton.Add_MouseLeave({ $maximizeButton.BackColor = [Drawing.Color]::FromArgb(10,18,34) })
+$maximizeButton.Add_Click({
+    if ($form.WindowState -eq [Windows.Forms.FormWindowState]::Maximized) {
+        $form.WindowState = [Windows.Forms.FormWindowState]::Normal
+        $maximizeButton.Text = '□'
+    } else {
+        $form.WindowState = [Windows.Forms.FormWindowState]::Maximized
+        $maximizeButton.Text = '❐'
+    }
+})
+$titleBar.Controls.Add($maximizeButton)
 $closeButton = New-Object Windows.Forms.Label
-$closeButton.Text = '×'; $closeButton.Size = New-Object Drawing.Size(42,32)
-$closeButton.Location = [Drawing.Point]::new(636,8)
+$closeButton.Text = '×'; $closeButton.Size = New-Object Drawing.Size(34,32)
+$closeButton.Location = [Drawing.Point]::new(700,8)
 $closeButton.BackColor = [Drawing.Color]::FromArgb(10,18,34)
 $closeButton.ForeColor = [Drawing.Color]::FromArgb(190,205,230)
 $closeButton.Font = New-Object Drawing.Font('Segoe UI',18)
@@ -522,13 +530,14 @@ $closeButton.Add_Click({ $form.Close() })
 $titleBar.Controls.Add($closeButton)
 $titleBar.Add_MouseDown({ if ($_.Button -eq [Windows.Forms.MouseButtons]::Left) { [MicBridgeDeviceWindowDrag]::BeginDrag($form.Handle) } })
 $titleText.Add_MouseDown({ if ($_.Button -eq [Windows.Forms.MouseButtons]::Left) { [MicBridgeDeviceWindowDrag]::BeginDrag($form.Handle) } })
+$brandIcon.Add_MouseDown({ if ($_.Button -eq [Windows.Forms.MouseButtons]::Left) { [MicBridgeDeviceWindowDrag]::BeginDrag($form.Handle) } })
 
 
 # Unified two-tab shell. Keep the custom title bar on the form; all functional
 # controls live inside their respective pages so both views share one window.
 $tabs = New-Object Windows.Forms.TabControl
 $tabs.Location = [Drawing.Point]::new(8,48)
-$tabs.Size = New-Object Drawing.Size(674,($form.ClientSize.Height - 56))
+$tabs.Size = New-Object Drawing.Size(724,($form.ClientSize.Height - 56))
 $tabs.Anchor = 'Top,Bottom,Left,Right'
 $tabs.Font = New-Object Drawing.Font('Segoe UI Semibold',9)
 $tabs.RightToLeft = 'No'
@@ -555,7 +564,7 @@ if ($null -ne $doubleBufferedProperty) { [void]$doubleBufferedProperty.SetValue(
 # These are drawn directly by WinForms so the gear's center remains truly transparent.
 $tabs.DrawMode = [Windows.Forms.TabDrawMode]::OwnerDrawFixed
 $tabs.SizeMode = [Windows.Forms.TabSizeMode]::Fixed
-$tabs.ItemSize = New-Object Drawing.Size(170,38)
+$tabs.ItemSize = New-Object Drawing.Size(235,44)
 $tabs.Add_DrawItem({
     param($sender,$e)
     $page = $sender.TabPages[$e.Index]
@@ -1300,7 +1309,7 @@ function Refresh-Devices {
         }
         foreach ($device in @($devices | Where-Object { [uint32]$_.State -eq 1 })) {
             $card = New-Object Windows.Forms.Panel
-            $card.Size = New-Object Drawing.Size(600,76)
+            $card.Size = New-Object Drawing.Size([Math]::Max(600,$list.ClientSize.Width - 24),84)
             $card.Margin = New-Object Windows.Forms.Padding(5,5,5,3)
             $card.BackColor = [Drawing.Color]::FromArgb(22,32,51)
             New-RoundedRegion $card 14
@@ -1340,32 +1349,31 @@ function Refresh-Devices {
             $deviceIcon = New-Object Windows.Forms.Panel
             $deviceIcon.Name = 'deviceIcon'
             $deviceIcon.Location = [Drawing.Point]::new(18,20)
-            $deviceIcon.Size = New-Object Drawing.Size(34,34)
+            $deviceIcon.Size = New-Object Drawing.Size(44,44)
             $deviceIcon.BackColor = [Drawing.Color]::Transparent
             $deviceIcon.Add_Paint({
                 param($sender,$paintArgs)
                 $isSelected = ($sender.Parent.Tag -eq $true)
                 $accent = if ($isSelected) { [Drawing.Color]::FromArgb(65,224,174) } else { [Drawing.Color]::FromArgb(91,151,210) }
                 $circleBrush = New-Object Drawing.SolidBrush($(if ($isSelected) { [Drawing.Color]::FromArgb(35,91,75) } else { [Drawing.Color]::FromArgb(29,55,86) }))
-                $accentPen = New-Object Drawing.Pen($accent,2.0)
+                $micBrush = New-Object Drawing.SolidBrush($accent)
+                $accentPen = New-Object Drawing.Pen($accent,2.4)
                 $accentPen.StartCap = [Drawing.Drawing2D.LineCap]::Round
                 $accentPen.EndCap = [Drawing.Drawing2D.LineCap]::Round
                 $paintArgs.Graphics.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
-                $paintArgs.Graphics.FillEllipse($circleBrush,1,1,31,31)
-                $paintArgs.Graphics.DrawArc($accentPen,13,5,8,8,180,180)
-                $paintArgs.Graphics.DrawLine($accentPen,13,9,13,19)
-                $paintArgs.Graphics.DrawLine($accentPen,21,9,21,19)
-                $paintArgs.Graphics.DrawArc($accentPen,13,15,8,8,0,180)
-                $paintArgs.Graphics.DrawArc($accentPen,9,12,16,17,0,180)
-                $paintArgs.Graphics.DrawLine($accentPen,17,29,17,32)
-                $paintArgs.Graphics.DrawLine($accentPen,11,32,23,32)
-                $accentPen.Dispose(); $circleBrush.Dispose()
+                $paintArgs.Graphics.FillEllipse($circleBrush,1,1,42,42)
+                $paintArgs.Graphics.FillEllipse($micBrush,17,7,10,18)
+                $paintArgs.Graphics.FillRectangle($micBrush,17,16,10,10)
+                $paintArgs.Graphics.DrawArc($accentPen,11,11,22,22,0,180)
+                $paintArgs.Graphics.DrawLine($accentPen,22,32,22,37)
+                $paintArgs.Graphics.DrawLine($accentPen,16,37,28,37)
+                $accentPen.Dispose(); $micBrush.Dispose(); $circleBrush.Dispose()
             })
             $card.Controls.Add($deviceIcon)
 
             $check = New-Object MicBridge.ThemedCheckBox
-            $check.Location = [Drawing.Point]::new(555,18)
-            $check.Size = New-Object Drawing.Size(30,34)
+            $check.Location = [Drawing.Point]::new(($card.Width - 52),22)
+            $check.Size = New-Object Drawing.Size(40,40)
             $check.Text = ''
             $check.Appearance = [Windows.Forms.Appearance]::Normal
             $check.FlatStyle = [Windows.Forms.FlatStyle]::Flat
@@ -1441,8 +1449,8 @@ function Refresh-Devices {
             $card.Controls.Add($check)
 
             $name = New-Object Windows.Forms.Label
-            $name.Location = [Drawing.Point]::new(62,10)
-            $name.Size = New-Object Drawing.Size(350,27)
+            $name.Location = [Drawing.Point]::new(78,9)
+            $name.Size = New-Object Drawing.Size(($card.Width - 275),30)
             $name.Text = [string]$device.Name
             $name.Font = $script:headFont
             $name.ForeColor = [Drawing.Color]::FromArgb(235,242,255)
@@ -1450,8 +1458,8 @@ function Refresh-Devices {
             $card.Controls.Add($name)
 
             $identity = New-Object Windows.Forms.Label
-            $identity.Location = [Drawing.Point]::new(62,39)
-            $identity.Size = New-Object Drawing.Size(350,25)
+            $identity.Location = [Drawing.Point]::new(78,43)
+            $identity.Size = New-Object Drawing.Size(($card.Width - 275),26)
             $identity.Text = [string]$device.Id
             $identity.Font = $script:smallFont
             $identity.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
@@ -1476,8 +1484,8 @@ function Refresh-Devices {
 
             $selectedBadge = New-Object Windows.Forms.Label
             $selectedBadge.Name = 'selectedBadge'
-            $selectedBadge.Location = [Drawing.Point]::new(438,8)
-            $selectedBadge.Size = New-Object Drawing.Size(104,25)
+            $selectedBadge.Location = [Drawing.Point]::new(($card.Width - 170),10)
+            $selectedBadge.Size = New-Object Drawing.Size(104,28)
             $selectedBadge.Font = $script:smallFont
             $selectedBadge.ForeColor = [Drawing.Color]::FromArgb(225,255,245)
             $selectedBadge.BackColor = [Drawing.Color]::FromArgb(24,116,86)
@@ -2211,15 +2219,15 @@ $stateCard.Add_Paint({
     }
 })
 $stateIcon = New-Object Windows.Forms.Panel
-$stateIcon.Location = [Drawing.Point]::new(12,8)
-$stateIcon.Size = New-Object Drawing.Size(68,68)
+$stateIcon.Location = [Drawing.Point]::new(24,28)
+$stateIcon.Size = New-Object Drawing.Size(150,150)
 $stateIcon.BackColor = [Drawing.Color]::Transparent
 $stateIcon.Tag = 'PROCESSING'
 $stateIcon.Add_Paint({
     param($sender,$paintArgs)
     $g = $paintArgs.Graphics
     $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
-    $g.ScaleTransform(1.2,1.2)
+    $g.ScaleTransform(2.2,2.2)
     # The rings glow green while active; the microphone remains cyan.
     # When the full audio path is inactive, both become neutral gray.
     if ($script:waveActive) {
@@ -2255,15 +2263,15 @@ $lblState.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
 $lblStateDetail = New-CardLabel $stateCard 86 39 390 22 'muted'
 $lblStateDetail.Text = 'يتم تحديث البيانات تلقائياً'
 $connectedBadge = New-Object Windows.Forms.Panel
-$connectedBadge.Location = [Drawing.Point]::new(500,12)
-$connectedBadge.Size = New-Object Drawing.Size(112,26)
+$connectedBadge.Location = [Drawing.Point]::new(558,66)
+$connectedBadge.Size = New-Object Drawing.Size(112,34)
 $connectedBadge.BackColor = [Drawing.Color]::FromArgb(25,82,68)
 Set-RoundedCorners $connectedBadge 12
 $connectedBadge.Visible = $false
-$connectedIcon = Add-StatusIcon $connectedBadge 6 2 22 'check' ([Drawing.Color]::FromArgb(75,230,170))
+$connectedIcon = Add-StatusIcon $connectedBadge 6 6 22 'check' ([Drawing.Color]::FromArgb(75,230,170))
 $connectedLabel = New-Object Windows.Forms.Label
-$connectedLabel.Location = [Drawing.Point]::new(31,1)
-$connectedLabel.Size = New-Object Drawing.Size(73,24)
+$connectedLabel.Location = [Drawing.Point]::new(31,4)
+$connectedLabel.Size = New-Object Drawing.Size(73,26)
 $connectedLabel.Font = $script:headingFont
 $connectedLabel.ForeColor = [Drawing.Color]::FromArgb(105,240,185)
 $connectedLabel.TextAlign = 'MiddleCenter'
