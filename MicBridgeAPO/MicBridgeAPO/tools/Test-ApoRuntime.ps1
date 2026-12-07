@@ -225,11 +225,15 @@ $processCallsAdvanced = $false
 $processFramesAdvanced = $false
 $txPacketsAdvanced = $false
 $rxPacketsAdvanced = $false
-foreach ($sample in $freshSamples) {
-    if ($sample.Health.ProcessCalls -gt $statusBeforeHealth.ProcessCalls) { $processCallsAdvanced = $true }
-    if ($sample.Health.ProcessFrames -gt $statusBeforeHealth.ProcessFrames) { $processFramesAdvanced = $true }
-    if ($sample.Health.TxPackets -gt $statusBeforeHealth.TxPackets) { $txPacketsAdvanced = $true }
-    if ($sample.Health.RxPackets -gt $statusBeforeHealth.RxPackets) { $rxPacketsAdvanced = $true }
+# Compare consecutive fresh samples rather than the pre-test snapshot: counters may reset
+# when audiodg creates a new APO instance between the initial read and capture.
+for ($sampleIndex = 1; $sampleIndex -lt $freshSamples.Count; $sampleIndex++) {
+    $previous = $freshSamples[$sampleIndex - 1].Health
+    $current = $freshSamples[$sampleIndex].Health
+    if ($current.ProcessCalls -gt $previous.ProcessCalls) { $processCallsAdvanced = $true }
+    if ($current.ProcessFrames -gt $previous.ProcessFrames) { $processFramesAdvanced = $true }
+    if ($current.TxPackets -gt $previous.TxPackets) { $txPacketsAdvanced = $true }
+    if ($current.RxPackets -gt $previous.RxPackets) { $rxPacketsAdvanced = $true }
 }
 $recentReceiveSamples = @($freshSamples | Where-Object {
     $_.Health.RxAgeMs -ge 0 -and $_.Health.RxAgeMs -lt 1500 -and $_.Health.RxPackets -gt 0
