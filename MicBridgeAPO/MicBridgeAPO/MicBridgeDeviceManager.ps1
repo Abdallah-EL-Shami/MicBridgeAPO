@@ -533,10 +533,10 @@ $brandIcon.Add_MouseDown({ if ($_.Button -eq [Windows.Forms.MouseButtons]::Left)
 # Unified two-tab shell. Keep the custom title bar on the form; all functional
 # controls live inside their respective pages so both views share one window.
 $tabs = New-Object Windows.Forms.TabControl
-$tabs.Location = [Drawing.Point]::new(8,48)
-$tabs.Size = New-Object Drawing.Size(674,($form.ClientSize.Height - 56))
+$tabs.Location = [Drawing.Point]::new(8,62)
+$tabs.Size = New-Object Drawing.Size(674,($form.ClientSize.Height - 70))
 $tabs.Anchor = 'Top,Bottom,Left,Right'
-$tabs.Font = New-Object Drawing.Font('Segoe UI Semibold',9)
+$tabs.Font = New-Object Drawing.Font('Segoe UI Semibold',11)
 $tabs.RightToLeft = 'No'
 $tabs.RightToLeftLayout = $false
 $tabs.Appearance = [Windows.Forms.TabAppearance]::FlatButtons
@@ -561,7 +561,8 @@ if ($null -ne $doubleBufferedProperty) { [void]$doubleBufferedProperty.SetValue(
 # These are drawn directly by WinForms so the gear's center remains truly transparent.
 $tabs.DrawMode = [Windows.Forms.TabDrawMode]::OwnerDrawFixed
 $tabs.SizeMode = [Windows.Forms.TabSizeMode]::Fixed
-$tabs.ItemSize = New-Object Drawing.Size(170,38)
+$tabs.ItemSize = New-Object Drawing.Size(275,58)
+$tabs.Padding = New-Object Drawing.Point(58,8)
 $tabs.Add_DrawItem({
     param($sender,$e)
     $page = $sender.TabPages[$e.Index]
@@ -581,7 +582,7 @@ $tabs.Add_DrawItem({
         $bottom = [Math]::Max($first.Bottom,$second.Bottom) - 1
         $capsule = [Drawing.Rectangle]::new($left,$top,($right-$left),($bottom-$top))
         $capsulePath = New-Object Drawing.Drawing2D.GraphicsPath
-        $diameter = [Math]::Min(18,[Math]::Min($capsule.Width,$capsule.Height))
+        $diameter = [Math]::Min(28,[Math]::Min($capsule.Width,$capsule.Height))
         $capsulePath.AddArc($capsule.Left,$capsule.Top,$diameter,$diameter,180,90)
         $capsulePath.AddArc(($capsule.Right-$diameter),$capsule.Top,$diameter,$diameter,270,90)
         $capsulePath.AddArc(($capsule.Right-$diameter),($capsule.Bottom-$diameter),$diameter,$diameter,0,90)
@@ -597,7 +598,7 @@ $tabs.Add_DrawItem({
     if ($selected) {
         $activeRect = [Drawing.Rectangle]::new(($bounds.Left+2),($bounds.Top+2),($bounds.Width-4),($bounds.Height-4))
         $activePath = New-Object Drawing.Drawing2D.GraphicsPath
-        $radius = [Math]::Min(10,[int]($activeRect.Height/2))
+        $radius = [Math]::Min(26,[int]($activeRect.Height/2))
         $d = $radius * 2
         $activePath.AddArc($activeRect.Left,$activeRect.Top,$d,$d,180,90)
         $activePath.AddArc(($activeRect.Right-$d),$activeRect.Top,$d,$d,270,90)
@@ -653,7 +654,7 @@ $tabs.Add_DrawItem({
         $gearPath.Dispose()
     }
 
-    $textRect = [Drawing.RectangleF]::new(($bounds.Left+7),$bounds.Top,($bounds.Width-43),$bounds.Height)
+    $textRect = [Drawing.RectangleF]::new(($bounds.Left+10),$bounds.Top,($bounds.Width-50),$bounds.Height)
     $format = New-Object Drawing.StringFormat
     $format.Alignment = [Drawing.StringAlignment]::Far
     $format.LineAlignment = [Drawing.StringAlignment]::Center
