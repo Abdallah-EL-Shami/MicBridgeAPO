@@ -25,7 +25,7 @@ $moduleSignature=$source.IndexOf('Get-AuthenticodeSignature -FilePath $modulePat
 $dependencySignature=$source.IndexOf('Get-AuthenticodeSignature -FilePath $dependencyPath',[StringComparison]::Ordinal)
 $receiptImport=$source.IndexOf('Import-Module -Name $receiptModulePath',[StringComparison]::Ordinal)
 $import=$source.IndexOf('Import-Module -Name $modulePath',[StringComparison]::Ordinal)
-$receiptScan=$source.IndexOf("Get-ChildItem -LiteralPath $DataDirectory -File -Filter 'install-transaction-*.receipt'",[StringComparison]::Ordinal)
+$receiptScan=$source.IndexOf('Get-ChildItem -LiteralPath $DataDirectory -File -Filter ''install-transaction-*.receipt''',[StringComparison]::Ordinal)
 $audit=$source.IndexOf('Test-MBLegacyInstallationState',[StringComparison]::Ordinal)
 $json=$source.IndexOf('ConvertTo-Json -Depth 8',[StringComparison]::Ordinal)
 if($entrySignature -lt 0 -or $moduleSignature -le $entrySignature -or $dependencySignature -le $moduleSignature -or $import -le $dependencySignature -or $receiptImport -le $import -or $receiptScan -le $receiptImport -or $audit -le $receiptScan -or $json -le $audit) {
