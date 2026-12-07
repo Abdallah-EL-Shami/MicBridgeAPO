@@ -579,6 +579,51 @@ try {
     $verifiedAuditPaths = @($verifiedPackage.VerifiedFiles | ForEach-Object {
         ([string]$_.RelativePath).Replace('\','/')
     }) + @('install-manifest.json','install-manifest.p7s')
+
+    # Inventory historical package folders only when each nested package independently
+    # validates against the pinned publisher and its own signed manifest. This labels
+    # files as package candidates for read-only review; it never proves ownership,
+    # authorizes cleanup, or permits Registry/DLL restoration.
+    $packageScan = [Collections.Generic.Stack[string]]::new()
+    if (Test-Path -LiteralPath $installDir -PathType Container) { $packageScan.Push($installDir) }
+    $verifiedHistoricalPaths = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    while ($packageScan.Count -gt 0) {
+        $scanDirectory = $packageScan.Pop()
+        foreach ($childDirectory in @(Get-ChildItem -LiteralPath $scanDirectory -Directory -Force -ErrorAction Stop)) {
+            if (($childDirectory.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
+            $packageScan.Push($childDirectory.FullName)
+        }
+        $nestedManifest = Join-Path $scanDirectory 'install-manifest.json'
+        $nestedSignature = Join-Path $scanDirectory 'install-manifest.p7s'
+        $nestedVerifier = Join-Path $scanDirectory 'tools\MicBridge.InstallProvenanceManifest.psm1'
+        if ($scanDirectory.Equals($installDir,[StringComparison]::OrdinalIgnoreCase) -or
+            -not (Test-Path -LiteralPath $nestedManifest -PathType Leaf) -or
+            -not (Test-Path -LiteralPath $nestedSignature -PathType Leaf) -or
+            -not (Test-Path -LiteralPath $nestedVerifier -PathType Leaf)) { continue }
+        $nestedVerification = $null
+        try {
+            $nestedVerification = Test-MBInstallProvenanceManifest -ManifestPath $nestedManifest -SignaturePath $nestedSignature -InstallDirectory $scanDirectory -TrustedSignerThumbprints @($trustedReleaseThumbprint) -PinFiles
+            if (-not $nestedVerification.SignatureVerified -or -not $nestedVerification.ManifestVerified -or
+                -not $nestedVerification.FileProvenanceVerified -or
+                $nestedVerification.SignerThumbprint -ne $trustedReleaseThumbprint -or
+                -not $nestedVerification.PackageFilesPinnedForUse) {
+                throw 'Nested package did not pass complete signed-manifest verification.'
+            }
+            $nestedPrefix = $scanDirectory.Substring($installDir.Length).TrimStart('\').Replace('\','/')
+            foreach ($nestedRecord in @($nestedVerification.VerifiedFiles)) {
+                $nestedRelative = ($nestedPrefix + '/' + ([string]$nestedRecord.RelativePath).Replace('\','/')).TrimStart('/')
+                [void]$verifiedHistoricalPaths.Add($nestedRelative)
+            }
+            [void]$verifiedHistoricalPaths.Add(($nestedPrefix + '/install-manifest.json').TrimStart('/'))
+            [void]$verifiedHistoricalPaths.Add(($nestedPrefix + '/install-manifest.p7s').TrimStart('/'))
+            Write-EarlyInstallLog 'INFO' "Historical signed package verified for read-only inventory: '$scanDirectory'; files=$(@($nestedVerification.VerifiedFiles).Count)."
+        } catch {
+            Write-EarlyInstallLog 'WARN' "Historical package was not classified as verified; its files remain unclassified and blocking: '$scanDirectory'; error='$($_.Exception.Message)'."
+        } finally {
+            if ($null -ne $nestedVerification) { Close-MBInstallProvenanceLeases -Verification $nestedVerification }
+        }
+    }
+    $verifiedAuditPaths += @($verifiedHistoricalPaths)
     $legacyAudit = Test-MBLegacyInstallationState -InstallDirectory $installDir -DataDirectory $dataDir -RegistryRoot 'HKLM:\' -VerifiedPackageRelativePaths $verifiedAuditPaths
     Write-EarlyInstallLog 'INFO' "Read-only legacy audit outcome='$($legacyAudit.Outcome)'; findings=$(@($legacyAudit.Findings).Count)."
     # Product-looking live state is deferred until device discovery: a valid receipt may
