@@ -131,12 +131,16 @@ if ($applicationSetupBlock -notmatch '(?s)foreach \(\$record in @\(\$verifiedPac
 # with the pinned release signer. Failed/ambiguous packages remain blocking.
 foreach ($required in @(
     '$verifiedHistoricalPaths',
+    '$nestedVerificationLeases',
+    '$nestedVerificationLeases.Add($nestedVerification)',
+    '$nestedVerification = $null',
     'Test-MBInstallProvenanceManifest',
     '-TrustedSignerThumbprints @($trustedReleaseThumbprint) -PinFiles',
     '$verifiedAuditPaths += @($verifiedHistoricalPaths)',
+    '$legacyAudit = Test-MBLegacyInstallationState',
+    'Close-MBInstallProvenanceLeases',
     'Historical package was not classified as verified',
-    'its files remain unclassified and blocking',
-    'Close-MBInstallProvenanceLeases'
+    'its files remain unclassified and blocking'
 )) {
     if (-not $installer.Contains($required)) {
         throw "FAIL: historical package audit is missing signed provenance boundary: $required"
@@ -144,6 +148,12 @@ foreach ($required in @(
 }
 if ($installer -notmatch '(?s)nestedVerification[.]SignatureVerified.*?nestedVerification[.]ManifestVerified.*?nestedVerification[.]FileProvenanceVerified.*?nestedVerification[.]PackageFilesPinnedForUse') {
     throw 'FAIL: nested historical package classification must require signature, manifest, file provenance and pinned-file verification.'
+}
+$nestedLeaseTransferIndex = $installer.IndexOf('$nestedVerificationLeases.Add($nestedVerification)',[StringComparison]::Ordinal)
+$legacyAuditIndex = $installer.IndexOf('$legacyAudit = Test-MBLegacyInstallationState',[StringComparison]::Ordinal)
+$nestedLeaseReleaseIndex = $installer.IndexOf('Close-MBInstallProvenanceLeases -Verification $nestedLeaseVerification',[StringComparison]::Ordinal)
+if ($nestedLeaseTransferIndex -lt 0 -or $legacyAuditIndex -le $nestedLeaseTransferIndex -or $nestedLeaseReleaseIndex -le $legacyAuditIndex) {
+    throw 'FAIL: verified historical package file leases must remain open until after the legacy audit consumes their inventory.'
 }
 
 $rollbackInventoryIndex = $installer.IndexOf('$completedRollbackTransactionIds = [Collections.Generic.HashSet[string]]::new',[StringComparison]::Ordinal)
