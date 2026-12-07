@@ -486,6 +486,9 @@ if ($receiptCandidates.Count -gt 0) {
     foreach ($skippedReceipt in @($receiptSelection.SkippedRolledBackReceipts)) {
         Write-UninstallLog 'INFO' "Preserving rolled-back receipt as history; excluded by completed TransactionId='$($skippedReceipt.TransactionId)'. Receipt='$($skippedReceipt.ReceiptPath)'."
     }
+    foreach ($supersededReceipt in @($receiptSelection.SupersededReceipts)) {
+        Write-UninstallLog 'INFO' "Preserving superseded receipt as history; verified replacement TransactionId='$($supersededReceipt.ReplacementTransactionId)'; predecessor TransactionId='$($supersededReceipt.TransactionId)'; reason='$($supersededReceipt.Reason)'. Receipt='$($supersededReceipt.ReceiptPath)'."
+    }
     if ([string]::IsNullOrWhiteSpace([string]$receiptSelection.ActiveReceiptPath)) {
         throw "No active install transaction receipt remains after validated rollback history was applied. ReceiptCount=$($receiptCandidates.Count)."
     }
