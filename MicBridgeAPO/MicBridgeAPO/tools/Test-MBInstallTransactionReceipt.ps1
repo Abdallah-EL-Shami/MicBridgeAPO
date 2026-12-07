@@ -221,6 +221,39 @@ try {
         throw 'FAIL: receipt selection changed when file timestamps were reversed.'
     }
 
+    # Historical supersession requires an authenticated prior receipt, a separately
+    # authenticated replacement receipt, matching root/signer, exact logged receipt path,
+    # and a successful install completion after the prior receipt was verified.
+    $replacementReceipt=Join-Path $data 'install-transaction-replacement.receipt'
+    $replacementTransactionId=[guid]::NewGuid()
+    $replacementCreated=New-MBInstallTransactionReceipt -ReceiptPath $replacementReceipt -InstallRoot $install -ProductVersion '0.0.1-ci' -ReleaseManifestSha256 ('F'*64) -SignerThumbprint '29BAC42BFC53F2586559A9B95D1FEEB658E8891A' -TransactionId $replacementTransactionId -ReleaseManifestTransactionId ([guid]::NewGuid()) -EndpointDeviceId $endpointDeviceId -MutationJournalSha256 $mutationJournalHash -InstalledFiles @(@{RelativePath='MicBridgeAPO.dll';Sha256=$hash})
+    $upgradeLogPath=Join-Path $data 'Upgrade.log'
+    $installLogPath=Join-Path $data 'Install.log'
+    $upgradeAt=[DateTime]::Now.AddMinutes(-2)
+    $receiptAt=[DateTime]::Now.AddMinutes(-1)
+    $successAt=[DateTime]::Now
+    $upgradeStamp=$upgradeAt.ToString('yyyy-MM-dd HH:mm:ss.fff',[Globalization.CultureInfo]::InvariantCulture)
+    $receiptStamp=$receiptAt.ToString('yyyy-MM-dd HH:mm:ss.fff',[Globalization.CultureInfo]::InvariantCulture)
+    $successStamp=$successAt.ToString('yyyy-MM-dd HH:mm:ss.fff',[Globalization.CultureInfo]::InvariantCulture)
+    [IO.File]::WriteAllLines($upgradeLogPath,@("$upgradeStamp [INFO] Current installer receipt verified. TransactionId='$installTransactionId'; Version='0.0.0-ci'."))
+    [IO.File]::WriteAllLines($installLogPath,@(
+        "$receiptStamp [INFO] Installation provenance receipt created and verified. TransactionId='$replacementTransactionId'; Receipt='$replacementReceipt'.",
+        "$successStamp [INFO] Installation completed successfully."
+    ))
+    $supersessionSelection=Select-MBActiveInstallTransactionReceipt -ReceiptPaths @($receipt,$replacementReceipt,$rolledBackReceipt) -CompletedRollbackTransactionIds @($rolledBackTransactionId.ToString('D')) -InstallLogPath $installLogPath -UpgradeLogPath $upgradeLogPath
+    if ($supersessionSelection.ActiveReceiptPath -ne $replacementReceipt -or
+        @($supersessionSelection.SupersededReceipts).Count -ne 1 -or
+        $supersessionSelection.SupersededReceipts[0].TransactionId -ne $installTransactionId.ToString() -or
+        $supersessionSelection.SupersededReceipts[0].ReplacementTransactionId -ne $replacementTransactionId.ToString() -or
+        @($supersessionSelection.SkippedRolledBackReceipts).Count -ne 1) {
+        throw 'FAIL: successful receipt-backed upgrade did not supersede exactly its verified predecessor while preserving rollback classification.'
+    }
+    $ambiguousWithoutLineageRejected=$false
+    try { Select-MBActiveInstallTransactionReceipt -ReceiptPaths @($receipt,$replacementReceipt) | Out-Null }
+    catch { $ambiguousWithoutLineageRejected=$_.Exception.Message -match 'Multiple non-rolled-back install receipts' }
+    if (-not $ambiguousWithoutLineageRejected) { throw 'FAIL: selector treated timestamps or receipt versions as supersession evidence without a verified transition record.' }
+    Write-Host 'PASS: correlated successful upgrade supersedes only its authenticated predecessor; rollback remains distinct; absent lineage stays ambiguous.'
+
     # Two authenticated receipts that are not proven rolled back are ambiguous,
     # even if one has a newer timestamp. The selector must refuse to guess.
     $ambiguousReceipt=Join-Path $data 'install-transaction-ambiguous.receipt'
