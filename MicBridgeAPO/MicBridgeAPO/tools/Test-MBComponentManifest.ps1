@@ -44,7 +44,7 @@ try {
     if(-not $verified.ComponentManifestVerified -or -not $verified.ComponentFilesVerified -or -not $verified.ComponentFilesPinned -or $verified.ComponentId -ne 'MicBridgeAPO.Application' -or $verified.VerifiedFiles.Count -ne 1 -or $verified.OwnershipProven -or $verified.ComOwnershipProven -or $verified.IsExecutionAuthorized) {
         throw 'FAIL: valid application component manifest did not verify with the expected limited capability.'
     }
-    Close-MBInstallProvenanceLeases -Verification $verified.UnderlyingVerification
+    Close-MBComponentManifestLeases -Verification $verified
     $verified=$null
     $wrongComponentRejected=$false
     try { Test-MBComponentManifest -ManifestPath $manifestPath -SignaturePath $signaturePath -InstallDirectory $root -TrustedSignerThumbprints @($cert.Thumbprint) -ExpectedComponentId 'MicBridgeAPO.APO' | Out-Null }

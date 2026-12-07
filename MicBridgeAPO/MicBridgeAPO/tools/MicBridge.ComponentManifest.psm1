@@ -65,6 +65,8 @@ function Close-MBComponentManifestLeases {
     [CmdletBinding()]
     param([Parameter(Mandatory)][object]$Verification)
     if($null -ne $Verification.UnderlyingVerification) {
+        $verifierPath=Join-Path $PSScriptRoot 'MicBridge.InstallProvenanceManifest.psm1'
+        Import-Module -Name $verifierPath -Force -ErrorAction Stop
         Close-MBInstallProvenanceLeases -Verification $Verification.UnderlyingVerification
     }
 }
