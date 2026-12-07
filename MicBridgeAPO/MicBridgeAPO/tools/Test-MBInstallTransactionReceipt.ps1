@@ -6,6 +6,20 @@ Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallReceiptSignature.psm1')
 if (-not (Get-Command -Name 'Initialize-MBLocalTransactionSigningKey' -ErrorAction SilentlyContinue)) { throw 'Local transaction signing key initializer was not exported into the test scope.' }
 if (-not (Get-Command -Name 'New-MBInstallReceiptDetachedSignature' -ErrorAction SilentlyContinue)) { throw 'Receipt detached-signature command was not exported into the test scope.' }
 
+function Set-TestReceiptRestrictedAcl {
+    param([Parameter(Mandatory)][string]$Path)
+    $acl = New-Object Security.AccessControl.FileSecurity
+    $acl.SetAccessRuleProtection($true,$false)
+    foreach ($sidValue in @('S-1-5-18','S-1-5-32-544')) {
+        $sid = New-Object Security.Principal.SecurityIdentifier($sidValue)
+        $rule = New-Object Security.AccessControl.FileSystemAccessRule($sid,
+            [Security.AccessControl.FileSystemRights]::FullControl,
+            [Security.AccessControl.AccessControlType]::Allow)
+        [void]$acl.AddAccessRule($rule)
+    }
+    Set-Acl -LiteralPath $Path -AclObject $acl -ErrorAction Stop
+}
+
 function Test-ReceiptRestrictedAcl {
     param([Parameter(Mandatory)][string]$Path)
     $acl = Get-Acl -LiteralPath $Path -ErrorAction Stop
@@ -64,6 +78,7 @@ function New-LegacyReceiptFixture {
     try {
         $protected=[Security.Cryptography.ProtectedData]::Protect($plain,$entropy,[Security.Cryptography.DataProtectionScope]::LocalMachine)
         [IO.File]::WriteAllBytes($canonicalReceipt,$protected)
+        Set-TestReceiptRestrictedAcl -Path $canonicalReceipt
         Test-ReceiptRestrictedAcl -Path $canonicalReceipt
     } finally {
         [Array]::Clear($plain,0,$plain.Length)
