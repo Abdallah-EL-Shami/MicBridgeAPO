@@ -133,6 +133,27 @@ try {
     $selectedOlderReceipt=Test-MBInstallTransactionReceipt -ReceiptPath $selection.ActiveReceiptPath -VerifyInstalledFiles
     if (-not $selectedOlderReceipt.InstalledFilesVerified) { throw 'FAIL: restored older receipt was not verified against the installed files.' }
 
+    # The decision must be independent of file timestamps. Reverse the timestamps
+    # and require the same unique receipt after the verified rollback exclusion.
+    [IO.File]::SetLastWriteTimeUtc($receipt,[DateTime]::UtcNow.AddMinutes(5))
+    [IO.File]::SetLastWriteTimeUtc($rolledBackReceipt,[DateTime]::UtcNow.AddMinutes(-5))
+    $timestampIndependentSelection=Select-MBActiveInstallTransactionReceipt -ReceiptPaths @($rolledBackReceipt,$receipt) -CompletedRollbackTransactionIds @($rolledBackTransactionId.ToString('D'))
+    if ($timestampIndependentSelection.ActiveReceiptPath -ne $receipt -or $timestampIndependentSelection.SelectionBasis -ne 'UniqueReceiptAfterVerifiedCompletedRollbacks') {
+        throw 'FAIL: receipt selection changed when file timestamps were reversed.'
+    }
+
+    # Two authenticated receipts that are not proven rolled back are ambiguous,
+    # even if one has a newer timestamp. The selector must refuse to guess.
+    $ambiguousReceipt=Join-Path $data 'install-transaction-ambiguous.receipt'
+    $ambiguousTransactionId=[guid]::NewGuid()
+    $ambiguousCreated=New-MBInstallTransactionReceipt -ReceiptPath $ambiguousReceipt -InstallRoot $install -ProductVersion '0.0.0-ambiguous' -ReleaseManifestSha256 ('C'*64) -SignerThumbprint '29BAC42BFC53F2586559A9B95D1FEEB658E8891A' -TransactionId $ambiguousTransactionId -ReleaseManifestTransactionId ([guid]::NewGuid()) -InstalledFiles @(@{RelativePath='MicBridgeAPO.dll';Sha256=$hash})
+    [IO.File]::SetLastWriteTimeUtc($receipt,[DateTime]::UtcNow.AddMinutes(-10))
+    [IO.File]::SetLastWriteTimeUtc($ambiguousReceipt,[DateTime]::UtcNow.AddMinutes(10))
+    $multipleActiveRejected=$false
+    try { Select-MBActiveInstallTransactionReceipt -ReceiptPaths @($receipt,$ambiguousReceipt) | Out-Null }
+    catch { $multipleActiveRejected=$_.Exception.Message -match 'Multiple non-rolled-back install receipts' }
+    if (-not $multipleActiveRejected) { throw 'FAIL: selector guessed between multiple non-rolled-back receipts.' }
+
     # Even a receipt associated with a completed rollback must pass DPAPI integrity
     # before its TransactionId can be used to exclude it from active selection.
     $rolledBackTamperBytes=[IO.File]::ReadAllBytes($rolledBackReceipt)
