@@ -317,35 +317,53 @@ function Select-MBActiveInstallTransactionReceipt {
         [void]$completed.Add($parsed.ToString('D'))
     }
 
+    # File timestamps are not transaction evidence. Authenticate every supplied
+    # receipt before classifying any candidate, then require a unique non-rolled-back
+    # candidate. Multiple candidates are ambiguous and must not be guessed.
     $receiptItems = @($ReceiptPaths | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) } |
-        ForEach-Object { Get-Item -LiteralPath $_ -Force -ErrorAction Stop } |
-        Sort-Object LastWriteTimeUtc -Descending)
+        ForEach-Object { Get-Item -LiteralPath $_ -Force -ErrorAction Stop })
     $skipped = [Collections.Generic.List[object]]::new()
+    $active = [Collections.Generic.List[object]]::new()
+    $seenTransactions = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($receiptItem in $receiptItems) {
-        # Authenticate every receipt considered for selection before trusting its
-        # TransactionId. A corrupt receipt is never silently skipped as rolled back.
         $check = Test-MBInstallTransactionReceipt -ReceiptPath $receiptItem.FullName
         if (-not $check.ReceiptIntegrityVerified -or -not $check.MachineBound) {
             throw "Install receipt failed integrity or machine-binding verification: $($receiptItem.FullName)"
         }
-        if ($completed.Contains([string]$check.TransactionId)) {
+        $transactionId = [string]$check.TransactionId
+        if (-not $seenTransactions.Add($transactionId)) {
+            throw "Duplicate install receipt transaction identity is ambiguous: $transactionId"
+        }
+        if ($completed.Contains($transactionId)) {
             $skipped.Add([pscustomobject]@{
                 ReceiptPath=$receiptItem.FullName
-                TransactionId=[string]$check.TransactionId
+                TransactionId=$transactionId
                 Reason='CompletedInstallRollback'
             })
-            continue
+        } else {
+            $active.Add([pscustomobject]@{
+                ReceiptPath=$receiptItem.FullName
+                TransactionId=$transactionId
+            })
         }
+    }
+    if ($active.Count -gt 1) {
+        $ids = @($active | ForEach-Object { $_.TransactionId }) -join ','
+        throw "Multiple non-rolled-back install receipts are present; active selection is ambiguous: $ids"
+    }
+    if ($active.Count -eq 1) {
         return [pscustomobject]@{
-            ActiveReceiptPath=$receiptItem.FullName
-            ActiveTransactionId=[string]$check.TransactionId
+            ActiveReceiptPath=$active[0].ReceiptPath
+            ActiveTransactionId=$active[0].TransactionId
             SkippedRolledBackReceipts=@($skipped.ToArray())
+            SelectionBasis='UniqueReceiptAfterVerifiedCompletedRollbacks'
         }
     }
     return [pscustomobject]@{
         ActiveReceiptPath=$null
         ActiveTransactionId=$null
         SkippedRolledBackReceipts=@($skipped.ToArray())
+        SelectionBasis='NoNonRolledBackReceipts'
     }
 }
 
