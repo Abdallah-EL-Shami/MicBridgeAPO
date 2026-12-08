@@ -1,0 +1,61 @@
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+if (-not $IsWindows -and $PSVersionTable.PSVersion.Major -ge 6) { throw 'Receipt index integration test requires Windows DPAPI.' }
+$modulePath = Join-Path $PSScriptRoot 'MicBridge.ApplicationReceiptIndex.psm1'
+Import-Module -Name $modulePath -Force -ErrorAction Stop
+$root = Join-Path ([IO.Path]::GetTempPath()) ('MicBridge-ReceiptIndex-' + [guid]::NewGuid().ToString('N'))
+[void](New-Item -ItemType Directory -Path $root -Force)
+try {
+    $transaction = [guid]::NewGuid()
+    $release = [guid]::NewGuid()
+    $receiptDirectory = Join-Path $root $transaction.ToString('D')
+    [void](New-Item -ItemType Directory -Path $receiptDirectory -Force)
+    $receiptPath = Join-Path $receiptDirectory 'receipt.bin'
+    $receiptBytes = [Text.Encoding]::UTF8.GetBytes('synthetic-verified-receipt-v1')
+    [IO.File]::WriteAllBytes($receiptPath,$receiptBytes)
+    $hash = (Get-FileHash -LiteralPath $receiptPath -Algorithm SHA256).Hash
+    $payload = New-MBApplicationReceiptIndexPointerPayload -ReceiptRelativePath ($transaction.ToString('D') + '/receipt.bin') -ReceiptSha256 $hash -ApplicationTransactionId $transaction -ReleaseId $release -Generation 1
+    $first = Write-MBApplicationReceiptIndexPointer -StoreRoot $root -Payload $payload
+    if (-not $first.Published -or $first.Generation -ne 1) { throw 'FAIL: initial active pointer publication failed.' }
+    $pointerPath = Join-Path $root 'active.pointer'
+    $pointerBytes = [IO.File]::ReadAllBytes($pointerPath)
+    try { $decoded = Unprotect-MBApplicationReceiptIndexPointer -ProtectedBytes $pointerBytes -PointerPath $pointerPath }
+    finally { [Array]::Clear($pointerBytes,0,$pointerBytes.Length) }
+    if ($decoded.ApplicationTransactionId -ne $transaction.ToString('D') -or $decoded.Generation -ne 1 -or $decoded.ReceiptSha256 -ne $hash.ToUpperInvariant()) {
+        throw 'FAIL: active pointer round-trip did not preserve its authenticated identity.'
+    }
+
+    $staleRejected = $false
+    try { Write-MBApplicationReceiptIndexPointer -StoreRoot $root -Payload $payload | Out-Null }
+    catch { $staleRejected = $_.Exception.Message -match 'advance monotonically' }
+    if (-not $staleRejected) { throw 'FAIL: stale pointer generation was accepted.' }
+
+    $next = New-MBApplicationReceiptIndexPointerPayload -ReceiptRelativePath ($transaction.ToString('D') + '/receipt.bin') -ReceiptSha256 $hash -ApplicationTransactionId $transaction -ReleaseId $release -Generation 2
+    $second = Write-MBApplicationReceiptIndexPointer -StoreRoot $root -Payload $next
+    if (-not $second.Published -or $second.Generation -ne 2) { throw 'FAIL: atomic pointer advancement failed.' }
+
+    $tampered = [IO.File]::ReadAllBytes($pointerPath)
+    $tampered[0] = [byte]($tampered[0] -bxor 0xFF)
+    [IO.File]::WriteAllBytes($pointerPath,$tampered)
+    [Array]::Clear($tampered,0,$tampered.Length)
+    $tamperRejected = $false
+    try { Write-MBApplicationReceiptIndexPointer -StoreRoot $root -Payload $next | Out-Null }
+    catch { $tamperRejected = $true }
+    if (-not $tamperRejected) { throw 'FAIL: tampered active pointer was accepted.' }
+
+    $traversalRejected = $false
+    try { New-MBApplicationReceiptIndexPointerPayload -ReceiptRelativePath '../receipt.bin' -ReceiptSha256 $hash -ApplicationTransactionId $transaction -ReleaseId $release -Generation 3 | Out-Null }
+    catch { $traversalRejected = $true }
+    if (-not $traversalRejected) { throw 'FAIL: path traversal was accepted.' }
+
+    $digestRejected = $false
+    $bad = New-MBApplicationReceiptIndexPointerPayload -ReceiptRelativePath ($transaction.ToString('D') + '/receipt.bin') -ReceiptSha256 ('0' * 64) -ApplicationTransactionId $transaction -ReleaseId $release -Generation 3
+    try { Write-MBApplicationReceiptIndexPointer -StoreRoot $root -Payload $bad | Out-Null }
+    catch { $digestRejected = $_.Exception.Message -match 'digest does not match' }
+    if (-not $digestRejected) { throw 'FAIL: receipt digest mismatch was accepted.' }
+
+    Write-Host 'PASS: DPAPI machine-bound pointer, canonical transaction path, receipt digest binding, monotonic generation, atomic replacement, tamper rejection, and traversal rejection.'
+} finally {
+    if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }
+}

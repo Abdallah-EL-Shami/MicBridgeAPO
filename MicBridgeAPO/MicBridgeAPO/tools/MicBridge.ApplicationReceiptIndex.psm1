@@ -1,0 +1,167 @@
+Set-StrictMode -Version Latest
+
+function Get-MBApplicationReceiptIndexCanonicalPath {
+    param([Parameter(Mandatory)][string]$Path)
+    $full = [IO.Path]::GetFullPath($Path)
+    $root = [IO.Path]::GetPathRoot($full)
+    if ([string]::Equals($full,$root,[StringComparison]::OrdinalIgnoreCase)) { return $root }
+    return $full.TrimEnd([IO.Path]::DirectorySeparatorChar,[IO.Path]::AltDirectorySeparatorChar)
+}
+
+function ConvertTo-MBApplicationReceiptIndexRelativePath {
+    param([Parameter(Mandatory)][string]$RelativePath)
+    if ([string]::IsNullOrWhiteSpace($RelativePath) -or [IO.Path]::IsPathRooted($RelativePath) -or
+        $RelativePath.Contains(':') -or $RelativePath -match '(^|[\\/])\.?\.([\\/]|$)' -or
+        $RelativePath -match '[\x00-\x1f]') {
+        throw 'Application receipt index path is unsafe.'
+    }
+    $normalized = $RelativePath.Replace('\','/')
+    $parts = @($normalized -split '/')
+    if ($parts.Count -eq 0 -or @($parts | Where-Object { [string]::IsNullOrWhiteSpace($_) }).Count -gt 0) {
+        throw 'Application receipt index path is invalid.'
+    }
+    return ($parts -join '/')
+}
+
+function Get-MBApplicationReceiptIndexSha256 {
+    param([Parameter(Mandatory)][byte[]]$Bytes)
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { return ([BitConverter]::ToString($sha.ComputeHash($Bytes))).Replace('-','') }
+    finally { $sha.Dispose() }
+}
+
+function Assert-MBApplicationReceiptIndexPath {
+    param([Parameter(Mandatory)][string]$Path,[switch]$AllowMissingLeaf)
+    $full = Get-MBApplicationReceiptIndexCanonicalPath -Path $Path
+    $root = [IO.Path]::GetPathRoot($full)
+    $cursor = $root
+    $relative = $full.Substring($root.Length)
+    foreach ($part in @($relative -split '[\\/]+' | Where-Object { $_ })) {
+        $cursor = Join-Path $cursor $part
+        if (-not (Test-Path -LiteralPath $cursor)) {
+            if ($AllowMissingLeaf -and [string]::Equals($cursor,$full,[StringComparison]::OrdinalIgnoreCase)) { break }
+            throw "Application receipt index path component is missing: $cursor"
+        }
+        $item = Get-Item -LiteralPath $cursor -Force -ErrorAction Stop
+        if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw "Application receipt index path traverses a reparse point: $cursor"
+        }
+    }
+    return $full
+}
+
+function New-MBApplicationReceiptIndexPointerPayload {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$ReceiptRelativePath,
+        [Parameter(Mandatory)][string]$ReceiptSha256,
+        [Parameter(Mandatory)][guid]$ApplicationTransactionId,
+        [Parameter(Mandatory)][guid]$ReleaseId,
+        [Parameter(Mandatory)][long]$Generation
+    )
+    $relative = ConvertTo-MBApplicationReceiptIndexRelativePath -RelativePath $ReceiptRelativePath
+    $expected = $ApplicationTransactionId.ToString('D') + '/receipt.bin'
+    if ($ApplicationTransactionId -eq [guid]::Empty -or $ReleaseId -eq [guid]::Empty -or
+        $Generation -lt 1 -or $ReceiptSha256 -notmatch '^[A-Fa-f0-9]{64}$' -or
+        -not $relative.Equals($expected,[StringComparison]::OrdinalIgnoreCase)) {
+        throw 'Application receipt index pointer identity or schema is invalid.'
+    }
+    return [pscustomobject][ordered]@{
+        SchemaVersion=1
+        ReceiptRelativePath=$relative
+        ReceiptSha256=$ReceiptSha256.ToUpperInvariant()
+        ApplicationTransactionId=$ApplicationTransactionId.ToString('D')
+        ReleaseId=$ReleaseId.ToString('D')
+        Generation=$Generation
+    }
+}
+
+function Protect-MBApplicationReceiptIndexPointer {
+    param([Parameter(Mandatory)][object]$Payload,[Parameter(Mandatory)][string]$PointerPath)
+    if ($Payload.SchemaVersion -ne 1) { throw 'Unsupported application receipt index pointer schema.' }
+    $json = ConvertTo-Json -InputObject $Payload -Depth 4 -Compress
+    $plain = [Text.UTF8Encoding]::new($false).GetBytes($json)
+    $entropy = [Text.Encoding]::UTF8.GetBytes('MicBridgeAPO.ApplicationReceiptIndex.v1|' + (Get-MBApplicationReceiptIndexCanonicalPath -Path $PointerPath))
+    try {
+        Add-Type -AssemblyName System.Security -ErrorAction Stop
+        $protected = [Security.Cryptography.ProtectedData]::Protect($plain,$entropy,[Security.Cryptography.DataProtectionScope]::LocalMachine)
+        return ,$protected
+    } finally {
+        [Array]::Clear($plain,0,$plain.Length)
+        [Array]::Clear($entropy,0,$entropy.Length)
+    }
+}
+
+function Unprotect-MBApplicationReceiptIndexPointer {
+    param([Parameter(Mandatory)][byte[]]$ProtectedBytes,[Parameter(Mandatory)][string]$PointerPath)
+    $entropy = [Text.Encoding]::UTF8.GetBytes('MicBridgeAPO.ApplicationReceiptIndex.v1|' + (Get-MBApplicationReceiptIndexCanonicalPath -Path $PointerPath))
+    $plain = $null
+    try {
+        Add-Type -AssemblyName System.Security -ErrorAction Stop
+        $plain = [Security.Cryptography.ProtectedData]::Unprotect($ProtectedBytes,$entropy,[Security.Cryptography.DataProtectionScope]::LocalMachine)
+        $payload = [Text.Encoding]::UTF8.GetString($plain) | ConvertFrom-Json -ErrorAction Stop
+        $validated = New-MBApplicationReceiptIndexPointerPayload -ReceiptRelativePath ([string]$payload.ReceiptRelativePath) -ReceiptSha256 ([string]$payload.ReceiptSha256) -ApplicationTransactionId ([guid]$payload.ApplicationTransactionId) -ReleaseId ([guid]$payload.ReleaseId) -Generation ([long]$payload.Generation)
+        $properties = @($payload.PSObject.Properties.Name | Sort-Object)
+        $expectedProperties = @('ApplicationTransactionId','Generation','ReceiptRelativePath','ReceiptSha256','ReleaseId','SchemaVersion')
+        if ($payload.SchemaVersion -ne 1 -or (Compare-Object $properties $expectedProperties)) { throw 'Application receipt index pointer contains unknown or missing fields.' }
+        return $validated
+    } finally {
+        if ($null -ne $plain) { [Array]::Clear($plain,0,$plain.Length) }
+        [Array]::Clear($entropy,0,$entropy.Length)
+    }
+}
+
+function Write-MBApplicationReceiptIndexPointer {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$StoreRoot,
+        [Parameter(Mandatory)][object]$Payload
+    )
+    $root = Assert-MBApplicationReceiptIndexPath -Path $StoreRoot
+    $pointerPath = Join-Path $root 'active.pointer'
+    $receiptRelative = ConvertTo-MBApplicationReceiptIndexRelativePath -RelativePath ([string]$Payload.ReceiptRelativePath)
+    $receiptPath = Join-Path $root ($receiptRelative.Replace('/',[IO.Path]::DirectorySeparatorChar))
+    [void](Assert-MBApplicationReceiptIndexPath -Path $receiptPath)
+    $receiptBytes = [IO.File]::ReadAllBytes($receiptPath)
+    try {
+        $actualHash = Get-MBApplicationReceiptIndexSha256 -Bytes $receiptBytes
+        if (-not $actualHash.Equals([string]$Payload.ReceiptSha256,[StringComparison]::OrdinalIgnoreCase)) {
+            throw 'Application receipt index target digest does not match the receipt bytes.'
+        }
+    } finally { [Array]::Clear($receiptBytes,0,$receiptBytes.Length) }
+
+    if (Test-Path -LiteralPath $pointerPath -PathType Leaf) {
+        [void](Assert-MBApplicationReceiptIndexPath -Path $pointerPath)
+        $currentBytes = [IO.File]::ReadAllBytes($pointerPath)
+        try { $current = Unprotect-MBApplicationReceiptIndexPointer -ProtectedBytes $currentBytes -PointerPath $pointerPath }
+        finally { [Array]::Clear($currentBytes,0,$currentBytes.Length) }
+        if ([long]$Payload.Generation -le [long]$current.Generation) {
+            throw 'Application receipt index generation must advance monotonically.'
+        }
+    } elseif (Test-Path -LiteralPath $pointerPath) {
+        throw 'Application receipt index pointer path is not a regular file.'
+    }
+
+    $protected = Protect-MBApplicationReceiptIndexPointer -Payload $Payload -PointerPath $pointerPath
+    $tempPath = Join-Path $root ('.active.pointer.' + [guid]::NewGuid().ToString('N') + '.tmp')
+    $stream = $null
+    try {
+        $stream = [IO.FileStream]::new($tempPath,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+        $stream.Write($protected,0,$protected.Length)
+        $stream.Flush($true)
+        $stream.Dispose()
+        $stream = $null
+        if (Test-Path -LiteralPath $pointerPath -PathType Leaf) {
+            [IO.File]::Replace($tempPath,$pointerPath,$null,$true)
+        } else {
+            [IO.File]::Move($tempPath,$pointerPath)
+        }
+        return [pscustomobject]@{ Published=$true; PointerPath=$pointerPath; Generation=[long]$Payload.Generation }
+    } finally {
+        if ($null -ne $stream) { $stream.Dispose() }
+        if (Test-Path -LiteralPath $tempPath) { Remove-Item -LiteralPath $tempPath -Force -ErrorAction SilentlyContinue }
+        [Array]::Clear($protected,0,$protected.Length)
+    }
+}
+
+Export-ModuleMember -Function Get-MBApplicationReceiptIndexCanonicalPath,ConvertTo-MBApplicationReceiptIndexRelativePath,New-MBApplicationReceiptIndexPointerPayload,Protect-MBApplicationReceiptIndexPointer,Unprotect-MBApplicationReceiptIndexPointer,Write-MBApplicationReceiptIndexPointer
