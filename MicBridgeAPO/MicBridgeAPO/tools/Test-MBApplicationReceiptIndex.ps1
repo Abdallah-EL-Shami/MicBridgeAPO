@@ -62,13 +62,41 @@ try {
 
     $next = New-MBApplicationReceiptIndexPointerPayload -ReceiptRelativePath ($transaction.ToString('D') + '/receipt.bin') -ReceiptSha256 $hash -ApplicationTransactionId $transaction -ReleaseId $release -Generation 2
     $lockPath = Join-Path $root '.active.pointer.lock'
-    $heldLock = [IO.FileStream]::new($lockPath,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+    $readyPath = Join-Path $root 'child-lock-ready.marker'
+    $lockB64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($lockPath))
+    $readyB64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($readyPath))
+    $childCommand = @'
+$lockPath = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__LOCK_B64__'))
+$readyPath = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__READY_B64__'))
+$held = [IO.File]::Open($lockPath,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+[IO.File]::WriteAllText($readyPath,'ready')
+Start-Sleep -Seconds 5
+$held.Dispose()
+'@
+    $childCommand = $childCommand.Replace('__LOCK_B64__',$lockB64).Replace('__READY_B64__',$readyB64)
+    $encodedChild = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($childCommand))
+    $childExeName = if ($PSVersionTable.PSEdition -eq 'Core') { 'pwsh.exe' } else { 'powershell.exe' }
+    $childExe = Join-Path $PSHOME $childExeName
+    $startInfo = [Diagnostics.ProcessStartInfo]::new()
+    $startInfo.FileName = $childExe
+    $startInfo.Arguments = '-NoProfile -NonInteractive -EncodedCommand ' + $encodedChild
+    $startInfo.UseShellExecute = $false
+    $child = [Diagnostics.Process]::Start($startInfo)
     try {
+        $readyDeadline = [DateTime]::UtcNow.AddSeconds(8)
+        while (-not (Test-Path -LiteralPath $readyPath) -and [DateTime]::UtcNow -lt $readyDeadline) {
+            if ($child.HasExited) { throw 'FAIL: child process exited before acquiring the receipt index writer lock.' }
+            Start-Sleep -Milliseconds 50
+        }
+        if (-not (Test-Path -LiteralPath $readyPath)) { throw 'FAIL: child process did not signal writer lock acquisition.' }
         $lockTimeoutRejected = $false
         try { Write-MBApplicationReceiptIndexPointer -StoreRoot $root -Payload $next -LockTimeoutSeconds 1 | Out-Null }
         catch { $lockTimeoutRejected = $_.Exception.Message -match 'Timed out waiting' }
-        if (-not $lockTimeoutRejected) { throw 'FAIL: concurrent pointer writer did not wait for the exclusive lock.' }
-    } finally { $heldLock.Dispose() }
+        if (-not $lockTimeoutRejected) { throw 'FAIL: writer in a separate process did not respect the exclusive lock.' }
+    } finally {
+        if (-not $child.HasExited) { $child.Kill(); [void]$child.WaitForExit(5000) }
+        $child.Dispose()
+    }
     $orphanTemp = Join-Path $root '.active.pointer.crash-recovery.tmp'
     $orphanBackup = Join-Path $root '.active.pointer.crash-recovery.bak'
     [IO.File]::WriteAllText($orphanTemp,'staged-but-uncommitted')
