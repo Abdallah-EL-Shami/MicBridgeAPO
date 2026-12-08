@@ -61,6 +61,14 @@ try {
     if (-not $staleRejected) { throw 'FAIL: stale pointer generation was accepted.' }
 
     $next = New-MBApplicationReceiptIndexPointerPayload -ReceiptRelativePath ($transaction.ToString('D') + '/receipt.bin') -ReceiptSha256 $hash -ApplicationTransactionId $transaction -ReleaseId $release -Generation 2
+    $lockPath = Join-Path $root '.active.pointer.lock'
+    $heldLock = [IO.FileStream]::new($lockPath,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+    try {
+        $lockTimeoutRejected = $false
+        try { Write-MBApplicationReceiptIndexPointer -StoreRoot $root -Payload $next -LockTimeoutSeconds 1 | Out-Null }
+        catch { $lockTimeoutRejected = $_.Exception.Message -match 'Timed out waiting' }
+        if (-not $lockTimeoutRejected) { throw 'FAIL: concurrent pointer writer did not wait for the exclusive lock.' }
+    } finally { $heldLock.Dispose() }
     $second = Write-MBApplicationReceiptIndexPointer -StoreRoot $root -Payload $next
     if (-not $second.Published -or $second.Generation -ne 2) { throw 'FAIL: atomic pointer advancement failed.' }
 
@@ -84,7 +92,7 @@ try {
     catch { $digestRejected = $_.Exception.Message -match 'digest does not match' }
     if (-not $digestRejected) { throw 'FAIL: receipt digest mismatch was accepted.' }
 
-    Write-Host 'PASS: DPAPI machine-bound pointer, canonical transaction path, receipt digest binding, monotonic generation, atomic replacement, tamper rejection, and traversal rejection.'
+    Write-Host 'PASS: DPAPI machine-bound pointer, canonical transaction path, receipt digest binding, monotonic generation, atomic replacement, exclusive writer serialization, tamper rejection, and traversal rejection.'
 } finally {
     if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }
 }
