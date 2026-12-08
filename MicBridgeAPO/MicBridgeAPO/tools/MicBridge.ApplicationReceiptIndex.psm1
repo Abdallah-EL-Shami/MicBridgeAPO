@@ -152,7 +152,17 @@ function Write-MBApplicationReceiptIndexPointer {
         $stream.Dispose()
         $stream = $null
         if (Test-Path -LiteralPath $pointerPath -PathType Leaf) {
-            [IO.File]::Replace($tempPath,$pointerPath,$null,$true)
+            $backupPath = Join-Path $root ('.active.pointer.' + [guid]::NewGuid().ToString('N') + '.bak')
+            try {
+                [IO.File]::Replace($tempPath,$pointerPath,$backupPath,$true)
+                if (Test-Path -LiteralPath $backupPath -PathType Leaf) {
+                    Remove-Item -LiteralPath $backupPath -Force -ErrorAction Stop
+                }
+            } finally {
+                if (Test-Path -LiteralPath $backupPath -PathType Leaf) {
+                    # Preserve a replacement backup if cleanup fails; never risk deleting recovery evidence.
+                }
+            }
         } else {
             [IO.File]::Move($tempPath,$pointerPath)
         }
