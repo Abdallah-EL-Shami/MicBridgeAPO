@@ -1,0 +1,28 @@
+$ErrorActionPreference='Stop'
+Set-StrictMode -Version Latest
+try { Add-Type -AssemblyName System.Security.Cryptography.Pkcs -ErrorAction Stop } catch { if($PSVersionTable.PSEdition -eq 'Desktop') { Add-Type -AssemblyName System.Security -ErrorAction Stop } else { throw } }
+Import-Module (Join-Path $PSScriptRoot 'MicBridge.ComponentManifestPublisher.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'MicBridge.ComponentManifest.psm1') -Force
+$root=Join-Path ([IO.Path]::GetTempPath()) ('MicBridgeComponentPublisher-'+[guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $root | Out-Null
+$rsa=[Security.Cryptography.RSA]::Create(2048); $cert=$null
+try {
+    $request=[Security.Cryptography.X509Certificates.CertificateRequest]::new([Security.Cryptography.X509Certificates.X500DistinguishedName]::new('CN=MicBridge Component Publisher CI'),$rsa,[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1)
+    $request.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]::new($false,$false,0,$true))
+    $request.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509KeyUsageExtension]::new([Security.Cryptography.X509Certificates.X509KeyUsageFlags]::DigitalSignature,$true))
+    $oids=[Security.Cryptography.OidCollection]::new(); [void]$oids.Add([Security.Cryptography.Oid]::new('1.3.6.1.5.5.7.3.3'))
+    $request.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension]::new($oids,$true))
+    $cert=$request.CreateSelfSigned([DateTimeOffset]::UtcNow.AddMinutes(-2),[DateTimeOffset]::UtcNow.AddHours(1))
+    [IO.File]::WriteAllBytes((Join-Path $root 'app.bin'),[byte[]](1,2,3)); [IO.File]::WriteAllBytes((Join-Path $root 'apo.bin'),[byte[]](4,5,6))
+    $release=[guid]::NewGuid(); $install=[guid]::NewGuid()
+    $app=New-MBComponentManifest -PackageRoot $root -ComponentId 'MicBridgeAPO.Application' -RelativePaths @('app.bin') -ProductVersion 'test' -ComponentVersion 'app-test' -ReleaseId $release -InstallTransactionId $install -SigningCertificate $cert
+    $apo=New-MBComponentManifest -PackageRoot $root -ComponentId 'MicBridgeAPO.APO' -RelativePaths @('apo.bin') -ProductVersion 'test' -ComponentVersion 'apo-test' -ReleaseId $release -InstallTransactionId $install -SigningCertificate $cert
+    foreach($entry in @(@{Result=$app;Id='MicBridgeAPO.Application'},@{Result=$apo;Id='MicBridgeAPO.APO'})) {
+        $verified=Test-MBComponentManifest -ManifestPath $entry.Result.ManifestPath -SignaturePath $entry.Result.SignaturePath -InstallDirectory $root -TrustedSignerThumbprints @($cert.Thumbprint) -ExpectedComponentId $entry.Id
+        if(-not $verified.ComponentManifestVerified -or -not $verified.ComponentFilesVerified -or $verified.ReleaseId -ne $release.ToString('D') -or $verified.InstallTransactionId -ne $install.ToString('D') -or $verified.OwnershipProven -or $verified.IsExecutionAuthorized) { throw ('Generated component manifest failed verification: '+$entry.Id) }
+    }
+    if($app.ComponentTransactionId -eq $apo.ComponentTransactionId -or $app.ReleaseId -ne $apo.ReleaseId -or $app.InstallTransactionId -ne $apo.InstallTransactionId) { throw 'Component transaction identities or shared release lineage are invalid.' }
+    $traversalRejected=$false; try { New-MBComponentManifest -PackageRoot $root -ComponentId 'MicBridgeAPO.Application' -RelativePaths @('../apo.bin') -ProductVersion 'test' -ComponentVersion 'bad' -ReleaseId $release -InstallTransactionId $install -SigningCertificate $cert | Out-Null } catch { $traversalRejected=$true }
+    if(-not $traversalRejected) { throw 'Publisher accepted a path traversal.' }
+    Write-Output 'PASS: application and APO component manifests are independently signed, share release/install lineage, and verify against their own component file scopes.'
+} finally { if($null -ne $cert) { $cert.Dispose() }; $rsa.Dispose(); Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }

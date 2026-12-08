@@ -106,6 +106,9 @@ jobs:
       - name: Test signed application component manifest (temp-only)
         shell: pwsh
         run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBComponentManifest.ps1
+      - name: Test signed component manifest publisher (temp-only)
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBComponentManifestPublisher.ps1
       - name: Test application component receipt binding (temp-only)
         shell: pwsh
         run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBApplicationComponentReceiptBinding.ps1
@@ -126,6 +129,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Windows PowerShell 5.1 application receipt test failed.' }
           powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBComponentManifest.ps1
           if ($LASTEXITCODE -ne 0) { throw 'Windows PowerShell 5.1 component manifest test failed.' }
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBComponentManifestPublisher.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'Windows PowerShell 5.1 component manifest publisher test failed.' }
           powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBApplicationComponentReceiptBinding.ps1
           if ($LASTEXITCODE -ne 0) { throw 'Windows PowerShell 5.1 application component receipt binding test failed.' }
           powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBApplicationFileTransaction.ps1
