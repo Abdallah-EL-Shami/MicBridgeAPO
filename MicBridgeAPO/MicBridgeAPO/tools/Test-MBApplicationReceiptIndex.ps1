@@ -15,6 +15,15 @@ try {
     $receiptBytes = [Text.Encoding]::UTF8.GetBytes('synthetic-verified-receipt-v1')
     [IO.File]::WriteAllBytes($receiptPath,$receiptBytes)
     $hash = (Get-FileHash -LiteralPath $receiptPath -Algorithm SHA256).Hash
+    $immutableBytes = [Text.Encoding]::UTF8.GetBytes('immutable-receipt-payload')
+    $immutableId = [guid]::NewGuid()
+    $publishedReceipt = Publish-MBApplicationReceiptIndexReceipt -StoreRoot $root -ApplicationTransactionId $immutableId -ReceiptBytes $immutableBytes
+    if (-not $publishedReceipt.Published -or -not (Test-Path -LiteralPath $publishedReceipt.ReceiptPath)) { throw 'FAIL: immutable receipt publication failed.' }
+    $immutableDuplicateRejected = $false
+    try { Publish-MBApplicationReceiptIndexReceipt -StoreRoot $root -ApplicationTransactionId $immutableId -ReceiptBytes $immutableBytes | Out-Null }
+    catch { $immutableDuplicateRejected = $_.Exception.Message -match 'already exists' }
+    if (-not $immutableDuplicateRejected) { throw 'FAIL: duplicate receipt transaction was overwritten.' }
+    [Array]::Clear($immutableBytes,0,$immutableBytes.Length)
     $payload = New-MBApplicationReceiptIndexPointerPayload -ReceiptRelativePath ($transaction.ToString('D') + '/receipt.bin') -ReceiptSha256 $hash -ApplicationTransactionId $transaction -ReleaseId $release -Generation 1
     $first = Write-MBApplicationReceiptIndexPointer -StoreRoot $root -Payload $payload
     if (-not $first.Published -or $first.Generation -ne 1) { throw 'FAIL: initial active pointer publication failed.' }

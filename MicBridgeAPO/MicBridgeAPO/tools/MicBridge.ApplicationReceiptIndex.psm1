@@ -111,6 +111,53 @@ function Unprotect-MBApplicationReceiptIndexPointer {
     }
 }
 
+
+function Publish-MBApplicationReceiptIndexReceipt {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$StoreRoot,
+        [Parameter(Mandatory)][guid]$ApplicationTransactionId,
+        [Parameter(Mandatory)][byte[]]$ReceiptBytes
+    )
+    if ($ApplicationTransactionId -eq [guid]::Empty -or $ReceiptBytes.Length -eq 0) {
+        throw 'Application receipt publication identity or content is invalid.'
+    }
+    $root = Assert-MBApplicationReceiptIndexPath -Path $StoreRoot
+    $relative = $ApplicationTransactionId.ToString('D') + '/receipt.bin'
+    $directory = Join-Path $root $ApplicationTransactionId.ToString('D')
+    if (Test-Path -LiteralPath $directory) {
+        throw 'Application receipt transaction directory already exists; immutable receipt will not be overwritten.'
+    }
+    [void][IO.Directory]::CreateDirectory($directory)
+    [void](Assert-MBApplicationReceiptIndexPath -Path $directory)
+    $receiptPath = Join-Path $directory 'receipt.bin'
+    $stream = $null
+    try {
+        $stream = [IO.FileStream]::new($receiptPath,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+        $stream.Write($ReceiptBytes,0,$ReceiptBytes.Length)
+        $stream.Flush($true)
+        $stream.Dispose()
+        $stream = $null
+        $written = [IO.File]::ReadAllBytes($receiptPath)
+        try {
+            $hash = Get-MBApplicationReceiptIndexSha256 -Bytes $written
+            if ($written.Length -ne $ReceiptBytes.Length) { throw 'Published application receipt length verification failed.' }
+        } finally { [Array]::Clear($written,0,$written.Length) }
+        return [pscustomobject]@{
+            Published=$true
+            ReceiptRelativePath=$relative
+            ReceiptPath=$receiptPath
+            ReceiptSha256=$hash
+            ApplicationTransactionId=$ApplicationTransactionId.ToString('D')
+        }
+    } catch {
+        # Keep any created bytes as evidence; never overwrite or silently delete a partial receipt.
+        throw
+    } finally {
+        if ($null -ne $stream) { $stream.Dispose() }
+    }
+}
+
 function Write-MBApplicationReceiptIndexPointer {
     [CmdletBinding()]
     param(
@@ -174,4 +221,4 @@ function Write-MBApplicationReceiptIndexPointer {
     }
 }
 
-Export-ModuleMember -Function Get-MBApplicationReceiptIndexCanonicalPath,ConvertTo-MBApplicationReceiptIndexRelativePath,New-MBApplicationReceiptIndexPointerPayload,Protect-MBApplicationReceiptIndexPointer,Unprotect-MBApplicationReceiptIndexPointer,Write-MBApplicationReceiptIndexPointer
+Export-ModuleMember -Function Get-MBApplicationReceiptIndexCanonicalPath,ConvertTo-MBApplicationReceiptIndexRelativePath,New-MBApplicationReceiptIndexPointerPayload,Protect-MBApplicationReceiptIndexPointer,Unprotect-MBApplicationReceiptIndexPointer,Publish-MBApplicationReceiptIndexReceipt,Write-MBApplicationReceiptIndexPointer
