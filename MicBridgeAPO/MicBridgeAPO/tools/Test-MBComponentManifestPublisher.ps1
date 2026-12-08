@@ -22,7 +22,6 @@ try {
     [IO.File]::WriteAllBytes((Join-Path $root 'apo.bin'),[byte[]](7,7,7))
     $appScope=Test-MBComponentManifest -ManifestPath $app.ManifestPath -SignaturePath $app.SignaturePath -InstallDirectory $root -TrustedSignerThumbprints @($cert.Thumbprint) -ExpectedComponentId 'MicBridgeAPO.Application'
     if(-not $appScope.ComponentManifestVerified -or -not $appScope.ComponentFilesVerified -or $appScope.VerifiedFiles.Count -ne 1) { throw 'Application component scope was affected by an APO sibling change or unrelated extra file.' }
-    Close-MBComponentManifestLeases -Verification $appScope
     [IO.File]::WriteAllBytes((Join-Path $root 'apo.bin'),[byte[]](4,5,6))
     foreach($entry in @(@{Result=$app;Id='MicBridgeAPO.Application'},@{Result=$apo;Id='MicBridgeAPO.APO'})) {
         $verified=Test-MBComponentManifest -ManifestPath $entry.Result.ManifestPath -SignaturePath $entry.Result.SignaturePath -InstallDirectory $root -TrustedSignerThumbprints @($cert.Thumbprint) -ExpectedComponentId $entry.Id
