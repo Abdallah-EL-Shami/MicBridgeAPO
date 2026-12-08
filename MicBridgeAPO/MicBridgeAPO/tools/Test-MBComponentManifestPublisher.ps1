@@ -17,6 +17,13 @@ try {
     $release=[guid]::NewGuid(); $install=[guid]::NewGuid()
     $app=New-MBComponentManifest -PackageRoot $root -ComponentId 'MicBridgeAPO.Application' -RelativePaths @('app.bin') -ProductVersion 'test' -ComponentVersion 'app-test' -ReleaseId $release -InstallTransactionId $install -SigningCertificate $cert
     $apo=New-MBComponentManifest -PackageRoot $root -ComponentId 'MicBridgeAPO.APO' -RelativePaths @('apo.bin') -ProductVersion 'test' -ComponentVersion 'apo-test' -ReleaseId $release -InstallTransactionId $install -SigningCertificate $cert
+    # Prove component-scoped verification tolerates sibling changes and unrelated files.
+    [IO.File]::WriteAllBytes((Join-Path $root 'unowned-extra.bin'),[byte[]](9,9,9))
+    [IO.File]::WriteAllBytes((Join-Path $root 'apo.bin'),[byte[]](7,7,7))
+    $appScope=Test-MBComponentManifest -ManifestPath $app.ManifestPath -SignaturePath $app.SignaturePath -InstallDirectory $root -TrustedSignerThumbprints @($cert.Thumbprint) -ExpectedComponentId 'MicBridgeAPO.Application'
+    if(-not $appScope.ComponentManifestVerified -or -not $appScope.ComponentFilesVerified -or $appScope.VerifiedFiles.Count -ne 1) { throw 'Application component scope was affected by an APO sibling change or unrelated extra file.' }
+    Close-MBComponentManifestLeases -Verification $appScope
+    [IO.File]::WriteAllBytes((Join-Path $root 'apo.bin'),[byte[]](4,5,6))
     foreach($entry in @(@{Result=$app;Id='MicBridgeAPO.Application'},@{Result=$apo;Id='MicBridgeAPO.APO'})) {
         $verified=Test-MBComponentManifest -ManifestPath $entry.Result.ManifestPath -SignaturePath $entry.Result.SignaturePath -InstallDirectory $root -TrustedSignerThumbprints @($cert.Thumbprint) -ExpectedComponentId $entry.Id
         if(-not $verified.ComponentManifestVerified -or -not $verified.ComponentFilesVerified -or $verified.ReleaseId -ne $release.ToString('D') -or $verified.InstallTransactionId -ne $install.ToString('D') -or $verified.OwnershipProven -or $verified.IsExecutionAuthorized) { throw ('Generated component manifest failed verification: '+$entry.Id) }
