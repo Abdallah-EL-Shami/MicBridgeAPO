@@ -319,15 +319,14 @@ function Get-MBApplicationReceiptIndexActiveReceipt {
         throw 'No authenticated active application receipt pointer exists; no receipt can be selected.'
     }
     [void](Assert-MBApplicationReceiptIndexPath -Path $pointerPath)
+
     $recoveryArtifacts = @(Get-ChildItem -LiteralPath $root -Force -File -ErrorAction Stop |
-        Where-Object { $_.Name -match '^\\.active\\.pointer\\..+\\.(tmp|bak)Set-MBApplicationReceiptIndexPrivateAcl,Get-MBApplicationReceiptIndexCanonicalPath,ConvertTo-MBApplicationReceiptIndexRelativePath,New-MBApplicationReceiptIndexPointerPayload,Protect-MBApplicationReceiptIndexPointer,Unprotect-MBApplicationReceiptIndexPointer,Publish-MBApplicationReceiptIndexReceipt,Write-MBApplicationReceiptIndexPointer,Get-MBApplicationReceiptIndexActiveReceipt
- })
+        Where-Object { $_.Name -match '^\.active\.pointer\..+\.(tmp|bak)$' })
     if ($recoveryArtifacts.Count -gt 0) {
         throw 'Application receipt selection is blocked by orphaned pointer recovery artifacts.'
     }
 
     $protected = [IO.File]::ReadAllBytes($pointerPath)
-    $payload = $null
     try {
         $payload = Unprotect-MBApplicationReceiptIndexPointer -ProtectedBytes $protected -PointerPath $pointerPath
     } finally {
@@ -371,4 +370,4 @@ function Get-MBApplicationReceiptIndexActiveReceipt {
     }
 }
 
-Export-ModuleMember -Function Set-MBApplicationReceiptIndexPrivateAcl,Get-MBApplicationReceiptIndexCanonicalPath,ConvertTo-MBApplicationReceiptIndexRelativePath,New-MBApplicationReceiptIndexPointerPayload,Protect-MBApplicationReceiptIndexPointer,Unprotect-MBApplicationReceiptIndexPointer,Publish-MBApplicationReceiptIndexReceipt,Write-MBApplicationReceiptIndexPointer
+Export-ModuleMember -Function Set-MBApplicationReceiptIndexPrivateAcl,Get-MBApplicationReceiptIndexCanonicalPath,ConvertTo-MBApplicationReceiptIndexRelativePath,New-MBApplicationReceiptIndexPointerPayload,Protect-MBApplicationReceiptIndexPointer,Unprotect-MBApplicationReceiptIndexPointer,Publish-MBApplicationReceiptIndexReceipt,Write-MBApplicationReceiptIndexPointer,Get-MBApplicationReceiptIndexActiveReceipt
