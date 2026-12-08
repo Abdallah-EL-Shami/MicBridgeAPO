@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-if (-not $IsWindows -and $PSVersionTable.PSVersion.Major -ge 6) { throw 'Receipt index integration test requires Windows DPAPI.' }
+if ($env:OS -ne 'Windows_NT') { throw 'Receipt index integration test requires Windows DPAPI.' }
 $modulePath = Join-Path $PSScriptRoot 'MicBridge.ApplicationReceiptIndex.psm1'
 Import-Module -Name $modulePath -Force -ErrorAction Stop
 $root = Join-Path ([IO.Path]::GetTempPath()) ('MicBridge-ReceiptIndex-' + [guid]::NewGuid().ToString('N'))
