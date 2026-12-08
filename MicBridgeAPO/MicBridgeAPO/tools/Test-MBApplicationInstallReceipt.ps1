@@ -106,6 +106,27 @@ try {
         throw 'FAIL: legacy Schema 1 application receipt compatibility regressed.'
     }
 
+    # Schema 2 receipts can be semantically verified at their immutable indexed path.
+    $indexedProgramData = Join-Path $root 'MicBridgeAPO'
+    $indexedStore = Join-Path $indexedProgramData 'ApplicationReceipts'
+    $indexedTransactionId = [guid]::NewGuid()
+    $indexedDirectory = Join-Path $indexedStore $indexedTransactionId.ToString('D')
+    [void](New-Item -ItemType Directory -Path $indexedDirectory -Force)
+    $indexedReceipt = Join-Path $indexedDirectory 'receipt.bin'
+    $indexedCreated = New-MBApplicationInstallReceipt -ReceiptPath $indexedReceipt -InstallRoot $root -ProductVersion '0.0.0-ci' -ReleaseManifestSha256 $manifestHash -SignerThumbprint $signerThumbprint -ReleaseManifestTransactionId $manifestId -InstalledFiles $files -ComponentManifestBinding $componentBinding -ApplicationTransactionId $indexedTransactionId -IndexedReceipt
+    $indexedVerified = Test-MBApplicationInstallReceipt -ReceiptPath $indexedReceipt -ExpectedInstallRoot $root -ExpectedReleaseManifestSha256 $manifestHash -ExpectedSignerThumbprint $signerThumbprint -VerifyInstalledFiles -IndexedReceipt
+    if (-not $indexedCreated.Created -or $indexedCreated.ApplicationTransactionId -ne $indexedTransactionId.ToString('D') -or -not $indexedVerified.ReceiptIntegrityVerified -or -not $indexedVerified.MachineBound -or -not $indexedVerified.ComponentManifestBindingVerified -or -not $indexedVerified.InstalledFilesVerified) {
+        throw 'FAIL: indexed Schema 2 application receipt did not pass path-bound semantic verification.'
+    }
+    $misplacedIndexedRejected = $false
+    $misplacedDirectory = Join-Path $indexedStore ([guid]::NewGuid().ToString('D'))
+    [void](New-Item -ItemType Directory -Path $misplacedDirectory -Force)
+    $misplacedReceipt = Join-Path $misplacedDirectory 'receipt.bin'
+    Copy-Item -LiteralPath $indexedReceipt -Destination $misplacedReceipt
+    try { Test-MBApplicationInstallReceipt -ReceiptPath $misplacedReceipt -ExpectedInstallRoot $root -IndexedReceipt | Out-Null }
+    catch { $misplacedIndexedRejected = $true }
+    if (-not $misplacedIndexedRejected) { throw 'FAIL: indexed receipt accepted under a different transaction directory.' }
+
     $overwriteRejected = $false
     try { New-MBApplicationInstallReceipt -ReceiptPath $receiptFile -InstallRoot $root -ProductVersion '0.0.0-ci' -ReleaseManifestSha256 $manifestHash -SignerThumbprint $signerThumbprint -ReleaseManifestTransactionId $manifestId -InstalledFiles $files | Out-Null }
     catch { $overwriteRejected = $_.Exception.Message -match 'already exists' }

@@ -18,6 +18,36 @@ function Get-MBApplicationReceiptEntropy {
     } finally { [Array]::Clear($bytes,0,$bytes.Length) }
 }
 
+function Get-MBApplicationIndexedReceiptTransactionId {
+    param([Parameter(Mandatory)][string]$ReceiptPath)
+    $receiptFull = Get-MBApplicationReceiptCanonicalPath -Path $ReceiptPath
+    $directory = Split-Path -Parent $receiptFull
+    $storeRoot = Split-Path -Parent $directory
+    $programDataRoot = Split-Path -Parent $storeRoot
+    if ([IO.Path]::GetFileName($receiptFull) -cne 'receipt.bin' -or
+        [IO.Path]::GetFileName($storeRoot) -cne 'ApplicationReceipts' -or
+        [IO.Path]::GetFileName($programDataRoot) -cne 'MicBridgeAPO') {
+        throw 'Indexed application receipt must be stored under ProgramData\MicBridgeAPO\ApplicationReceipts\<transaction>\receipt.bin.'
+    }
+    foreach ($path in @($programDataRoot,$storeRoot,$directory)) {
+        $item = Get-Item -LiteralPath $path -Force -ErrorAction Stop
+        if (-not $item.PSIsContainer -or (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+            throw 'Indexed application receipt directory cannot be a reparse point or non-directory.'
+        }
+    }
+    if (Test-Path -LiteralPath $receiptFull) {
+        $receiptItem = Get-Item -LiteralPath $receiptFull -Force -ErrorAction Stop
+        if ($receiptItem.PSIsContainer -or (($receiptItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+            throw 'Indexed application receipt must be a regular non-reparse-point file.'
+        }
+    }
+    $transactionId = [guid]::Empty
+    if (-not [guid]::TryParse([IO.Path]::GetFileName($directory),[ref]$transactionId) -or $transactionId -eq [guid]::Empty) {
+        throw 'Indexed application receipt directory must be its non-empty transaction GUID.'
+    }
+    return $transactionId
+}
+
 function ConvertTo-MBApplicationReceiptRelativePath {
     param([Parameter(Mandatory)][string]$RelativePath)
     if ([string]::IsNullOrWhiteSpace($RelativePath) -or [IO.Path]::IsPathRooted($RelativePath) -or
@@ -135,7 +165,9 @@ function New-MBApplicationInstallReceipt {
         [Parameter(Mandatory)][string]$SignerThumbprint,
         [Parameter(Mandatory)][guid]$ReleaseManifestTransactionId,
         [Parameter(Mandatory)][object[]]$InstalledFiles,
-        [object]$ComponentManifestBinding
+        [object]$ComponentManifestBinding,
+        [guid]$ApplicationTransactionId = [guid]::Empty,
+        [switch]$IndexedReceipt
     )
     Add-Type -AssemblyName System.Security -ErrorAction Stop
     $rootItem = Get-Item -LiteralPath $InstallRoot -Force -ErrorAction Stop
@@ -144,9 +176,17 @@ function New-MBApplicationInstallReceipt {
     }
     $root = Get-MBApplicationReceiptCanonicalPath -Path $InstallRoot
     $receiptFull = Get-MBApplicationReceiptCanonicalPath -Path $ReceiptPath
-    $expectedReceipt = Get-MBApplicationReceiptCanonicalPath -Path (Join-Path $root 'application-install.receipt')
-    if (-not $receiptFull.Equals($expectedReceipt,[StringComparison]::OrdinalIgnoreCase)) {
-        throw 'Application receipt must be stored as application-install.receipt inside the install root.'
+    if ($IndexedReceipt) {
+        $indexedTransactionId = Get-MBApplicationIndexedReceiptTransactionId -ReceiptPath $receiptFull
+        if ($ApplicationTransactionId -eq [guid]::Empty -or $ApplicationTransactionId -ne $indexedTransactionId) {
+            throw 'Indexed receipt requires an explicit transaction ID matching its immutable directory.'
+        }
+    } else {
+        $expectedReceipt = Get-MBApplicationReceiptCanonicalPath -Path (Join-Path $root 'application-install.receipt')
+        if (-not $receiptFull.Equals($expectedReceipt,[StringComparison]::OrdinalIgnoreCase)) {
+            throw 'Application receipt must be stored as application-install.receipt inside the install root.'
+        }
+        if ($ApplicationTransactionId -eq [guid]::Empty) { $ApplicationTransactionId = [guid]::NewGuid() }
     }
     if ($ReleaseManifestSha256 -notmatch '^[A-Fa-f0-9]{64}$' -or
         $SignerThumbprint -notmatch '^[A-Fa-f0-9]{40}$' -or
@@ -208,7 +248,7 @@ function New-MBApplicationInstallReceipt {
         SchemaVersion=$schemaVersion
         ProductId='MicBridgeAPO'
         ReceiptType='ApplicationInstallation'
-        ApplicationTransactionId=[guid]::NewGuid().ToString('D')
+        ApplicationTransactionId=$ApplicationTransactionId.ToString('D')
         ReleaseManifestTransactionId=$ReleaseManifestTransactionId.ToString('D')
         ProductVersion=$ProductVersion
         ReleaseManifestSha256=$ReleaseManifestSha256.ToUpperInvariant()
@@ -258,7 +298,8 @@ function Test-MBApplicationInstallReceipt {
         [Parameter(Mandatory)][string]$ExpectedInstallRoot,
         [string]$ExpectedReleaseManifestSha256,
         [string]$ExpectedSignerThumbprint,
-        [switch]$VerifyInstalledFiles
+        [switch]$VerifyInstalledFiles,
+        [switch]$IndexedReceipt
     )
     Add-Type -AssemblyName System.Security -ErrorAction Stop
     $item = Get-Item -LiteralPath $ReceiptPath -Force -ErrorAction Stop
@@ -267,9 +308,14 @@ function Test-MBApplicationInstallReceipt {
     }
     $receiptFull = Get-MBApplicationReceiptCanonicalPath -Path $ReceiptPath
     $root = Get-MBApplicationReceiptCanonicalPath -Path $ExpectedInstallRoot
-    $expectedReceipt = Get-MBApplicationReceiptCanonicalPath -Path (Join-Path $root 'application-install.receipt')
-    if (-not $receiptFull.Equals($expectedReceipt,[StringComparison]::OrdinalIgnoreCase)) {
-        throw 'Application receipt is not at the expected install-root location.'
+    if ($IndexedReceipt) {
+        $indexedTransactionId = Get-MBApplicationIndexedReceiptTransactionId -ReceiptPath $receiptFull
+    } else {
+        $expectedReceipt = Get-MBApplicationReceiptCanonicalPath -Path (Join-Path $root 'application-install.receipt')
+        if (-not $receiptFull.Equals($expectedReceipt,[StringComparison]::OrdinalIgnoreCase)) {
+            throw 'Application receipt is not at the expected install-root location.'
+        }
+        $indexedTransactionId = [guid]::Empty
     }
     $bytes = [IO.File]::ReadAllBytes($receiptFull)
     $entropy = Get-MBApplicationReceiptEntropy -ReceiptPath $receiptFull
@@ -282,6 +328,7 @@ function Test-MBApplicationInstallReceipt {
         $manifestId = [guid]::Empty
         $schemaVersion=[int]$payload.SchemaVersion
         $hasComponentBinding=($null -ne $payload.PSObject.Properties['ComponentManifestBinding'])
+        if ($IndexedReceipt -and $appId -ne $indexedTransactionId) { throw 'Indexed application receipt transaction identity does not match its immutable directory.' }
         if (($schemaVersion -notin @(1,2)) -or ($schemaVersion -eq 1 -and $hasComponentBinding) -or ($schemaVersion -eq 2 -and -not $hasComponentBinding) -or $payload.ProductId -ne 'MicBridgeAPO' -or
             $payload.ReceiptType -ne 'ApplicationInstallation' -or
             -not [guid]::TryParse([string]$payload.ApplicationTransactionId,[ref]$appId) -or $appId -eq [guid]::Empty -or
