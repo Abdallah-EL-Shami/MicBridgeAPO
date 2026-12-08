@@ -69,8 +69,20 @@ try {
         catch { $lockTimeoutRejected = $_.Exception.Message -match 'Timed out waiting' }
         if (-not $lockTimeoutRejected) { throw 'FAIL: concurrent pointer writer did not wait for the exclusive lock.' }
     } finally { $heldLock.Dispose() }
+    $orphanTemp = Join-Path $root '.active.pointer.crash-recovery.tmp'
+    $orphanBackup = Join-Path $root '.active.pointer.crash-recovery.bak'
+    [IO.File]::WriteAllText($orphanTemp,'staged-but-uncommitted')
+    [IO.File]::WriteAllText($orphanBackup,'previous-pointer-recovery-copy')
+    $orphanRejected = $false
+    try { Write-MBApplicationReceiptIndexPointer -StoreRoot $root -Payload $next | Out-Null }
+    catch { $orphanRejected = $_.Exception.Message -match 'orphaned pointer recovery artifacts' }
+    if (-not $orphanRejected -or -not (Test-Path -LiteralPath $orphanTemp) -or -not (Test-Path -LiteralPath $orphanBackup)) {
+        throw 'FAIL: orphaned pointer recovery evidence was not preserved and treated as a write blocker.'
+    }
+    Remove-Item -LiteralPath $orphanTemp,$orphanBackup -Force
+    # The successful write after the rejected attempt also proves the writer lock was released on exception.
     $second = Write-MBApplicationReceiptIndexPointer -StoreRoot $root -Payload $next
-    if (-not $second.Published -or $second.Generation -ne 2) { throw 'FAIL: atomic pointer advancement failed.' }
+    if (-not $second.Published -or $second.Generation -ne 2) { throw 'FAIL: atomic pointer advancement failed after recovery-artifact cleanup.' }
 
     $tampered = [IO.File]::ReadAllBytes($pointerPath)
     $tampered[0] = [byte]($tampered[0] -bxor 0xFF)

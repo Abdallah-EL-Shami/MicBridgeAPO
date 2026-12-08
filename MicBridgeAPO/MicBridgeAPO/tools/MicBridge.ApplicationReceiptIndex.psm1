@@ -197,6 +197,9 @@ function Enter-MBApplicationReceiptIndexWriterLock {
     param([Parameter(Mandatory)][string]$StoreRoot,[int]$TimeoutSeconds=30)
     if ($TimeoutSeconds -lt 1 -or $TimeoutSeconds -gt 300) { throw 'Application receipt index lock timeout is outside the permitted range.' }
     $lockPath = Join-Path $StoreRoot '.active.pointer.lock'
+    if (Test-Path -LiteralPath $lockPath) {
+        [void](Assert-MBApplicationReceiptIndexPath -Path $lockPath)
+    }
     $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
     while ([DateTime]::UtcNow -lt $deadline) {
         try {
@@ -226,6 +229,74 @@ function Write-MBApplicationReceiptIndexPointer {
     [void](Set-MBApplicationReceiptIndexPrivateAcl -Path $root -Directory)
     $lock = Enter-MBApplicationReceiptIndexWriterLock -StoreRoot $root -TimeoutSeconds $LockTimeoutSeconds
     try {
+        # A crash may leave a staged pointer or replacement backup. Preserve the evidence
+        # and refuse another write until an explicit recovery procedure inspects it.
+        $recoveryArtifacts = @(Get-ChildItem -LiteralPath $root -Force -File -ErrorAction Stop |
+            Where-Object { $_.Name -match '^\.active\.pointer\..+\.(tmp|bak)
+        $receiptRelative = ConvertTo-MBApplicationReceiptIndexRelativePath -RelativePath ([string]$Payload.ReceiptRelativePath)
+        $receiptPath = Join-Path $root ($receiptRelative.Replace('/',[IO.Path]::DirectorySeparatorChar))
+        [void](Assert-MBApplicationReceiptIndexPath -Path $receiptPath)
+        $receiptBytes = [IO.File]::ReadAllBytes($receiptPath)
+        try {
+            $actualHash = Get-MBApplicationReceiptIndexSha256 -Bytes $receiptBytes
+            if (-not $actualHash.Equals([string]$Payload.ReceiptSha256,[StringComparison]::OrdinalIgnoreCase)) {
+                throw 'Application receipt index target digest does not match the receipt bytes.'
+            }
+        } finally { [Array]::Clear($receiptBytes,0,$receiptBytes.Length) }
+
+        if (Test-Path -LiteralPath $pointerPath -PathType Leaf) {
+            [void](Assert-MBApplicationReceiptIndexPath -Path $pointerPath)
+            $currentBytes = [IO.File]::ReadAllBytes($pointerPath)
+            try { $current = Unprotect-MBApplicationReceiptIndexPointer -ProtectedBytes $currentBytes -PointerPath $pointerPath }
+            finally { [Array]::Clear($currentBytes,0,$currentBytes.Length) }
+            if ([long]$Payload.Generation -le [long]$current.Generation) {
+                throw 'Application receipt index generation must advance monotonically.'
+            }
+        } elseif (Test-Path -LiteralPath $pointerPath) {
+            throw 'Application receipt index pointer path is not a regular file.'
+        }
+
+        $protected = Protect-MBApplicationReceiptIndexPointer -Payload $Payload -PointerPath $pointerPath
+        $tempPath = Join-Path $root ('.active.pointer.' + [guid]::NewGuid().ToString('N') + '.tmp')
+        $stream = $null
+        try {
+            $stream = [IO.FileStream]::new($tempPath,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+            $stream.Write($protected,0,$protected.Length)
+            $stream.Flush($true)
+            $stream.Dispose()
+            $stream = $null
+            [void](Set-MBApplicationReceiptIndexPrivateAcl -Path $tempPath)
+            if (Test-Path -LiteralPath $pointerPath -PathType Leaf) {
+                $backupPath = Join-Path $root ('.active.pointer.' + [guid]::NewGuid().ToString('N') + '.bak')
+                try {
+                    [IO.File]::Replace($tempPath,$pointerPath,$backupPath,$true)
+                    if (Test-Path -LiteralPath $backupPath -PathType Leaf) {
+                        Remove-Item -LiteralPath $backupPath -Force -ErrorAction Stop
+                    }
+                } finally {
+                    if (Test-Path -LiteralPath $backupPath -PathType Leaf) {
+                        # Preserve a replacement backup if cleanup fails; never risk deleting recovery evidence.
+                    }
+                }
+            } else {
+                [IO.File]::Move($tempPath,$pointerPath)
+            }
+            return [pscustomobject]@{ Published=$true; PointerPath=$pointerPath; Generation=[long]$Payload.Generation }
+        } finally {
+            if ($null -ne $stream) { $stream.Dispose() }
+            if (Test-Path -LiteralPath $tempPath) { Remove-Item -LiteralPath $tempPath -Force -ErrorAction SilentlyContinue }
+            [Array]::Clear($protected,0,$protected.Length)
+        }
+    } finally {
+        if ($null -ne $lock) { $lock.Dispose() }
+    }
+}
+
+Export-ModuleMember -Function Set-MBApplicationReceiptIndexPrivateAcl,Get-MBApplicationReceiptIndexCanonicalPath,ConvertTo-MBApplicationReceiptIndexRelativePath,New-MBApplicationReceiptIndexPointerPayload,Protect-MBApplicationReceiptIndexPointer,Unprotect-MBApplicationReceiptIndexPointer,Publish-MBApplicationReceiptIndexReceipt,Write-MBApplicationReceiptIndexPointer
+ })
+        if ($recoveryArtifacts.Count -gt 0) {
+            throw 'Application receipt index has orphaned pointer recovery artifacts; automatic overwrite is blocked.'
+        }
         $pointerPath = Join-Path $root 'active.pointer'
         $receiptRelative = ConvertTo-MBApplicationReceiptIndexRelativePath -RelativePath ([string]$Payload.ReceiptRelativePath)
         $receiptPath = Join-Path $root ($receiptRelative.Replace('/',[IO.Path]::DirectorySeparatorChar))
