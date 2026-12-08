@@ -450,7 +450,8 @@ jobs:
               $records += [pscustomobject]@{ RelativePath=$relative; Sha256=(Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash }
             }
             $version = $packageVersion
-            $manifest = [ordered]@{ SchemaVersion=1; ProductId='MicBridgeAPO'; ProductVersion=$version; InstallTransactionId=[guid]::NewGuid().ToString(); Files=@($records); ComRegistrations=@() }
+            $releaseId = [guid]::NewGuid().ToString('D')
+            $manifest = [ordered]@{ SchemaVersion=1; ProductId='MicBridgeAPO'; ProductVersion=$version; InstallTransactionId=[guid]::NewGuid().ToString('D'); ReleaseId=$releaseId; Files=@($records); ComRegistrations=@() }
             $manifestBytes = [Text.UTF8Encoding]::new($false).GetBytes((ConvertTo-Json -InputObject ([pscustomobject]$manifest) -Compress -Depth 8))
             $manifestPath = Join-Path $package 'install-manifest.json'
             $signaturePath = Join-Path $package 'install-manifest.p7s'

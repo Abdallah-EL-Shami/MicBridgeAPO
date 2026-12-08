@@ -22,6 +22,7 @@ $requiredReleasePatterns = [ordered]@{
     'persistent private-key container import' = 'Import-PfxCertificate'
     'attached CMS SignedData signature' = 'SignedCms'
     'post-signature verification' = 'Test-MBInstallProvenanceManifest'
+    'release-scoped identity in signed envelope' = 'ReleaseId=\$releaseId'
     'UI UTF-16LE BOM normalization before signing' = 'UnicodeEncoding\]::new\(\$false,\$true,\$true\)'
     'UI encoding round-trip verification' = 'normalizedText\s*-cne\s*\$uiScript'
     'strict UTF-8 decoding for source scripts' = 'strictUtf8\.GetString\(\$Bytes,\$offset,\$Bytes\.Length - \$offset\)'
