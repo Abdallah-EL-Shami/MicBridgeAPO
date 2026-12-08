@@ -9,8 +9,27 @@ $legacyRoot = Join-Path $testBase 'MicBridgeAPO'
 $root = Join-Path $legacyRoot 'ApplicationReceipts'
 [void](New-Item -ItemType Directory -Path $root -Force)
 [void](New-Item -ItemType Directory -Path $legacyRoot -Force)
-# The legacy APO receipt root must never be accepted as the new application receipt store.
+# Synthetic legacy APO/application artifacts model the pre-existing layout. The new
+# ApplicationReceipts store must coexist without rewriting or re-acl'ing these files.
+$legacyInstallRoot = Join-Path $testBase 'ProgramFiles-MicBridgeAPO'
+$legacyTransactions = Join-Path $legacyRoot 'transactions-v2-legacy-fixture'
+[void](New-Item -ItemType Directory -Path $legacyInstallRoot -Force)
+[void](New-Item -ItemType Directory -Path $legacyTransactions -Force)
+$legacyArtifacts = @(
+    (Join-Path $legacyRoot 'install-transaction-legacy-fixture.receipt'),
+    (Join-Path $legacyRoot 'application-install.receipt'),
+    (Join-Path $legacyTransactions 'journal.json'),
+    (Join-Path $legacyInstallRoot 'application-install.receipt')
+)
+$legacyPayloads = @('legacy-apo-receipt-preserve','legacy-root-app-receipt-preserve','legacy-transaction-journal-preserve','legacy-install-root-receipt-preserve')
+for ($i = 0; $i -lt $legacyArtifacts.Count; $i++) {
+    [IO.File]::WriteAllText($legacyArtifacts[$i],$legacyPayloads[$i],[Text.UTF8Encoding]::new($false))
+}
+$legacyArtifactHashes = @{}
+foreach ($path in $legacyArtifacts) { $legacyArtifactHashes[$path] = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash }
 $legacyAclBefore = Get-Acl -LiteralPath $legacyRoot
+$legacyInstallAclBefore = Get-Acl -LiteralPath $legacyInstallRoot
+# The legacy APO receipt root must never be accepted as the new application receipt store.
 $legacyStoreRejected = $false
 try { Publish-MBApplicationReceiptIndexReceipt -StoreRoot $legacyRoot -ApplicationTransactionId ([guid]::NewGuid()) -ReceiptBytes ([Text.Encoding]::UTF8.GetBytes('must-not-publish')) | Out-Null }
 catch { $legacyStoreRejected = $_.Exception.Message -match 'dedicated MicBridgeAPO' }
@@ -19,6 +38,10 @@ $legacyAclAfter = Get-Acl -LiteralPath $legacyRoot
 if ($legacyAclBefore.AreAccessRulesProtected -ne $legacyAclAfter.AreAccessRulesProtected -or $legacyAclBefore.Access.Count -ne $legacyAclAfter.Access.Count) { throw 'FAIL: rejecting the legacy APO receipt root changed its ACL.' }
 try {
     [void](Set-MBApplicationReceiptIndexPrivateAcl -Path $root -Directory)
+    $noPointerRejected = $false
+    try { Get-MBApplicationReceiptIndexActiveReceipt -StoreRoot $root | Out-Null }
+    catch { $noPointerRejected = $_.Exception.Message -match 'No authenticated active application receipt pointer' }
+    if (-not $noPointerRejected) { throw 'FAIL: receipt resolver selected an implicit receipt when no active pointer existed.' }
     $storeAcl = Get-Acl -LiteralPath $root
     if (-not $storeAcl.AreAccessRulesProtected) { throw 'FAIL: receipt store root ACL inheritance remains enabled.' }
     $storeAllowedSids = @('S-1-5-18','S-1-5-32-544',[Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
@@ -205,7 +228,23 @@ $held.Dispose()
     catch { $digestRejected = $_.Exception.Message -match 'digest does not match' }
     if (-not $digestRejected) { throw 'FAIL: receipt digest mismatch was accepted.' }
 
-    Write-Host 'PASS: DPAPI machine-bound pointer, canonical transaction path, receipt digest binding, monotonic generation, atomic replacement, exclusive writer serialization, tamper rejection, and traversal rejection.'
+    if (-not $active.ReceiptPath.StartsWith((Get-MBApplicationReceiptIndexCanonicalPath -Path $root) + [IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)) {
+        throw 'FAIL: active receipt resolver returned a path outside the dedicated ApplicationReceipts store.'
+    }
+    foreach ($path in $legacyArtifacts) {
+        $afterHash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
+        if ($afterHash -ne $legacyArtifactHashes[$path]) { throw "FAIL: legacy receipt or transaction artifact was modified: $path" }
+    }
+    $legacyAclAfter = Get-Acl -LiteralPath $legacyRoot
+    $legacyInstallAclAfter = Get-Acl -LiteralPath $legacyInstallRoot
+    if ($legacyAclBefore.AreAccessRulesProtected -ne $legacyAclAfter.AreAccessRulesProtected -or
+        $legacyAclBefore.Access.Count -ne $legacyAclAfter.Access.Count -or
+        $legacyInstallAclBefore.AreAccessRulesProtected -ne $legacyInstallAclAfter.AreAccessRulesProtected -or
+        $legacyInstallAclBefore.Access.Count -ne $legacyInstallAclAfter.Access.Count) {
+        throw 'FAIL: coexistence operations changed a legacy receipt directory ACL.'
+    }
+
+    Write-Host 'PASS: authenticated active selection, no implicit selection, legacy APO/application receipt and transaction preservation, dedicated-store isolation, DPAPI, digest binding, monotonic generation, atomic replacement, writer serialization, tamper rejection, and traversal rejection.'
 } finally {
     if (Test-Path -LiteralPath $testBase) { Remove-Item -LiteralPath $testBase -Recurse -Force -ErrorAction SilentlyContinue }
 }
