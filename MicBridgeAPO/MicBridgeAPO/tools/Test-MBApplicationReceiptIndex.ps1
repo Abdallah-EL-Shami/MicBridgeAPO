@@ -4,8 +4,19 @@ Set-StrictMode -Version Latest
 if ($env:OS -ne 'Windows_NT') { throw 'Receipt index integration test requires Windows DPAPI.' }
 $modulePath = Join-Path $PSScriptRoot 'MicBridge.ApplicationReceiptIndex.psm1'
 Import-Module -Name $modulePath -Force -ErrorAction Stop
-$root = Join-Path ([IO.Path]::GetTempPath()) ('MicBridge-ReceiptIndex-' + [guid]::NewGuid().ToString('N'))
+$testBase = Join-Path ([IO.Path]::GetTempPath()) ('MicBridge-ReceiptIndex-' + [guid]::NewGuid().ToString('N'))
+$legacyRoot = Join-Path $testBase 'MicBridgeAPO'
+$root = Join-Path $legacyRoot 'ApplicationReceipts'
 [void](New-Item -ItemType Directory -Path $root -Force)
+[void](New-Item -ItemType Directory -Path $legacyRoot -Force)
+# The legacy APO receipt root must never be accepted as the new application receipt store.
+$legacyAclBefore = Get-Acl -LiteralPath $legacyRoot
+$legacyStoreRejected = $false
+try { Publish-MBApplicationReceiptIndexReceipt -StoreRoot $legacyRoot -ApplicationTransactionId ([guid]::NewGuid()) -ReceiptBytes ([Text.Encoding]::UTF8.GetBytes('must-not-publish')) | Out-Null }
+catch { $legacyStoreRejected = $_.Exception.Message -match 'dedicated MicBridgeAPO' }
+if (-not $legacyStoreRejected) { throw 'FAIL: the legacy ProgramData MicBridgeAPO APO receipt root was accepted as the application receipt store.' }
+$legacyAclAfter = Get-Acl -LiteralPath $legacyRoot
+if ($legacyAclBefore.AreAccessRulesProtected -ne $legacyAclAfter.AreAccessRulesProtected -or $legacyAclBefore.Access.Count -ne $legacyAclAfter.Access.Count) { throw 'FAIL: rejecting the legacy APO receipt root changed its ACL.' }
 try {
     [void](Set-MBApplicationReceiptIndexPrivateAcl -Path $root -Directory)
     $storeAcl = Get-Acl -LiteralPath $root
@@ -174,5 +185,5 @@ $held.Dispose()
 
     Write-Host 'PASS: DPAPI machine-bound pointer, canonical transaction path, receipt digest binding, monotonic generation, atomic replacement, exclusive writer serialization, tamper rejection, and traversal rejection.'
 } finally {
-    if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }
+    if (Test-Path -LiteralPath $testBase) { Remove-Item -LiteralPath $testBase -Recurse -Force -ErrorAction SilentlyContinue }
 }

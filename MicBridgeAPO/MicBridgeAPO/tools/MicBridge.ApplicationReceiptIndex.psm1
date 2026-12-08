@@ -50,6 +50,18 @@ function Assert-MBApplicationReceiptIndexPath {
     return $full
 }
 
+function Assert-MBApplicationReceiptIndexStoreRoot {
+    param([Parameter(Mandatory)][string]$StoreRoot)
+    $full = Assert-MBApplicationReceiptIndexPath -Path $StoreRoot
+    $leaf = [IO.Path]::GetFileName($full)
+    $parent = [IO.Path]::GetFileName([IO.Path]::GetDirectoryName($full))
+    if (-not [string]::Equals($leaf,'ApplicationReceipts',[StringComparison]::OrdinalIgnoreCase) -or
+        -not [string]::Equals($parent,'MicBridgeAPO',[StringComparison]::OrdinalIgnoreCase)) {
+        throw 'Application receipt index store must be the dedicated MicBridgeAPO\\ApplicationReceipts directory; the legacy APO receipt root is never a valid store.'
+    }
+    return $full
+}
+
 function Set-MBApplicationReceiptIndexPrivateAcl {
     param([Parameter(Mandatory)][string]$Path,[switch]$Directory)
     $full = Assert-MBApplicationReceiptIndexPath -Path $Path
@@ -154,7 +166,7 @@ function Publish-MBApplicationReceiptIndexReceipt {
     if ($ApplicationTransactionId -eq [guid]::Empty -or $ReceiptBytes.Length -eq 0) {
         throw 'Application receipt publication identity or content is invalid.'
     }
-    $root = Assert-MBApplicationReceiptIndexPath -Path $StoreRoot
+    $root = Assert-MBApplicationReceiptIndexStoreRoot -StoreRoot $StoreRoot
     [void](Set-MBApplicationReceiptIndexPrivateAcl -Path $root -Directory)
     $relative = $ApplicationTransactionId.ToString('D') + '/receipt.bin'
     $directory = Join-Path $root $ApplicationTransactionId.ToString('D')
@@ -225,7 +237,7 @@ function Write-MBApplicationReceiptIndexPointer {
         throw 'Application receipt index pointer payload contains unknown or missing fields.'
     }
     $Payload = New-MBApplicationReceiptIndexPointerPayload -ReceiptRelativePath ([string]$Payload.ReceiptRelativePath) -ReceiptSha256 ([string]$Payload.ReceiptSha256) -ApplicationTransactionId ([guid]$Payload.ApplicationTransactionId) -ReleaseId ([guid]$Payload.ReleaseId) -Generation ([long]$Payload.Generation)
-    $root = Assert-MBApplicationReceiptIndexPath -Path $StoreRoot
+    $root = Assert-MBApplicationReceiptIndexStoreRoot -StoreRoot $StoreRoot
     [void](Set-MBApplicationReceiptIndexPrivateAcl -Path $root -Directory)
     $lock = Enter-MBApplicationReceiptIndexWriterLock -StoreRoot $root -TimeoutSeconds $LockTimeoutSeconds
     try {
