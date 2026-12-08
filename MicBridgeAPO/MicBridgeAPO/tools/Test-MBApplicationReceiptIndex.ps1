@@ -16,13 +16,13 @@ try {
     [IO.File]::WriteAllBytes($receiptPath,$receiptBytes)
     $hash = (Get-FileHash -LiteralPath $receiptPath -Algorithm SHA256).Hash
     [void](Set-MBApplicationReceiptIndexPrivateAcl -Path $receiptDirectory -Directory)
-    $directoryAcl = [IO.Directory]::GetAccessControl($receiptDirectory)
+    $directoryAcl = Get-Acl -LiteralPath $receiptDirectory
     if (-not $directoryAcl.AreAccessRulesProtected) { throw 'FAIL: receipt directory ACL inheritance remains enabled.' }
     $immutableBytes = [Text.Encoding]::UTF8.GetBytes('immutable-receipt-payload')
     $immutableId = [guid]::NewGuid()
     $publishedReceipt = Publish-MBApplicationReceiptIndexReceipt -StoreRoot $root -ApplicationTransactionId $immutableId -ReceiptBytes $immutableBytes
     if (-not $publishedReceipt.Published -or -not (Test-Path -LiteralPath $publishedReceipt.ReceiptPath)) { throw 'FAIL: immutable receipt publication failed.' }
-    $publishedAcl = [IO.File]::GetAccessControl($publishedReceipt.ReceiptPath)
+    $publishedAcl = Get-Acl -LiteralPath $publishedReceipt.ReceiptPath
     if (-not $publishedAcl.AreAccessRulesProtected) { throw 'FAIL: published receipt ACL inheritance remains enabled.' }
     $allowedSids = @('S-1-5-18','S-1-5-32-544',[Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
     foreach ($rule in $publishedAcl.Access) {

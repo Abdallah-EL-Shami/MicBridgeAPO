@@ -57,31 +57,25 @@ function Set-MBApplicationReceiptIndexPrivateAcl {
     if ($null -eq $currentSid) { throw 'Could not determine current Windows identity for receipt index ACL.' }
     $systemSid = [Security.Principal.SecurityIdentifier]::new('S-1-5-18')
     $adminsSid = [Security.Principal.SecurityIdentifier]::new('S-1-5-32-544')
-    if ($Directory) {
-        $acl = [IO.Directory]::GetAccessControl($full)
-        $acl.SetAccessRuleProtection($true,$false)
-        $acl.Access | ForEach-Object { [void]$acl.RemoveAccessRuleAll($_) }
-        foreach ($sid in @($systemSid,$adminsSid,$currentSid)) {
-            $rule = [Security.AccessControl.FileSystemAccessRule]::new($sid,[Security.AccessControl.FileSystemRights]::FullControl,[Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [Security.AccessControl.InheritanceFlags]::ObjectInherit,[Security.AccessControl.PropagationFlags]::None,[Security.AccessControl.AccessControlType]::Allow)
-            [void]$acl.AddAccessRule($rule)
-        }
-        [IO.Directory]::SetAccessControl($full,$acl)
-        $verified = [IO.Directory]::GetAccessControl($full)
-    } else {
-        $acl = [IO.File]::GetAccessControl($full)
-        $acl.SetAccessRuleProtection($true,$false)
-        $acl.Access | ForEach-Object { [void]$acl.RemoveAccessRuleAll($_) }
-        foreach ($sid in @($systemSid,$adminsSid,$currentSid)) {
+    $acl = Get-Acl -LiteralPath $full -ErrorAction Stop
+    $acl.SetAccessRuleProtection($true,$false)
+    foreach ($entry in @($acl.Access)) { [void]$acl.RemoveAccessRuleAll($entry) }
+    foreach ($sid in @($systemSid,$adminsSid,$currentSid)) {
+        if ($Directory) {
+            $inheritance = [Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [Security.AccessControl.InheritanceFlags]::ObjectInherit
+            $rule = [Security.AccessControl.FileSystemAccessRule]::new($sid,[Security.AccessControl.FileSystemRights]::FullControl,$inheritance,[Security.AccessControl.PropagationFlags]::None,[Security.AccessControl.AccessControlType]::Allow)
+        } else {
             $rule = [Security.AccessControl.FileSystemAccessRule]::new($sid,[Security.AccessControl.FileSystemRights]::FullControl,[Security.AccessControl.AccessControlType]::Allow)
-            [void]$acl.AddAccessRule($rule)
         }
-        [IO.File]::SetAccessControl($full,$acl)
-        $verified = [IO.File]::GetAccessControl($full)
+        [void]$acl.AddAccessRule($rule)
     }
+    Set-Acl -LiteralPath $full -AclObject $acl -ErrorAction Stop
+    $verified = Get-Acl -LiteralPath $full -ErrorAction Stop
     if (-not $verified.AreAccessRulesProtected) { throw 'Application receipt index ACL inheritance could not be disabled.' }
     $allowed = @($systemSid.Value,$adminsSid.Value,$currentSid.Value)
     foreach ($entry in $verified.Access) {
-        if ($entry.AccessControlType -ne [Security.AccessControl.AccessControlType]::Allow -or $allowed -notcontains $entry.IdentityReference.Value) {
+        $entrySid = $entry.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value
+        if ($entry.AccessControlType -ne [Security.AccessControl.AccessControlType]::Allow -or $allowed -notcontains $entrySid) {
             throw 'Application receipt index ACL contains an unexpected principal or access rule.'
         }
     }
