@@ -18,6 +18,7 @@ function Test-MBApplicationComponentReceiptBinding {
     param(
         [Parameter(Mandatory)][string]$InstallRoot,
         [Parameter(Mandatory)][guid]$ExpectedInstallTransactionId,
+        [Parameter(Mandatory)][guid]$ExpectedReleaseId,
         [Parameter(Mandatory)][object]$Binding,
         [Parameter(Mandatory)][object[]]$InstalledFiles,
         [Parameter(Mandatory)][string[]]$TrustedSignerThumbprints,
@@ -27,6 +28,7 @@ function Test-MBApplicationComponentReceiptBinding {
     )
     $required=@('ManifestRelativePath','SignatureRelativePath','ComponentId','ReleaseId','ComponentTransactionId','ComponentVersion','ManifestSha256','SignatureSha256','SignerThumbprint','ProductVersion')
     if($ExpectedInstallTransactionId -eq [guid]::Empty) { throw 'Expected application install transaction ID must be a non-empty GUID.' }
+    if($ExpectedReleaseId -eq [guid]::Empty) { throw 'Expected application release ID must be a non-empty GUID.' }
     foreach($name in $required) {
         if($null -eq $Binding.PSObject.Properties[$name] -or [string]::IsNullOrWhiteSpace([string]$Binding.$name)) {
             throw ('Application component receipt binding is missing ' + $name + '.')
@@ -75,6 +77,7 @@ function Test-MBApplicationComponentReceiptBinding {
     try {
         if(-not $verified.ComponentManifestVerified -or -not $verified.ComponentFilesVerified) { throw 'Application component manifest or its files were not verified.' }
         if(-not [string]::Equals([string]$verified.InstallTransactionId,$ExpectedInstallTransactionId.ToString('D'),[StringComparison]::OrdinalIgnoreCase)) { throw 'Application component manifest InstallTransactionId does not match the signed release transaction.' }
+        if(-not [string]::Equals([string]$verified.ReleaseId,$ExpectedReleaseId.ToString('D'),[StringComparison]::OrdinalIgnoreCase)) { throw 'Application component manifest ReleaseId does not match the signed release envelope.' }
         $checks=@(
             @([string]$Binding.ReleaseId,[string]$verified.ReleaseId,'ReleaseId'),
             @([string]$Binding.ComponentTransactionId,[string]$verified.ComponentTransactionId,'ComponentTransactionId'),

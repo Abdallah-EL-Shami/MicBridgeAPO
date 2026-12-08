@@ -20,6 +20,7 @@ try {
         ProductId='MicBridgeAPO'
         ProductVersion='0.0.0-ci'
         InstallTransactionId=$manifestId.ToString('D')
+        ReleaseId=([guid]::NewGuid().ToString('D'))
         Files=@()
     }
     [IO.File]::WriteAllText($manifestFile,(ConvertTo-Json -InputObject ([pscustomobject]$manifest) -Depth 5 -Compress),[Text.UTF8Encoding]::new($false))
@@ -45,7 +46,7 @@ try {
     $componentManifest = [ordered]@{
         SchemaVersion=1; ProductId='MicBridgeAPO'; ComponentId='MicBridgeAPO.Application'
         ProductVersion='0.0.0-ci'; ComponentVersion='0.0.0-ci'
-        ReleaseId=[guid]::NewGuid().ToString('D'); ComponentTransactionId=[guid]::NewGuid().ToString('D')
+        ReleaseId=$manifest.ReleaseId; ComponentTransactionId=[guid]::NewGuid().ToString('D')
         InstallTransactionId=$manifestId.ToString('D')
         Files=@(@{RelativePath='MicBridgeUI.ps1';Sha256=(Get-FileHash -LiteralPath $payloadFile -Algorithm SHA256).Hash})
         ComRegistrations=@()
