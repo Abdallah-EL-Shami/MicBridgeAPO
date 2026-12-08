@@ -121,6 +121,232 @@ function Test-MBApplicationReceiptManifestBinding {
     }
 }
 
+function Test-MBApplicationReceiptComponentBinding {
+    param([string]$InstallRoot,[object]$Binding,[string]$SignerThumbprint,[string]$ProductVersion)
+    if ($null -eq $Binding) { throw 'Schema 2 application receipt requires a component binding.' }
+    $required = @('ManifestRelativePath','SignatureRelativePath','ComponentId','ReleaseId','ComponentTransactionId','ComponentVersion','ManifestSha256','SignatureSha256')
+    foreach ($name in $required) {
+        if ($null -eq $Binding.PSObject.Properties[$name] -or [string]::IsNullOrWhiteSpace([string]$Binding.$name)) { throw "Component binding is missing $name." }
+    }
+    if ([string]$Binding.ComponentId -cne 'MicBridgeAPO.Application') { throw 'Application receipt may bind only the application component.' }
+    foreach ($name in @('ManifestSha256','SignatureSha256')) { if ([string]$Binding.$name -notmatch '^[A-Fa-f0-9]{64}
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$ReceiptPath,
+        [Parameter(Mandatory)][string]$InstallRoot,
+        [Parameter(Mandatory)][string]$ProductVersion,
+        [Parameter(Mandatory)][string]$ReleaseManifestSha256,
+        [Parameter(Mandatory)][string]$SignerThumbprint,
+        [Parameter(Mandatory)][guid]$ReleaseManifestTransactionId,
+        [Parameter(Mandatory)][object[]]$InstalledFiles,
+        [object]$ComponentManifestBinding
+    )
+    Add-Type -AssemblyName System.Security -ErrorAction Stop
+    $rootItem = Get-Item -LiteralPath $InstallRoot -Force -ErrorAction Stop
+    if (-not $rootItem.PSIsContainer -or (($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+        throw 'Application install root must be a real directory, not a reparse point.'
+    }
+    $root = Get-MBApplicationReceiptCanonicalPath -Path $InstallRoot
+    $receiptFull = Get-MBApplicationReceiptCanonicalPath -Path $ReceiptPath
+    $expectedReceipt = Get-MBApplicationReceiptCanonicalPath -Path (Join-Path $root 'application-install.receipt')
+    if (-not $receiptFull.Equals($expectedReceipt,[StringComparison]::OrdinalIgnoreCase)) {
+        throw 'Application receipt must be stored as application-install.receipt inside the install root.'
+    }
+    if ($ReleaseManifestSha256 -notmatch '^[A-Fa-f0-9]{64}$' -or
+        $SignerThumbprint -notmatch '^[A-Fa-f0-9]{40}$' -or
+        $ReleaseManifestTransactionId -eq [guid]::Empty -or
+        [string]::IsNullOrWhiteSpace($ProductVersion)) {
+        throw 'Application receipt release identity is invalid.'
+    }
+    if (@($InstalledFiles).Count -lt 3) { throw 'Application receipt must cover payload, manifest, and signature.' }
+
+    $records = [Collections.Generic.List[object]]::new()
+    $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($record in $InstalledFiles) {
+        $verified = Get-MBApplicationReceiptVerifiedFile -InstallRoot $root -RelativePath ([string]$record.RelativePath) -ExpectedSha256 ([string]$record.Sha256)
+        if (-not $seen.Add($verified.RelativePath)) { throw "Duplicate application receipt file: $($verified.RelativePath)" }
+        $records.Add([pscustomobject]@{ RelativePath=$verified.RelativePath; Sha256=$verified.Sha256 })
+    }
+    $manifestRecords = @($records | Where-Object { $_.RelativePath -ceq 'install-manifest.json' })
+    $signatureRecords = @($records | Where-Object { $_.RelativePath -ceq 'install-manifest.p7s' })
+    if ($manifestRecords.Count -ne 1 -or $signatureRecords.Count -ne 1) {
+        throw 'Application receipt must explicitly cover install-manifest.json and install-manifest.p7s.'
+    }
+    if (-not $manifestRecords[0].Sha256.Equals($ReleaseManifestSha256,[StringComparison]::OrdinalIgnoreCase)) {
+        throw 'Application receipt manifest digest differs from the verified release manifest digest.'
+    }
+    [void](Test-MBApplicationReceiptManifestBinding -InstallRoot $root -ExpectedManifestSha256 $ReleaseManifestSha256 -ExpectedSignerThumbprint $SignerThumbprint -ExpectedProductVersion $ProductVersion -ExpectedTransactionId $ReleaseManifestTransactionId)
+    if ($null -ne $ComponentManifestBinding) {
+        [void](Test-MBApplicationReceiptComponentBinding -InstallRoot $root -Binding $ComponentManifestBinding -SignerThumbprint $SignerThumbprint -ProductVersion $ProductVersion)
+        $cm = ConvertTo-MBApplicationReceiptRelativePath -RelativePath ([string]$ComponentManifestBinding.ManifestRelativePath)
+        $cs = ConvertTo-MBApplicationReceiptRelativePath -RelativePath ([string]$ComponentManifestBinding.SignatureRelativePath)
+        if (-not $seen.Contains($cm) -or -not $seen.Contains($cs)) { throw 'Receipt must include component manifest and signature records.' }
+    }
+    if (Test-Path -LiteralPath $receiptFull) { throw 'Application receipt already exists; refusing to overwrite installation history.' }
+
+    $parent = Split-Path -Parent $receiptFull
+    $parentItem = Get-Item -LiteralPath $parent -Force -ErrorAction Stop
+    if (($parentItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'Application receipt parent cannot be a reparse point.' }
+    $payload = [ordered]@{
+        SchemaVersion=$(if ($null -ne $ComponentManifestBinding) { 2 } else { 1 })
+        ProductId='MicBridgeAPO'
+        ReceiptType='ApplicationInstallation'
+        ApplicationTransactionId=[guid]::NewGuid().ToString('D')
+        ReleaseManifestTransactionId=$ReleaseManifestTransactionId.ToString('D')
+        ProductVersion=$ProductVersion
+        ReleaseManifestSha256=$ReleaseManifestSha256.ToUpperInvariant()
+        SignerThumbprint=$SignerThumbprint.ToUpperInvariant()
+        InstallRoot=$root
+        CreatedUtc=[DateTime]::UtcNow.ToString('o')
+        InstalledFiles=@($records.ToArray())
+        ComponentManifestBinding=$(if ($null -ne $ComponentManifestBinding) { [pscustomobject]$ComponentManifestBinding } else { $null })
+    }
+    $plain = [Text.UTF8Encoding]::new($false).GetBytes((ConvertTo-Json -InputObject ([pscustomobject]$payload) -Depth 8 -Compress))
+    $entropy = Get-MBApplicationReceiptEntropy -ReceiptPath $receiptFull
+    $protected = $null
+    $temp = Join-Path $parent ('.application-install.' + [guid]::NewGuid().ToString('N') + '.tmp')
+    try {
+        $protected = [Security.Cryptography.ProtectedData]::Protect($plain,$entropy,[Security.Cryptography.DataProtectionScope]::LocalMachine)
+        $stream = [IO.FileStream]::new($temp,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+        try { $stream.Write($protected,0,$protected.Length); $stream.Flush($true) } finally { $stream.Dispose() }
+        Set-MBApplicationReceiptRestrictedAcl -Path $temp
+        [IO.File]::Move($temp,$receiptFull)
+    } finally {
+        [Array]::Clear($plain,0,$plain.Length)
+        if ($entropy) { [Array]::Clear($entropy,0,$entropy.Length) }
+        if ($protected) { [Array]::Clear($protected,0,$protected.Length) }
+        if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Force -ErrorAction SilentlyContinue }
+    }
+    [pscustomobject]@{
+        Created=$true
+        ReceiptPath=$receiptFull
+        ApplicationTransactionId=$payload.ApplicationTransactionId
+        ReleaseManifestTransactionId=$payload.ReleaseManifestTransactionId
+        ProductVersion=$ProductVersion
+        InstalledFileCount=$records.Count
+        ReceiptProtection='DPAPI-LocalMachine'
+        ApplicationFilesIntegrityVerified=$true
+        OwnershipProven=$false
+        ComOwnershipProven=$false
+        IsExecutionAuthorized=$false
+    }
+}
+
+function Test-MBApplicationInstallReceipt {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$ReceiptPath,
+        [Parameter(Mandatory)][string]$ExpectedInstallRoot,
+        [string]$ExpectedReleaseManifestSha256,
+        [string]$ExpectedSignerThumbprint,
+        [switch]$VerifyInstalledFiles
+    )
+    Add-Type -AssemblyName System.Security -ErrorAction Stop
+    $item = Get-Item -LiteralPath $ReceiptPath -Force -ErrorAction Stop
+    if ($item.PSIsContainer -or (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+        throw 'Application receipt must be a regular non-reparse-point file.'
+    }
+    $receiptFull = Get-MBApplicationReceiptCanonicalPath -Path $ReceiptPath
+    $root = Get-MBApplicationReceiptCanonicalPath -Path $ExpectedInstallRoot
+    $expectedReceipt = Get-MBApplicationReceiptCanonicalPath -Path (Join-Path $root 'application-install.receipt')
+    if (-not $receiptFull.Equals($expectedReceipt,[StringComparison]::OrdinalIgnoreCase)) {
+        throw 'Application receipt is not at the expected install-root location.'
+    }
+    $bytes = [IO.File]::ReadAllBytes($receiptFull)
+    $entropy = Get-MBApplicationReceiptEntropy -ReceiptPath $receiptFull
+    $plain = $null
+    try {
+        $plain = [Security.Cryptography.ProtectedData]::Unprotect($bytes,$entropy,[Security.Cryptography.DataProtectionScope]::LocalMachine)
+        $payload = [Text.Encoding]::UTF8.GetString($plain) | ConvertFrom-Json -ErrorAction Stop
+        $appId = [guid]::Empty
+        $manifestId = [guid]::Empty
+        if ([int]$payload.SchemaVersion -notin @(1,2) -or $payload.ProductId -ne 'MicBridgeAPO' -or
+            $payload.ReceiptType -ne 'ApplicationInstallation' -or
+            -not [guid]::TryParse([string]$payload.ApplicationTransactionId,[ref]$appId) -or $appId -eq [guid]::Empty -or
+            -not [guid]::TryParse([string]$payload.ReleaseManifestTransactionId,[ref]$manifestId) -or $manifestId -eq [guid]::Empty -or
+            [string]$payload.ReleaseManifestSha256 -notmatch '^[A-Fa-f0-9]{64}$' -or
+            [string]$payload.SignerThumbprint -notmatch '^[A-Fa-f0-9]{40}$' -or
+            [string]::IsNullOrWhiteSpace([string]$payload.ProductVersion)) {
+            throw 'Application receipt schema or release identity is invalid.'
+        }
+        $recordedRoot = Get-MBApplicationReceiptCanonicalPath -Path ([string]$payload.InstallRoot)
+        if (-not $recordedRoot.Equals($root,[StringComparison]::OrdinalIgnoreCase)) { throw 'Application receipt belongs to another install root.' }
+        if ($ExpectedReleaseManifestSha256 -and -not $ExpectedReleaseManifestSha256.Equals([string]$payload.ReleaseManifestSha256,[StringComparison]::OrdinalIgnoreCase)) {
+            throw 'Application receipt manifest digest mismatch.'
+        }
+        if ($ExpectedSignerThumbprint -and -not $ExpectedSignerThumbprint.Equals([string]$payload.SignerThumbprint,[StringComparison]::OrdinalIgnoreCase)) {
+            throw 'Application receipt signer mismatch.'
+        }
+        $records = [Collections.Generic.List[object]]::new()
+        $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        foreach ($record in @($payload.InstalledFiles)) {
+            $relative = ConvertTo-MBApplicationReceiptRelativePath -RelativePath ([string]$record.RelativePath)
+            if (-not $seen.Add($relative)) { throw "Duplicate application receipt file: $relative" }
+            $verified = Get-MBApplicationReceiptVerifiedFile -InstallRoot $root -RelativePath $relative -ExpectedSha256 ([string]$record.Sha256)
+            if ($VerifyInstalledFiles -or $relative -ceq 'install-manifest.json' -or $relative -ceq 'install-manifest.p7s') {
+                $records.Add([pscustomobject]@{ RelativePath=$relative; Sha256=$verified.Sha256 })
+            } else {
+                $records.Add([pscustomobject]@{ RelativePath=$relative; Sha256=([string]$record.Sha256).ToUpperInvariant() })
+            }
+        }
+        if (-not $seen.Contains('install-manifest.json') -or -not $seen.Contains('install-manifest.p7s')) {
+            throw 'Application receipt does not cover the release manifest and signature.'
+        }
+        $manifestRecord = @($payload.InstalledFiles | Where-Object { ([string]$_.RelativePath).Replace('\','/') -ceq 'install-manifest.json' })
+        if ($manifestRecord.Count -ne 1 -or -not ([string]$manifestRecord[0].Sha256).Equals([string]$payload.ReleaseManifestSha256,[StringComparison]::OrdinalIgnoreCase)) {
+            throw 'Application receipt manifest digest is inconsistent.'
+        }
+        [void](Test-MBApplicationReceiptManifestBinding -InstallRoot $root -ExpectedManifestSha256 ([string]$payload.ReleaseManifestSha256) -ExpectedSignerThumbprint ([string]$payload.SignerThumbprint) -ExpectedProductVersion ([string]$payload.ProductVersion) -ExpectedTransactionId $manifestId)
+        if ([int]$payload.SchemaVersion -eq 2) {
+            [void](Test-MBApplicationReceiptComponentBinding -InstallRoot $root -Binding $payload.ComponentManifestBinding -SignerThumbprint ([string]$payload.SignerThumbprint) -ProductVersion ([string]$payload.ProductVersion))
+            $cm = ConvertTo-MBApplicationReceiptRelativePath -RelativePath ([string]$payload.ComponentManifestBinding.ManifestRelativePath)
+            $cs = ConvertTo-MBApplicationReceiptRelativePath -RelativePath ([string]$payload.ComponentManifestBinding.SignatureRelativePath)
+            if (-not $seen.Contains($cm) -or -not $seen.Contains($cs)) { throw 'Schema 2 receipt does not cover its component manifest and signature.' }
+        } elseif ($null -ne $payload.ComponentManifestBinding) { throw 'Schema 1 receipt cannot contain a component binding.' }
+        [pscustomobject]@{
+            IsReadOnly=$true
+            ReceiptIntegrityVerified=$true
+            MachineBound=$true
+            InstalledFilesVerified=[bool]$VerifyInstalledFiles
+            ApplicationFilesIntegrityVerified=$true
+            ApplicationTransactionId=$appId.ToString('D')
+            ReleaseManifestTransactionId=$manifestId.ToString('D')
+            ProductVersion=[string]$payload.ProductVersion
+            ReleaseManifestSha256=[string]$payload.ReleaseManifestSha256
+            SignerThumbprint=[string]$payload.SignerThumbprint
+            InstallRoot=$root
+            InstalledFiles=@($records.ToArray())
+            OwnershipProven=$false
+            ComOwnershipProven=$false
+            IsExecutionAuthorized=$false
+        }
+    } finally {
+        [Array]::Clear($bytes,0,$bytes.Length)
+        if ($entropy) { [Array]::Clear($entropy,0,$entropy.Length) }
+        if ($plain) { [Array]::Clear($plain,0,$plain.Length) }
+    }
+}
+
+Export-ModuleMember -Function New-MBApplicationInstallReceipt,Test-MBApplicationInstallReceipt
+) { throw "Invalid component $name." } }
+    foreach ($name in @('ReleaseId','ComponentTransactionId')) { $id=[guid]::Empty; if (-not [guid]::TryParse([string]$Binding.$name,[ref]$id) -or $id -eq [guid]::Empty) { throw "Invalid component $name." } }
+    $manifestRelative = ConvertTo-MBApplicationReceiptRelativePath -RelativePath ([string]$Binding.ManifestRelativePath)
+    $signatureRelative = ConvertTo-MBApplicationReceiptRelativePath -RelativePath ([string]$Binding.SignatureRelativePath)
+    $manifestFile = Get-MBApplicationReceiptVerifiedFile -InstallRoot $InstallRoot -RelativePath $manifestRelative -ExpectedSha256 ([string]$Binding.ManifestSha256)
+    $signatureFile = Get-MBApplicationReceiptVerifiedFile -InstallRoot $InstallRoot -RelativePath $signatureRelative -ExpectedSha256 ([string]$Binding.SignatureSha256)
+    Import-Module (Join-Path $PSScriptRoot 'MicBridge.ComponentManifest.psm1') -Force -ErrorAction Stop
+    $verified = Test-MBComponentManifest -ManifestPath $manifestFile.Path -SignaturePath $signatureFile.Path -InstallDirectory $InstallRoot -TrustedSignerThumbprints @($SignerThumbprint) -ExpectedComponentId 'MicBridgeAPO.Application'
+    if (-not $verified.ComponentManifestVerified -or -not $verified.ComponentFilesVerified -or
+        -not $verified.ReleaseId.Equals([string]$Binding.ReleaseId,[StringComparison]::OrdinalIgnoreCase) -or
+        -not $verified.ComponentTransactionId.Equals([string]$Binding.ComponentTransactionId,[StringComparison]::OrdinalIgnoreCase) -or
+        -not $verified.ComponentVersion.Equals([string]$Binding.ComponentVersion,[StringComparison]::Ordinal) -or
+        -not $verified.ProductVersion.Equals($ProductVersion,[StringComparison]::Ordinal) -or
+        -not $verified.ManifestSha256.Equals([string]$Binding.ManifestSha256,[StringComparison]::OrdinalIgnoreCase) -or
+        -not $verified.SignatureSha256.Equals([string]$Binding.SignatureSha256,[StringComparison]::OrdinalIgnoreCase)) {
+        throw 'Signed component manifest does not match the application receipt binding.'
+    }
+    return $true
+}
 function New-MBApplicationInstallReceipt {
     [CmdletBinding()]
     param(
