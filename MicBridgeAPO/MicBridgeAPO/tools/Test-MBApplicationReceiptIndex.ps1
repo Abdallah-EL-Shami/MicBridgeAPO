@@ -140,6 +140,28 @@ $held.Dispose()
     $second = Write-MBApplicationReceiptIndexPointer -StoreRoot $root -Payload $next
     if (-not $second.Published -or $second.Generation -ne 2) { throw 'FAIL: atomic pointer advancement failed after recovery-artifact cleanup.' }
 
+    $active = Get-MBApplicationReceiptIndexActiveReceipt -StoreRoot $root
+    if (-not $active.Found -or $active.ApplicationTransactionId -ne $transaction.ToString('D') -or
+        $active.Generation -ne 2 -or -not $active.ReceiptSemanticVerificationRequired -or
+        $active.OwnershipProven -or $active.IsExecutionAuthorized -or
+        [Text.Encoding]::UTF8.GetString($active.ReceiptBytes) -ne 'synthetic-verified-receipt-v1') {
+        throw 'FAIL: active receipt resolver did not return the authenticated receipt with semantic verification still required.'
+    }
+    [Array]::Clear($active.ReceiptBytes,0,$active.ReceiptBytes.Length)
+
+    $selectedReceiptBytes = [IO.File]::ReadAllBytes($receiptPath)
+    try {
+        $selectedReceiptBytes[0] = [byte]($selectedReceiptBytes[0] -bxor 0x01)
+        [IO.File]::WriteAllBytes($receiptPath,$selectedReceiptBytes)
+    } finally { [Array]::Clear($selectedReceiptBytes,0,$selectedReceiptBytes.Length) }
+    $receiptTamperRejected = $false
+    try { Get-MBApplicationReceiptIndexActiveReceipt -StoreRoot $root | Out-Null }
+    catch { $receiptTamperRejected = $_.Exception.Message -match 'digest does not match' }
+    if (-not $receiptTamperRejected) { throw 'FAIL: active receipt resolver accepted receipt bytes that differ from the authenticated digest.' }
+    [IO.File]::WriteAllBytes($receiptPath,[Text.Encoding]::UTF8.GetBytes('synthetic-verified-receipt-v1'))
+    $restoredHash = (Get-FileHash -LiteralPath $receiptPath -Algorithm SHA256).Hash
+    if ($restoredHash -ne $hash) { throw 'FAIL: active receipt test fixture could not be restored exactly.' }
+
     $tampered = [IO.File]::ReadAllBytes($pointerPath)
     $tampered[0] = [byte]($tampered[0] -bxor 0xFF)
     [IO.File]::WriteAllBytes($pointerPath,$tampered)

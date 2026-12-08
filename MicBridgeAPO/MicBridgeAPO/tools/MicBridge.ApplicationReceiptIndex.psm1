@@ -308,4 +308,67 @@ function Write-MBApplicationReceiptIndexPointer {
     }
 }
 
+
+function Get-MBApplicationReceiptIndexActiveReceipt {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$StoreRoot)
+
+    $root = Assert-MBApplicationReceiptIndexStoreRoot -StoreRoot $StoreRoot
+    $pointerPath = Join-Path $root 'active.pointer'
+    if (-not (Test-Path -LiteralPath $pointerPath -PathType Leaf)) {
+        throw 'No authenticated active application receipt pointer exists; no receipt can be selected.'
+    }
+    [void](Assert-MBApplicationReceiptIndexPath -Path $pointerPath)
+    $recoveryArtifacts = @(Get-ChildItem -LiteralPath $root -Force -File -ErrorAction Stop |
+        Where-Object { $_.Name -match '^\\.active\\.pointer\\..+\\.(tmp|bak)Set-MBApplicationReceiptIndexPrivateAcl,Get-MBApplicationReceiptIndexCanonicalPath,ConvertTo-MBApplicationReceiptIndexRelativePath,New-MBApplicationReceiptIndexPointerPayload,Protect-MBApplicationReceiptIndexPointer,Unprotect-MBApplicationReceiptIndexPointer,Publish-MBApplicationReceiptIndexReceipt,Write-MBApplicationReceiptIndexPointer,Get-MBApplicationReceiptIndexActiveReceipt
+ })
+    if ($recoveryArtifacts.Count -gt 0) {
+        throw 'Application receipt selection is blocked by orphaned pointer recovery artifacts.'
+    }
+
+    $protected = [IO.File]::ReadAllBytes($pointerPath)
+    $payload = $null
+    try {
+        $payload = Unprotect-MBApplicationReceiptIndexPointer -ProtectedBytes $protected -PointerPath $pointerPath
+    } finally {
+        [Array]::Clear($protected,0,$protected.Length)
+    }
+
+    $relative = ConvertTo-MBApplicationReceiptIndexRelativePath -RelativePath ([string]$payload.ReceiptRelativePath)
+    $expectedRelative = ([guid]$payload.ApplicationTransactionId).ToString('D') + '/receipt.bin'
+    if (-not $relative.Equals($expectedRelative,[StringComparison]::OrdinalIgnoreCase)) {
+        throw 'Authenticated application receipt pointer path does not match its transaction identity.'
+    }
+    $receiptPath = Join-Path $root ($relative.Replace('/',[IO.Path]::DirectorySeparatorChar))
+    $receiptPath = Assert-MBApplicationReceiptIndexPath -Path $receiptPath
+    $rootPrefix = $root.TrimEnd([IO.Path]::DirectorySeparatorChar,[IO.Path]::AltDirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+    if (-not $receiptPath.StartsWith($rootPrefix,[StringComparison]::OrdinalIgnoreCase) -or
+        -not (Test-Path -LiteralPath $receiptPath -PathType Leaf)) {
+        throw 'Active application receipt path is missing or escapes the dedicated receipt store.'
+    }
+
+    $receiptBytes = [IO.File]::ReadAllBytes($receiptPath)
+    try {
+        $actualHash = Get-MBApplicationReceiptIndexSha256 -Bytes $receiptBytes
+        if (-not [string]::Equals($actualHash,[string]$payload.ReceiptSha256,[StringComparison]::OrdinalIgnoreCase)) {
+            throw 'Active application receipt digest does not match its authenticated pointer.'
+        }
+        return [pscustomobject]@{
+            Found=$true
+            ReceiptPath=$receiptPath
+            ReceiptBytes=$receiptBytes
+            ReceiptSha256=$actualHash
+            ApplicationTransactionId=[string]$payload.ApplicationTransactionId
+            ReleaseId=[string]$payload.ReleaseId
+            Generation=[long]$payload.Generation
+            ReceiptSemanticVerificationRequired=$true
+            OwnershipProven=$false
+            IsExecutionAuthorized=$false
+        }
+    } catch {
+        [Array]::Clear($receiptBytes,0,$receiptBytes.Length)
+        throw
+    }
+}
+
 Export-ModuleMember -Function Set-MBApplicationReceiptIndexPrivateAcl,Get-MBApplicationReceiptIndexCanonicalPath,ConvertTo-MBApplicationReceiptIndexRelativePath,New-MBApplicationReceiptIndexPointerPayload,Protect-MBApplicationReceiptIndexPointer,Unprotect-MBApplicationReceiptIndexPointer,Publish-MBApplicationReceiptIndexReceipt,Write-MBApplicationReceiptIndexPointer
