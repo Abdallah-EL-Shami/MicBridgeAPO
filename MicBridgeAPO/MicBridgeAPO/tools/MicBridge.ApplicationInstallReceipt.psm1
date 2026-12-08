@@ -130,7 +130,8 @@ function New-MBApplicationInstallReceipt {
         [Parameter(Mandatory)][string]$ReleaseManifestSha256,
         [Parameter(Mandatory)][string]$SignerThumbprint,
         [Parameter(Mandatory)][guid]$ReleaseManifestTransactionId,
-        [Parameter(Mandatory)][object[]]$InstalledFiles
+        [Parameter(Mandatory)][object[]]$InstalledFiles,
+        [object]$ComponentManifestBinding
     )
     Add-Type -AssemblyName System.Security -ErrorAction Stop
     $rootItem = Get-Item -LiteralPath $InstallRoot -Force -ErrorAction Stop
@@ -167,13 +168,40 @@ function New-MBApplicationInstallReceipt {
         throw 'Application receipt manifest digest differs from the verified release manifest digest.'
     }
     [void](Test-MBApplicationReceiptManifestBinding -InstallRoot $root -ExpectedManifestSha256 $ReleaseManifestSha256 -ExpectedSignerThumbprint $SignerThumbprint -ExpectedProductVersion $ProductVersion -ExpectedTransactionId $ReleaseManifestTransactionId)
+    $schemaVersion=1
+    $componentBindingPayload=$null
+    if($PSBoundParameters.ContainsKey('ComponentManifestBinding')) {
+        $bindingModule=Join-Path $PSScriptRoot 'MicBridge.ApplicationComponentReceiptBinding.psm1'
+        if(-not (Test-Path -LiteralPath $bindingModule -PathType Leaf)) { throw 'Application component receipt binding verifier is missing.' }
+        Import-Module -Name $bindingModule -Force -ErrorAction Stop
+        $componentVerification=$null
+        try {
+            $componentVerification=Test-MBApplicationComponentReceiptBinding -InstallRoot $root -ExpectedInstallTransactionId $ReleaseManifestTransactionId -Binding $ComponentManifestBinding -InstalledFiles @($records.ToArray()) -TrustedSignerThumbprints @($SignerThumbprint) -PinFiles
+            if(-not $componentVerification.ComponentManifestVerified -or -not $componentVerification.ComponentFilesVerified -or -not $componentVerification.ComponentFilesPinned -or $componentVerification.ComponentId -cne 'MicBridgeAPO.Application' -or $componentVerification.OwnershipProven -or $componentVerification.ComOwnershipProven -or $componentVerification.IsExecutionAuthorized) { throw 'Application component manifest binding returned an invalid verification or capability result.' }
+            $componentBindingPayload=[ordered]@{
+                ManifestRelativePath=[string]$ComponentManifestBinding.ManifestRelativePath
+                SignatureRelativePath=[string]$ComponentManifestBinding.SignatureRelativePath
+                ComponentId=[string]$componentVerification.ComponentId
+                ReleaseId=[string]$componentVerification.ReleaseId
+                ComponentTransactionId=[string]$componentVerification.ComponentTransactionId
+                ComponentVersion=[string]$componentVerification.ComponentVersion
+                ProductVersion=[string]$ProductVersion
+                ManifestSha256=[string]$componentVerification.ManifestSha256
+                SignatureSha256=[string]$componentVerification.SignatureSha256
+                SignerThumbprint=[string]$componentVerification.SignerThumbprint
+            }
+            $schemaVersion=2
+        } finally {
+            if($null -ne $componentVerification) { Close-MBApplicationComponentReceiptBinding -Verification $componentVerification }
+        }
+    }
     if (Test-Path -LiteralPath $receiptFull) { throw 'Application receipt already exists; refusing to overwrite installation history.' }
 
     $parent = Split-Path -Parent $receiptFull
     $parentItem = Get-Item -LiteralPath $parent -Force -ErrorAction Stop
     if (($parentItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'Application receipt parent cannot be a reparse point.' }
     $payload = [ordered]@{
-        SchemaVersion=1
+        SchemaVersion=$schemaVersion
         ProductId='MicBridgeAPO'
         ReceiptType='ApplicationInstallation'
         ApplicationTransactionId=[guid]::NewGuid().ToString('D')
@@ -185,6 +213,7 @@ function New-MBApplicationInstallReceipt {
         CreatedUtc=[DateTime]::UtcNow.ToString('o')
         InstalledFiles=@($records.ToArray())
     }
+    if($schemaVersion -eq 2) { $payload.ComponentManifestBinding=$componentBindingPayload }
     $plain = [Text.UTF8Encoding]::new($false).GetBytes((ConvertTo-Json -InputObject ([pscustomobject]$payload) -Depth 8 -Compress))
     $entropy = Get-MBApplicationReceiptEntropy -ReceiptPath $receiptFull
     $protected = $null
@@ -208,6 +237,8 @@ function New-MBApplicationInstallReceipt {
         ReleaseManifestTransactionId=$payload.ReleaseManifestTransactionId
         ProductVersion=$ProductVersion
         InstalledFileCount=$records.Count
+        SchemaVersion=$schemaVersion
+        ComponentManifestBindingVerified=($schemaVersion -eq 2)
         ReceiptProtection='DPAPI-LocalMachine'
         ApplicationFilesIntegrityVerified=$true
         OwnershipProven=$false
@@ -239,12 +270,15 @@ function Test-MBApplicationInstallReceipt {
     $bytes = [IO.File]::ReadAllBytes($receiptFull)
     $entropy = Get-MBApplicationReceiptEntropy -ReceiptPath $receiptFull
     $plain = $null
+    $componentBindingVerification=$null
     try {
         $plain = [Security.Cryptography.ProtectedData]::Unprotect($bytes,$entropy,[Security.Cryptography.DataProtectionScope]::LocalMachine)
         $payload = [Text.Encoding]::UTF8.GetString($plain) | ConvertFrom-Json -ErrorAction Stop
         $appId = [guid]::Empty
         $manifestId = [guid]::Empty
-        if ([int]$payload.SchemaVersion -ne 1 -or $payload.ProductId -ne 'MicBridgeAPO' -or
+        $schemaVersion=[int]$payload.SchemaVersion
+        $hasComponentBinding=($null -ne $payload.PSObject.Properties['ComponentManifestBinding'])
+        if (($schemaVersion -notin @(1,2)) -or ($schemaVersion -eq 1 -and $hasComponentBinding) -or ($schemaVersion -eq 2 -and -not $hasComponentBinding) -or $payload.ProductId -ne 'MicBridgeAPO' -or
             $payload.ReceiptType -ne 'ApplicationInstallation' -or
             -not [guid]::TryParse([string]$payload.ApplicationTransactionId,[ref]$appId) -or $appId -eq [guid]::Empty -or
             -not [guid]::TryParse([string]$payload.ReleaseManifestTransactionId,[ref]$manifestId) -or $manifestId -eq [guid]::Empty -or
@@ -281,9 +315,20 @@ function Test-MBApplicationInstallReceipt {
             throw 'Application receipt manifest digest is inconsistent.'
         }
         [void](Test-MBApplicationReceiptManifestBinding -InstallRoot $root -ExpectedManifestSha256 ([string]$payload.ReleaseManifestSha256) -ExpectedSignerThumbprint ([string]$payload.SignerThumbprint) -ExpectedProductVersion ([string]$payload.ProductVersion) -ExpectedTransactionId $manifestId)
+        $componentBindingVerified=$false
+        if($schemaVersion -eq 2) {
+            $bindingModule=Join-Path $PSScriptRoot 'MicBridge.ApplicationComponentReceiptBinding.psm1'
+            if(-not (Test-Path -LiteralPath $bindingModule -PathType Leaf)) { throw 'Application component receipt binding verifier is missing.' }
+            Import-Module -Name $bindingModule -Force -ErrorAction Stop
+            $componentBindingVerification=Test-MBApplicationComponentReceiptBinding -InstallRoot $root -ExpectedInstallTransactionId $manifestId -Binding $payload.ComponentManifestBinding -InstalledFiles @($records.ToArray()) -TrustedSignerThumbprints @([string]$payload.SignerThumbprint) -PinFiles
+            if(-not $componentBindingVerification.ComponentManifestVerified -or -not $componentBindingVerification.ComponentFilesVerified -or -not $componentBindingVerification.ComponentFilesPinned -or $componentBindingVerification.ComponentId -cne 'MicBridgeAPO.Application' -or $componentBindingVerification.OwnershipProven -or $componentBindingVerification.ComOwnershipProven -or $componentBindingVerification.IsExecutionAuthorized) { throw 'Application component receipt binding failed independent verification.' }
+            $componentBindingVerified=$true
+        }
         [pscustomobject]@{
             IsReadOnly=$true
             ReceiptIntegrityVerified=$true
+            SchemaVersion=$schemaVersion
+            ComponentManifestBindingVerified=$componentBindingVerified
             MachineBound=$true
             InstalledFilesVerified=[bool]$VerifyInstalledFiles
             ApplicationFilesIntegrityVerified=$true
@@ -299,6 +344,7 @@ function Test-MBApplicationInstallReceipt {
             IsExecutionAuthorized=$false
         }
     } finally {
+        if($null -ne $componentBindingVerification) { Close-MBApplicationComponentReceiptBinding -Verification $componentBindingVerification }
         [Array]::Clear($bytes,0,$bytes.Length)
         if ($entropy) { [Array]::Clear($entropy,0,$entropy.Length) }
         if ($plain) { [Array]::Clear($plain,0,$plain.Length) }

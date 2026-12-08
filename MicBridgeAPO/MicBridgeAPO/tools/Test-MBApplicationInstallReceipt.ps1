@@ -40,9 +40,36 @@ try {
         @{RelativePath='install-manifest.json';Sha256=(Get-FileHash -LiteralPath $manifestFile -Algorithm SHA256).Hash},
         @{RelativePath='install-manifest.p7s';Sha256=(Get-FileHash -LiteralPath $signatureFile -Algorithm SHA256).Hash}
     )
+    $componentManifestFile = Join-Path $root 'application.component.json'
+    $componentSignatureFile = Join-Path $root 'application.component.p7s'
+    $componentManifest = [ordered]@{
+        SchemaVersion=1; ProductId='MicBridgeAPO'; ComponentId='MicBridgeAPO.Application'
+        ProductVersion='0.0.0-ci'; ComponentVersion='0.0.0-ci'
+        ReleaseId=[guid]::NewGuid().ToString('D'); ComponentTransactionId=[guid]::NewGuid().ToString('D')
+        InstallTransactionId=$manifestId.ToString('D')
+        Files=@(@{RelativePath='MicBridgeUI.ps1';Sha256=(Get-FileHash -LiteralPath $payloadFile -Algorithm SHA256).Hash})
+        ComRegistrations=@()
+    }
+    $componentBytes = [Text.UTF8Encoding]::new($false).GetBytes((ConvertTo-Json -InputObject ([pscustomobject]$componentManifest) -Depth 8 -Compress))
+    [IO.File]::WriteAllBytes($componentManifestFile,$componentBytes)
+    $componentCms = [Security.Cryptography.Pkcs.SignedCms]::new([Security.Cryptography.Pkcs.ContentInfo]::new($componentBytes),$false)
+    $componentSigner = [Security.Cryptography.Pkcs.CmsSigner]::new([Security.Cryptography.Pkcs.SubjectIdentifierType]::IssuerAndSerialNumber,$testCertificate)
+    $componentSigner.IncludeOption = [Security.Cryptography.X509Certificates.X509IncludeOption]::EndCertOnly
+    $componentCms.ComputeSignature($componentSigner)
+    [IO.File]::WriteAllBytes($componentSignatureFile,$componentCms.Encode())
+    [Array]::Clear($componentBytes,0,$componentBytes.Length)
+    $files += @{RelativePath='application.component.json';Sha256=(Get-FileHash -LiteralPath $componentManifestFile -Algorithm SHA256).Hash}
+    $files += @{RelativePath='application.component.p7s';Sha256=(Get-FileHash -LiteralPath $componentSignatureFile -Algorithm SHA256).Hash}
+    $componentBinding = [pscustomobject]@{
+        ManifestRelativePath='application.component.json'; SignatureRelativePath='application.component.p7s'
+        ComponentId='MicBridgeAPO.Application'; ReleaseId=$componentManifest.ReleaseId
+        ComponentTransactionId=$componentManifest.ComponentTransactionId; ComponentVersion=$componentManifest.ComponentVersion
+        ProductVersion='0.0.0-ci'; ManifestSha256=$files[-2].Sha256; SignatureSha256=$files[-1].Sha256
+        SignerThumbprint=$signerThumbprint
+    }
     $manifestHash = [string]$files[1].Sha256
-    $created = New-MBApplicationInstallReceipt -ReceiptPath $receiptFile -InstallRoot $root -ProductVersion '0.0.0-ci' -ReleaseManifestSha256 $manifestHash -SignerThumbprint $signerThumbprint -ReleaseManifestTransactionId $manifestId -InstalledFiles $files
-    if (-not $created.Created -or $created.OwnershipProven -or $created.ComOwnershipProven -or $created.IsExecutionAuthorized) {
+    $created = New-MBApplicationInstallReceipt -ReceiptPath $receiptFile -InstallRoot $root -ProductVersion '0.0.0-ci' -ReleaseManifestSha256 $manifestHash -SignerThumbprint $signerThumbprint -ReleaseManifestTransactionId $manifestId -InstalledFiles $files -ComponentManifestBinding $componentBinding
+    if (-not $created.Created -or $created.SchemaVersion -ne 2 -or -not $created.ComponentManifestBindingVerified -or $created.OwnershipProven -or $created.ComOwnershipProven -or $created.IsExecutionAuthorized) {
         throw 'FAIL: application receipt creation returned unsafe ownership or execution claims.'
     }
 
@@ -58,9 +85,26 @@ try {
     } catch { $wrongManifestHashRejected = $_.Exception.Message -match 'manifest digest differs' }
     if (-not $wrongManifestHashRejected) { throw 'FAIL: application receipt accepted a manifest digest that differs from the installed signed manifest.' }
     $verified = Test-MBApplicationInstallReceipt -ReceiptPath $receiptFile -ExpectedInstallRoot $root -ExpectedReleaseManifestSha256 $manifestHash -ExpectedSignerThumbprint $signerThumbprint -VerifyInstalledFiles
-    if (-not $verified.ReceiptIntegrityVerified -or -not $verified.MachineBound -or -not $verified.InstalledFilesVerified -or $verified.InstalledFiles.Count -ne 3) {
+    if (-not $verified.ReceiptIntegrityVerified -or -not $verified.MachineBound -or $verified.SchemaVersion -ne 2 -or -not $verified.ComponentManifestBindingVerified -or -not $verified.InstalledFilesVerified -or $verified.InstalledFiles.Count -ne 5) {
         throw 'FAIL: application receipt did not verify all signed payload records.'
     }
+    $legacyRoot = Join-Path $root 'legacy-schema1'
+    [void](New-Item -ItemType Directory -Path $legacyRoot -Force)
+    Copy-Item -LiteralPath $payloadFile -Destination (Join-Path $legacyRoot 'MicBridgeUI.ps1')
+    Copy-Item -LiteralPath $manifestFile -Destination (Join-Path $legacyRoot 'install-manifest.json')
+    Copy-Item -LiteralPath $signatureFile -Destination (Join-Path $legacyRoot 'install-manifest.p7s')
+    $legacyReceipt = Join-Path $legacyRoot 'application-install.receipt'
+    $legacyFiles = @(
+        @{RelativePath='MicBridgeUI.ps1';Sha256=(Get-FileHash -LiteralPath (Join-Path $legacyRoot 'MicBridgeUI.ps1') -Algorithm SHA256).Hash},
+        @{RelativePath='install-manifest.json';Sha256=(Get-FileHash -LiteralPath (Join-Path $legacyRoot 'install-manifest.json') -Algorithm SHA256).Hash},
+        @{RelativePath='install-manifest.p7s';Sha256=(Get-FileHash -LiteralPath (Join-Path $legacyRoot 'install-manifest.p7s') -Algorithm SHA256).Hash}
+    )
+    $legacyCreated = New-MBApplicationInstallReceipt -ReceiptPath $legacyReceipt -InstallRoot $legacyRoot -ProductVersion '0.0.0-ci' -ReleaseManifestSha256 $manifestHash -SignerThumbprint $signerThumbprint -ReleaseManifestTransactionId $manifestId -InstalledFiles $legacyFiles
+    $legacyVerified = Test-MBApplicationInstallReceipt -ReceiptPath $legacyReceipt -ExpectedInstallRoot $legacyRoot -VerifyInstalledFiles
+    if(-not $legacyCreated.Created -or $legacyCreated.SchemaVersion -ne 1 -or $legacyCreated.ComponentManifestBindingVerified -or -not $legacyVerified.ReceiptIntegrityVerified -or $legacyVerified.SchemaVersion -ne 1 -or $legacyVerified.ComponentManifestBindingVerified) {
+        throw 'FAIL: legacy Schema 1 application receipt compatibility regressed.'
+    }
+
     $overwriteRejected = $false
     try { New-MBApplicationInstallReceipt -ReceiptPath $receiptFile -InstallRoot $root -ProductVersion '0.0.0-ci' -ReleaseManifestSha256 $manifestHash -SignerThumbprint $signerThumbprint -ReleaseManifestTransactionId $manifestId -InstalledFiles $files | Out-Null }
     catch { $overwriteRejected = $_.Exception.Message -match 'already exists' }
