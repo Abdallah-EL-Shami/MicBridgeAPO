@@ -97,6 +97,23 @@ $held.Dispose()
         if (-not $child.HasExited) { $child.Kill(); [void]$child.WaitForExit(5000) }
         $child.Dispose()
     }
+
+    # A pre-existing symbolic link at the lock path must never be followed.
+    Remove-Item -LiteralPath $lockPath -Force -ErrorAction Stop
+    $lockTarget = Join-Path $root 'lock-target.bin'
+    [IO.File]::WriteAllText($lockTarget,'lock-target')
+    $linkRejected = $false
+    try {
+        New-Item -ItemType SymbolicLink -Path $lockPath -Target $lockTarget -ErrorAction Stop | Out-Null
+        try { Write-MBApplicationReceiptIndexPointer -StoreRoot $root -Payload $next -LockTimeoutSeconds 1 | Out-Null }
+        catch { $linkRejected = $_.Exception.Message -match 'reparse point' }
+    } catch {
+        throw "FAIL: could not create the symbolic-link fixture required for the lock-path safety test: $($_.Exception.Message)"
+    } finally {
+        if (Test-Path -LiteralPath $lockPath) { Remove-Item -LiteralPath $lockPath -Force -ErrorAction SilentlyContinue }
+    }
+    if (-not $linkRejected) { throw 'FAIL: symbolic link at the writer lock path was not rejected.' }
+
     $orphanTemp = Join-Path $root '.active.pointer.crash-recovery.tmp'
     $orphanBackup = Join-Path $root '.active.pointer.crash-recovery.bak'
     [IO.File]::WriteAllText($orphanTemp,'staged-but-uncommitted')
@@ -116,10 +133,20 @@ $held.Dispose()
     $tampered[0] = [byte]($tampered[0] -bxor 0xFF)
     [IO.File]::WriteAllBytes($pointerPath,$tampered)
     [Array]::Clear($tampered,0,$tampered.Length)
+    $tamperBefore = [IO.File]::ReadAllBytes($pointerPath)
     $tamperRejected = $false
     try { Write-MBApplicationReceiptIndexPointer -StoreRoot $root -Payload $next | Out-Null }
     catch { $tamperRejected = $true }
-    if (-not $tamperRejected) { throw 'FAIL: tampered active pointer was accepted.' }
+    $tamperAfter = [IO.File]::ReadAllBytes($pointerPath)
+    try {
+        if (-not $tamperRejected) { throw 'FAIL: tampered active pointer was accepted.' }
+        if ([Convert]::ToBase64String($tamperBefore) -cne [Convert]::ToBase64String($tamperAfter)) {
+            throw 'FAIL: rejected tampered pointer was modified by the writer.'
+        }
+    } finally {
+        [Array]::Clear($tamperBefore,0,$tamperBefore.Length)
+        [Array]::Clear($tamperAfter,0,$tamperAfter.Length)
+    }
 
     $identityMismatchRejected = $false
     $mismatchedPayload = [pscustomobject]@{
