@@ -15,6 +15,25 @@ try {
     $request.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension]::new($oids,$true))
     $cert=$request.CreateSelfSigned([DateTimeOffset]::UtcNow.AddMinutes(-2),[DateTimeOffset]::UtcNow.AddHours(1))
     $payload=Join-Path $root 'app.bin'; [IO.File]::WriteAllBytes($payload,[byte[]](1,2,3,4))
+    # Coexistence fixture: a previously installed APO DLL, APO receipts,
+    # transaction journal, and legacy application receipt are outside the
+    # application component manifest and must remain untouched.
+    $legacyData=Join-Path ([IO.Path]::GetTempPath()) ('MicBridgeLegacyData-' + [guid]::NewGuid().ToString('N'))
+    [void](New-Item -ItemType Directory -Path $legacyData)
+    $legacyTransaction=Join-Path $legacyData 'transactions-v2-legacy-fixture'
+    [void](New-Item -ItemType Directory -Path $legacyTransaction)
+    $legacyPaths=@(
+        (Join-Path $root 'MicBridgeAPO.dll'),
+        (Join-Path $root 'application-install.receipt'),
+        (Join-Path $legacyData 'install-transaction-legacy-fixture.receipt'),
+        (Join-Path $legacyTransaction 'rollback-recovery.json')
+    )
+    $legacyContents=@('synthetic-legacy-apo-dll','synthetic-legacy-application-receipt','synthetic-legacy-apo-receipt','synthetic-legacy-rollback-journal')
+    for($legacyIndex=0;$legacyIndex -lt $legacyPaths.Count;$legacyIndex++) {
+        [IO.File]::WriteAllText($legacyPaths[$legacyIndex],$legacyContents[$legacyIndex],[Text.UTF8Encoding]::new($false))
+    }
+    $legacyHashes=@{}
+    foreach($legacyPath in $legacyPaths) { $legacyHashes[$legacyPath]=(Get-FileHash -LiteralPath $legacyPath -Algorithm SHA256).Hash }
     $manifestPath=Join-Path $root 'application.component.json'; $signaturePath=Join-Path $root 'application.component.p7s'
     $manifest=[ordered]@{SchemaVersion=1;ProductId='MicBridgeAPO';ComponentId='MicBridgeAPO.Application';ProductVersion='0.0.0-ci';ComponentVersion='0.0.0-ci';ReleaseId=[guid]::NewGuid().ToString('D');ComponentTransactionId=[guid]::NewGuid().ToString('D');InstallTransactionId=[guid]::NewGuid().ToString('D');Files=@(@{RelativePath='app.bin';Sha256=(Get-FileHash -LiteralPath $payload -Algorithm SHA256).Hash});ComRegistrations=@()}
     $manifestBytes=[Text.UTF8Encoding]::new($false).GetBytes((ConvertTo-Json -InputObject ([pscustomobject]$manifest) -Depth 8 -Compress))
@@ -39,6 +58,26 @@ try {
     $rejected=$false; try { Test-MBApplicationComponentReceiptBinding -InstallRoot $root -ExpectedInstallTransactionId ([guid]::Parse([string]$manifest.InstallTransactionId)) -ExpectedReleaseId ([guid]::Parse([string]$manifest.ReleaseId)) -Binding $bad -InstalledFiles $files -TrustedSignerThumbprints @($cert.Thumbprint) | Out-Null } catch { $rejected=$_.Exception.Message -match 'unsafe relative path' }; if(-not $rejected) { throw 'FAIL: path traversal was accepted.' }
     $rejected=$false; try { Test-MBApplicationComponentReceiptBinding -InstallRoot $root -ExpectedInstallTransactionId ([guid]::NewGuid()) -ExpectedReleaseId ([guid]::Parse([string]$manifest.ReleaseId)) -Binding $binding -InstalledFiles $files -TrustedSignerThumbprints @($cert.Thumbprint) | Out-Null } catch { $rejected=$_.Exception.Message -match 'does not match the signed release transaction' }; if(-not $rejected) { throw 'FAIL: component manifest from another install transaction was accepted.' }
     $rejected=$false; try { Test-MBApplicationComponentReceiptBinding -InstallRoot $root -ExpectedInstallTransactionId ([guid]::Parse([string]$manifest.InstallTransactionId)) -ExpectedReleaseId ([guid]::NewGuid()) -Binding $binding -InstalledFiles $files -TrustedSignerThumbprints @($cert.Thumbprint) | Out-Null } catch { $rejected=$_.Exception.Message -match 'ReleaseId does not match the signed release envelope' }; if(-not $rejected) { throw 'FAIL: component manifest from another release ID was accepted.' }
+    foreach($legacyPath in $legacyPaths) {
+        $after=(Get-FileHash -LiteralPath $legacyPath -Algorithm SHA256).Hash
+        if($after -ne $legacyHashes[$legacyPath]) { throw "FAIL: application component verification changed legacy APO/application state: $legacyPath" }
+    }
+    if(@($files | Where-Object { $_.RelativePath -match '^(MicBridgeAPO[.]dll|application-install[.]receipt)    Write-Output 'PASS: APO identity substitution, digest tampering, and path traversal are rejected.'
+} finally {
+    if($null -ne $verified) { Close-MBApplicationComponentReceiptBinding -Verification $verified }
+    if($null -ne $cert) { $cert.Dispose() }; $rsa.Dispose()
+    Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+    if($legacyData -and (Test-Path -LiteralPath $legacyData)) { Remove-Item -LiteralPath $legacyData -Recurse -Force -ErrorAction SilentlyContinue }
+} }).Count -ne 0 -or
+       @($verified.VerifiedFiles | Where-Object { $_.RelativePath -match '^(MicBridgeAPO[.]dll|application-install[.]receipt)    Write-Output 'PASS: APO identity substitution, digest tampering, and path traversal are rejected.'
+} finally {
+    if($null -ne $verified) { Close-MBApplicationComponentReceiptBinding -Verification $verified }
+    if($null -ne $cert) { $cert.Dispose() }; $rsa.Dispose()
+    Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+} }).Count -ne 0) {
+        throw 'FAIL: application component receipt claimed a sibling APO DLL or legacy application receipt.'
+    }
+    Write-Output 'PASS: application component binding leaves legacy APO DLL, APO transaction receipt/journal, and legacy application receipt unchanged and outside application file claims.'
     Write-Output 'PASS: valid signed application component binding verifies and pins files without granting ownership or execution authorization.'
     Write-Output 'PASS: APO identity substitution, digest tampering, and path traversal are rejected.'
 } finally {
