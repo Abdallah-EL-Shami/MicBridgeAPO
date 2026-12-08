@@ -155,6 +155,7 @@ function Publish-MBApplicationReceiptIndexReceipt {
         throw 'Application receipt publication identity or content is invalid.'
     }
     $root = Assert-MBApplicationReceiptIndexPath -Path $StoreRoot
+    [void](Set-MBApplicationReceiptIndexPrivateAcl -Path $root -Directory)
     $relative = $ApplicationTransactionId.ToString('D') + '/receipt.bin'
     $directory = Join-Path $root $ApplicationTransactionId.ToString('D')
     if (Test-Path -LiteralPath $directory) {
@@ -199,6 +200,7 @@ function Write-MBApplicationReceiptIndexPointer {
         [Parameter(Mandatory)][object]$Payload
     )
     $root = Assert-MBApplicationReceiptIndexPath -Path $StoreRoot
+    [void](Set-MBApplicationReceiptIndexPrivateAcl -Path $root -Directory)
     $pointerPath = Join-Path $root 'active.pointer'
     $receiptRelative = ConvertTo-MBApplicationReceiptIndexRelativePath -RelativePath ([string]$Payload.ReceiptRelativePath)
     $receiptPath = Join-Path $root ($receiptRelative.Replace('/',[IO.Path]::DirectorySeparatorChar))

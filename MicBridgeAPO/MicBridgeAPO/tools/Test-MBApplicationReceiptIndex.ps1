@@ -7,6 +7,15 @@ Import-Module -Name $modulePath -Force -ErrorAction Stop
 $root = Join-Path ([IO.Path]::GetTempPath()) ('MicBridge-ReceiptIndex-' + [guid]::NewGuid().ToString('N'))
 [void](New-Item -ItemType Directory -Path $root -Force)
 try {
+    [void](Set-MBApplicationReceiptIndexPrivateAcl -Path $root -Directory)
+    $storeAcl = Get-Acl -LiteralPath $root
+    if (-not $storeAcl.AreAccessRulesProtected) { throw 'FAIL: receipt store root ACL inheritance remains enabled.' }
+    $storeAllowedSids = @('S-1-5-18','S-1-5-32-544',[Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
+    foreach ($rule in $storeAcl.Access) {
+        if ($rule.AccessControlType -ne [Security.AccessControl.AccessControlType]::Allow -or $storeAllowedSids -notcontains $rule.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value) {
+            throw 'FAIL: receipt store root ACL contains an unexpected principal or access rule.'
+        }
+    }
     $transaction = [guid]::NewGuid()
     $release = [guid]::NewGuid()
     $receiptDirectory = Join-Path $root $transaction.ToString('D')
