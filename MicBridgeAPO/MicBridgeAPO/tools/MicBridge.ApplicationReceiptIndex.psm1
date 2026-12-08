@@ -216,6 +216,12 @@ function Write-MBApplicationReceiptIndexPointer {
         [Parameter(Mandatory)][object]$Payload,
         [ValidateRange(1,300)][int]$LockTimeoutSeconds=30
     )
+    $expectedProperties = @('ApplicationTransactionId','Generation','ReceiptRelativePath','ReceiptSha256','ReleaseId','SchemaVersion')
+    $providedProperties = @($Payload.PSObject.Properties.Name | Sort-Object)
+    if (Compare-Object $providedProperties $expectedProperties) {
+        throw 'Application receipt index pointer payload contains unknown or missing fields.'
+    }
+    $Payload = New-MBApplicationReceiptIndexPointerPayload -ReceiptRelativePath ([string]$Payload.ReceiptRelativePath) -ReceiptSha256 ([string]$Payload.ReceiptSha256) -ApplicationTransactionId ([guid]$Payload.ApplicationTransactionId) -ReleaseId ([guid]$Payload.ReleaseId) -Generation ([long]$Payload.Generation)
     $root = Assert-MBApplicationReceiptIndexPath -Path $StoreRoot
     [void](Set-MBApplicationReceiptIndexPrivateAcl -Path $root -Directory)
     $lock = Enter-MBApplicationReceiptIndexWriterLock -StoreRoot $root -TimeoutSeconds $LockTimeoutSeconds

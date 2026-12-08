@@ -81,6 +81,19 @@ try {
     catch { $tamperRejected = $true }
     if (-not $tamperRejected) { throw 'FAIL: tampered active pointer was accepted.' }
 
+    $identityMismatchRejected = $false
+    $mismatchedPayload = [pscustomobject]@{
+        SchemaVersion=1
+        ReceiptRelativePath=$transaction.ToString('D') + '/receipt.bin'
+        ReceiptSha256=$hash
+        ApplicationTransactionId=([guid]::NewGuid()).ToString('D')
+        ReleaseId=$release.ToString('D')
+        Generation=3
+    }
+    try { Write-MBApplicationReceiptIndexPointer -StoreRoot $root -Payload $mismatchedPayload | Out-Null }
+    catch { $identityMismatchRejected = $_.Exception.Message -match 'identity or schema is invalid' }
+    if (-not $identityMismatchRejected) { throw 'FAIL: pointer transaction identity mismatch was accepted.' }
+
     $traversalRejected = $false
     try { New-MBApplicationReceiptIndexPointerPayload -ReceiptRelativePath '../receipt.bin' -ReceiptSha256 $hash -ApplicationTransactionId $transaction -ReleaseId $release -Generation 3 | Out-Null }
     catch { $traversalRejected = $true }
