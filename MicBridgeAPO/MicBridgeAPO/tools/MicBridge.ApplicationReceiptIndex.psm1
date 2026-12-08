@@ -50,6 +50,44 @@ function Assert-MBApplicationReceiptIndexPath {
     return $full
 }
 
+function Set-MBApplicationReceiptIndexPrivateAcl {
+    param([Parameter(Mandatory)][string]$Path,[switch]$Directory)
+    $full = Assert-MBApplicationReceiptIndexPath -Path $Path
+    $currentSid = [Security.Principal.WindowsIdentity]::GetCurrent().User
+    if ($null -eq $currentSid) { throw 'Could not determine current Windows identity for receipt index ACL.' }
+    $systemSid = [Security.Principal.SecurityIdentifier]::new('S-1-5-18')
+    $adminsSid = [Security.Principal.SecurityIdentifier]::new('S-1-5-32-544')
+    if ($Directory) {
+        $acl = [IO.Directory]::GetAccessControl($full)
+        $acl.SetAccessRuleProtection($true,$false)
+        $acl.Access | ForEach-Object { [void]$acl.RemoveAccessRuleAll($_) }
+        foreach ($sid in @($systemSid,$adminsSid,$currentSid)) {
+            $rule = [Security.AccessControl.FileSystemAccessRule]::new($sid,[Security.AccessControl.FileSystemRights]::FullControl,[Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [Security.AccessControl.InheritanceFlags]::ObjectInherit,[Security.AccessControl.PropagationFlags]::None,[Security.AccessControl.AccessControlType]::Allow)
+            [void]$acl.AddAccessRule($rule)
+        }
+        [IO.Directory]::SetAccessControl($full,$acl)
+        $verified = [IO.Directory]::GetAccessControl($full)
+    } else {
+        $acl = [IO.File]::GetAccessControl($full)
+        $acl.SetAccessRuleProtection($true,$false)
+        $acl.Access | ForEach-Object { [void]$acl.RemoveAccessRuleAll($_) }
+        foreach ($sid in @($systemSid,$adminsSid,$currentSid)) {
+            $rule = [Security.AccessControl.FileSystemAccessRule]::new($sid,[Security.AccessControl.FileSystemRights]::FullControl,[Security.AccessControl.AccessControlType]::Allow)
+            [void]$acl.AddAccessRule($rule)
+        }
+        [IO.File]::SetAccessControl($full,$acl)
+        $verified = [IO.File]::GetAccessControl($full)
+    }
+    if (-not $verified.AreAccessRulesProtected) { throw 'Application receipt index ACL inheritance could not be disabled.' }
+    $allowed = @($systemSid.Value,$adminsSid.Value,$currentSid.Value)
+    foreach ($entry in $verified.Access) {
+        if ($entry.AccessControlType -ne [Security.AccessControl.AccessControlType]::Allow -or $allowed -notcontains $entry.IdentityReference.Value) {
+            throw 'Application receipt index ACL contains an unexpected principal or access rule.'
+        }
+    }
+    return $true
+}
+
 function New-MBApplicationReceiptIndexPointerPayload {
     [CmdletBinding()]
     param(
@@ -130,6 +168,7 @@ function Publish-MBApplicationReceiptIndexReceipt {
     }
     [void][IO.Directory]::CreateDirectory($directory)
     [void](Assert-MBApplicationReceiptIndexPath -Path $directory)
+    [void](Set-MBApplicationReceiptIndexPrivateAcl -Path $directory -Directory)
     $receiptPath = Join-Path $directory 'receipt.bin'
     $stream = $null
     try {
@@ -138,6 +177,7 @@ function Publish-MBApplicationReceiptIndexReceipt {
         $stream.Flush($true)
         $stream.Dispose()
         $stream = $null
+        [void](Set-MBApplicationReceiptIndexPrivateAcl -Path $receiptPath)
         $written = [IO.File]::ReadAllBytes($receiptPath)
         try {
             $hash = Get-MBApplicationReceiptIndexSha256 -Bytes $written
@@ -198,6 +238,7 @@ function Write-MBApplicationReceiptIndexPointer {
         $stream.Flush($true)
         $stream.Dispose()
         $stream = $null
+        [void](Set-MBApplicationReceiptIndexPrivateAcl -Path $tempPath)
         if (Test-Path -LiteralPath $pointerPath -PathType Leaf) {
             $backupPath = Join-Path $root ('.active.pointer.' + [guid]::NewGuid().ToString('N') + '.bak')
             try {
@@ -221,4 +262,4 @@ function Write-MBApplicationReceiptIndexPointer {
     }
 }
 
-Export-ModuleMember -Function Get-MBApplicationReceiptIndexCanonicalPath,ConvertTo-MBApplicationReceiptIndexRelativePath,New-MBApplicationReceiptIndexPointerPayload,Protect-MBApplicationReceiptIndexPointer,Unprotect-MBApplicationReceiptIndexPointer,Publish-MBApplicationReceiptIndexReceipt,Write-MBApplicationReceiptIndexPointer
+Export-ModuleMember -Function Set-MBApplicationReceiptIndexPrivateAcl,Get-MBApplicationReceiptIndexCanonicalPath,ConvertTo-MBApplicationReceiptIndexRelativePath,New-MBApplicationReceiptIndexPointerPayload,Protect-MBApplicationReceiptIndexPointer,Unprotect-MBApplicationReceiptIndexPointer,Publish-MBApplicationReceiptIndexReceipt,Write-MBApplicationReceiptIndexPointer
