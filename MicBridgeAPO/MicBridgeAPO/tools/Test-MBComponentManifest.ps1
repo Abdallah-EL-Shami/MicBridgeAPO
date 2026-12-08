@@ -43,7 +43,7 @@ try {
     $verified=Test-MBComponentManifest -ManifestPath $manifestPath -SignaturePath $signaturePath -InstallDirectory $root -TrustedSignerThumbprints @($cert.Thumbprint) -ExpectedComponentId 'MicBridgeAPO.Application' -PinFiles
     $expectedManifestDigest=(Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash
     $expectedSignatureDigest=(Get-FileHash -LiteralPath $signaturePath -Algorithm SHA256).Hash
-    if(-not $verified.ComponentManifestVerified -or -not $verified.ComponentFilesVerified -or -not $verified.ComponentFilesPinned -or $verified.ComponentId -ne 'MicBridgeAPO.Application' -or $verified.VerifiedFiles.Count -ne 1 -or $verified.ManifestSha256 -ne $expectedManifestDigest -or $verified.SignatureSha256 -ne $expectedSignatureDigest -or $verified.OwnershipProven -or $verified.ComOwnershipProven -or $verified.IsExecutionAuthorized) {
+    if(-not $verified.ComponentManifestVerified -or -not $verified.ComponentFilesVerified -or -not $verified.ComponentFilesPinned -or $verified.ComponentId -ne 'MicBridgeAPO.Application' -or $verified.InstallTransactionId -ne $manifest.InstallTransactionId -or $verified.VerifiedFiles.Count -ne 1 -or $verified.ManifestSha256 -ne $expectedManifestDigest -or $verified.SignatureSha256 -ne $expectedSignatureDigest -or $verified.OwnershipProven -or $verified.ComOwnershipProven -or $verified.IsExecutionAuthorized) {
         throw 'FAIL: valid application component manifest did not verify with the expected limited capability.'
     }
     Close-MBComponentManifestLeases -Verification $verified
@@ -59,6 +59,13 @@ try {
     try { Test-MBComponentManifest -ManifestPath $manifestPath -SignaturePath $signaturePath -InstallDirectory $root -TrustedSignerThumbprints @($cert.Thumbprint) -ExpectedComponentId 'MicBridgeAPO.Application' | Out-Null }
     catch { $badReleaseRejected=$_.Exception.Message -match 'ReleaseId must be a non-empty GUID' }
     if(-not $badReleaseRejected) { throw 'FAIL: malformed ReleaseId was accepted.' }
+    [IO.File]::WriteAllText($manifestPath,$original,[Text.UTF8Encoding]::new($false))
+    $badInstallTransaction=$original -replace [regex]::Escape([string]$manifest.InstallTransactionId),'not-a-guid'
+    [IO.File]::WriteAllText($manifestPath,$badInstallTransaction,[Text.UTF8Encoding]::new($false))
+    $badInstallTransactionRejected=$false
+    try { Test-MBComponentManifest -ManifestPath $manifestPath -SignaturePath $signaturePath -InstallDirectory $root -TrustedSignerThumbprints @($cert.Thumbprint) -ExpectedComponentId 'MicBridgeAPO.Application' | Out-Null }
+    catch { $badInstallTransactionRejected=$_.Exception.Message -match 'InstallTransactionId must be a non-empty GUID' }
+    if(-not $badInstallTransactionRejected) { throw 'FAIL: malformed InstallTransactionId was accepted.' }
     Write-Output 'PASS: component identity and lineage fields are validated; signed component files are pinned; sibling files are not claimed; ownership and execution capabilities remain false.'
     Write-Output 'PASS: component manifest digest and signature digest are returned as stable receipt-binding values.'
 }

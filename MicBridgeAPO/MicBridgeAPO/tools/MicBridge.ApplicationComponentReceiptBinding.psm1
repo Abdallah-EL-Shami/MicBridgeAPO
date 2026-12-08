@@ -17,6 +17,7 @@ function Test-MBApplicationComponentReceiptBinding {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$InstallRoot,
+        [Parameter(Mandatory)][guid]$ExpectedInstallTransactionId,
         [Parameter(Mandatory)][object]$Binding,
         [Parameter(Mandatory)][object[]]$InstalledFiles,
         [Parameter(Mandatory)][string[]]$TrustedSignerThumbprints,
@@ -25,6 +26,7 @@ function Test-MBApplicationComponentReceiptBinding {
         [switch]$PinFiles
     )
     $required=@('ManifestRelativePath','SignatureRelativePath','ComponentId','ReleaseId','ComponentTransactionId','ComponentVersion','ManifestSha256','SignatureSha256','SignerThumbprint','ProductVersion')
+    if($ExpectedInstallTransactionId -eq [guid]::Empty) { throw 'Expected application install transaction ID must be a non-empty GUID.' }
     foreach($name in $required) {
         if($null -eq $Binding.PSObject.Properties[$name] -or [string]::IsNullOrWhiteSpace([string]$Binding.$name)) {
             throw ('Application component receipt binding is missing ' + $name + '.')
@@ -72,6 +74,7 @@ function Test-MBApplicationComponentReceiptBinding {
     $verified=Test-MBComponentManifest @verifyArgs
     try {
         if(-not $verified.ComponentManifestVerified -or -not $verified.ComponentFilesVerified) { throw 'Application component manifest or its files were not verified.' }
+        if(-not [string]::Equals([string]$verified.InstallTransactionId,$ExpectedInstallTransactionId.ToString('D'),[StringComparison]::OrdinalIgnoreCase)) { throw 'Application component manifest InstallTransactionId does not match the signed release transaction.' }
         $checks=@(
             @([string]$Binding.ReleaseId,[string]$verified.ReleaseId,'ReleaseId'),
             @([string]$Binding.ComponentTransactionId,[string]$verified.ComponentTransactionId,'ComponentTransactionId'),
@@ -86,6 +89,7 @@ function Test-MBApplicationComponentReceiptBinding {
             IsReadOnly=$true; ComponentManifestVerified=$true; ComponentFilesVerified=$true
             ComponentFilesPinned=[bool]$verified.ComponentFilesPinned; ComponentId=$verified.ComponentId
             ReleaseId=$verified.ReleaseId; ComponentTransactionId=$verified.ComponentTransactionId
+            InstallTransactionId=$verified.InstallTransactionId
             ComponentVersion=$verified.ComponentVersion; ManifestSha256=$verified.ManifestSha256
             SignatureSha256=$verified.SignatureSha256; SignerThumbprint=$verified.SignerThumbprint
             VerifiedFiles=@($verified.VerifiedFiles); OwnershipProven=$false; ComOwnershipProven=$false; IsExecutionAuthorized=$false

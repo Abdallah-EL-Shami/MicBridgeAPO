@@ -27,6 +27,10 @@ function Test-MBComponentManifest {
     if(-not [guid]::TryParse([string]$manifest.ComponentTransactionId,[ref]$componentTransaction) -or $componentTransaction -eq [guid]::Empty) {
         throw 'Component manifest ComponentTransactionId must be a non-empty GUID.'
     }
+    $installTransaction=[guid]::Empty
+    if(-not [guid]::TryParse([string]$manifest.InstallTransactionId,[ref]$installTransaction) -or $installTransaction -eq [guid]::Empty) {
+        throw 'Component manifest InstallTransactionId must be a non-empty GUID.'
+    }
     if([string]::IsNullOrWhiteSpace([string]$manifest.ComponentVersion) -or
        [string]::IsNullOrWhiteSpace([string]$manifest.ProductVersion)) {
         throw 'Component manifest version fields are required.'
@@ -64,6 +68,7 @@ function Test-MBComponentManifest {
         ComponentFilesPinned=[bool]$verified.PackageFilesPinnedForUse
         ComponentId=[string]$manifest.ComponentId;ReleaseId=$releaseId.ToString('D')
         ComponentTransactionId=$componentTransaction.ToString('D')
+        InstallTransactionId=$installTransaction.ToString('D')
         ComponentVersion=[string]$manifest.ComponentVersion;ProductVersion=[string]$manifest.ProductVersion
         ManifestPath=$manifestFull;SignaturePath=$signatureFull
         ManifestSha256=$manifestHashAfter.ToUpperInvariant();SignatureSha256=$signatureHashAfter.ToUpperInvariant()
