@@ -1,0 +1,46 @@
+$ErrorActionPreference='Stop'
+Set-StrictMode -Version Latest
+try { Add-Type -AssemblyName System.Security.Cryptography.Pkcs -ErrorAction Stop }
+catch { if($PSVersionTable.PSEdition -eq 'Desktop') { Add-Type -AssemblyName System.Security -ErrorAction Stop } else { throw } }
+Import-Module (Join-Path $PSScriptRoot 'MicBridge.ApplicationComponentReceiptBinding.psm1') -Force
+$root=Join-Path ([IO.Path]::GetTempPath()) ('MicBridgeAppComponentBinding-' + [guid]::NewGuid().ToString('N'))
+[void](New-Item -ItemType Directory -Path $root)
+$rsa=[Security.Cryptography.RSA]::Create(2048)
+$cert=$null; $verified=$null
+try {
+    $request=[Security.Cryptography.X509Certificates.CertificateRequest]::new([Security.Cryptography.X509Certificates.X500DistinguishedName]::new('CN=MicBridge App Component Binding CI'),$rsa,[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1)
+    $request.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]::new($false,$false,0,$true))
+    $request.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509KeyUsageExtension]::new([Security.Cryptography.X509Certificates.X509KeyUsageFlags]::DigitalSignature,$true))
+    $oids=[Security.Cryptography.OidCollection]::new(); [void]$oids.Add([Security.Cryptography.Oid]::new('1.3.6.1.5.5.7.3.3'))
+    $request.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension]::new($oids,$true))
+    $cert=$request.CreateSelfSigned([DateTimeOffset]::UtcNow.AddMinutes(-2),[DateTimeOffset]::UtcNow.AddHours(1))
+    $payload=Join-Path $root 'app.bin'; [IO.File]::WriteAllBytes($payload,[byte[]](1,2,3,4))
+    $manifestPath=Join-Path $root 'application.component.json'; $signaturePath=Join-Path $root 'application.component.p7s'
+    $manifest=[ordered]@{SchemaVersion=1;ProductId='MicBridgeAPO';ComponentId='MicBridgeAPO.Application';ProductVersion='0.0.0-ci';ComponentVersion='0.0.0-ci';ReleaseId=[guid]::NewGuid().ToString('D');ComponentTransactionId=[guid]::NewGuid().ToString('D');InstallTransactionId=[guid]::NewGuid().ToString('D');Files=@(@{RelativePath='app.bin';Sha256=(Get-FileHash -LiteralPath $payload -Algorithm SHA256).Hash});ComRegistrations=@()}
+    $manifestBytes=[Text.UTF8Encoding]::new($false).GetBytes((ConvertTo-Json -InputObject ([pscustomobject]$manifest) -Depth 8 -Compress))
+    [IO.File]::WriteAllBytes($manifestPath,$manifestBytes)
+    $cms=[Security.Cryptography.Pkcs.SignedCms]::new([Security.Cryptography.Pkcs.ContentInfo]::new($manifestBytes),$false)
+    $cmsSigner=[Security.Cryptography.Pkcs.CmsSigner]::new([Security.Cryptography.Pkcs.SubjectIdentifierType]::IssuerAndSerialNumber,$cert)
+    $cmsSigner.IncludeOption=[Security.Cryptography.X509Certificates.X509IncludeOption]::EndCertOnly; $cms.ComputeSignature($cmsSigner)
+    [IO.File]::WriteAllBytes($signaturePath,$cms.Encode())
+    $files=@(@{RelativePath='app.bin';Sha256=(Get-FileHash -LiteralPath $payload -Algorithm SHA256).Hash},@{RelativePath='application.component.json';Sha256=(Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash},@{RelativePath='application.component.p7s';Sha256=(Get-FileHash -LiteralPath $signaturePath -Algorithm SHA256).Hash})
+    $binding=[pscustomobject]@{ManifestRelativePath='application.component.json';SignatureRelativePath='application.component.p7s';ComponentId='MicBridgeAPO.Application';ReleaseId=$manifest.ReleaseId;ComponentTransactionId=$manifest.ComponentTransactionId;ComponentVersion=$manifest.ComponentVersion;ProductVersion=$manifest.ProductVersion;ManifestSha256=$files[1].Sha256;SignatureSha256=$files[2].Sha256;SignerThumbprint=$cert.Thumbprint}
+    $verified=Test-MBApplicationComponentReceiptBinding -InstallRoot $root -Binding $binding -InstalledFiles $files -TrustedSignerThumbprints @($cert.Thumbprint) -PinFiles
+    if(-not $verified.ComponentManifestVerified -or -not $verified.ComponentFilesVerified -or -not $verified.ComponentFilesPinned -or $verified.ComponentId -cne 'MicBridgeAPO.Application' -or $verified.OwnershipProven -or $verified.IsExecutionAuthorized) { throw 'FAIL: valid application component receipt binding was not verified with restricted capabilities.' }
+    Close-MBApplicationComponentReceiptBinding -Verification $verified; $verified=$null
+    $missing=[pscustomobject]@{}; foreach($p in $binding.PSObject.Properties) { if($p.Name -ne 'SignatureSha256') { $missing | Add-Member -NotePropertyName $p.Name -NotePropertyValue $p.Value } }
+    $rejected=$false; try { Test-MBApplicationComponentReceiptBinding -InstallRoot $root -Binding $missing -InstalledFiles $files -TrustedSignerThumbprints @($cert.Thumbprint) | Out-Null } catch { $rejected=$_.Exception.Message -match 'missing SignatureSha256' }; if(-not $rejected) { throw 'FAIL: missing binding field was accepted.' }
+    $rejected=$false; try { Test-MBApplicationComponentReceiptBinding -InstallRoot $root -Binding $binding -InstalledFiles $files -TrustedSignerThumbprints @('0000000000000000000000000000000000000000') | Out-Null } catch { $rejected=$_.Exception.Message -match 'not trusted|signer|thumbprint' }; if(-not $rejected) { throw 'FAIL: untrusted signer was accepted.' }
+    $bad=[pscustomobject]@{}; foreach($p in $binding.PSObject.Properties) { $bad | Add-Member -NotePropertyName $p.Name -NotePropertyValue $p.Value }; $bad.ComponentId='MicBridgeAPO.APO'
+    $rejected=$false; try { Test-MBApplicationComponentReceiptBinding -InstallRoot $root -Binding $bad -InstalledFiles $files -TrustedSignerThumbprints @($cert.Thumbprint) | Out-Null } catch { $rejected=$_.Exception.Message -match 'only to MicBridgeAPO.Application' }; if(-not $rejected) { throw 'FAIL: APO component binding was accepted.' }
+    $bad=[pscustomobject]@{}; foreach($p in $binding.PSObject.Properties) { $bad | Add-Member -NotePropertyName $p.Name -NotePropertyValue $p.Value }; $bad.ManifestSha256=('0'*64)
+    $rejected=$false; try { Test-MBApplicationComponentReceiptBinding -InstallRoot $root -Binding $bad -InstalledFiles $files -TrustedSignerThumbprints @($cert.Thumbprint) | Out-Null } catch { $rejected=$_.Exception.Message -match 'digests do not match' }; if(-not $rejected) { throw 'FAIL: altered manifest digest was accepted.' }
+    $bad=[pscustomobject]@{}; foreach($p in $binding.PSObject.Properties) { $bad | Add-Member -NotePropertyName $p.Name -NotePropertyValue $p.Value }; $bad.ManifestRelativePath='../application.component.json'
+    $rejected=$false; try { Test-MBApplicationComponentReceiptBinding -InstallRoot $root -Binding $bad -InstalledFiles $files -TrustedSignerThumbprints @($cert.Thumbprint) | Out-Null } catch { $rejected=$_.Exception.Message -match 'unsafe relative path' }; if(-not $rejected) { throw 'FAIL: path traversal was accepted.' }
+    Write-Output 'PASS: valid signed application component binding verifies and pins files without granting ownership or execution authorization.'
+    Write-Output 'PASS: APO identity substitution, digest tampering, and path traversal are rejected.'
+} finally {
+    if($null -ne $verified) { Close-MBApplicationComponentReceiptBinding -Verification $verified }
+    if($null -ne $cert) { $cert.Dispose() }; $rsa.Dispose()
+    Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+}
