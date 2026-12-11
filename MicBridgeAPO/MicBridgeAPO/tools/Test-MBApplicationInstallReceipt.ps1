@@ -127,6 +127,18 @@ try {
     catch { $misplacedIndexedRejected = $true }
     if (-not $misplacedIndexedRejected) { throw 'FAIL: indexed receipt accepted under a different transaction directory.' }
 
+    # The indexed store must have the complete ProgramData\\MicBridgeAPO ancestry.
+    # A matching leaf name deeper in an unrelated tree is not an acceptable substitute.
+    $wrongAncestorStore = Join-Path (Join-Path (Join-Path $root 'NotProgramData') 'MicBridgeAPO') 'ApplicationReceipts'
+    $wrongAncestorDirectory = Join-Path $wrongAncestorStore $indexedTransactionId.ToString('D')
+    [void](New-Item -ItemType Directory -Path $wrongAncestorDirectory -Force)
+    $wrongAncestorReceipt = Join-Path $wrongAncestorDirectory 'receipt.bin'
+    Copy-Item -LiteralPath $indexedReceipt -Destination $wrongAncestorReceipt
+    $wrongAncestorRejected = $false
+    try { Test-MBApplicationInstallReceipt -ReceiptPath $wrongAncestorReceipt -ExpectedInstallRoot $root -IndexedReceipt | Out-Null }
+    catch { $wrongAncestorRejected = $_.Exception.Message -match 'must be stored under ProgramData' }
+    if (-not $wrongAncestorRejected) { throw 'FAIL: indexed receipt accepted beneath a non-ProgramData ancestor.' }
+
     $overwriteRejected = $false
     try { New-MBApplicationInstallReceipt -ReceiptPath $receiptFile -InstallRoot $root -ProductVersion '0.0.0-ci' -ReleaseManifestSha256 $manifestHash -SignerThumbprint $signerThumbprint -ReleaseManifestTransactionId $manifestId -InstalledFiles $files | Out-Null }
     catch { $overwriteRejected = $_.Exception.Message -match 'already exists' }
