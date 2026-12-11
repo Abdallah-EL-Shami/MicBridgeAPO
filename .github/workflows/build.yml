@@ -103,6 +103,9 @@ jobs:
       - name: Test machine-bound application installation receipt (temp-only)
         shell: pwsh
         run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBApplicationInstallReceipt.ps1
+      - name: Test read-only Application Update preflight (temp-only fixtures)
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBApplicationUpdatePreflight.ps1
       - name: Test machine-bound application receipt index and active pointer (temp-only)
         shell: pwsh
         run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBApplicationReceiptIndex.ps1
