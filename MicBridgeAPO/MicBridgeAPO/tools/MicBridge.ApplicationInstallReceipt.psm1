@@ -328,7 +328,6 @@ function Test-MBApplicationInstallReceipt {
         $manifestId = [guid]::Empty
         $schemaVersion=[int]$payload.SchemaVersion
         $hasComponentBinding=($null -ne $payload.PSObject.Properties['ComponentManifestBinding'])
-        if ($IndexedReceipt -and $appId -ne $indexedTransactionId) { throw 'Indexed application receipt transaction identity does not match its immutable directory.' }
         if (($schemaVersion -notin @(1,2)) -or ($schemaVersion -eq 1 -and $hasComponentBinding) -or ($schemaVersion -eq 2 -and -not $hasComponentBinding) -or $payload.ProductId -ne 'MicBridgeAPO' -or
             $payload.ReceiptType -ne 'ApplicationInstallation' -or
             -not [guid]::TryParse([string]$payload.ApplicationTransactionId,[ref]$appId) -or $appId -eq [guid]::Empty -or
@@ -338,6 +337,7 @@ function Test-MBApplicationInstallReceipt {
             [string]::IsNullOrWhiteSpace([string]$payload.ProductVersion)) {
             throw 'Application receipt schema or release identity is invalid.'
         }
+        if ($IndexedReceipt -and $appId -ne $indexedTransactionId) { throw 'Indexed application receipt transaction identity does not match its immutable directory.' }
         $recordedRoot = Get-MBApplicationReceiptCanonicalPath -Path ([string]$payload.InstallRoot)
         if (-not $recordedRoot.Equals($root,[StringComparison]::OrdinalIgnoreCase)) { throw 'Application receipt belongs to another install root.' }
         if ($ExpectedReleaseManifestSha256 -and -not $ExpectedReleaseManifestSha256.Equals([string]$payload.ReleaseManifestSha256,[StringComparison]::OrdinalIgnoreCase)) {
