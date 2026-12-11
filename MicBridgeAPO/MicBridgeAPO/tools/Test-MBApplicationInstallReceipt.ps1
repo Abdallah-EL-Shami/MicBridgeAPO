@@ -107,7 +107,7 @@ try {
     }
 
     # Schema 2 receipts can be semantically verified at their immutable indexed path.
-    $indexedProgramData = Join-Path $root 'MicBridgeAPO'
+    $indexedProgramData = Join-Path (Join-Path $root 'ProgramData') 'MicBridgeAPO'
     $indexedStore = Join-Path $indexedProgramData 'ApplicationReceipts'
     $indexedTransactionId = [guid]::NewGuid()
     $indexedDirectory = Join-Path $indexedStore $indexedTransactionId.ToString('D')

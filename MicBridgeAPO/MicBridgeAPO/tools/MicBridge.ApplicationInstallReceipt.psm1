@@ -24,12 +24,14 @@ function Get-MBApplicationIndexedReceiptTransactionId {
     $directory = Split-Path -Parent $receiptFull
     $storeRoot = Split-Path -Parent $directory
     $programDataRoot = Split-Path -Parent $storeRoot
+    $commonDataRoot = Split-Path -Parent $programDataRoot
     if ([IO.Path]::GetFileName($receiptFull) -cne 'receipt.bin' -or
         [IO.Path]::GetFileName($storeRoot) -cne 'ApplicationReceipts' -or
-        [IO.Path]::GetFileName($programDataRoot) -cne 'MicBridgeAPO') {
+        [IO.Path]::GetFileName($programDataRoot) -cne 'MicBridgeAPO' -or
+        [IO.Path]::GetFileName($commonDataRoot) -cne 'ProgramData') {
         throw 'Indexed application receipt must be stored under ProgramData\MicBridgeAPO\ApplicationReceipts\<transaction>\receipt.bin.'
     }
-    foreach ($path in @($programDataRoot,$storeRoot,$directory)) {
+    foreach ($path in @($commonDataRoot,$programDataRoot,$storeRoot,$directory)) {
         $item = Get-Item -LiteralPath $path -Force -ErrorAction Stop
         if (-not $item.PSIsContainer -or (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
             throw 'Indexed application receipt directory cannot be a reparse point or non-directory.'
