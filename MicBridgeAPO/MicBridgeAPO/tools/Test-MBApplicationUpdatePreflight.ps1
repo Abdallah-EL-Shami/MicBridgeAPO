@@ -74,6 +74,43 @@ try {
     if ($moduleExecutableText -match 'Read-MBRecoveryJournal|Restore-MBRecoveryPreviousJournal|Write-MBRecoveryJsonAtomic|Set-Acl|Remove-Item|Move-Item|Copy-Item|New-Item') {
         throw 'FAIL: read-only preflight module contains a recovery writer, ACL mutator, or filesystem mutation command.'
     }
+
+    $apoSet = @(
+        [pscustomobject]@{ RelativePath='MicBridgeAPO.dll' },
+        [pscustomobject]@{ RelativePath='uninstall.ps1' }
+    )
+    $applicationSet = @(
+        [pscustomobject]@{ RelativePath='micbridgeapo.DLL' },
+        [pscustomobject]@{ RelativePath='MicBridgeUI.ps1' },
+        [pscustomobject]@{ RelativePath='tools\AudioPanel.ps1' }
+    )
+    $comparison = Compare-MBApplicationUpdateFileSets -ApoReceiptFiles $apoSet -ApplicationComponentFiles $applicationSet
+    if (-not $comparison.HasProtectedConflicts -or
+        $comparison.ProtectedConflicts.Count -ne 1 -or
+        $comparison.ProtectedConflicts[0] -ne 'micbridgeapo.DLL' -or
+        $comparison.ComponentFiles.Count -ne 3 -or
+        -not $comparison.ComponentFiles[0].ApoReceiptProtected -or
+        $comparison.ComponentFiles[1].ApoReceiptProtected -or
+        $comparison.ComponentFiles[2].RelativePath -ne 'tools/AudioPanel.ps1' -or
+        $comparison.OwnershipProven -or $comparison.IsExecutionAuthorized) {
+        throw 'FAIL: component and APO receipt file-set comparison returned an incorrect classification.'
+    }
+    $duplicateRejected = $false
+    try {
+        Compare-MBApplicationUpdateFileSets -ApoReceiptFiles @() -ApplicationComponentFiles @(
+            [pscustomobject]@{ RelativePath='MicBridgeUI.ps1' },
+            [pscustomobject]@{ RelativePath='micbridgeui.PS1' }
+        ) | Out-Null
+    } catch { $duplicateRejected = $true }
+    if (-not $duplicateRejected) { throw 'FAIL: duplicate application component paths were accepted.' }
+    $traversalRejected = $false
+    try {
+        Compare-MBApplicationUpdateFileSets -ApoReceiptFiles @() -ApplicationComponentFiles @(
+            [pscustomobject]@{ RelativePath='../outside.ps1' }
+        ) | Out-Null
+    } catch { $traversalRejected = $true }
+    if (-not $traversalRejected) { throw 'FAIL: a path outside the component root was accepted.' }
+
     Write-Host 'PASS: read-only preflight clean-state classification, existing-app ambiguity, invalid APO receipt blocking/preservation, recovery-journal inspection without repair, and no mutation capability.'
 } finally {
     Remove-Module MicBridge.ApplicationUpdatePreflight -ErrorAction SilentlyContinue

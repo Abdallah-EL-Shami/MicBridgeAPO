@@ -255,4 +255,59 @@ function Get-MBApplicationUpdatePreflight {
     }
 }
 
-Export-ModuleMember -Function Get-MBApplicationUpdatePreflight
+
+function ConvertTo-MBApplicationUpdateRelativePath {
+    param([Parameter(Mandatory)][string]$RelativePath)
+    if ([string]::IsNullOrWhiteSpace($RelativePath) -or
+        [IO.Path]::IsPathRooted($RelativePath) -or
+        $RelativePath.Contains(':') -or
+        $RelativePath -match '(^|[\\/])\.{1,2}([\\/]|$)') {
+        throw 'Application update file inventory contains an invalid relative path.'
+    }
+    $normalized = $RelativePath.Replace('\','/')
+    $parts = @($normalized -split '/')
+    if ($parts.Count -eq 0 -or @($parts | Where-Object { [string]::IsNullOrWhiteSpace($_) }).Count -gt 0) {
+        throw 'Application update file inventory contains an invalid relative path.'
+    }
+    return ($parts -join '/')
+}
+
+function Compare-MBApplicationUpdateFileSets {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][object[]]$ApoReceiptFiles,
+        [Parameter(Mandatory)][object[]]$ApplicationComponentFiles
+    )
+    $protected = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($record in $ApoReceiptFiles) {
+        $path = ConvertTo-MBApplicationUpdateRelativePath -RelativePath ([string]$record.RelativePath)
+        if (-not $protected.Add($path)) {
+            throw "APO receipt file inventory contains a duplicate path: $path"
+        }
+    }
+    $seenApplication = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $classified = [Collections.Generic.List[object]]::new()
+    $conflicts = [Collections.Generic.List[string]]::new()
+    foreach ($record in $ApplicationComponentFiles) {
+        $path = ConvertTo-MBApplicationUpdateRelativePath -RelativePath ([string]$record.RelativePath)
+        if (-not $seenApplication.Add($path)) {
+            throw "Application component file inventory contains a duplicate path: $path"
+        }
+        $isProtected = $protected.Contains($path)
+        if ($isProtected) { $conflicts.Add($path) }
+        $classified.Add([pscustomobject]@{
+            RelativePath=$path
+            ApoReceiptProtected=$isProtected
+            Classification=$(if ($isProtected) { 'ApoReceiptProtected' } else { 'NotListedInApoReceipt' })
+        })
+    }
+    return [pscustomobject]@{
+        ComponentFiles=@($classified.ToArray())
+        ProtectedConflicts=@($conflicts.ToArray())
+        HasProtectedConflicts=($conflicts.Count -gt 0)
+        OwnershipProven=$false
+        IsExecutionAuthorized=$false
+    }
+}
+
+Export-ModuleMember -Function Get-MBApplicationUpdatePreflight,Compare-MBApplicationUpdateFileSets
