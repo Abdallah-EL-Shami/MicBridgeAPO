@@ -68,7 +68,10 @@ try {
     }
 
     $moduleText = [IO.File]::ReadAllText($modulePath)
-    if ($moduleText -match 'Read-MBRecoveryJournal|Restore-MBRecoveryPreviousJournal|Write-MBRecoveryJsonAtomic|Set-Acl|Remove-Item|Move-Item|Copy-Item|New-Item') {
+    # Ignore full-line PowerShell comments so explanatory references are not
+    # mistaken for executable calls. The scan still covers every code line.
+    $moduleExecutableText = [regex]::Replace($moduleText,'(?m)^\s*#.*(?:\r?\n|$)','')
+    if ($moduleExecutableText -match 'Read-MBRecoveryJournal|Restore-MBRecoveryPreviousJournal|Write-MBRecoveryJsonAtomic|Set-Acl|Remove-Item|Move-Item|Copy-Item|New-Item') {
         throw 'FAIL: read-only preflight module contains a recovery writer, ACL mutator, or filesystem mutation command.'
     }
     Write-Host 'PASS: read-only preflight clean-state classification, existing-app ambiguity, invalid APO receipt blocking/preservation, recovery-journal inspection without repair, and no mutation capability.'
