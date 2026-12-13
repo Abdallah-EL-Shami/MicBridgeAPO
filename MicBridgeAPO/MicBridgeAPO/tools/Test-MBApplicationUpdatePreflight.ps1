@@ -4,8 +4,8 @@ Set-StrictMode -Version Latest
 $modulePath = Join-Path $PSScriptRoot 'MicBridge.ApplicationUpdatePreflight.psm1'
 Import-Module -Name $modulePath -Force -ErrorAction Stop
 $receiptModulePath = Join-Path $PSScriptRoot 'MicBridge.InstallTransactionReceipt.psm1'
-Import-Module -Name $receiptModulePath -Force -Global -ErrorAction Stop
-if (-not (Get-Command -Name 'New-MBInstallTransactionReceipt' -Module 'MicBridge.InstallTransactionReceipt' -ErrorAction SilentlyContinue)) { throw 'Install transaction receipt command was not exported by its module.' }
+Import-Module -Name $receiptModulePath -Force -ErrorAction Stop
+$receiptCommand = Get-Command -Name 'New-MBInstallTransactionReceipt' -ErrorAction Stop
 $root = Join-Path ([IO.Path]::GetTempPath()) ('MicBridge-ApplicationUpdatePreflight-' + [guid]::NewGuid().ToString('N'))
 $installRoot = Join-Path $root 'ProgramFiles\MicBridgeAPO'
 $dataRoot = Join-Path $root 'ProgramData\MicBridgeAPO'
@@ -74,7 +74,7 @@ try {
     [IO.File]::WriteAllBytes($apoPayload,[byte[]](1,3,3,7))
     $apoPayloadHash = (Get-FileHash -LiteralPath $apoPayload -Algorithm SHA256).Hash
     $apoReceiptPath = Join-Path $dataRoot ('install-transaction-' + [guid]::NewGuid().ToString('N') + '.receipt')
-    $apoReceipt = MicBridge.InstallTransactionReceipt\New-MBInstallTransactionReceipt -ReceiptPath $apoReceiptPath -InstallRoot $installRoot -ProductVersion '0.0.0-fixture' -ReleaseManifestSha256 ('A'*64) -SignerThumbprint '29BAC42BFC53F2586559A9B95D1FEEB658E8891A' -ReleaseManifestTransactionId ([guid]::NewGuid()) -InstalledFiles @(@{ RelativePath='MicBridgeAPO.dll'; Sha256=$apoPayloadHash })
+    $apoReceipt = & $receiptCommand -ReceiptPath $apoReceiptPath -InstallRoot $installRoot -ProductVersion '0.0.0-fixture' -ReleaseManifestSha256 ('A'*64) -SignerThumbprint '29BAC42BFC53F2586559A9B95D1FEEB658E8891A' -ReleaseManifestTransactionId ([guid]::NewGuid()) -InstalledFiles @(@{ RelativePath='MicBridgeAPO.dll'; Sha256=$apoPayloadHash })
     [IO.File]::WriteAllBytes($apoPayload,[byte[]](9,9,9,9))
     $changedPayloadHash = (Get-FileHash -LiteralPath $apoPayload -Algorithm SHA256).Hash
     $receiptAfterFileChange = Get-MBApplicationUpdatePreflight -InstallRoot $installRoot -ProgramDataRoot $dataRoot
