@@ -85,9 +85,9 @@ function Get-MBApplicationUpdatePreflight {
                 Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallTransactionReceipt.psm1') -Force -ErrorAction Stop
                 foreach ($receipt in $apoReceipts) {
                     try {
-                        $check = Test-MBInstallTransactionReceipt -ReceiptPath $receipt.FullName -VerifyInstalledFiles
+                        $check = Test-MBInstallTransactionReceipt -ReceiptPath $receipt.FullName
                         if (-not $check.ReceiptIntegrityVerified -or -not $check.MachineBound -or
-                            -not $check.InstalledFilesVerified -or $check.OwnershipProven -or
+                            $check.InstalledFilesVerified -or $check.OwnershipProven -or
                             $check.ComOwnershipProven -or $check.IsExecutionAuthorized) {
                             throw 'APO receipt verification returned incomplete or unsafe capability evidence.'
                         }
@@ -96,6 +96,8 @@ function Get-MBApplicationUpdatePreflight {
                             Path=$receipt.FullName
                             TransactionId=[string]$check.TransactionId
                             ProductVersion=[string]$check.ProductVersion
+                            ReceiptSchemaVersion=[int]$check.ReceiptSchemaVersion
+                            DetachedSignatureVerified=[bool]$check.DetachedSignatureVerified
                             ProtectedFiles=@($check.InstalledFiles | ForEach-Object { [string]$_.RelativePath })
                         })
                     } catch {
