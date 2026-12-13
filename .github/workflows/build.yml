@@ -109,6 +109,9 @@ jobs:
       - name: Test legacy Application Update receipt locations (temp-only fixtures)
         shell: pwsh
         run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBApplicationUpdateLegacyReceiptLocations.ps1
+      - name: Test APO receipt protected-file classification (temp-only fixtures)
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBApplicationUpdateProtectedFileClassification.ps1
       - name: Test machine-bound application receipt index and active pointer (temp-only)
         shell: pwsh
         run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBApplicationReceiptIndex.ps1
