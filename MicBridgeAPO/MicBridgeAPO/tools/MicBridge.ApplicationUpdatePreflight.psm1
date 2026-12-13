@@ -279,8 +279,56 @@ function ConvertTo-MBApplicationUpdateRelativePath {
     }
     $normalized = $RelativePath.Replace('\','/')
     $parts = @($normalized -split '/')
-    if ($parts.Count -eq 0 -or @($parts | Where-Object { [string]::IsNullOrWhiteSpace($_) }).Count -gt 0) {
-        throw 'Application update file inventory contains an invalid relative path.'
+    $reservedPattern = '^(?i:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\\..*)?
+
+function Compare-MBApplicationUpdateFileSets {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][object[]]$ApoReceiptFiles,
+        [Parameter(Mandatory)][object[]]$ApplicationComponentFiles
+    )
+    $protected = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($record in $ApoReceiptFiles) {
+        $path = ConvertTo-MBApplicationUpdateRelativePath -RelativePath ([string]$record.RelativePath)
+        if (-not $protected.Add($path)) {
+            throw "APO receipt file inventory contains a duplicate path: $path"
+        }
+    }
+    $seenApplication = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $classified = [Collections.Generic.List[object]]::new()
+    $conflicts = [Collections.Generic.List[string]]::new()
+    foreach ($record in $ApplicationComponentFiles) {
+        $path = ConvertTo-MBApplicationUpdateRelativePath -RelativePath ([string]$record.RelativePath)
+        if (-not $seenApplication.Add($path)) {
+            throw "Application component file inventory contains a duplicate path: $path"
+        }
+        $isProtected = $protected.Contains($path)
+        if ($isProtected) { $conflicts.Add($path) }
+        $classified.Add([pscustomobject]@{
+            RelativePath=$path
+            ApoReceiptProtected=$isProtected
+            Classification=$(if ($isProtected) { 'ApoReceiptProtected' } else { 'NotListedInApoReceipt' })
+            # Absence from an APO receipt is not proof of application ownership.
+            # Keep every entry ineligible until signed component ownership is independently verified.
+            UpdateEligible=$false
+        })
+    }
+    return [pscustomobject]@{
+        ComponentFiles=@($classified.ToArray())
+        ProtectedConflicts=@($conflicts.ToArray())
+        HasProtectedConflicts=($conflicts.Count -gt 0)
+        OwnershipProven=$false
+        IsExecutionAuthorized=$false
+    }
+}
+
+Export-ModuleMember -Function Get-MBApplicationUpdatePreflight,Test-MBApplicationUpdateReceiptInstallRoot,Compare-MBApplicationUpdateFileSets
+
+    if ($parts.Count -eq 0 -or @($parts | Where-Object {
+        [string]::IsNullOrWhiteSpace($_) -or $_.EndsWith('.') -or $_.EndsWith(' ') -or
+        $_ -match '[*?]' -or $_ -match $reservedPattern
+    }).Count -gt 0) {
+        throw 'Application update file inventory contains an invalid Windows relative path.'
     }
     return ($parts -join '/')
 }
