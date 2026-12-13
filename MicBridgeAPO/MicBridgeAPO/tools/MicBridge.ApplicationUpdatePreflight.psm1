@@ -323,4 +323,4 @@ function Compare-MBApplicationUpdateFileSets {
     }
 }
 
-Export-ModuleMember -Function Get-MBApplicationUpdatePreflight,Compare-MBApplicationUpdateFileSets
+Export-ModuleMember -Function Get-MBApplicationUpdatePreflight,Test-MBApplicationUpdateReceiptInstallRoot,Compare-MBApplicationUpdateFileSets
