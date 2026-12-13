@@ -279,7 +279,15 @@ function ConvertTo-MBApplicationUpdateRelativePath {
     }
     $normalized = $RelativePath.Replace('\','/')
     $parts = @($normalized -split '/')
-    $reservedPattern = '^(?i:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\\..*)?
+    $reservedPattern = '^(?i:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$'
+    if ($parts.Count -eq 0 -or @($parts | Where-Object {
+        [string]::IsNullOrWhiteSpace($_) -or $_.EndsWith('.') -or $_.EndsWith(' ') -or
+        $_ -match '[*?]' -or $_ -match $reservedPattern
+    }).Count -gt 0) {
+        throw 'Application update file inventory contains an invalid Windows relative path.'
+    }
+    return ($parts -join '/')
+}
 
 function Compare-MBApplicationUpdateFileSets {
     [CmdletBinding()]
@@ -309,7 +317,6 @@ function Compare-MBApplicationUpdateFileSets {
             ApoReceiptProtected=$isProtected
             Classification=$(if ($isProtected) { 'ApoReceiptProtected' } else { 'NotListedInApoReceipt' })
             # Absence from an APO receipt is not proof of application ownership.
-            # Keep every entry ineligible until signed component ownership is independently verified.
             UpdateEligible=$false
         })
     }
