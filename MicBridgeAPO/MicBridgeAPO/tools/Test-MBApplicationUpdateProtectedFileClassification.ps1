@@ -26,8 +26,9 @@ if (-not $result.HasProtectedConflicts -or $result.ProtectedConflicts.Count -ne 
     -not $byPath['tools/micbridge.installtransactionreceipt.psm1'].ApoReceiptProtected) {
     throw 'APO receipt/component file intersection was not classified using case-insensitive relative paths.'
 }
-if ($result.OwnershipProven -or $result.IsExecutionAuthorized) {
-    throw 'File-set classification must never grant ownership or execution authorization.'
+if ($result.OwnershipProven -or $result.IsExecutionAuthorized -or
+    @($result.ComponentFiles | Where-Object { $_.UpdateEligible }).Count -ne 0) {
+    throw 'File-set classification must never grant ownership, update eligibility, or execution authorization.'
 }
 
 $duplicateReceiptRejected = $false
@@ -56,4 +57,14 @@ try {
 } catch { $traversalRejected = $true }
 if (-not $traversalRejected) { throw 'A parent-traversal receipt path was accepted.' }
 
-Write-Host 'PASS: receipt-protected component paths, case-insensitive matching, duplicate rejection, traversal rejection, and non-authorization invariants.'
+foreach ($invalidPath in @('CON','NUL.txt','folder\\name.','folder\\name ','folder\\bad?.dll')) {
+    $invalidRejected = $false
+    try {
+        Compare-MBApplicationUpdateFileSets -ApoReceiptFiles @(
+            [pscustomobject]@{ RelativePath=$invalidPath }
+        ) -ApplicationComponentFiles @() | Out-Null
+    } catch { $invalidRejected = $true }
+    if (-not $invalidRejected) { throw "Unsafe Windows path was accepted: $invalidPath" }
+}
+
+Write-Host 'PASS: protected-file intersection, case-insensitive matching, duplicate/traversal/Windows-name rejection, and no update authorization.'
