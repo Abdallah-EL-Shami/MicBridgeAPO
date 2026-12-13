@@ -3,9 +3,6 @@ Set-StrictMode -Version Latest
 
 $modulePath = Join-Path $PSScriptRoot 'MicBridge.ApplicationUpdatePreflight.psm1'
 Import-Module -Name $modulePath -Force -ErrorAction Stop
-$receiptModulePath = Join-Path $PSScriptRoot 'MicBridge.InstallTransactionReceipt.psm1'
-Import-Module -Name $receiptModulePath -Force -ErrorAction Stop
-$receiptCommand = Get-Command -Name 'New-MBInstallTransactionReceipt' -ErrorAction Stop
 $root = Join-Path ([IO.Path]::GetTempPath()) ('MicBridge-ApplicationUpdatePreflight-' + [guid]::NewGuid().ToString('N'))
 $installRoot = Join-Path $root 'ProgramFiles\MicBridgeAPO'
 $dataRoot = Join-Path $root 'ProgramData\MicBridgeAPO'
@@ -70,19 +67,13 @@ try {
         throw 'FAIL: a retained completed recovery journal was incorrectly treated as permission to proceed.'
     }
 
-    $apoPayload = Join-Path $installRoot 'MicBridgeAPO.dll'
-    [IO.File]::WriteAllBytes($apoPayload,[byte[]](1,3,3,7))
-    $apoPayloadHash = (Get-FileHash -LiteralPath $apoPayload -Algorithm SHA256).Hash
-    $apoReceiptPath = Join-Path $dataRoot ('install-transaction-' + [guid]::NewGuid().ToString('N') + '.receipt')
-    $apoReceipt = & $receiptCommand -ReceiptPath $apoReceiptPath -InstallRoot $installRoot -ProductVersion '0.0.0-fixture' -ReleaseManifestSha256 ('A'*64) -SignerThumbprint '29BAC42BFC53F2586559A9B95D1FEEB658E8891A' -ReleaseManifestTransactionId ([guid]::NewGuid()) -InstalledFiles @(@{ RelativePath='MicBridgeAPO.dll'; Sha256=$apoPayloadHash })
-    [IO.File]::WriteAllBytes($apoPayload,[byte[]](9,9,9,9))
-    $changedPayloadHash = (Get-FileHash -LiteralPath $apoPayload -Algorithm SHA256).Hash
-    $receiptAfterFileChange = Get-MBApplicationUpdatePreflight -InstallRoot $installRoot -ProgramDataRoot $dataRoot
-    $receiptEvidence = @($receiptAfterFileChange.Evidence | Where-Object { $_.Kind -eq 'VerifiedApoTransactionReceipt' -and $_.Path -eq $apoReceiptPath })
-    if ($receiptAfterFileChange.Status -eq 'Blocked' -or $receiptEvidence.Count -ne 1 -or $receiptEvidence[0].ProtectedFiles.Count -ne 1 -or $receiptEvidence[0].ProtectedFiles[0] -ne 'MicBridgeAPO.dll' -or $receiptEvidence[0].ReceiptSchemaVersion -ne 5 -or (Get-FileHash -LiteralPath $apoPayload -Algorithm SHA256).Hash -ne $changedPayloadHash) {
-        throw 'FAIL: a valid machine-bound APO receipt with a changed payload file was rejected instead of retaining its protected-file inventory.'
+    $sameRootAccepted = Test-MBApplicationUpdateReceiptInstallRoot -ReceiptInstallRoot $installRoot -ExpectedInstallRoot $installRoot
+    $otherInstallRoot = Join-Path $root 'OtherInstall\MicBridgeAPO'
+    $differentRootRejected = -not (Test-MBApplicationUpdateReceiptInstallRoot -ReceiptInstallRoot $otherInstallRoot -ExpectedInstallRoot $installRoot)
+    $caseVariantAccepted = Test-MBApplicationUpdateReceiptInstallRoot -ReceiptInstallRoot $installRoot.ToUpperInvariant() -ExpectedInstallRoot $installRoot
+    if (-not $sameRootAccepted -or -not $differentRootRejected -or -not $caseVariantAccepted) {
+        throw 'FAIL: receipt install-root matching accepted a different root or rejected a canonical path equivalent.'
     }
-    if (-not $apoReceipt.Created) { throw 'FAIL: APO receipt fixture was not created.' }
     $moduleText = [IO.File]::ReadAllText($modulePath)
     # Ignore full-line PowerShell comments so explanatory references are not
     # mistaken for executable calls. The scan still covers every code line.

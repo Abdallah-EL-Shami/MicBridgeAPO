@@ -4,6 +4,16 @@ function Get-MBApplicationUpdateCanonicalPath {
     param([Parameter(Mandatory)][string]$Path)
     return [IO.Path]::GetFullPath($Path).TrimEnd([IO.Path]::DirectorySeparatorChar,[IO.Path]::AltDirectorySeparatorChar)
 }
+function Test-MBApplicationUpdateReceiptInstallRoot {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$ReceiptInstallRoot,
+        [Parameter(Mandatory)][string]$ExpectedInstallRoot
+    )
+    $receiptRoot = Get-MBApplicationUpdateCanonicalPath -Path $ReceiptInstallRoot
+    $expectedRoot = Get-MBApplicationUpdateCanonicalPath -Path $ExpectedInstallRoot
+    return [string]::Equals($receiptRoot,$expectedRoot,[StringComparison]::OrdinalIgnoreCase)
+}
 
 function Assert-MBApplicationUpdateDirectory {
     param([Parameter(Mandatory)][string]$Path,[Parameter(Mandatory)][string]$Label)
@@ -87,6 +97,7 @@ function Get-MBApplicationUpdatePreflight {
                     try {
                         $check = Test-MBInstallTransactionReceipt -ReceiptPath $receipt.FullName
                         if (-not $check.ReceiptIntegrityVerified -or -not $check.MachineBound -or
+                            -not (Test-MBApplicationUpdateReceiptInstallRoot -ReceiptInstallRoot ([string]$check.InstallRoot) -ExpectedInstallRoot $installFull) -or
                             $check.InstalledFilesVerified -or $check.OwnershipProven -or
                             $check.ComOwnershipProven -or $check.IsExecutionAuthorized) {
                             throw 'APO receipt verification returned incomplete or unsafe capability evidence.'
