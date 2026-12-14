@@ -147,6 +147,15 @@ try {
     $rejected=$false; try { Test-MBApplicationComponentReceiptBinding -InstallRoot $root -ExpectedInstallTransactionId ([guid]::Parse([string]$manifest.InstallTransactionId)) -ExpectedReleaseId ([guid]::Parse([string]$manifest.ReleaseId)) -Binding $bad -InstalledFiles $files -TrustedSignerThumbprints @($cert.Thumbprint) | Out-Null } catch { $rejected=$_.Exception.Message -match 'unsafe relative path' }; if(-not $rejected) { throw 'FAIL: path traversal was accepted.' }
     $rejected=$false; try { Test-MBApplicationComponentReceiptBinding -InstallRoot $root -ExpectedInstallTransactionId ([guid]::NewGuid()) -ExpectedReleaseId ([guid]::Parse([string]$manifest.ReleaseId)) -Binding $binding -InstalledFiles $files -TrustedSignerThumbprints @($cert.Thumbprint) | Out-Null } catch { $rejected=$_.Exception.Message -match 'does not match the signed release transaction' }; if(-not $rejected) { throw 'FAIL: component manifest from another install transaction was accepted.' }
     $rejected=$false; try { Test-MBApplicationComponentReceiptBinding -InstallRoot $root -ExpectedInstallTransactionId ([guid]::Parse([string]$manifest.InstallTransactionId)) -ExpectedReleaseId ([guid]::NewGuid()) -Binding $binding -InstalledFiles $files -TrustedSignerThumbprints @($cert.Thumbprint) | Out-Null } catch { $rejected=$_.Exception.Message -match 'ReleaseId does not match the signed release envelope' }; if(-not $rejected) { throw 'FAIL: component manifest from another release ID was accepted.' }
+    foreach($unsafePath in @('CON','folder/NUL.txt','folder//app.bin','folder\\app.bin/','folder/name.','folder/name ','folder/file?.bin')) {
+        $rejected=$false
+        try {
+            Compare-MBApplicationUpdateFileSets -ApoReceiptFiles @() -ApplicationComponentFiles @(
+                [pscustomobject]@{RelativePath=$unsafePath}
+            ) | Out-Null
+        } catch { $rejected=$true }
+        if(-not $rejected) { throw "FAIL: unsafe Windows component path was accepted: $unsafePath" }
+    }
     Write-Output 'PASS: valid signed application component binding verifies and pins files without granting ownership or execution authorization.'
     Write-Output 'PASS: APO identity substitution, digest tampering, and path traversal are rejected.'
 } finally {
