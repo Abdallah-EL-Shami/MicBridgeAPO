@@ -140,16 +140,14 @@ function Invoke-MBApplicationUpdateTransaction {
         }
         if ($seen.Count -ne $candidateSet.Count) { throw 'Application update payload does not contain every signed unprotected candidate.' }
 
-        $protectedFiles=[Collections.Generic.List[string]]::new()
-        foreach ($evidence in @($plan.PreflightEvidence)) {
-            if ([string]$evidence.Kind -eq 'VerifiedApoTransactionReceipt') {
-                foreach ($relative in @($evidence.ProtectedFiles)) { $protectedFiles.Add([string]$relative) }
-            }
-        }
+        # Use the protected-file intersection produced by the read-only plan,
+        # which re-authenticates the on-disk APO receipts. Do not reuse the
+        # earlier preflight evidence snapshot as transaction protection input.
+        $protectedFiles=@($plan.ProtectedComponentFiles | ForEach-Object { [string]$_ })
         $transactionModule=Join-Path $PSScriptRoot 'MicBridge.ApplicationFileTransaction.psm1'
         if (-not (Test-Path -LiteralPath $transactionModule -PathType Leaf)) { throw 'Application file transaction dependency is missing.' }
         Import-Module -Name $transactionModule -Force -ErrorAction Stop
-        return New-MBApplicationFileTransaction -SourceDirectory $sourceRoot -InstallDirectory $plan.InstallRoot -TransactionDirectory $TransactionDirectory -Files $Files -ProtectedFiles @($protectedFiles.ToArray())
+        return New-MBApplicationFileTransaction -SourceDirectory $sourceRoot -InstallDirectory $plan.InstallRoot -TransactionDirectory $TransactionDirectory -Files $Files -ProtectedFiles $protectedFiles
     } finally {
         if ($null -ne $verification) { Close-MBComponentManifestLeases -Verification $verification }
     }
