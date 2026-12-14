@@ -185,23 +185,23 @@ try {
         [pscustomobject]@{ RelativePath='tools\AudioPanel.ps1' }
     )
     $comparison = Compare-MBApplicationUpdateFileSets -ApoReceiptFiles $apoSet -ApplicationComponentFiles $applicationSet
-    if ($comparison.HasProtectedConflicts -or
-        $comparison.ProtectedConflicts.Count -ne 0 -or
+    if (-not $comparison.HasProtectedConflicts -or
+        $comparison.ProtectedConflicts.Count -ne 1 -or
+        $comparison.ProtectedConflicts[0] -ne 'micbridgeapo.DLL' -or
         $comparison.ComponentFiles.Count -ne 3 -or
-        $comparison.ComponentFiles[0].ApoReceiptProtected -or
+        -not $comparison.ComponentFiles[0].ApoReceiptProtected -or
         $comparison.ComponentFiles[1].ApoReceiptProtected -or
         $comparison.ComponentFiles[2].RelativePath -ne 'tools/AudioPanel.ps1' -or
-        $comparison.ComponentFiles[0].Classification -ne 'SignedApplicationComponentFile' -or
         $comparison.OwnershipProven -or $comparison.IsExecutionAuthorized) {
-        throw 'FAIL: legacy APO receipt overlap must not freeze files authenticated by the signed application component.'
+        throw 'FAIL: APO runtime DLL must remain outside Application Update while ordinary signed application files are not protected by legacy receipt overlap.'
     }
     $candidatePaths = @($comparison.UnprotectedComponentCandidates)
-    if ($candidatePaths.Count -ne 3 -or
-        $candidatePaths -notcontains 'micbridgeapo.DLL' -or
+    if ($candidatePaths.Count -ne 2 -or
         $candidatePaths -notcontains 'MicBridgeUI.ps1' -or
         $candidatePaths -notcontains 'tools/AudioPanel.ps1' -or
+        $candidatePaths -contains 'micbridgeapo.DLL' -or
         @($comparison.ComponentFiles | Where-Object { $_.UpdateEligible }).Count -ne 0) {
-        throw 'FAIL: every signed application component file must remain a candidate despite legacy receipt overlap, without granting update authorization.'
+        throw 'FAIL: ordinary signed application files must remain candidates, while APO runtime DLL is excluded and no update authority is granted.'
     }
     if (-not $comparison.IsReadOnly -or $comparison.OwnershipProven -or $comparison.IsExecutionAuthorized) {
         throw 'FAIL: file-set comparison must remain advisory, read-only, and without ownership or execution authority.'
