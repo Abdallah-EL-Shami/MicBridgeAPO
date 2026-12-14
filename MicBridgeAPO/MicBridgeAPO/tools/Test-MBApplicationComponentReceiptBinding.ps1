@@ -4,7 +4,7 @@ try { Add-Type -AssemblyName System.Security.Cryptography.Pkcs -ErrorAction Stop
 catch { if($PSVersionTable.PSEdition -eq 'Desktop') { Add-Type -AssemblyName System.Security -ErrorAction Stop } else { throw } }
 Import-Module (Join-Path $PSScriptRoot 'MicBridge.ApplicationComponentReceiptBinding.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'MicBridge.ApplicationUpdatePreflight.psm1') -Force
-Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallTransactionReceipt.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallTransactionReceipt.psm1') -Force -Global -ErrorAction Stop
 $root=Join-Path ([IO.Path]::GetTempPath()) ('MicBridgeAppComponentBinding-' + [guid]::NewGuid().ToString('N'))
 [void](New-Item -ItemType Directory -Path $root)
 $rsa=[Security.Cryptography.RSA]::Create(2048)
