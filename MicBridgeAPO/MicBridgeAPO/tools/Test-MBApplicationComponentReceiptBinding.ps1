@@ -128,6 +128,10 @@ try {
         }
     }
 
+    # The coordinator imports receipt dependencies in module scope. Restore the
+    # fixture factory in this test's global scope before creating later fixtures.
+    Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallTransactionReceipt.psm1') -Force -Global -ErrorAction Stop
+
     $otherRoot=Join-Path $root 'other-install-root'
     [void](New-Item -ItemType Directory -Path $otherRoot)
     $otherPayload=Join-Path $otherRoot 'app.bin'
