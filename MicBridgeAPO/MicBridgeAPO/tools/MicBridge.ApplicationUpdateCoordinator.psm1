@@ -49,16 +49,17 @@ function New-MBApplicationUpdateCoordinationPlan {
         throw 'Application update plan returned an unsafe capability or mutation state.'
     }
 
-    $candidateSet=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $candidateSet=@{}
     foreach($candidate in @($plan.CandidateFiles)) {
-        if(-not $candidateSet.Add([string]$candidate)) {
-            throw ('Duplicate application update candidate path: ' + [string]$candidate)
-        }
+        $key=([string]$candidate).Replace('/','\').ToLowerInvariant()
+        if($candidateSet.ContainsKey($key)) { throw ('Duplicate application update candidate path: ' + [string]$candidate) }
+        $candidateSet[$key]=$true
     }
     $transactionFiles=@()
     foreach($record in @($ComponentVerification.VerifiedFiles)) {
         $relativePath=[string]$record.RelativePath
-        if($candidateSet.Contains($relativePath)) {
+        $key=$relativePath.Replace('/','\').ToLowerInvariant()
+        if($candidateSet.ContainsKey($key)) {
             $digest=[string]$record.Sha256
             if($digest -notmatch '^[A-Fa-f0-9]{64}        PreflightStatus=$preflight.Status
         InstallRoot=$plan.InstallRoot
@@ -85,13 +86,12 @@ Export-ModuleMember -Function New-MBApplicationUpdateCoordinationPlan
                 throw ('Verified application candidate has no valid SHA-256 digest: ' + $relativePath)
             }
             $transactionFiles+=,[pscustomobject]@{RelativePath=$relativePath;Sha256=$digest}
-            [void]$candidateSet.Remove($relativePath)
+            [void]$candidateSet.Remove($key)
         }
     }
     if($candidateSet.Count -gt 0) {
         throw 'An application update candidate could not be mapped to its verified signed component file record.'
     }
-
     return [pscustomobject]@{
         Status=$plan.Status
         PreflightStatus=$preflight.Status
