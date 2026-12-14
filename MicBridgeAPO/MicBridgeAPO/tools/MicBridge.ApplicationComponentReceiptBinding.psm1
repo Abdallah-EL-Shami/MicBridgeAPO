@@ -47,9 +47,9 @@ function Test-MBApplicationComponentReceiptBinding {
     if([string]::IsNullOrWhiteSpace([string]$Binding.ComponentVersion)) { throw 'Invalid component binding ComponentVersion.' }
     $manifestRelative=ConvertTo-MBApplicationComponentBindingPath -RelativePath ([string]$Binding.ManifestRelativePath)
     $signatureRelative=ConvertTo-MBApplicationComponentBindingPath -RelativePath ([string]$Binding.SignatureRelativePath)
-    if($manifestRelative -ceq $signatureRelative) { throw 'Component manifest and signature paths must be distinct.' }
-    $manifestRecords=@($InstalledFiles | Where-Object { (ConvertTo-MBApplicationComponentBindingPath -RelativePath ([string]$_.RelativePath)) -ceq $manifestRelative })
-    $signatureRecords=@($InstalledFiles | Where-Object { (ConvertTo-MBApplicationComponentBindingPath -RelativePath ([string]$_.RelativePath)) -ceq $signatureRelative })
+    if([string]::Equals($manifestRelative,$signatureRelative,[StringComparison]::OrdinalIgnoreCase)) { throw 'Component manifest and signature paths must be distinct.' }
+    $manifestRecords=@($InstalledFiles | Where-Object { [string]::Equals((ConvertTo-MBApplicationComponentBindingPath -RelativePath ([string]$_.RelativePath)),$manifestRelative,[StringComparison]::OrdinalIgnoreCase) })
+    $signatureRecords=@($InstalledFiles | Where-Object { [string]::Equals((ConvertTo-MBApplicationComponentBindingPath -RelativePath ([string]$_.RelativePath)),$signatureRelative,[StringComparison]::OrdinalIgnoreCase) })
     if($manifestRecords.Count -ne 1 -or $signatureRecords.Count -ne 1) { throw 'Application receipt must contain exactly one record for the component manifest and signature.' }
     if(-not ([string]$manifestRecords[0].Sha256).Equals([string]$Binding.ManifestSha256,[StringComparison]::OrdinalIgnoreCase) -or
        -not ([string]$signatureRecords[0].Sha256).Equals([string]$Binding.SignatureSha256,[StringComparison]::OrdinalIgnoreCase)) {
@@ -83,11 +83,11 @@ function Test-MBApplicationComponentReceiptBinding {
         # of their own component file set.
         foreach($componentFile in @($verified.VerifiedFiles)) {
             $componentRelative=ConvertTo-MBApplicationComponentBindingPath -RelativePath ([string]$componentFile.RelativePath)
-            if($componentRelative -ceq $manifestRelative -or $componentRelative -ceq $signatureRelative) {
+            if([string]::Equals($componentRelative,$manifestRelative,[StringComparison]::OrdinalIgnoreCase) -or [string]::Equals($componentRelative,$signatureRelative,[StringComparison]::OrdinalIgnoreCase)) {
                 throw 'Application component manifest cannot include its own manifest or detached signature.'
             }
             $receiptRecords=@($InstalledFiles | Where-Object {
-                (ConvertTo-MBApplicationComponentBindingPath -RelativePath ([string]$_.RelativePath)) -ceq $componentRelative
+                [string]::Equals((ConvertTo-MBApplicationComponentBindingPath -RelativePath ([string]$_.RelativePath)),$componentRelative,[StringComparison]::OrdinalIgnoreCase)
             })
             if($receiptRecords.Count -ne 1) {
                 throw ('Application receipt must contain exactly one record for signed component file: ' + $componentRelative)
