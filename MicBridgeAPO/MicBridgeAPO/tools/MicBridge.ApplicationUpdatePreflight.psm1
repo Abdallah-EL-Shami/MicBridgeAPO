@@ -316,14 +316,19 @@ function Compare-MBApplicationUpdateFileSets {
             RelativePath=$path
             ApoReceiptProtected=$isProtected
             Classification=$(if ($isProtected) { 'ApoReceiptProtected' } else { 'NotListedInApoReceipt' })
-            # Absence from an APO receipt is not proof of application ownership.
+            # This is only a receipt-intersection result, never ownership or update authorization.
+            NotProtectedByApoReceipt=(-not $isProtected)
             UpdateEligible=$false
         })
     }
     return [pscustomobject]@{
         ComponentFiles=@($classified.ToArray())
         ProtectedConflicts=@($conflicts.ToArray())
+        # Advisory candidates only: these paths are absent from the APO receipt set.
+        # The caller must still require an independently verified application component receipt.
+        UnprotectedComponentCandidates=@($classified | Where-Object { $_.NotProtectedByApoReceipt } | ForEach-Object { $_.RelativePath })
         HasProtectedConflicts=($conflicts.Count -gt 0)
+        IsReadOnly=$true
         OwnershipProven=$false
         IsExecutionAuthorized=$false
     }
