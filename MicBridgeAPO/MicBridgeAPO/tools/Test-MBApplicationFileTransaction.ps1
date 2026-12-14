@@ -71,6 +71,25 @@ try {
     $unknownEvidence=Join-Path (Join-Path $finalTx 'backup') 'unmanaged-evidence.keep'
     [IO.File]::WriteAllText($unknownEvidence,'preserve')
     $done=Complete-MBApplicationFileTransaction -TransactionDirectory $finalTx -InstallDirectory $install
+    # Commit, cleanup and finalization events must retain the same Windows-local timestamp contract.
+    $finalEvents=@(Get-Content -LiteralPath (Join-Path $finalTx 'events.jsonl') | ForEach-Object { $_ | ConvertFrom-Json })
+    foreach($requiredPhase in @('Commit','Cleanup','Finalization')) {
+        if(@($finalEvents | Where-Object { $_.Operation -eq 'Complete' -and $_.Phase -eq $requiredPhase -and $_.Status -eq 'Succeeded' }).Count -lt 1) {
+            throw "FAIL: completed transaction is missing its successful $requiredPhase event."
+        }
+    }
+    foreach($event in $finalEvents) {
+        $parsedTime=[DateTimeOffset]::MinValue
+        if($null -eq $event.TimestampLocal -or $null -eq $event.TimeZone -or $null -eq $event.UtcOffset -or
+            -not [DateTimeOffset]::TryParse([string]$event.TimestampLocal,[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::RoundtripKind,[ref]$parsedTime)) {
+            throw 'FAIL: completion event is missing a parseable Windows local timestamp.'
+        }
+        $expectedOffset=[TimeZoneInfo]::Local.GetUtcOffset($parsedTime.DateTime)
+        if([string]$event.TimeZone -ne [TimeZoneInfo]::Local.Id -or $parsedTime.Offset -ne $expectedOffset -or
+            [string]$event.UtcOffset -ne $parsedTime.Offset.ToString() -or $null -ne $event.PSObject.Properties['TimestampUtc']) {
+            throw 'FAIL: completion event timestamp does not match the active Windows local time zone and offset.'
+        }
+    }
     $finalJournal=Get-Content -LiteralPath (Join-Path $finalTx 'transaction.json') -Raw | ConvertFrom-Json
     if(-not $done.Success -or $done.State -ne 'Finalized' -or [string]$finalJournal.State -ne 'Finalized' -or
        -not (Test-Path -LiteralPath (Join-Path $finalTx 'transaction.json')) -or
