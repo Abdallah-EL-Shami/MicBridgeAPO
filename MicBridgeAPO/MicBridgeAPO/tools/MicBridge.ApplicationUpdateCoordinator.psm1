@@ -69,4 +69,69 @@ function New-MBApplicationUpdateCoordinationPlan {
     }
 }
 
-Export-ModuleMember -Function New-MBApplicationUpdateCoordinationPlan
+function Invoke-MBApplicationUpdateTransaction {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$SourceDirectory,
+        [Parameter(Mandatory)][string]$ExpectedInstallRoot,
+        [Parameter(Mandatory)][string]$ProgramDataRoot,
+        [Parameter(Mandatory)][string]$TransactionDirectory,
+        [Parameter(Mandatory)][object[]]$Files,
+        [Parameter(Mandatory)][object]$ComponentVerification
+    )
+
+    # Keep the pinned component verification/leases alive until this synchronous operation returns.
+    if (-not $ComponentVerification.ComponentManifestVerified -or
+        -not $ComponentVerification.ComponentFilesVerified -or
+        -not $ComponentVerification.ComponentFilesPinned -or
+        $ComponentVerification.OwnershipProven -or
+        $ComponentVerification.IsExecutionAuthorized) {
+        throw 'Application update requires a pinned, independently verified component receipt binding.'
+    }
+
+    $plan = New-MBApplicationUpdateCoordinationPlan -ExpectedInstallRoot $ExpectedInstallRoot -ProgramDataRoot $ProgramDataRoot -ComponentVerification $ComponentVerification
+    if (-not $plan.IsReadOnly -or $plan.UpdateEligible -or $plan.Status -ne 'CandidatePlanOnly' -or
+        $plan.OwnershipProven -or $plan.ComOwnershipProven -or $plan.IsExecutionAuthorized) {
+        throw 'Application update plan is blocked or contains a protected-file conflict; no transaction was created.'
+    }
+
+    $candidateSet = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($candidate in @($plan.CandidateFiles)) {
+        if (-not $candidateSet.Add([string]$candidate)) { throw "Application update plan contains a duplicate candidate: $candidate" }
+    }
+    if ($candidateSet.Count -eq 0) { throw 'Application update has no unprotected component files to publish.' }
+
+    $verifiedByPath = @{}
+    foreach ($verified in @($ComponentVerification.VerifiedFiles)) {
+        $key = ([string]$verified.RelativePath).Replace('/','\').ToLowerInvariant()
+        if ($verifiedByPath.ContainsKey($key)) { throw "Verified application component contains a duplicate path: $($verified.RelativePath)" }
+        $verifiedByPath[$key] = [string]$verified.Sha256
+    }
+
+    $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($file in @($Files)) {
+        $relative = [string]$file.RelativePath
+        $key = $relative.Replace('/','\')
+        if (-not $seen.Add($key)) { throw "Application update payload contains a duplicate path: $relative" }
+        if (-not $candidateSet.Contains($relative)) { throw "Application update payload includes a file outside the verified unprotected candidate set: $relative" }
+        $verifiedKey = $key.ToLowerInvariant()
+        if (-not $verifiedByPath.ContainsKey($verifiedKey) -or -not ([string]$file.Sha256).Equals($verifiedByPath[$verifiedKey],[StringComparison]::OrdinalIgnoreCase)) {
+            throw "Application update payload does not match the pinned component digest: $relative"
+        }
+    }
+    if ($seen.Count -ne $candidateSet.Count) { throw 'Application update payload does not contain every verified unprotected candidate.' }
+
+    $protectedFiles = [Collections.Generic.List[string]]::new()
+    foreach ($evidence in @($plan.PreflightEvidence)) {
+        if ([string]$evidence.Kind -eq 'VerifiedApoTransactionReceipt') {
+            foreach ($relative in @($evidence.ProtectedFiles)) { $protectedFiles.Add([string]$relative) }
+        }
+    }
+
+    $transactionModule = Join-Path $PSScriptRoot 'MicBridge.ApplicationFileTransaction.psm1'
+    if (-not (Test-Path -LiteralPath $transactionModule -PathType Leaf)) { throw 'Application file transaction dependency is missing.' }
+    Import-Module -Name $transactionModule -Force -ErrorAction Stop
+    return New-MBApplicationFileTransaction -SourceDirectory $SourceDirectory -InstallDirectory $plan.InstallRoot -TransactionDirectory $TransactionDirectory -Files $Files -ProtectedFiles @($protectedFiles.ToArray())
+}
+
+Export-ModuleMember -Function New-MBApplicationUpdateCoordinationPlan,Invoke-MBApplicationUpdateTransaction
