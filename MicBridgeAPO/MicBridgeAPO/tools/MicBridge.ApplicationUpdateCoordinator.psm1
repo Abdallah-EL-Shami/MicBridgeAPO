@@ -153,4 +153,4 @@ function Invoke-MBApplicationUpdateTransaction {
     }
 }
 
-Export-ModuleMember -Function New-MBApplicationUpdateCoordinationPlan,Invoke-MBApplicationUpdateTransaction
+Export-ModuleMember -Function Invoke-MBApplicationUpdateTransaction
