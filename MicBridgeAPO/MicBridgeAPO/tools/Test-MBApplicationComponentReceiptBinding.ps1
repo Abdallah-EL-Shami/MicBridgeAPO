@@ -178,6 +178,11 @@ try {
     [void](New-Item -ItemType Directory -Path $invokeInstall,$invokeProgramData)
     [IO.File]::WriteAllBytes((Join-Path $invokeInstall 'app.bin'),[byte[]](1,2,3,4))
     [IO.File]::WriteAllText((Join-Path $invokeInstall 'ui.bin'),'previous-ui-state')
+    # A legacy main-branch backup.json must be preserved and must not block
+    # the signed application-only transaction or grant APO mutation authority.
+    $legacyBackupForUpdate=Join-Path $invokeProgramData 'backup.json'
+    [IO.File]::WriteAllText($legacyBackupForUpdate,'legacy APO recovery evidence; preserve')
+    $legacyBackupForUpdateHash=(Get-FileHash -LiteralPath $legacyBackupForUpdate -Algorithm SHA256).Hash
     $invokeReceipt=Join-Path $invokeProgramData 'install-transaction-update-fixture.receipt'
     $invokeReceiptResult=New-MBInstallTransactionReceipt -ReceiptPath $invokeReceipt -InstallRoot $invokeInstall -ProductVersion '0.0.0-ci' -ReleaseManifestSha256 ('A'*64) -SignerThumbprint ('B'*40) -InstalledFiles @([pscustomobject]@{RelativePath='app.bin';Sha256=(Get-FileHash -LiteralPath $payload -Algorithm SHA256).Hash}) -ReleaseManifestTransactionId ([guid]::NewGuid())
     if(-not $invokeReceiptResult.Created) { throw 'FAIL: could not create receipt for coordinated update transaction test.' }
@@ -190,7 +195,8 @@ try {
     $uiExpected=@($manifest.Files | Where-Object { $_.RelativePath -eq 'ui.bin' })[0]
     if(-not $published.Success -or (Get-FileHash -LiteralPath (Join-Path $invokeInstall 'ui.bin') -Algorithm SHA256).Hash -cne [string]$uiExpected.Sha256 -or
        (Get-FileHash -LiteralPath (Join-Path $invokeInstall 'app.bin') -Algorithm SHA256).Hash -cne $protectedBefore -or
-       (Get-FileHash -LiteralPath $invokeReceipt -Algorithm SHA256).Hash -cne $receiptBefore) {
+       (Get-FileHash -LiteralPath $invokeReceipt -Algorithm SHA256).Hash -cne $receiptBefore -or
+       (Get-FileHash -LiteralPath $legacyBackupForUpdate -Algorithm SHA256).Hash -cne $legacyBackupForUpdateHash) {
         throw 'FAIL: coordinated update did not publish only the unprotected signed file or altered protected state.'
     }
     # The coordinator imports the transaction module in its own module scope; re-import globally after invocation so rollback is available to this test script.
@@ -198,7 +204,8 @@ try {
     $rollback=Restore-MBApplicationFileTransaction -TransactionDirectory $transactionPath -InstallDirectory $invokeInstall
     if(-not $rollback.Success -or [IO.File]::ReadAllText((Join-Path $invokeInstall 'ui.bin')) -ne 'previous-ui-state' -or
        (Get-FileHash -LiteralPath (Join-Path $invokeInstall 'app.bin') -Algorithm SHA256).Hash -cne $protectedBefore -or
-       (Get-FileHash -LiteralPath $invokeReceipt -Algorithm SHA256).Hash -cne $receiptBefore) {
+       (Get-FileHash -LiteralPath $invokeReceipt -Algorithm SHA256).Hash -cne $receiptBefore -or
+       (Get-FileHash -LiteralPath $legacyBackupForUpdate -Algorithm SHA256).Hash -cne $legacyBackupForUpdateHash) {
         throw 'FAIL: coordinated update rollback did not restore the unprotected file while preserving APO-protected state.'
     }
 
