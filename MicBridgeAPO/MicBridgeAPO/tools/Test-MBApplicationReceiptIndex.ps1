@@ -115,7 +115,13 @@ try {
     [Array]::Clear($immutableBytes,0,$immutableBytes.Length)
     $payload = New-MBApplicationReceiptIndexPointerPayload -ReceiptRelativePath ($transaction.ToString('D') + '/receipt.bin') -ReceiptSha256 $hash -ApplicationTransactionId $transaction -ReleaseId $release -Generation 1
     $first = Write-MBApplicationReceiptIndexPointer -StoreRoot $root -Payload $payload
-    if (-not $first.Published -or $first.Generation -ne 1) { throw 'FAIL: initial active pointer publication failed.' }
+    if (-not $first.Published -or $first.Generation -ne 1 -or
+        $first.RecoveryCleanupPending -ne $false -or
+        $first.ActiveReceiptSelectionBlocked -ne $false -or
+        $first.RequiresRecoveryBeforeNextUpdate -ne $false -or
+        $null -ne $first.RecoveryArtifactPath) {
+        throw 'FAIL: clean initial pointer publication did not report a fully completed, selectable state.'
+    }
     $pointerPath = Join-Path $root 'active.pointer'
     $pointerBytes = [IO.File]::ReadAllBytes($pointerPath)
     try { $decoded = Unprotect-MBApplicationReceiptIndexPointer -ProtectedBytes $pointerBytes -PointerPath $pointerPath }
@@ -196,7 +202,13 @@ $held.Dispose()
     Remove-Item -LiteralPath $orphanTemp,$orphanBackup -Force
     # The successful write after the rejected attempt also proves the writer lock was released on exception.
     $second = Write-MBApplicationReceiptIndexPointer -StoreRoot $root -Payload $next
-    if (-not $second.Published -or $second.Generation -ne 2) { throw 'FAIL: atomic pointer advancement failed after recovery-artifact cleanup.' }
+    if (-not $second.Published -or $second.Generation -ne 2 -or
+        $second.RecoveryCleanupPending -ne $false -or
+        $second.ActiveReceiptSelectionBlocked -ne $false -or
+        $second.RequiresRecoveryBeforeNextUpdate -ne $false -or
+        $null -ne $second.RecoveryArtifactPath) {
+        throw 'FAIL: pointer advancement after recovery-artifact cleanup did not report a fully completed, selectable state.'
+    }
 
     $active = Get-MBApplicationReceiptIndexActiveReceipt -StoreRoot $root
     if (-not $active.Found -or $active.ApplicationTransactionId -ne $transaction.ToString('D') -or
