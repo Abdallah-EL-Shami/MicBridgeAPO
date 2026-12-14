@@ -82,6 +82,28 @@ try {
     # Re-import globally after the plan so subsequent fixture creation commands remain visible.
     Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallTransactionReceipt.psm1') -Force -Global -ErrorAction Stop
 
+    # Multiple independently authenticated APO receipts contribute to one protected-path union.
+    $secondReceiptPath=Join-Path $receiptStore 'install-transaction-ci-second.receipt'
+    $uiHash=(Get-FileHash -LiteralPath $uiPayload -Algorithm SHA256).Hash
+    $secondReceipt=New-MBInstallTransactionReceipt -ReceiptPath $secondReceiptPath -InstallRoot $root -ProductVersion '0.0.0-ci' -ReleaseManifestSha256 ('E'*64) -SignerThumbprint ('F'*40) -InstalledFiles @([pscustomobject]@{RelativePath='ui.bin';Sha256=$uiHash}) -ReleaseManifestTransactionId ([guid]::NewGuid())
+    if(-not $secondReceipt.Created) { throw 'FAIL: could not create the second temporary machine-bound APO receipt fixture.' }
+    $firstReceiptHash=(Get-FileHash -LiteralPath $receiptPath -Algorithm SHA256).Hash
+    $secondReceiptHash=(Get-FileHash -LiteralPath $secondReceiptPath -Algorithm SHA256).Hash
+    $combinedPlan=New-MBApplicationUpdateReadOnlyPlan -ExpectedInstallRoot $root -ComponentVerification $verified -ApoReceiptPaths @($receiptPath,$secondReceiptPath)
+    if($combinedPlan.Status -cne 'ProtectedFileConflict' -or
+       $combinedPlan.ProtectedComponentFiles.Count -ne 2 -or
+       $combinedPlan.ProtectedComponentFiles -notcontains 'app.bin' -or
+       $combinedPlan.ProtectedComponentFiles -notcontains 'ui.bin' -or
+       $combinedPlan.CandidateFiles.Count -ne 0 -or
+       $combinedPlan.UpdateEligible -or -not $combinedPlan.IsReadOnly -or
+       $combinedPlan.OwnershipProven -or $combinedPlan.ComOwnershipProven -or $combinedPlan.IsExecutionAuthorized) {
+        throw 'FAIL: multiple authenticated APO receipts were not unioned into a protected file set with zero update candidates.'
+    }
+    if((Get-FileHash -LiteralPath $receiptPath -Algorithm SHA256).Hash -cne $firstReceiptHash -or
+       (Get-FileHash -LiteralPath $secondReceiptPath -Algorithm SHA256).Hash -cne $secondReceiptHash) {
+        throw 'FAIL: multi-receipt read-only planning modified an authenticated APO receipt.'
+    }
+
     $otherRoot=Join-Path $root 'other-install-root'
     [void](New-Item -ItemType Directory -Path $otherRoot)
     $otherPayload=Join-Path $otherRoot 'app.bin'
