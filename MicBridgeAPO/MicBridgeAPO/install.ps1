@@ -277,16 +277,39 @@ if ($InstallApplication) {
         $receiptFiles = @($applicationFiles.ToArray() | ForEach-Object {
             [pscustomobject]@{ RelativePath=[string]$_.RelativePath; Sha256=[string]$_.Sha256 }
         })
-        $receiptResult = New-MBApplicationInstallReceipt -ReceiptPath $receiptPath -InstallRoot $installDir -ProductVersion ([string]$verifiedPackage.ProductVersion) -ReleaseManifestSha256 $manifestHash -SignerThumbprint $trustedReleaseThumbprint -ReleaseManifestTransactionId ([guid]::Parse([string]$verifiedPackage.InstallTransactionId)) -InstalledFiles $receiptFiles
-        if (-not $receiptResult.Created -or $receiptResult.OwnershipProven -or $receiptResult.ComOwnershipProven -or $receiptResult.IsExecutionAuthorized) {
-            throw 'Application installation receipt creation returned an invalid integrity/ownership result.'
+        # Bind the application receipt to the independently signed application component
+        # manifest. The component verifier, not these parsed fields, establishes trust.
+        $componentManifestPath = Join-Path $installDir 'application.component.json'
+        $componentSignaturePath = Join-Path $installDir 'application.component.p7s'
+        foreach ($componentMetadataPath in @($componentManifestPath,$componentSignaturePath)) {
+            if (-not (Test-Path -LiteralPath $componentMetadataPath -PathType Leaf)) {
+                throw "Signed application component metadata is missing: $componentMetadataPath"
+            }
+        }
+        $componentManifest = Get-Content -LiteralPath $componentManifestPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+        $componentManifestBinding = [pscustomobject]@{
+            ManifestRelativePath = 'application.component.json'
+            SignatureRelativePath = 'application.component.p7s'
+            ComponentId = [string]$componentManifest.ComponentId
+            ReleaseId = [string]$componentManifest.ReleaseId
+            ComponentTransactionId = [string]$componentManifest.ComponentTransactionId
+            ComponentVersion = [string]$componentManifest.ComponentVersion
+            ProductVersion = [string]$componentManifest.ProductVersion
+            ManifestSha256 = (Get-FileHash -LiteralPath $componentManifestPath -Algorithm SHA256 -ErrorAction Stop).Hash
+            SignatureSha256 = (Get-FileHash -LiteralPath $componentSignaturePath -Algorithm SHA256 -ErrorAction Stop).Hash
+            SignerThumbprint = $trustedReleaseThumbprint
+        }
+        $receiptResult = New-MBApplicationInstallReceipt -ReceiptPath $receiptPath -InstallRoot $installDir -ProductVersion ([string]$verifiedPackage.ProductVersion) -ReleaseManifestSha256 $manifestHash -SignerThumbprint $trustedReleaseThumbprint -ReleaseManifestTransactionId ([guid]::Parse([string]$verifiedPackage.InstallTransactionId)) -InstalledFiles $receiptFiles -ComponentManifestBinding $componentManifestBinding
+        if (-not $receiptResult.Created -or $receiptResult.SchemaVersion -ne 2 -or -not $receiptResult.ComponentManifestBindingVerified -or $receiptResult.OwnershipProven -or $receiptResult.ComOwnershipProven -or $receiptResult.IsExecutionAuthorized) {
+            throw 'Application installation receipt creation returned an invalid component-binding or capability result.'
         }
         $receiptCreated = $true
         $receiptVerification = Test-MBApplicationInstallReceipt -ReceiptPath $receiptPath -ExpectedInstallRoot $installDir -ExpectedReleaseManifestSha256 $manifestHash -ExpectedSignerThumbprint $trustedReleaseThumbprint -VerifyInstalledFiles
         if (-not $receiptVerification.ReceiptIntegrityVerified -or -not $receiptVerification.MachineBound -or
+            $receiptVerification.SchemaVersion -ne 2 -or -not $receiptVerification.ComponentManifestBindingVerified -or
             -not $receiptVerification.InstalledFilesVerified -or $receiptVerification.InstalledFiles.Count -ne $receiptFiles.Count -or
             $receiptVerification.OwnershipProven -or $receiptVerification.ComOwnershipProven -or $receiptVerification.IsExecutionAuthorized) {
-            throw 'Application installation receipt failed its independent post-creation verification.'
+            throw 'Application installation receipt failed its independent component-binding post-creation verification.'
         }
         Write-MBApplicationSetupLog -Stage 'ApplicationSetup.CreateReceipt' -Outcome 'SUCCESS' -Detail ("receipt='{0}'; files={1}; transaction='{2}'" -f $receiptPath,$receiptVerification.InstalledFiles.Count,$transactionDirectory)
 
