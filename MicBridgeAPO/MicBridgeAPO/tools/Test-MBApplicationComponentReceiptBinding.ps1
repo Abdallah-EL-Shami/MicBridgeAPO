@@ -4,6 +4,7 @@ try { Add-Type -AssemblyName System.Security.Cryptography.Pkcs -ErrorAction Stop
 catch { if($PSVersionTable.PSEdition -eq 'Desktop') { Add-Type -AssemblyName System.Security -ErrorAction Stop } else { throw } }
 Import-Module (Join-Path $PSScriptRoot 'MicBridge.ApplicationComponentReceiptBinding.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'MicBridge.ApplicationUpdatePreflight.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallTransactionReceipt.psm1') -Force
 $root=Join-Path ([IO.Path]::GetTempPath()) ('MicBridgeAppComponentBinding-' + [guid]::NewGuid().ToString('N'))
 [void](New-Item -ItemType Directory -Path $root)
 $rsa=[Security.Cryptography.RSA]::Create(2048)
@@ -47,47 +48,51 @@ try {
     }
 
 
-    $apoReceiptVerification=[pscustomobject]@{
-        ReceiptIntegrityVerified=$true; MachineBound=$true; InstalledFilesVerified=$false
-        InstallRoot=$root; InstalledFiles=@([pscustomobject]@{RelativePath='app.bin'})
-        DetachedSignatureRequired=$true; DetachedSignatureVerified=$true
-        OwnershipProven=$false; ComOwnershipProven=$false; IsExecutionAuthorized=$false
-    }
+
+    $receiptStore=Join-Path $root 'apo-receipt-store'
+    [void](New-Item -ItemType Directory -Path $receiptStore)
+    $receiptPath=Join-Path $receiptStore 'install-transaction-ci.receipt'
+    $appHash=(Get-FileHash -LiteralPath $payload -Algorithm SHA256).Hash
+    $createdReceipt=New-MBInstallTransactionReceipt -ReceiptPath $receiptPath -InstallRoot $root -ProductVersion '0.0.0-ci' -ReleaseManifestSha256 ('A'*64) -SignerThumbprint ('B'*40) -InstalledFiles @([pscustomobject]@{RelativePath='app.bin';Sha256=$appHash}) -ReleaseManifestTransactionId ([guid]::NewGuid())
+    if(-not $createdReceipt.Created) { throw 'FAIL: could not create temporary machine-bound APO receipt fixture.' }
+
     $beforeHashes=@{}
     foreach($name in @('app.bin','ui.bin','application.component.json','application.component.p7s')) {
         $beforeHashes[$name]=(Get-FileHash -LiteralPath (Join-Path $root $name) -Algorithm SHA256).Hash
     }
-    $plan=New-MBApplicationUpdateReadOnlyPlan -ExpectedInstallRoot $root -ComponentVerification $verified -ApoReceiptVerifications @($apoReceiptVerification)
+    $beforeHashes['apo-receipt']=(Get-FileHash -LiteralPath $receiptPath -Algorithm SHA256).Hash
+    $plan=New-MBApplicationUpdateReadOnlyPlan -ExpectedInstallRoot $root -ComponentVerification $verified -ApoReceiptPaths @($receiptPath)
     if($plan.Status -cne 'ProtectedFileConflict' -or
        $plan.CandidateFiles.Count -ne 1 -or $plan.CandidateFiles[0] -cne 'ui.bin' -or
        $plan.ProtectedComponentFiles.Count -ne 1 -or $plan.ProtectedComponentFiles[0] -cne 'app.bin' -or
        $plan.UpdateEligible -or -not $plan.IsReadOnly -or
        $plan.OwnershipProven -or $plan.ComOwnershipProven -or $plan.IsExecutionAuthorized) {
-        throw 'FAIL: read-only update plan did not preserve APO-protected paths and fail-closed capabilities.'
+        throw 'FAIL: read-only update plan did not preserve an authenticated APO receipt path and fail-closed capabilities.'
     }
-    foreach($name in $beforeHashes.Keys) {
+    foreach($name in @('app.bin','ui.bin','application.component.json','application.component.p7s')) {
         if((Get-FileHash -LiteralPath (Join-Path $root $name) -Algorithm SHA256).Hash -cne $beforeHashes[$name]) {
             throw "FAIL: read-only update plan modified fixture file $name."
         }
     }
-    $badReceipt=[pscustomobject]@{
-        ReceiptIntegrityVerified=$true; MachineBound=$true; InstalledFilesVerified=$true
-        InstallRoot=$root; InstalledFiles=@()
-        DetachedSignatureRequired=$false; DetachedSignatureVerified=$false
-        OwnershipProven=$false; ComOwnershipProven=$false; IsExecutionAuthorized=$false
+    if((Get-FileHash -LiteralPath $receiptPath -Algorithm SHA256).Hash -cne $beforeHashes['apo-receipt']) {
+        throw 'FAIL: read-only update plan modified the authenticated APO receipt.'
     }
+
+    $otherRoot=Join-Path $root 'other-install-root'
+    [void](New-Item -ItemType Directory -Path $otherRoot)
+    $otherPayload=Join-Path $otherRoot 'app.bin'
+    [IO.File]::WriteAllBytes($otherPayload,[byte[]](9,8,7,6))
+    $wrongRootReceipt=Join-Path $receiptStore 'wrong-root.receipt'
+    [void](New-MBInstallTransactionReceipt -ReceiptPath $wrongRootReceipt -InstallRoot $otherRoot -ProductVersion '0.0.0-ci' -ReleaseManifestSha256 ('C'*64) -SignerThumbprint ('D'*40) -InstalledFiles @([pscustomobject]@{RelativePath='app.bin';Sha256=(Get-FileHash -LiteralPath $otherPayload -Algorithm SHA256).Hash}) -ReleaseManifestTransactionId ([guid]::NewGuid()))
     $rejected=$false
-    try { New-MBApplicationUpdateReadOnlyPlan -ExpectedInstallRoot $root -ComponentVerification $verified -ApoReceiptVerifications @($badReceipt) | Out-Null } catch { $rejected=$true }
-    if(-not $rejected) { throw 'FAIL: an APO receipt with InstalledFilesVerified enabled was accepted by the plan builder.' }
-    $badRoot=[pscustomobject]@{
-        ReceiptIntegrityVerified=$true; MachineBound=$true; InstalledFilesVerified=$false
-        InstallRoot=(Join-Path $root 'elsewhere'); InstalledFiles=@()
-        DetachedSignatureRequired=$false; DetachedSignatureVerified=$false
-        OwnershipProven=$false; ComOwnershipProven=$false; IsExecutionAuthorized=$false
-    }
+    try { New-MBApplicationUpdateReadOnlyPlan -ExpectedInstallRoot $root -ComponentVerification $verified -ApoReceiptPaths @($wrongRootReceipt) | Out-Null } catch { $rejected=$true }
+    if(-not $rejected) { throw 'FAIL: an authenticated APO receipt scoped to another install root was accepted.' }
+
+    $invalidReceipt=Join-Path $receiptStore 'invalid.receipt'
+    [IO.File]::WriteAllBytes($invalidReceipt,[byte[]](1,2,3,4,5))
     $rejected=$false
-    try { New-MBApplicationUpdateReadOnlyPlan -ExpectedInstallRoot $root -ComponentVerification $verified -ApoReceiptVerifications @($badRoot) | Out-Null } catch { $rejected=$true }
-    if(-not $rejected) { throw 'FAIL: an APO receipt scoped to another install root was accepted.' }
+    try { New-MBApplicationUpdateReadOnlyPlan -ExpectedInstallRoot $root -ComponentVerification $verified -ApoReceiptPaths @($invalidReceipt) | Out-Null } catch { $rejected=$true }
+    if(-not $rejected) { throw 'FAIL: an unauthenticated APO receipt file was accepted.' }
 
     Close-MBApplicationComponentReceiptBinding -Verification $verified; $verified=$null
     $missing=[pscustomobject]@{}; foreach($p in $binding.PSObject.Properties) { if($p.Name -ne 'SignatureSha256') { $missing | Add-Member -NotePropertyName $p.Name -NotePropertyValue $p.Value } }
