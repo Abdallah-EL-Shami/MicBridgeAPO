@@ -212,6 +212,16 @@ try {
         throw 'FAIL: slash/backslash path alias was not rejected before transaction creation.'
     }
 
+    # Omitting the protected-file set must fail parameter binding before transaction state is created.
+    $missingProtectedTx=New-TxPath
+    $missingProtectedRejected=$false
+    try {
+        New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $missingProtectedTx -Files @($protectedPayload) -ErrorAction Stop | Out-Null
+    } catch { $missingProtectedRejected=$_.FullyQualifiedErrorId -match 'MissingMandatoryParameter|ParameterArgumentValidationError|MissingArgument' -or $_.CategoryInfo.Category -eq 'InvalidArgument' }
+    if(-not $missingProtectedRejected -or (Test-Path -LiteralPath $missingProtectedTx)) {
+        throw 'FAIL: transaction API accepted an omitted protected-file set or created transaction state before rejecting it.'
+    }
+
     # APO receipt-protected paths must be excluded before any transaction is created.
     $protectedPayload=New-Payload 'existing.txt' 'must-not-replace-protected-file'
     $protectedTx=New-TxPath
