@@ -474,7 +474,7 @@ jobs:
                 Where-Object { -not [string]::Equals($_,'MicBridgeAPO.dll',[StringComparison]::OrdinalIgnoreCase) } |
                 Sort-Object -Unique
             )
-            foreach ($requiredApplicationFile in @('install.ps1','MicBridgeUI.ps1','MicBridgeDeviceManager.ps1','tools/MicBridge.ApplicationFileTransaction.psm1','tools/MicBridge.ApplicationInstallReceipt.psm1')) {
+            foreach ($requiredApplicationFile in @('install.ps1','MicBridgeUI.ps1','MicBridgeDeviceManager.ps1','tools/MicBridge.ApplicationFileTransaction.psm1','tools/MicBridge.ApplicationInstallReceipt.psm1','tools/MicBridge.ApplicationUpdatePreflight.psm1','tools/MicBridge.ApplicationUpdateCoordinator.psm1')) {
               if (@($applicationComponentFiles | Where-Object { [string]::Equals($_,$requiredApplicationFile,[StringComparison]::OrdinalIgnoreCase) }).Count -ne 1) {
                 throw "Required application component file missing: $requiredApplicationFile"
               }
