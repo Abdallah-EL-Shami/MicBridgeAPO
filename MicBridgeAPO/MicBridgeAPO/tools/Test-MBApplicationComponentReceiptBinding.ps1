@@ -67,39 +67,33 @@ try {
     $classifiedByPath=@{}
     foreach($entry in $classified.ComponentFiles) { $classifiedByPath[[string]$entry.RelativePath]=$entry }
     if($classified.ComponentFiles.Count -ne 2 -or
-       -not $classifiedByPath['app.bin'].ApoReceiptProtected -or
+       $classifiedByPath['app.bin'].ApoReceiptProtected -or
        $classifiedByPath['ui.bin'].ApoReceiptProtected -or
-       $classifiedByPath['app.bin'].NotProtectedByApoReceipt -or
+       -not $classifiedByPath['app.bin'].ApoReceiptListed -or
+       $classifiedByPath['ui.bin'].ApoReceiptListed -or
+       -not $classifiedByPath['app.bin'].NotProtectedByApoReceipt -or
        -not $classifiedByPath['ui.bin'].NotProtectedByApoReceipt -or
-       $classified.UnprotectedComponentCandidates.Count -ne 1 -or
-       $classified.UnprotectedComponentCandidates[0] -cne 'ui.bin' -or
+       $classified.UnprotectedComponentCandidates.Count -ne 2 -or
+       $classified.UnprotectedComponentCandidates -notcontains 'app.bin' -or
+       $classified.UnprotectedComponentCandidates -notcontains 'ui.bin' -or
        @($classified.ComponentFiles | Where-Object { $_.UpdateEligible }).Count -ne 0 -or
        -not $classified.IsReadOnly -or
        $classified.OwnershipProven -or $classified.IsExecutionAuthorized) {
-        throw 'FAIL: signed application component file set was not reconciled against APO receipt paths with fail-closed update eligibility.'
+        throw 'FAIL: historical APO receipt overlap incorrectly froze ordinary application files or granted mutation capabilities.'
     }
 
-
-
-    $receiptStore=Join-Path $root 'apo-receipt-store'
-    [void](New-Item -ItemType Directory -Path $receiptStore)
-    $receiptPath=Join-Path $receiptStore 'install-transaction-ci.receipt'
-    $appHash=(Get-FileHash -LiteralPath $payload -Algorithm SHA256).Hash
-    $createdReceipt=New-MBInstallTransactionReceipt -ReceiptPath $receiptPath -InstallRoot $root -ProductVersion '0.0.0-ci' -ReleaseManifestSha256 ('A'*64) -SignerThumbprint ('B'*40) -InstalledFiles @([pscustomobject]@{RelativePath='app.bin';Sha256=$appHash}) -ReleaseManifestTransactionId ([guid]::NewGuid())
-    if(-not $createdReceipt.Created) { throw 'FAIL: could not create temporary machine-bound APO receipt fixture.' }
-
-    $beforeHashes=@{}
     foreach($name in @('app.bin','ui.bin','application.component.json','application.component.p7s')) {
         $beforeHashes[$name]=(Get-FileHash -LiteralPath (Join-Path $root $name) -Algorithm SHA256).Hash
     }
     $beforeHashes['apo-receipt']=(Get-FileHash -LiteralPath $receiptPath -Algorithm SHA256).Hash
     $plan=New-MBApplicationUpdateReadOnlyPlan -ExpectedInstallRoot $root -ComponentVerification $verified -ApoReceiptPaths @($receiptPath)
-    if($plan.Status -cne 'ProtectedFileConflict' -or
-       $plan.CandidateFiles.Count -ne 1 -or $plan.CandidateFiles[0] -cne 'ui.bin' -or
-       $plan.ProtectedComponentFiles.Count -ne 1 -or $plan.ProtectedComponentFiles[0] -cne 'app.bin' -or
+    if($plan.Status -cne 'CandidatePlanOnly' -or
+       $plan.CandidateFiles.Count -ne 2 -or
+       $plan.CandidateFiles -notcontains 'app.bin' -or $plan.CandidateFiles -notcontains 'ui.bin' -or
+       $plan.ProtectedComponentFiles.Count -ne 0 -or
        $plan.UpdateEligible -or -not $plan.IsReadOnly -or
        $plan.OwnershipProven -or $plan.ComOwnershipProven -or $plan.IsExecutionAuthorized) {
-        throw 'FAIL: read-only update plan did not preserve an authenticated APO receipt path and fail-closed capabilities.'
+        throw 'FAIL: historical APO receipt overlap incorrectly froze ordinary application files or granted mutation capabilities.'
     }
     foreach($name in @('app.bin','ui.bin','application.component.json','application.component.p7s')) {
         if((Get-FileHash -LiteralPath (Join-Path $root $name) -Algorithm SHA256).Hash -cne $beforeHashes[$name]) {
@@ -122,14 +116,14 @@ try {
     $firstReceiptHash=(Get-FileHash -LiteralPath $receiptPath -Algorithm SHA256).Hash
     $secondReceiptHash=(Get-FileHash -LiteralPath $secondReceiptPath -Algorithm SHA256).Hash
     $combinedPlan=New-MBApplicationUpdateReadOnlyPlan -ExpectedInstallRoot $root -ComponentVerification $verified -ApoReceiptPaths @($receiptPath,$secondReceiptPath)
-    if($combinedPlan.Status -cne 'ProtectedFileConflict' -or
-       $combinedPlan.ProtectedComponentFiles.Count -ne 2 -or
-       $combinedPlan.ProtectedComponentFiles -notcontains 'app.bin' -or
-       $combinedPlan.ProtectedComponentFiles -notcontains 'ui.bin' -or
-       $combinedPlan.CandidateFiles.Count -ne 0 -or
+    if($combinedPlan.Status -cne 'CandidatePlanOnly' -or
+       $combinedPlan.ProtectedComponentFiles.Count -ne 0 -or
+       $combinedPlan.CandidateFiles.Count -ne 2 -or
+       $combinedPlan.CandidateFiles -notcontains 'app.bin' -or
+       $combinedPlan.CandidateFiles -notcontains 'ui.bin' -or
        $combinedPlan.UpdateEligible -or -not $combinedPlan.IsReadOnly -or
        $combinedPlan.OwnershipProven -or $combinedPlan.ComOwnershipProven -or $combinedPlan.IsExecutionAuthorized) {
-        throw 'FAIL: multiple authenticated APO receipts were not unioned into a protected file set with zero update candidates.'
+        throw 'FAIL: ordinary application files appearing in multiple authenticated APO receipts were incorrectly frozen or granted mutation capabilities.'
     }
     if((Get-FileHash -LiteralPath $receiptPath -Algorithm SHA256).Hash -cne $firstReceiptHash -or
        (Get-FileHash -LiteralPath $secondReceiptPath -Algorithm SHA256).Hash -cne $secondReceiptHash) {
@@ -190,14 +184,14 @@ try {
     $receiptBefore=(Get-FileHash -LiteralPath $invokeReceipt -Algorithm SHA256).Hash
     $transactionPath=Join-Path $root ('application-files-'+[guid]::NewGuid().ToString())
     Import-Module (Join-Path $PSScriptRoot 'MicBridge.ApplicationFileTransaction.psm1') -Force -Global -ErrorAction Stop
-    $updateFiles=@($manifest.Files | Where-Object { $_.RelativePath -eq 'ui.bin' })
+    $updateFiles=@($manifest.Files)
     $published=Invoke-MBApplicationUpdateTransaction -SourceDirectory $root -SourceManifestPath $manifestPath -SourceSignaturePath $signaturePath -TrustedSignerThumbprints @($cert.Thumbprint) -ExpectedReleaseId ([guid]::Parse([string]$manifest.ReleaseId)) -ExpectedInstallRoot $invokeInstall -ProgramDataRoot $invokeProgramData -TransactionDirectory $transactionPath -Files $updateFiles
     $uiExpected=@($manifest.Files | Where-Object { $_.RelativePath -eq 'ui.bin' })[0]
     if(-not $published.Success -or (Get-FileHash -LiteralPath (Join-Path $invokeInstall 'ui.bin') -Algorithm SHA256).Hash -cne [string]$uiExpected.Sha256 -or
        (Get-FileHash -LiteralPath (Join-Path $invokeInstall 'app.bin') -Algorithm SHA256).Hash -cne $protectedBefore -or
        (Get-FileHash -LiteralPath $invokeReceipt -Algorithm SHA256).Hash -cne $receiptBefore -or
        (Get-FileHash -LiteralPath $legacyBackupForUpdate -Algorithm SHA256).Hash -cne $legacyBackupForUpdateHash) {
-        throw 'FAIL: coordinated update did not publish only the unprotected signed file or altered protected state.'
+        throw 'FAIL: coordinated update did not publish all signed application candidates or altered APO receipt state.'
     }
     # The coordinator imports the transaction module in its own module scope; re-import globally after invocation so rollback is available to this test script.
     Import-Module (Join-Path $PSScriptRoot 'MicBridge.ApplicationFileTransaction.psm1') -Force -Global -ErrorAction Stop
@@ -206,7 +200,7 @@ try {
        (Get-FileHash -LiteralPath (Join-Path $invokeInstall 'app.bin') -Algorithm SHA256).Hash -cne $protectedBefore -or
        (Get-FileHash -LiteralPath $invokeReceipt -Algorithm SHA256).Hash -cne $receiptBefore -or
        (Get-FileHash -LiteralPath $legacyBackupForUpdate -Algorithm SHA256).Hash -cne $legacyBackupForUpdateHash) {
-        throw 'FAIL: coordinated update rollback did not restore the unprotected file while preserving APO-protected state.'
+        throw 'FAIL: coordinated update rollback did not restore the unprotected file while preserving authenticated APO receipt state.'
     }
 
     Close-MBApplicationComponentReceiptBinding -Verification $verified; $verified=$null
