@@ -30,9 +30,9 @@ function New-MBComponentManifest {
     $records=@(); $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach($relative in $RelativePaths) {
         if([string]::IsNullOrWhiteSpace($relative) -or [IO.Path]::IsPathRooted($relative) -or $relative.Contains(':') -or $relative -match '(^|[\\/])\.\.?([\\/]|$)') { throw 'Unsafe component relative path.' }
-        $normalized=$relative.Replace('\\','/')
+        $normalized=$relative.Replace('\','/')
         if(-not $seen.Add($normalized)) { throw 'Duplicate component file path.' }
-        if($normalized -ceq $ManifestFileName.Replace('\\','/') -or $normalized -ceq $SignatureFileName.Replace('\\','/')) { throw 'Component manifest cannot include its own manifest or signature.' }
+        if($normalized -ceq $ManifestFileName.Replace('\','/') -or $normalized -ceq $SignatureFileName.Replace('\','/')) { throw 'Component manifest cannot include its own manifest or signature.' }
         $full=[IO.Path]::GetFullPath((Join-Path $root ($normalized.Replace('/',[IO.Path]::DirectorySeparatorChar))))
         if(-not $full.StartsWith($prefix,[StringComparison]::OrdinalIgnoreCase)) { throw 'Component file path escapes package root.' }
         if(-not (Test-Path -LiteralPath $full -PathType Leaf)) { throw ('Component file is missing: '+$normalized) }
