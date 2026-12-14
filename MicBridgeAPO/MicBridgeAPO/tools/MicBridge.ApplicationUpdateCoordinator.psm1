@@ -90,7 +90,8 @@ function Invoke-MBApplicationUpdateTransaction {
     }
 
     $plan = New-MBApplicationUpdateCoordinationPlan -ExpectedInstallRoot $ExpectedInstallRoot -ProgramDataRoot $ProgramDataRoot -ComponentVerification $ComponentVerification
-    if (-not $plan.IsReadOnly -or $plan.UpdateEligible -or $plan.Status -ne 'CandidatePlanOnly' -or
+    if (-not $plan.IsReadOnly -or $plan.UpdateEligible -or
+        $plan.Status -notin @('CandidatePlanOnly','ProtectedFileConflict') -or
         $plan.OwnershipProven -or $plan.ComOwnershipProven -or $plan.IsExecutionAuthorized) {
         throw 'Application update plan is blocked or contains a protected-file conflict; no transaction was created.'
     }
