@@ -139,6 +139,24 @@ try {
         throw 'FAIL: a retained pre-replacement transaction snapshot without a recovery journal was incorrectly blocked or not classified.'
     }
 
+    # First-generation main-branch installs used ProgramData\\MicBridgeAPO\\backup.json
+    # without modern APO transaction receipts. Detect it as historical evidence only.
+    $legacyBackupRoot = Join-Path $root 'ProgramDataLegacyBackup'
+    [void](New-Item -ItemType Directory -Path $legacyBackupRoot -Force)
+    $legacyBackupPath = Join-Path $legacyBackupRoot 'backup.json'
+    [IO.File]::WriteAllText($legacyBackupPath,'synthetic legacy recovery snapshot')
+    $legacyBackupHash = (Get-FileHash -LiteralPath $legacyBackupPath -Algorithm SHA256).Hash
+    $legacyBackupPlan = Get-MBApplicationUpdatePreflight -InstallRoot $installRoot -ProgramDataRoot $legacyBackupRoot
+    $legacyBackupEvidence = @($legacyBackupPlan.Evidence | Where-Object { $_.Kind -eq 'LegacyApoBackupSnapshot' })
+    if ($legacyBackupPlan.Status -ne 'Ambiguous' -or $legacyBackupEvidence.Count -ne 1 -or
+        $legacyBackupEvidence[0].Path -ne $legacyBackupPath -or
+        $legacyBackupEvidence[0].OwnershipProven -or
+        $legacyBackupEvidence[0].ComOwnershipProven -or
+        $legacyBackupEvidence[0].IsExecutionAuthorized -or
+        (Get-FileHash -LiteralPath $legacyBackupPath -Algorithm SHA256).Hash -ne $legacyBackupHash) {
+        throw 'FAIL: legacy APO backup.json must be classified as preserved historical evidence without ownership or execution authority.'
+    }
+
     $sameRootAccepted = Test-MBApplicationUpdateReceiptInstallRoot -ReceiptInstallRoot $installRoot -ExpectedInstallRoot $installRoot
     $trailingSeparatorAccepted = Test-MBApplicationUpdateReceiptInstallRoot -ReceiptInstallRoot ($installRoot + [IO.Path]::DirectorySeparatorChar) -ExpectedInstallRoot $installRoot
     $otherInstallRoot = Join-Path $root 'OtherInstall\MicBridgeAPO'
