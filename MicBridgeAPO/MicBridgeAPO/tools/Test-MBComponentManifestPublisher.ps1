@@ -17,6 +17,25 @@ try {
     $release=[guid]::NewGuid(); $install=[guid]::NewGuid()
     $app=New-MBComponentManifest -PackageRoot $root -ComponentId 'MicBridgeAPO.Application' -RelativePaths @('app.bin') -ProductVersion 'test' -ComponentVersion 'app-test' -ReleaseId $release -InstallTransactionId $install -SigningCertificate $cert
     $apo=New-MBComponentManifest -PackageRoot $root -ComponentId 'MicBridgeAPO.APO' -RelativePaths @('apo.bin') -ProductVersion 'test' -ComponentVersion 'apo-test' -ReleaseId $release -InstallTransactionId $install -SigningCertificate $cert
+    # Application-only payload changes must not rewrite or invalidate APO provenance.
+    $apoManifestBefore=(Get-FileHash -LiteralPath $apo.ManifestPath -Algorithm SHA256).Hash
+    $apoSignatureBefore=(Get-FileHash -LiteralPath $apo.SignaturePath -Algorithm SHA256).Hash
+    $appOriginal=[IO.File]::ReadAllBytes((Join-Path $root 'app.bin'))
+    try {
+        [IO.File]::WriteAllBytes((Join-Path $root 'app.bin'),[byte[]](6,6,6,6))
+        $apoManifestAfter=(Get-FileHash -LiteralPath $apo.ManifestPath -Algorithm SHA256).Hash
+        $apoSignatureAfter=(Get-FileHash -LiteralPath $apo.SignaturePath -Algorithm SHA256).Hash
+        if($apoManifestBefore -ne $apoManifestAfter -or $apoSignatureBefore -ne $apoSignatureAfter) {
+            throw 'Application-only payload change modified the APO component manifest or signature.'
+        }
+        $apoAfterApplicationChange=Test-MBComponentManifest -ManifestPath $apo.ManifestPath -SignaturePath $apo.SignaturePath -InstallDirectory $root -TrustedSignerThumbprints @($cert.Thumbprint) -ExpectedComponentId 'MicBridgeAPO.APO'
+        if(-not $apoAfterApplicationChange.ComponentManifestVerified -or -not $apoAfterApplicationChange.ComponentFilesVerified -or $apoAfterApplicationChange.ComponentId -ne 'MicBridgeAPO.APO') {
+            throw 'APO component provenance did not remain independently verifiable after an application-only payload change.'
+        }
+    } finally {
+        [IO.File]::WriteAllBytes((Join-Path $root 'app.bin'),$appOriginal)
+        [Array]::Clear($appOriginal,0,$appOriginal.Length)
+    }
     # Prove component-scoped verification tolerates sibling changes and unrelated files.
     [IO.File]::WriteAllBytes((Join-Path $root 'unowned-extra.bin'),[byte[]](9,9,9))
     [IO.File]::WriteAllBytes((Join-Path $root 'apo.bin'),[byte[]](7,7,7))
