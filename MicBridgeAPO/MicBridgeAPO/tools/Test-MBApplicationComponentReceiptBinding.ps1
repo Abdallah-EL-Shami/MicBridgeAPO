@@ -120,6 +120,21 @@ try {
     try { New-MBApplicationUpdateReadOnlyPlan -ExpectedInstallRoot $root -ComponentVerification $verified -ApoReceiptPaths @($invalidReceipt) | Out-Null } catch { $rejected=$true }
     if(-not $rejected) { throw 'FAIL: an unauthenticated APO receipt file was accepted.' }
 
+    # A single invalid member must invalidate the entire multi-receipt plan.
+    $validReceiptHash=(Get-FileHash -LiteralPath $receiptPath -Algorithm SHA256).Hash
+    $invalidReceiptHash=(Get-FileHash -LiteralPath $invalidReceipt -Algorithm SHA256).Hash
+    $rejected=$false
+    try {
+        New-MBApplicationUpdateReadOnlyPlan -ExpectedInstallRoot $root -ComponentVerification $verified -ApoReceiptPaths @($receiptPath,$invalidReceipt) | Out-Null
+    } catch {
+        $rejected=$true
+    }
+    if(-not $rejected) { throw 'FAIL: a valid receipt caused an invalid receipt in the same set to be ignored.' }
+    if((Get-FileHash -LiteralPath $receiptPath -Algorithm SHA256).Hash -cne $validReceiptHash -or
+       (Get-FileHash -LiteralPath $invalidReceipt -Algorithm SHA256).Hash -cne $invalidReceiptHash) {
+        throw 'FAIL: fail-closed multi-receipt validation modified a receipt.'
+    }
+
     Close-MBApplicationComponentReceiptBinding -Verification $verified; $verified=$null
     $missing=[pscustomobject]@{}; foreach($p in $binding.PSObject.Properties) { if($p.Name -ne 'SignatureSha256') { $missing | Add-Member -NotePropertyName $p.Name -NotePropertyValue $p.Value } }
     $rejected=$false; try { Test-MBApplicationComponentReceiptBinding -InstallRoot $root -ExpectedInstallTransactionId ([guid]::Parse([string]$manifest.InstallTransactionId)) -ExpectedReleaseId ([guid]::Parse([string]$manifest.ReleaseId)) -Binding $missing -InstalledFiles $files -TrustedSignerThumbprints @($cert.Thumbprint) | Out-Null } catch { $rejected=$_.Exception.Message -match 'missing SignatureSha256' }; if(-not $rejected) { throw 'FAIL: missing binding field was accepted.' }
