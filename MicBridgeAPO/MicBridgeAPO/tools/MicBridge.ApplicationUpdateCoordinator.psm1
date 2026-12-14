@@ -26,7 +26,7 @@ function New-MBApplicationUpdateCoordinationPlan {
     # Existing install content and authenticated APO receipts are expected.
     # A validated state.json is only a historical install snapshot; current
     # recovery journals remain authoritative, while .previous is backup evidence.
-    $allowedKinds=@('ExistingInstallContent','VerifiedApoTransactionReceipt','LegacyApoBackupSnapshot','TransactionSnapshot','RecoveryJournal','RecoveryJournalPreviousBackup')
+    $allowedKinds=@('ExistingInstallContent','VerifiedApoTransactionReceipt','VerifiedIndexedApplicationReceipt','VerifiedLegacyApplicationReceipt','LegacyApoBackupSnapshot','TransactionSnapshot','RecoveryJournal','RecoveryJournalPreviousBackup')
     foreach($item in @($preflight.Evidence)) {
         if([string]$item.Kind -notin $allowedKinds) {
             throw ('Application update evidence requires compatibility review and cannot be coordinated: ' + [string]$item.Kind)
@@ -44,6 +44,73 @@ function New-MBApplicationUpdateCoordinationPlan {
         })
         if($matchingRollback.Count -ne 1) {
             throw ('A transaction snapshot records DLL replacement as started without exactly one completed current InstallRollback journal: ' + [string]$snapshot.TransactionDirectory)
+        }
+    }
+
+    # Reuse the authenticated active-pointer selector and semantic receipt verifier.
+    # Preflight already discovered this evidence read-only; resolve it again immediately
+    # before planning so a stale preflight snapshot cannot select an older application receipt.
+    $activeApplicationReceipt=$null
+    $indexedEvidence=@($preflight.Evidence | Where-Object { $_.Kind -eq 'VerifiedIndexedApplicationReceipt' })
+    if($indexedEvidence.Count -gt 1) { throw 'Preflight returned more than one active indexed application receipt.' }
+    if($indexedEvidence.Count -eq 1) {
+        $indexModule=Join-Path $PSScriptRoot 'MicBridge.ApplicationReceiptIndex.psm1'
+        $receiptModule=Join-Path $PSScriptRoot 'MicBridge.ApplicationInstallReceipt.psm1'
+        if(-not (Test-Path -LiteralPath $indexModule -PathType Leaf) -or -not (Test-Path -LiteralPath $receiptModule -PathType Leaf)) {
+            throw 'Indexed application receipt verification dependencies are missing.'
+        }
+        Import-Module -Name $indexModule -Force -ErrorAction Stop
+        Import-Module -Name $receiptModule -Force -ErrorAction Stop
+        $indexRoot=Join-Path $ProgramDataRoot 'ApplicationReceipts'
+        $active=Get-MBApplicationReceiptIndexActiveReceipt -StoreRoot $indexRoot
+        try {
+            $activeCheck=Test-MBApplicationInstallReceipt -ReceiptPath $active.ReceiptPath -ExpectedInstallRoot $ExpectedInstallRoot -VerifyInstalledFiles -IndexedReceipt
+            if(-not $active.Found -or -not $activeCheck.ReceiptIntegrityVerified -or
+               -not $activeCheck.MachineBound -or -not $activeCheck.InstalledFilesVerified -or
+               -not $activeCheck.ComponentManifestBindingVerified -or
+               $activeCheck.OwnershipProven -or $activeCheck.ComOwnershipProven -or $activeCheck.IsExecutionAuthorized -or
+               -not [string]::Equals([string]$active.ApplicationTransactionId,[string]$activeCheck.ApplicationTransactionId,[StringComparison]::OrdinalIgnoreCase) -or
+               -not [string]::Equals([string]$active.ReleaseId,[string]$activeCheck.ComponentReleaseId,[StringComparison]::OrdinalIgnoreCase) -or
+               -not [string]::Equals([string]$activeCheck.ComponentReleaseId,[string]$ComponentVerification.ReleaseId,[StringComparison]::OrdinalIgnoreCase)) {
+                throw 'Active indexed application receipt does not match its authenticated pointer or the verified update component release.'
+            }
+            $activeApplicationReceipt=[pscustomobject]@{
+                IsIndexed=$true
+                ReceiptPath=[string]$active.ReceiptPath
+                ApplicationTransactionId=[string]$activeCheck.ApplicationTransactionId
+                ReleaseId=[string]$active.ReleaseId
+                Generation=[long]$active.Generation
+                ProductVersion=[string]$activeCheck.ProductVersion
+                SchemaVersion=[int]$activeCheck.SchemaVersion
+                ComponentTransactionId=[string]$activeCheck.ComponentTransactionId
+                InstalledFiles=@($activeCheck.InstalledFiles)
+            }
+        } finally {
+            if($null -ne $active.ReceiptBytes) { [Array]::Clear($active.ReceiptBytes,0,$active.ReceiptBytes.Length) }
+        }
+    } else {
+        $legacyEvidence=@($preflight.Evidence | Where-Object { $_.Kind -eq 'VerifiedLegacyApplicationReceipt' })
+        if($legacyEvidence.Count -gt 1) { throw 'Preflight returned duplicate legacy application receipts.' }
+        if($legacyEvidence.Count -eq 1) {
+            $receiptModule=Join-Path $PSScriptRoot 'MicBridge.ApplicationInstallReceipt.psm1'
+            Import-Module -Name $receiptModule -Force -ErrorAction Stop
+            $legacyCheck=Test-MBApplicationInstallReceipt -ReceiptPath ([string]$legacyEvidence[0].Path) -ExpectedInstallRoot $ExpectedInstallRoot -VerifyInstalledFiles
+            if(-not $legacyCheck.ReceiptIntegrityVerified -or -not $legacyCheck.MachineBound -or
+               -not $legacyCheck.InstalledFilesVerified -or $legacyCheck.OwnershipProven -or
+               $legacyCheck.ComOwnershipProven -or $legacyCheck.IsExecutionAuthorized) {
+                throw 'Legacy application receipt failed independent semantic verification.'
+            }
+            $activeApplicationReceipt=[pscustomobject]@{
+                IsIndexed=$false
+                ReceiptPath=[string]$legacyEvidence[0].Path
+                ApplicationTransactionId=[string]$legacyCheck.ApplicationTransactionId
+                ReleaseId=[string]$legacyCheck.ComponentReleaseId
+                Generation=0
+                ProductVersion=[string]$legacyCheck.ProductVersion
+                SchemaVersion=[int]$legacyCheck.SchemaVersion
+                ComponentTransactionId=[string]$legacyCheck.ComponentTransactionId
+                InstalledFiles=@($legacyCheck.InstalledFiles)
+            }
         }
     }
 
@@ -79,7 +146,9 @@ function New-MBApplicationUpdateCoordinationPlan {
         ComOwnershipProven=$false
         IsExecutionAuthorized=$false
         PreflightEvidence=@($preflight.Evidence)
-        Note='This coordinator only joins read-only preflight, authenticated APO receipt discovery, and the signed application component plan. It does not publish, replace, delete, move, repair, or authorize any application, APO, Registry, ACL, endpoint, or microphone mutation.'
+        ActiveApplicationReceipt=$activeApplicationReceipt
+        ActiveApplicationReceiptVerified=($null -ne $activeApplicationReceipt)
+        Note='This coordinator reuses the authenticated application receipt index selector, independently verifies the selected receipt and signed component identity, and joins it with authenticated APO receipt discovery. It remains read-only and does not publish, replace, delete, move, repair, or authorize any application, APO, Registry, ACL, endpoint, or microphone mutation.'
     }
 }
 
