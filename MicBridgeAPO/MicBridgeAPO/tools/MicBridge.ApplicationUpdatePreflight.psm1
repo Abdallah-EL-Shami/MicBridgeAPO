@@ -403,24 +403,25 @@ function Compare-MBApplicationUpdateFileSets {
         # must not freeze ordinary application updates. APO-specific binaries and
         # registration remain outside the application component and are not candidates.
         $listedByApoReceipt = $protected.Contains($path)
+        # The APO runtime binary is updated only through the separate APO lifecycle.
+        # Historical receipt overlap must not freeze ordinary application support files.
+        $apoRuntimeBinary = [string]::Equals($path,'MicBridgeAPO.dll',[StringComparison]::OrdinalIgnoreCase)
+        if ($apoRuntimeBinary -and $listedByApoReceipt) { $conflicts.Add($path) }
         $classified.Add([pscustomobject]@{
             RelativePath=$path
             ApoReceiptListed=$listedByApoReceipt
-            ApoReceiptProtected=$false
-            Classification='SignedApplicationComponentFile'
-            # Classification is informational only; this read-only function grants no mutation authority.
-            NotProtectedByApoReceipt=$true
+            ApoReceiptProtected=$apoRuntimeBinary
+            Classification=$(if ($apoRuntimeBinary) { 'ApoRuntimeBinaryExcluded' } else { 'SignedApplicationComponentFile' })
+            NotProtectedByApoReceipt=(-not $apoRuntimeBinary)
             UpdateEligible=$false
         })
     }
     return [pscustomobject]@{
         ComponentFiles=@($classified.ToArray())
-        ProtectedConflicts=@()
-        # Every path in the independently verified application component is a candidate,
-        # even when a legacy APO transaction receipt also recorded that path.
-        # The signed component verifier remains responsible for excluding APO-owned files.
-        UnprotectedComponentCandidates=@($classified | ForEach-Object { $_.RelativePath })
-        HasProtectedConflicts=$false
+        ProtectedConflicts=@($conflicts.ToArray())
+        # Exclude only the APO runtime binary; ordinary signed app files remain candidates.
+        UnprotectedComponentCandidates=@($classified | Where-Object { $_.NotProtectedByApoReceipt } | ForEach-Object { $_.RelativePath })
+        HasProtectedConflicts=($conflicts.Count -gt 0)
         IsReadOnly=$true
         OwnershipProven=$false
         IsExecutionAuthorized=$false
