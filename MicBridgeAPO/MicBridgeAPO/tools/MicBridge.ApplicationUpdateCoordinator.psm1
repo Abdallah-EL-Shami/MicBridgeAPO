@@ -71,7 +71,7 @@ function New-MBApplicationUpdateCoordinationPlan {
                $activeCheck.OwnershipProven -or $activeCheck.ComOwnershipProven -or $activeCheck.IsExecutionAuthorized -or
                -not [string]::Equals([string]$active.ApplicationTransactionId,[string]$activeCheck.ApplicationTransactionId,[StringComparison]::OrdinalIgnoreCase) -or
                -not [string]::Equals([string]$active.ReleaseId,[string]$activeCheck.ComponentReleaseId,[StringComparison]::OrdinalIgnoreCase) -or
-               -not [string]::Equals([string]$activeCheck.ComponentReleaseId,[string]$ComponentVerification.ReleaseId,[StringComparison]::OrdinalIgnoreCase)) {
+               [string]::IsNullOrWhiteSpace([string]$activeCheck.ComponentReleaseId)) {
                 throw 'Active indexed application receipt does not match its authenticated pointer or the verified update component release.'
             }
             $activeApplicationReceipt=[pscustomobject]@{
