@@ -49,6 +49,49 @@ function New-MBApplicationUpdateCoordinationPlan {
         throw 'Application update plan returned an unsafe capability or mutation state.'
     }
 
+    $candidateSet=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach($candidate in @($plan.CandidateFiles)) {
+        if(-not $candidateSet.Add([string]$candidate)) {
+            throw ('Duplicate application update candidate path: ' + [string]$candidate)
+        }
+    }
+    $transactionFiles=@()
+    foreach($record in @($ComponentVerification.VerifiedFiles)) {
+        $relativePath=[string]$record.RelativePath
+        if($candidateSet.Contains($relativePath)) {
+            $digest=[string]$record.Sha256
+            if($digest -notmatch '^[A-Fa-f0-9]{64}        PreflightStatus=$preflight.Status
+        InstallRoot=$plan.InstallRoot
+        ComponentId=$plan.ComponentId
+        ComponentVersion=$plan.ComponentVersion
+        VerifiedComponentFileCount=$plan.VerifiedComponentFileCount
+        VerifiedApoReceiptCount=$receiptPaths.Count
+        ProtectedComponentFiles=@($plan.ProtectedComponentFiles)
+        ProtectedFiles=@($plan.ProtectedComponentFiles)
+        CandidateFiles=@($plan.CandidateFiles)
+        TransactionFiles=@($transactionFiles)
+        UpdateEligible=$false
+        IsReadOnly=$true
+        OwnershipProven=$false
+        ComOwnershipProven=$false
+        IsExecutionAuthorized=$false
+        PreflightEvidence=@($preflight.Evidence)
+        Note='This coordinator only joins read-only preflight, authenticated APO receipt discovery, and the signed application component plan. It does not publish, replace, delete, move, repair, or authorize any application, APO, Registry, ACL, endpoint, or microphone mutation.'
+    }
+}
+
+Export-ModuleMember -Function New-MBApplicationUpdateCoordinationPlan
+) {
+                throw ('Verified application candidate has no valid SHA-256 digest: ' + $relativePath)
+            }
+            $transactionFiles+=,[pscustomobject]@{RelativePath=$relativePath;Sha256=$digest}
+            [void]$candidateSet.Remove($relativePath)
+        }
+    }
+    if($candidateSet.Count -gt 0) {
+        throw 'An application update candidate could not be mapped to its verified signed component file record.'
+    }
+
     return [pscustomobject]@{
         Status=$plan.Status
         PreflightStatus=$preflight.Status
