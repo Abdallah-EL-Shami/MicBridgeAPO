@@ -231,6 +231,25 @@ function Invoke-MBApplicationUpdateTransaction {
         foreach($protectedPath in $protectedFiles) {
             if(-not $protectedSet.Add($protectedPath)) { throw "Application update plan contains a duplicate protected component path: $protectedPath" }
             if($candidateSet.Contains($protectedPath)) { throw "Application update plan marks a file as both publishable and protected: $protectedPath" }
+
+            # A protected component file may remain untouched only when its current
+            # bytes already match this update's independently signed component.
+            # Otherwise publishing the remaining files would create a mixed-version
+            # component and leave the active application receipt describing stale bytes.
+            $protectedKey=([string]$protectedPath).Replace('/','\\').ToLowerInvariant()
+            if(-not $verifiedByPath.ContainsKey($protectedKey)) {
+                throw "Protected component file is absent from the signed update manifest: $protectedPath"
+            }
+            $protectedFullPath=[IO.Path]::GetFullPath((Join-Path $plan.InstallRoot ([string]$protectedPath).Replace('/',[IO.Path]::DirectorySeparatorChar)))
+            $installPrefix=[IO.Path]::GetFullPath($plan.InstallRoot).TrimEnd([IO.Path]::DirectorySeparatorChar,[IO.Path]::AltDirectorySeparatorChar)+[IO.Path]::DirectorySeparatorChar
+            if(-not $protectedFullPath.StartsWith($installPrefix,[StringComparison]::OrdinalIgnoreCase) -or
+               -not (Test-Path -LiteralPath $protectedFullPath -PathType Leaf)) {
+                throw "Protected component file is missing or resolves outside the install root: $protectedPath"
+            }
+            $installedProtectedHash=(Get-FileHash -LiteralPath $protectedFullPath -Algorithm SHA256 -ErrorAction Stop).Hash
+            if(-not $installedProtectedHash.Equals([string]$verifiedByPath[$protectedKey],[StringComparison]::OrdinalIgnoreCase)) {
+                throw "Protected component file differs from the signed update payload; refusing a partial-version update: $protectedPath"
+            }
         }
         foreach($file in @($Files)) {
             if($protectedSet.Contains([string]$file.RelativePath)) {
