@@ -68,11 +68,14 @@ try {
     }
 
     $sameRootAccepted = Test-MBApplicationUpdateReceiptInstallRoot -ReceiptInstallRoot $installRoot -ExpectedInstallRoot $installRoot
+    $trailingSeparatorAccepted = Test-MBApplicationUpdateReceiptInstallRoot -ReceiptInstallRoot ($installRoot + [IO.Path]::DirectorySeparatorChar) -ExpectedInstallRoot $installRoot
     $otherInstallRoot = Join-Path $root 'OtherInstall\MicBridgeAPO'
     $differentRootRejected = -not (Test-MBApplicationUpdateReceiptInstallRoot -ReceiptInstallRoot $otherInstallRoot -ExpectedInstallRoot $installRoot)
+    $siblingPrefixRoot = $installRoot + '-Sibling'
+    $siblingPrefixRejected = -not (Test-MBApplicationUpdateReceiptInstallRoot -ReceiptInstallRoot $siblingPrefixRoot -ExpectedInstallRoot $installRoot)
     $caseVariantAccepted = Test-MBApplicationUpdateReceiptInstallRoot -ReceiptInstallRoot $installRoot.ToUpperInvariant() -ExpectedInstallRoot $installRoot
-    if (-not $sameRootAccepted -or -not $differentRootRejected -or -not $caseVariantAccepted) {
-        throw 'FAIL: receipt install-root matching accepted a different root or rejected a canonical path equivalent.'
+    if (-not $sameRootAccepted -or -not $trailingSeparatorAccepted -or -not $differentRootRejected -or -not $siblingPrefixRejected -or -not $caseVariantAccepted) {
+        throw 'FAIL: receipt install-root matching accepted a different or sibling-prefix root, or rejected a canonical equivalent.'
     }
     $moduleText = [IO.File]::ReadAllText($modulePath)
     # Ignore full-line PowerShell comments so explanatory references are not
