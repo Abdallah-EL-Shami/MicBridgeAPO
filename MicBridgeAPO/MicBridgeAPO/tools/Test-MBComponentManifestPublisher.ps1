@@ -14,8 +14,10 @@ try {
     $request.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension]::new($oids,$true))
     $cert=$request.CreateSelfSigned([DateTimeOffset]::UtcNow.AddMinutes(-2),[DateTimeOffset]::UtcNow.AddHours(1))
     [IO.File]::WriteAllBytes((Join-Path $root 'app.bin'),[byte[]](1,2,3)); [IO.File]::WriteAllBytes((Join-Path $root 'apo.bin'),[byte[]](4,5,6))
+    [void](New-Item -ItemType Directory -Path (Join-Path $root 'nested'))
+    [IO.File]::WriteAllBytes((Join-Path $root 'nested/app-nested.bin'),[byte[]](8,7,6))
     $release=[guid]::NewGuid(); $install=[guid]::NewGuid()
-    $app=New-MBComponentManifest -PackageRoot $root -ComponentId 'MicBridgeAPO.Application' -RelativePaths @('app.bin') -ProductVersion 'test' -ComponentVersion 'app-test' -ReleaseId $release -InstallTransactionId $install -SigningCertificate $cert
+    $app=New-MBComponentManifest -PackageRoot $root -ComponentId 'MicBridgeAPO.Application' -RelativePaths @('app.bin','nested\app-nested.bin') -ProductVersion 'test' -ComponentVersion 'app-test' -ReleaseId $release -InstallTransactionId $install -SigningCertificate $cert
     $apo=New-MBComponentManifest -PackageRoot $root -ComponentId 'MicBridgeAPO.APO' -RelativePaths @('apo.bin') -ProductVersion 'test' -ComponentVersion 'apo-test' -ReleaseId $release -InstallTransactionId $install -SigningCertificate $cert
     # Application-only payload changes must not rewrite or invalidate APO provenance.
     $apoManifestBefore=(Get-FileHash -LiteralPath $apo.ManifestPath -Algorithm SHA256).Hash
@@ -40,7 +42,7 @@ try {
     [IO.File]::WriteAllBytes((Join-Path $root 'unowned-extra.bin'),[byte[]](9,9,9))
     [IO.File]::WriteAllBytes((Join-Path $root 'apo.bin'),[byte[]](7,7,7))
     $appScope=Test-MBComponentManifest -ManifestPath $app.ManifestPath -SignaturePath $app.SignaturePath -InstallDirectory $root -TrustedSignerThumbprints @($cert.Thumbprint) -ExpectedComponentId 'MicBridgeAPO.Application'
-    if(-not $appScope.ComponentManifestVerified -or -not $appScope.ComponentFilesVerified -or $appScope.VerifiedFiles.Count -ne 1) { throw 'Application component scope was affected by an APO sibling change or unrelated extra file.' }
+    if(-not $appScope.ComponentManifestVerified -or -not $appScope.ComponentFilesVerified -or $appScope.VerifiedFiles.Count -ne 2 -or @($appScope.VerifiedFiles | Where-Object { $_.RelativePath -ceq 'nested/app-nested.bin' }).Count -ne 1) { throw 'Application component scope was affected by an APO sibling change or unrelated extra file.' }
     [IO.File]::WriteAllBytes((Join-Path $root 'apo.bin'),[byte[]](4,5,6))
     foreach($entry in @(@{Result=$app;Id='MicBridgeAPO.Application'},@{Result=$apo;Id='MicBridgeAPO.APO'})) {
         $verified=Test-MBComponentManifest -ManifestPath $entry.Result.ManifestPath -SignaturePath $entry.Result.SignaturePath -InstallDirectory $root -TrustedSignerThumbprints @($cert.Thumbprint) -ExpectedComponentId $entry.Id
