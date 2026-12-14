@@ -3,6 +3,7 @@ Set-StrictMode -Version Latest
 try { Add-Type -AssemblyName System.Security.Cryptography.Pkcs -ErrorAction Stop }
 catch { if($PSVersionTable.PSEdition -eq 'Desktop') { Add-Type -AssemblyName System.Security -ErrorAction Stop } else { throw } }
 Import-Module (Join-Path $PSScriptRoot 'MicBridge.ApplicationComponentReceiptBinding.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'MicBridge.ApplicationUpdatePreflight.psm1') -Force
 $root=Join-Path ([IO.Path]::GetTempPath()) ('MicBridgeAppComponentBinding-' + [guid]::NewGuid().ToString('N'))
 [void](New-Item -ItemType Directory -Path $root)
 $rsa=[Security.Cryptography.RSA]::Create(2048)
@@ -15,8 +16,9 @@ try {
     $request.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension]::new($oids,$true))
     $cert=$request.CreateSelfSigned([DateTimeOffset]::UtcNow.AddMinutes(-2),[DateTimeOffset]::UtcNow.AddHours(1))
     $payload=Join-Path $root 'app.bin'; [IO.File]::WriteAllBytes($payload,[byte[]](1,2,3,4))
+    $uiPayload=Join-Path $root 'ui.bin'; [IO.File]::WriteAllBytes($uiPayload,[byte[]](5,6,7,8))
     $manifestPath=Join-Path $root 'application.component.json'; $signaturePath=Join-Path $root 'application.component.p7s'
-    $manifest=[ordered]@{SchemaVersion=1;ProductId='MicBridgeAPO';ComponentId='MicBridgeAPO.Application';ProductVersion='0.0.0-ci';ComponentVersion='0.0.0-ci';ReleaseId=[guid]::NewGuid().ToString('D');ComponentTransactionId=[guid]::NewGuid().ToString('D');InstallTransactionId=[guid]::NewGuid().ToString('D');Files=@(@{RelativePath='app.bin';Sha256=(Get-FileHash -LiteralPath $payload -Algorithm SHA256).Hash});ComRegistrations=@()}
+    $manifest=[ordered]@{SchemaVersion=1;ProductId='MicBridgeAPO';ComponentId='MicBridgeAPO.Application';ProductVersion='0.0.0-ci';ComponentVersion='0.0.0-ci';ReleaseId=[guid]::NewGuid().ToString('D');ComponentTransactionId=[guid]::NewGuid().ToString('D');InstallTransactionId=[guid]::NewGuid().ToString('D');Files=@(@{RelativePath='app.bin';Sha256=(Get-FileHash -LiteralPath $payload -Algorithm SHA256).Hash},@{RelativePath='ui.bin';Sha256=(Get-FileHash -LiteralPath $uiPayload -Algorithm SHA256).Hash});ComRegistrations=@()}
     $manifestBytes=[Text.UTF8Encoding]::new($false).GetBytes((ConvertTo-Json -InputObject ([pscustomobject]$manifest) -Depth 8 -Compress))
     [IO.File]::WriteAllBytes($manifestPath,$manifestBytes)
     $cms=[Security.Cryptography.Pkcs.SignedCms]::new([Security.Cryptography.Pkcs.ContentInfo]::new($manifestBytes),$false)
@@ -27,6 +29,18 @@ try {
     $binding=[pscustomobject]@{ManifestRelativePath='application.component.json';SignatureRelativePath='application.component.p7s';ComponentId='MicBridgeAPO.Application';ReleaseId=$manifest.ReleaseId;ComponentTransactionId=$manifest.ComponentTransactionId;ComponentVersion=$manifest.ComponentVersion;ProductVersion=$manifest.ProductVersion;ManifestSha256=$files[1].Sha256;SignatureSha256=$files[2].Sha256;SignerThumbprint=$cert.Thumbprint}
     $verified=Test-MBApplicationComponentReceiptBinding -InstallRoot $root -ExpectedInstallTransactionId ([guid]::Parse([string]$manifest.InstallTransactionId)) -ExpectedReleaseId ([guid]::Parse([string]$manifest.ReleaseId)) -Binding $binding -InstalledFiles $files -TrustedSignerThumbprints @($cert.Thumbprint) -PinFiles
     if(-not $verified.ComponentManifestVerified -or -not $verified.ComponentFilesVerified -or -not $verified.ComponentFilesPinned -or $verified.ComponentId -cne 'MicBridgeAPO.Application' -or $verified.OwnershipProven -or $verified.IsExecutionAuthorized) { throw 'FAIL: valid application component receipt binding was not verified with restricted capabilities.' }
+    $apoReceiptFiles=@([pscustomobject]@{RelativePath='app.bin'},[pscustomobject]@{RelativePath='apo-only.bin'})
+    $classified=Compare-MBApplicationUpdateFileSets -ApoReceiptFiles $apoReceiptFiles -ApplicationComponentFiles @($verified.VerifiedFiles)
+    $classifiedByPath=@{}
+    foreach($entry in $classified.ComponentFiles) { $classifiedByPath[[string]$entry.RelativePath]=$entry }
+    if($classified.ComponentFiles.Count -ne 2 -or
+       -not $classifiedByPath['app.bin'].ApoReceiptProtected -or
+       $classifiedByPath['ui.bin'].ApoReceiptProtected -or
+       @($classified.ComponentFiles | Where-Object { $_.UpdateEligible }).Count -ne 0 -or
+       $classified.OwnershipProven -or $classified.IsExecutionAuthorized) {
+        throw 'FAIL: signed application component file set was not reconciled against APO receipt paths with fail-closed update eligibility.'
+    }
+
     Close-MBApplicationComponentReceiptBinding -Verification $verified; $verified=$null
     $missing=[pscustomobject]@{}; foreach($p in $binding.PSObject.Properties) { if($p.Name -ne 'SignatureSha256') { $missing | Add-Member -NotePropertyName $p.Name -NotePropertyValue $p.Value } }
     $rejected=$false; try { Test-MBApplicationComponentReceiptBinding -InstallRoot $root -ExpectedInstallTransactionId ([guid]::Parse([string]$manifest.InstallTransactionId)) -ExpectedReleaseId ([guid]::Parse([string]$manifest.ReleaseId)) -Binding $missing -InstalledFiles $files -TrustedSignerThumbprints @($cert.Thumbprint) | Out-Null } catch { $rejected=$_.Exception.Message -match 'missing SignatureSha256' }; if(-not $rejected) { throw 'FAIL: missing binding field was accepted.' }
