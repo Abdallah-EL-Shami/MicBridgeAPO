@@ -441,6 +441,7 @@ function New-MBApplicationUpdateReadOnlyPlan {
 
     Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallTransactionReceipt.psm1') -Force -ErrorAction Stop
     $protectedFiles=New-Object 'System.Collections.Generic.List[object]'
+    $receiptInventory=New-Object 'System.Collections.Generic.List[object]'
     foreach ($receiptPath in @($ApoReceiptPaths)) {
         if ([string]::IsNullOrWhiteSpace($receiptPath)) {
             throw 'An APO receipt path is empty.'
@@ -460,8 +461,48 @@ function New-MBApplicationUpdateReadOnlyPlan {
         if ($receipt.DetachedSignatureRequired -and -not $receipt.DetachedSignatureVerified) {
             throw 'An APO receipt requires a detached signature that has not been verified.'
         }
+        $receiptInventory.Add([pscustomobject]@{
+            ReceiptPath=[IO.Path]::GetFullPath($receiptPath)
+            TransactionId=[string]$receipt.TransactionId
+            ProductVersion=[string]$receipt.ProductVersion
+            ReceiptSchemaVersion=[int]$receipt.ReceiptSchemaVersion
+            DetachedSignatureVerified=[bool]$receipt.DetachedSignatureVerified
+            Classification='UnresolvedHistory'
+        })
         foreach ($record in @($receipt.InstalledFiles)) {
+            # Keep every authenticated historical receipt path protected until a
+            # separately verified archive/transition record exists. Classification
+            # never removes a path from this preservation set.
             $protectedFiles.Add([pscustomobject]@{ RelativePath=[string]$record.RelativePath })
+        }
+    }
+
+    $receiptSelection=$null
+    $receiptClassificationBasis='NoApoReceipts'
+    if ($receiptInventory.Count -eq 1) {
+        $receiptSelection=Select-MBActiveInstallTransactionReceipt -ReceiptPaths @($receiptInventory | ForEach-Object { $_.ReceiptPath })
+        $receiptClassificationBasis='SingleAuthenticatedReceipt'
+    } elseif ($receiptInventory.Count -gt 1) {
+        $installLog=Join-Path (Split-Path -Parent (Split-Path -Parent $installRoot)) 'Install.log'
+        $upgradeLog=Join-Path (Split-Path -Parent (Split-Path -Parent $installRoot)) 'Upgrade.log'
+        if ((Test-Path -LiteralPath $installLog -PathType Leaf) -and (Test-Path -LiteralPath $upgradeLog -PathType Leaf)) {
+            $receiptSelection=Select-MBActiveInstallTransactionReceipt -ReceiptPaths @($receiptInventory | ForEach-Object { $_.ReceiptPath }) -InstallLogPath $installLog -UpgradeLogPath $upgradeLog
+            $receiptClassificationBasis='AuthenticatedReceiptsAndCorrelatedLogs'
+        } else {
+            $receiptClassificationBasis='MultipleReceiptsWithoutCompleteLineageLogs'
+        }
+    }
+    if ($null -ne $receiptSelection) {
+        foreach ($item in $receiptInventory) {
+            if ($item.TransactionId -eq $receiptSelection.ActiveTransactionId) {
+                $item.Classification='Active'
+            } elseif (@($receiptSelection.SupersededReceipts | Where-Object { $_.TransactionId -eq $item.TransactionId }).Count -gt 0) {
+                $item.Classification='Superseded'
+            } elseif (@($receiptSelection.SkippedRolledBackReceipts | Where-Object { $_.TransactionId -eq $item.TransactionId }).Count -gt 0) {
+                $item.Classification='RolledBack'
+            } else {
+                $item.Classification='UnresolvedHistory'
+            }
         }
     }
 
@@ -474,6 +515,8 @@ function New-MBApplicationUpdateReadOnlyPlan {
         ComponentVersion=[string]$ComponentVerification.ComponentVersion
         VerifiedComponentFileCount=@($ComponentVerification.VerifiedFiles).Count
         ProtectedComponentFiles=@($classification.ComponentFiles | Where-Object { $_.ApoReceiptProtected } | ForEach-Object { $_.RelativePath })
+        ApoReceiptClassificationBasis=$receiptClassificationBasis
+        ApoReceiptClassifications=@($receiptInventory.ToArray())
         CandidateFiles=@($classification.UnprotectedComponentCandidates)
         UpdateEligible=$false
         IsReadOnly=$true
