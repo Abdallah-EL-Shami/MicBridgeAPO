@@ -188,7 +188,7 @@ function Invoke-MBApplicationFileTransactionCore {
         [Parameter(Mandatory)][string]$InstallDirectory,
         [Parameter(Mandatory)][string]$TransactionDirectory,
         [Parameter(Mandatory)][object[]]$Files,
-        [string[]]$ProtectedFiles=@(),
+        [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$ProtectedFiles,
         [ValidateSet('AfterStage','AfterBackup','AfterPublish')][string]$FaultAt
     )
     $source=[IO.Path]::GetFullPath($SourceDirectory).TrimEnd('\','/')
@@ -384,7 +384,7 @@ function New-MBApplicationFileTransaction {
         [Parameter(Mandatory)][string]$InstallDirectory,
         [Parameter(Mandatory)][string]$TransactionDirectory,
         [Parameter(Mandatory)][object[]]$Files,
-        [string[]]$ProtectedFiles=@(),
+        [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$ProtectedFiles,
         [ValidateSet('AfterStage','AfterBackup','AfterPublish')][string]$FaultAt
     )
     $tx=[IO.Path]::GetFullPath($TransactionDirectory).TrimEnd([char[]]@(92,47))
