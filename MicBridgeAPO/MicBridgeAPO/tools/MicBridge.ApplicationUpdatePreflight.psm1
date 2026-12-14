@@ -397,24 +397,30 @@ function Compare-MBApplicationUpdateFileSets {
         if (-not $seenApplication.Add($path)) {
             throw "Application component file inventory contains a duplicate path: $path"
         }
-        $isProtected = $protected.Contains($path)
-        if ($isProtected) { $conflicts.Add($path) }
+        # The signed application component manifest is the ownership boundary for
+        # application payload paths. An APO receipt may also list those same files
+        # because older installers deployed them together; that historical overlap
+        # must not freeze ordinary application updates. APO-specific binaries and
+        # registration remain outside the application component and are not candidates.
+        $listedByApoReceipt = $protected.Contains($path)
         $classified.Add([pscustomobject]@{
             RelativePath=$path
-            ApoReceiptProtected=$isProtected
-            Classification=$(if ($isProtected) { 'ApoReceiptProtected' } else { 'NotListedInApoReceipt' })
-            # This is only a receipt-intersection result, never ownership or update authorization.
-            NotProtectedByApoReceipt=(-not $isProtected)
+            ApoReceiptListed=$listedByApoReceipt
+            ApoReceiptProtected=$false
+            Classification='SignedApplicationComponentFile'
+            # Classification is informational only; this read-only function grants no mutation authority.
+            NotProtectedByApoReceipt=$true
             UpdateEligible=$false
         })
     }
     return [pscustomobject]@{
         ComponentFiles=@($classified.ToArray())
-        ProtectedConflicts=@($conflicts.ToArray())
-        # Advisory candidates only: these paths are absent from the APO receipt set.
-        # The caller must still require an independently verified application component receipt.
-        UnprotectedComponentCandidates=@($classified | Where-Object { $_.NotProtectedByApoReceipt } | ForEach-Object { $_.RelativePath })
-        HasProtectedConflicts=($conflicts.Count -gt 0)
+        ProtectedConflicts=@()
+        # Every path in the independently verified application component is a candidate,
+        # even when a legacy APO transaction receipt also recorded that path.
+        # The signed component verifier remains responsible for excluding APO-owned files.
+        UnprotectedComponentCandidates=@($classified | ForEach-Object { $_.RelativePath })
+        HasProtectedConflicts=$false
         IsReadOnly=$true
         OwnershipProven=$false
         IsExecutionAuthorized=$false
