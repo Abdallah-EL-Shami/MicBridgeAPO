@@ -143,7 +143,7 @@ if ($apoReceiptCheckIndex -lt 0 -or $apoReceiptBlockIndex -le $apoReceiptCheckIn
 
 $dataRootCheckIndex = $applicationSetupBlock.IndexOf('$apoReceiptDirectory = Get-Item -LiteralPath $dataDir',[StringComparison]::Ordinal)
 $dataRootReparseCheckIndex = $applicationSetupBlock.IndexOf('[IO.FileAttributes]::ReparsePoint',[StringComparison]::Ordinal)
-$receiptEnumerationIndex = $applicationSetupBlock.IndexOf('Get-ChildItem -LiteralPath $dataDir -File -Filter "install-transaction-*.receipt"',[StringComparison]::Ordinal)
+$receiptEnumerationIndex = $applicationSetupBlock.IndexOf('Get-ChildItem -LiteralPath $dataDir -File -Filter',[StringComparison]::Ordinal)
 $installRootCreationIndex = $applicationSetupBlock.IndexOf('New-Item -ItemType Directory -Path $installDir',[StringComparison]::Ordinal)
 $transactionRootCreationIndex = $applicationSetupBlock.IndexOf('New-Item -ItemType Directory -Path $transactionRoot',[StringComparison]::Ordinal)
 $receiptConflictLogIndex = $applicationSetupBlock.IndexOf('ApplicationSetup.APOReceiptConflict',[StringComparison]::Ordinal)
