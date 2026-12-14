@@ -339,7 +339,7 @@ function New-MBApplicationUpdateReadOnlyPlan {
     param(
         [Parameter(Mandatory)][string]$ExpectedInstallRoot,
         [Parameter(Mandatory)][object]$ComponentVerification,
-        [Parameter()][object[]]$ApoReceiptVerifications=@()
+        [Parameter()][string[]]$ApoReceiptPaths=@()
     )
     $installRoot=Get-MBApplicationUpdateCanonicalPath -Path $ExpectedInstallRoot
     if (-not $ComponentVerification.ComponentManifestVerified -or
@@ -351,13 +351,24 @@ function New-MBApplicationUpdateReadOnlyPlan {
         @($ComponentVerification.VerifiedFiles).Count -eq 0) {
         throw 'A read-only update plan requires a pinned, verified application component receipt binding.'
     }
+
+    Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallTransactionReceipt.psm1') -Force -ErrorAction Stop
     $protectedFiles=New-Object 'System.Collections.Generic.List[object]'
-    foreach ($receipt in @($ApoReceiptVerifications)) {
-        if (-not $receipt.ReceiptIntegrityVerified -or -not $receipt.MachineBound -or
-            $receipt.InstalledFilesVerified -or $receipt.OwnershipProven -or
-            $receipt.ComOwnershipProven -or $receipt.IsExecutionAuthorized -or
+    foreach ($receiptPath in @($ApoReceiptPaths)) {
+        if ([string]::IsNullOrWhiteSpace($receiptPath)) {
+            throw 'An APO receipt path is empty.'
+        }
+        # Authenticate the actual on-disk receipt. Do not accept caller-supplied
+        # objects or booleans as evidence of DPAPI, machine binding, or signature validity.
+        # Deliberately omit -VerifyInstalledFiles: application files may have changed
+        # since APO installed them, while the authenticated receipt path list remains protected.
+        $receipt=Test-MBInstallTransactionReceipt -ReceiptPath $receiptPath
+        if (-not $receipt.IsReadOnly -or -not $receipt.ReceiptIntegrityVerified -or
+            -not $receipt.MachineBound -or $receipt.InstalledFilesVerified -or
+            $receipt.OwnershipProven -or $receipt.ComOwnershipProven -or
+            $receipt.IsExecutionAuthorized -or
             -not (Test-MBApplicationUpdateReceiptInstallRoot -ReceiptInstallRoot ([string]$receipt.InstallRoot) -ExpectedInstallRoot $installRoot)) {
-            throw 'An APO receipt is not integrity-verified, machine-bound, scoped to this install root, or capability-restricted.'
+            throw 'An APO receipt failed integrity, machine-binding, install-root, or capability checks.'
         }
         if ($receipt.DetachedSignatureRequired -and -not $receipt.DetachedSignatureVerified) {
             throw 'An APO receipt requires a detached signature that has not been verified.'
@@ -366,6 +377,7 @@ function New-MBApplicationUpdateReadOnlyPlan {
             $protectedFiles.Add([pscustomobject]@{ RelativePath=[string]$record.RelativePath })
         }
     }
+
     $classification=Compare-MBApplicationUpdateFileSets -ApoReceiptFiles @($protectedFiles.ToArray()) -ApplicationComponentFiles @($ComponentVerification.VerifiedFiles)
     $status=if ($classification.HasProtectedConflicts) { 'ProtectedFileConflict' } else { 'CandidatePlanOnly' }
     return [pscustomobject]@{
