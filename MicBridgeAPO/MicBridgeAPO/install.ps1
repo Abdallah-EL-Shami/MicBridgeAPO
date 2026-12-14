@@ -243,7 +243,7 @@ if ($InstallApplication) {
             })
         }
         $relativeNames = @($applicationFiles | ForEach-Object { [string]$_.RelativePath })
-        foreach ($requiredName in @('install.ps1','MicBridgeAPO.dll','MicBridgeUI.ps1','MicBridgeDeviceManager.ps1','tools/MicBridge.InstallProvenanceManifest.psm1','tools/MicBridge.ApplicationFileTransaction.psm1','tools/MicBridge.ApplicationInstallReceipt.psm1','install-manifest.json','install-manifest.p7s')) {
+        foreach ($requiredName in @('install.ps1','MicBridgeAPO.dll','MicBridgeUI.ps1','MicBridgeDeviceManager.ps1','tools/MicBridge.InstallProvenanceManifest.psm1','tools/MicBridge.ApplicationFileTransaction.psm1','tools/MicBridge.ApplicationInstallReceipt.psm1','install-manifest.json','install-manifest.p7s','application.component.json','application.component.p7s')) {
             if (@($relativeNames | Where-Object { [string]::Equals($_,$requiredName,[StringComparison]::OrdinalIgnoreCase) }).Count -ne 1) {
                 throw "The verified release payload must contain exactly one required application file: $requiredName"
             }
