@@ -102,6 +102,17 @@ try {
         $comparison.OwnershipProven -or $comparison.IsExecutionAuthorized) {
         throw 'FAIL: component and APO receipt file-set comparison returned an incorrect classification.'
     }
+    $candidatePaths = @($comparison.UnprotectedComponentCandidates)
+    if ($candidatePaths.Count -ne 2 -or
+        $candidatePaths -notcontains 'MicBridgeUI.ps1' -or
+        $candidatePaths -notcontains 'tools/AudioPanel.ps1' -or
+        $candidatePaths -contains 'micbridgeapo.DLL' -or
+        @($comparison.ComponentFiles | Where-Object { $_.UpdateEligible }).Count -ne 0) {
+        throw 'FAIL: receipt-intersection candidates must exclude APO-protected files and must never become update-authorized.'
+    }
+    if (-not $comparison.IsReadOnly -or $comparison.OwnershipProven -or $comparison.IsExecutionAuthorized) {
+        throw 'FAIL: file-set comparison must remain advisory, read-only, and without ownership or execution authority.'
+    }
     $duplicateRejected = $false
     try {
         Compare-MBApplicationUpdateFileSets -ApoReceiptFiles @() -ApplicationComponentFiles @(
