@@ -194,6 +194,33 @@ try {
         throw 'FAIL: fail-closed multi-receipt validation modified a receipt.'
     }
 
+    # Exercise the actual update entry point: the signed source contains one APO-protected
+    # file and one unprotected file. Only the latter may publish, and rollback must restore it.
+    $invokeInstall=Join-Path $root 'coordinated-update-install'
+    $invokeProgramData=Join-Path $root 'coordinated-update-programdata'
+    [void](New-Item -ItemType Directory -Path $invokeInstall,$invokeProgramData)
+    [IO.File]::WriteAllBytes((Join-Path $invokeInstall 'app.bin'),[byte[]](1,2,3,4))
+    [IO.File]::WriteAllText((Join-Path $invokeInstall 'ui.bin'),'previous-ui-state')
+    $invokeReceipt=Join-Path $invokeProgramData 'install-transaction-update-fixture.receipt'
+    $invokeReceiptResult=New-MBInstallTransactionReceipt -ReceiptPath $invokeReceipt -InstallRoot $invokeInstall -ProductVersion '0.0.0-ci' -ReleaseManifestSha256 ('A'*64) -SignerThumbprint ('B'*40) -InstalledFiles @([pscustomobject]@{RelativePath='app.bin';Sha256=(Get-FileHash -LiteralPath $payload -Algorithm SHA256).Hash}) -ReleaseManifestTransactionId ([guid]::NewGuid())
+    if(-not $invokeReceiptResult.Created) { throw 'FAIL: could not create receipt for coordinated update transaction test.' }
+    $protectedBefore=(Get-FileHash -LiteralPath (Join-Path $invokeInstall 'app.bin') -Algorithm SHA256).Hash
+    $receiptBefore=(Get-FileHash -LiteralPath $invokeReceipt -Algorithm SHA256).Hash
+    $transactionPath=Join-Path $root ('application-files-'+[guid]::NewGuid().ToString())
+    Import-Module (Join-Path $PSScriptRoot 'MicBridge.ApplicationFileTransaction.psm1') -Force -ErrorAction Stop
+    $published=Invoke-MBApplicationUpdateTransaction -SourceDirectory $root -SourceManifestPath $manifestPath -SourceSignaturePath $signaturePath -TrustedSignerThumbprints @($cert.Thumbprint) -ExpectedReleaseId ([guid]::Parse([string]$manifest.ReleaseId)) -ExpectedInstallRoot $invokeInstall -ProgramDataRoot $invokeProgramData -TransactionDirectory $transactionPath -Files @($manifest.Files)
+    if(-not $published.Success -or [IO.File]::ReadAllText((Join-Path $invokeInstall 'ui.bin')) -ne '5,6,7,8' -or
+       (Get-FileHash -LiteralPath (Join-Path $invokeInstall 'app.bin') -Algorithm SHA256).Hash -cne $protectedBefore -or
+       (Get-FileHash -LiteralPath $invokeReceipt -Algorithm SHA256).Hash -cne $receiptBefore) {
+        throw 'FAIL: coordinated update did not publish only the unprotected signed file or altered protected state.'
+    }
+    $rollback=Restore-MBApplicationFileTransaction -TransactionDirectory $transactionPath -InstallDirectory $invokeInstall
+    if(-not $rollback.Success -or [IO.File]::ReadAllText((Join-Path $invokeInstall 'ui.bin')) -ne 'previous-ui-state' -or
+       (Get-FileHash -LiteralPath (Join-Path $invokeInstall 'app.bin') -Algorithm SHA256).Hash -cne $protectedBefore -or
+       (Get-FileHash -LiteralPath $invokeReceipt -Algorithm SHA256).Hash -cne $receiptBefore) {
+        throw 'FAIL: coordinated update rollback did not restore the unprotected file while preserving APO-protected state.'
+    }
+
     Close-MBApplicationComponentReceiptBinding -Verification $verified; $verified=$null
     $missing=[pscustomobject]@{}; foreach($p in $binding.PSObject.Properties) { if($p.Name -ne 'SignatureSha256') { $missing | Add-Member -NotePropertyName $p.Name -NotePropertyValue $p.Value } }
     $rejected=$false; try { Test-MBApplicationComponentReceiptBinding -InstallRoot $root -ExpectedInstallTransactionId ([guid]::Parse([string]$manifest.InstallTransactionId)) -ExpectedReleaseId ([guid]::Parse([string]$manifest.ReleaseId)) -Binding $missing -InstalledFiles $files -TrustedSignerThumbprints @($cert.Thumbprint) | Out-Null } catch { $rejected=$_.Exception.Message -match 'missing SignatureSha256' }; if(-not $rejected) { throw 'FAIL: missing binding field was accepted.' }
