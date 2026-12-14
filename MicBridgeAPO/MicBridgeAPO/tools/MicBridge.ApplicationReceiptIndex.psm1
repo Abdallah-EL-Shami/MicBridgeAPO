@@ -62,6 +62,33 @@ function Assert-MBApplicationReceiptIndexStoreRoot {
     return $full
 }
 
+function Initialize-MBApplicationReceiptIndexStore {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$StoreRoot)
+
+    $full = Get-MBApplicationReceiptIndexCanonicalPath -Path $StoreRoot
+    $parent = [IO.Path]::GetDirectoryName($full)
+    if ([string]::IsNullOrWhiteSpace($parent) -or
+        -not [string]::Equals([IO.Path]::GetFileName($full),'ApplicationReceipts',[StringComparison]::OrdinalIgnoreCase) -or
+        -not [string]::Equals([IO.Path]::GetFileName($parent),'MicBridgeAPO',[StringComparison]::OrdinalIgnoreCase)) {
+        throw 'Application receipt index store must be the dedicated MicBridgeAPO\\ApplicationReceipts directory.'
+    }
+    if (-not (Test-Path -LiteralPath $parent -PathType Container)) {
+        throw 'Application receipt index parent must already exist; initialization will not create or alter the APO data root.'
+    }
+    [void](Assert-MBApplicationReceiptIndexPath -Path $parent)
+    if (-not (Test-Path -LiteralPath $full)) {
+        [void][IO.Directory]::CreateDirectory($full)
+    }
+    $item = Get-Item -LiteralPath $full -Force -ErrorAction Stop
+    if (-not $item.PSIsContainer -or (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+        throw 'Application receipt index store must be a regular directory, not a reparse point.'
+    }
+    [void](Assert-MBApplicationReceiptIndexStoreRoot -StoreRoot $full)
+    [void](Set-MBApplicationReceiptIndexPrivateAcl -Path $full -Directory)
+    return [pscustomobject]@{Initialized=$true;StoreRoot=$full;LegacyApoDataPreserved=$true}
+}
+
 function Set-MBApplicationReceiptIndexPrivateAcl {
     param([Parameter(Mandatory)][string]$Path,[switch]$Directory)
     $full = Assert-MBApplicationReceiptIndexPath -Path $Path
@@ -370,4 +397,4 @@ function Get-MBApplicationReceiptIndexActiveReceipt {
     }
 }
 
-Export-ModuleMember -Function Set-MBApplicationReceiptIndexPrivateAcl,Get-MBApplicationReceiptIndexCanonicalPath,ConvertTo-MBApplicationReceiptIndexRelativePath,New-MBApplicationReceiptIndexPointerPayload,Protect-MBApplicationReceiptIndexPointer,Unprotect-MBApplicationReceiptIndexPointer,Publish-MBApplicationReceiptIndexReceipt,Write-MBApplicationReceiptIndexPointer,Get-MBApplicationReceiptIndexActiveReceipt
+Export-ModuleMember -Function Initialize-MBApplicationReceiptIndexStore,Set-MBApplicationReceiptIndexPrivateAcl,Get-MBApplicationReceiptIndexCanonicalPath,ConvertTo-MBApplicationReceiptIndexRelativePath,New-MBApplicationReceiptIndexPointerPayload,Protect-MBApplicationReceiptIndexPointer,Unprotect-MBApplicationReceiptIndexPointer,Publish-MBApplicationReceiptIndexReceipt,Write-MBApplicationReceiptIndexPointer,Get-MBApplicationReceiptIndexActiveReceipt
