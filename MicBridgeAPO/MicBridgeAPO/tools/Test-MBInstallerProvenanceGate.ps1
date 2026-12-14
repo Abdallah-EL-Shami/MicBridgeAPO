@@ -127,6 +127,28 @@ if ($applicationSetupBlock -notmatch '(?s)foreach \(\$record in @\(\$verifiedPac
     throw 'FAIL: signed release provenance must continue to cover the APO DLL in the full package.'
 }
 
+# The APO receipt conflict gate must execute before the application file transaction
+# module is imported or any managed application file is published.
+$apoReceiptCheckIndex = $applicationSetupBlock.IndexOf('$existingApoReceipts = @(',[StringComparison]::Ordinal)
+$apoReceiptBlockIndex = $applicationSetupBlock.IndexOf('if ($existingApoReceipts.Count -gt 0)',[StringComparison]::Ordinal)
+$apoReceiptStopIndex = $applicationSetupBlock.IndexOf('coordinated application/APO upgrade is required',[StringComparison]::Ordinal)
+$fileTransactionImportIndex = $applicationSetupBlock.IndexOf('Import-Module -Name $fileTransactionModule',[StringComparison]::Ordinal)
+$filePublicationIndex = $applicationSetupBlock.IndexOf('New-MBApplicationFileTransaction',[StringComparison]::Ordinal)
+if ($apoReceiptCheckIndex -lt 0 -or $apoReceiptBlockIndex -le $apoReceiptCheckIndex -or
+    $apoReceiptStopIndex -le $apoReceiptBlockIndex -or
+    $fileTransactionImportIndex -le $apoReceiptStopIndex -or
+    $filePublicationIndex -le $fileTransactionImportIndex) {
+    throw 'FAIL: APO receipt verification and fail-closed stop must precede application transaction import and file publication.'
+}
+$applicationInventoryIndex = $applicationSetupBlock.IndexOf('$applicationFiles = New-Object',[StringComparison]::Ordinal)
+$verifiedPackageInventoryIndex = $applicationSetupBlock.IndexOf('foreach ($record in @($verifiedPackage.VerifiedFiles))',[StringComparison]::Ordinal)
+$transactionCallIndex = $applicationSetupBlock.IndexOf('New-MBApplicationFileTransaction',[StringComparison]::Ordinal)
+if ($applicationInventoryIndex -le $fileTransactionImportIndex -or
+    $verifiedPackageInventoryIndex -le $applicationInventoryIndex -or
+    $transactionCallIndex -le $verifiedPackageInventoryIndex) {
+    throw 'FAIL: application publication inventory must be assembled from the already verified signed package only after the APO receipt gate.'
+}
+
 # Historical package files are classified only after independent verification
 # with the pinned release signer. Failed/ambiguous packages remain blocking.
 foreach ($required in @(
