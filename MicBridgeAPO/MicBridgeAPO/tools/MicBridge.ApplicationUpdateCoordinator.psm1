@@ -26,7 +26,7 @@ function New-MBApplicationUpdateCoordinationPlan {
     # Existing install content and authenticated APO receipts are expected.
     # A validated state.json is only a historical install snapshot; current
     # recovery journals remain authoritative, while .previous is backup evidence.
-    $allowedKinds=@('ExistingInstallContent','VerifiedApoTransactionReceipt','TransactionSnapshot','RecoveryJournal','RecoveryJournalPreviousBackup')
+    $allowedKinds=@('ExistingInstallContent','VerifiedApoTransactionReceipt','LegacyApoBackupSnapshot','TransactionSnapshot','RecoveryJournal','RecoveryJournalPreviousBackup')
     foreach($item in @($preflight.Evidence)) {
         if([string]$item.Kind -notin $allowedKinds) {
             throw ('Application update evidence requires compatibility review and cannot be coordinated: ' + [string]$item.Kind)
