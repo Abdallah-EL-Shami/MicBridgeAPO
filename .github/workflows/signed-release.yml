@@ -464,7 +464,7 @@ jobs:
             $apoComponentFiles = @('MicBridgeAPO.dll')
             $applicationComponentFiles = @(
               Get-ChildItem -LiteralPath $package -File -Recurse -Force |
-                ForEach-Object { [IO.Path]::GetRelativePath($package,$_.FullName).Replace('\\','/') } |
+                ForEach-Object { [IO.Path]::GetRelativePath($package,$_.FullName).Replace('\','/') } |
                 Where-Object { -not [string]::Equals($_,'MicBridgeAPO.dll',[StringComparison]::OrdinalIgnoreCase) } |
                 Sort-Object -Unique
             )
@@ -493,7 +493,7 @@ jobs:
             $files = @(Get-ChildItem -LiteralPath $package -File -Recurse -Force | Sort-Object FullName)
             foreach ($file in $files) {
               if (($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw "Reparse-point file refused: $($file.FullName)" }
-              $relative = [IO.Path]::GetRelativePath($package,$file.FullName).Replace('\\','/')
+              $relative = [IO.Path]::GetRelativePath($package,$file.FullName).Replace('\','/')
               $records += [pscustomobject]@{ RelativePath=$relative; Sha256=(Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash }
             }
             $releaseId = $releaseGuid.ToString('D')
