@@ -106,17 +106,69 @@ try {
         throw 'FAIL: legacy Schema 1 application receipt compatibility regressed.'
     }
 
-    # Schema 2 receipts can be semantically verified at their immutable indexed path.
+    # Exercise the real receipt-index lifecycle with independently verified Schema 2 receipts.
+    $indexModule = Join-Path $PSScriptRoot 'MicBridge.ApplicationReceiptIndex.psm1'
+    if (-not (Test-Path -LiteralPath $indexModule -PathType Leaf)) { throw 'Application receipt index module is missing.' }
+    Import-Module -Name $indexModule -Force -ErrorAction Stop
     $indexedProgramData = Join-Path (Join-Path $root 'ProgramData') 'MicBridgeAPO'
     $indexedStore = Join-Path $indexedProgramData 'ApplicationReceipts'
+    [void](New-Item -ItemType Directory -Path $indexedProgramData -Force)
+    $indexInitialized = Initialize-MBApplicationReceiptIndexStore -StoreRoot $indexedStore
+    if (-not $indexInitialized.Initialized) { throw 'FAIL: application receipt index store did not initialize.' }
+
     $indexedTransactionId = [guid]::NewGuid()
-    $indexedDirectory = Join-Path $indexedStore $indexedTransactionId.ToString('D')
-    [void](New-Item -ItemType Directory -Path $indexedDirectory -Force)
-    $indexedReceipt = Join-Path $indexedDirectory 'receipt.bin'
+    $indexedSlot = New-MBApplicationReceiptIndexSlot -StoreRoot $indexedStore -ApplicationTransactionId $indexedTransactionId
+    $indexedReceipt = $indexedSlot.ReceiptPath
     $indexedCreated = New-MBApplicationInstallReceipt -ReceiptPath $indexedReceipt -InstallRoot $root -ProductVersion '0.0.0-ci' -ReleaseManifestSha256 $manifestHash -SignerThumbprint $signerThumbprint -ReleaseManifestTransactionId $manifestId -InstalledFiles $files -ComponentManifestBinding $componentBinding -ApplicationTransactionId $indexedTransactionId -IndexedReceipt
     $indexedVerified = Test-MBApplicationInstallReceipt -ReceiptPath $indexedReceipt -ExpectedInstallRoot $root -ExpectedReleaseManifestSha256 $manifestHash -ExpectedSignerThumbprint $signerThumbprint -VerifyInstalledFiles -IndexedReceipt
     if (-not $indexedCreated.Created -or $indexedCreated.ApplicationTransactionId -ne $indexedTransactionId.ToString('D') -or -not $indexedVerified.ReceiptIntegrityVerified -or -not $indexedVerified.MachineBound -or -not $indexedVerified.ComponentManifestBindingVerified -or -not $indexedVerified.InstalledFilesVerified) {
         throw 'FAIL: indexed Schema 2 application receipt did not pass path-bound semantic verification.'
+    }
+    $indexedReceiptBytes = [IO.File]::ReadAllBytes($indexedReceipt)
+    try {
+        $indexedReceiptHash = (Get-FileHash -LiteralPath $indexedReceipt -Algorithm SHA256).Hash
+        $releaseId = [guid]::Parse([string]$manifest.ReleaseId)
+        $firstPointerPayload = New-MBApplicationReceiptIndexPointerPayload -ReceiptRelativePath $indexedSlot.ReceiptRelativePath -ReceiptSha256 $indexedReceiptHash -ApplicationTransactionId $indexedTransactionId -ReleaseId $releaseId -Generation 1
+        $firstPointer = Write-MBApplicationReceiptIndexPointer -StoreRoot $indexedStore -Payload $firstPointerPayload
+        if (-not $firstPointer.Published -or $firstPointer.Generation -ne 1) { throw 'FAIL: first semantically verified application receipt pointer was not published.' }
+    } finally { [Array]::Clear($indexedReceiptBytes,0,$indexedReceiptBytes.Length) }
+    $activeFirst = Get-MBApplicationReceiptIndexActiveReceipt -StoreRoot $indexedStore
+    try {
+        if (-not $activeFirst.Found -or $activeFirst.ReceiptPath -ne $indexedReceipt -or $activeFirst.Generation -ne 1 -or $activeFirst.ApplicationTransactionId -ne $indexedTransactionId.ToString('D')) {
+            throw 'FAIL: active index did not resolve the first verified application receipt.'
+        }
+        $activeFirstVerified = Test-MBApplicationInstallReceipt -ReceiptPath $activeFirst.ReceiptPath -ExpectedInstallRoot $root -ExpectedReleaseManifestSha256 $manifestHash -ExpectedSignerThumbprint $signerThumbprint -VerifyInstalledFiles -IndexedReceipt
+        if (-not $activeFirstVerified.ReceiptIntegrityVerified -or -not $activeFirstVerified.ComponentManifestBindingVerified) {
+            throw 'FAIL: active indexed receipt did not pass independent semantic verification.'
+        }
+    } finally { [Array]::Clear($activeFirst.ReceiptBytes,0,$activeFirst.ReceiptBytes.Length) }
+
+    # A later application transaction gets a new immutable slot and advances the pointer;
+    # the previous receipt remains byte-for-byte preserved as history.
+    $oldIndexedReceiptHash = (Get-FileHash -LiteralPath $indexedReceipt -Algorithm SHA256).Hash
+    $nextIndexedTransactionId = [guid]::NewGuid()
+    $nextIndexedSlot = New-MBApplicationReceiptIndexSlot -StoreRoot $indexedStore -ApplicationTransactionId $nextIndexedTransactionId
+    $nextIndexedCreated = New-MBApplicationInstallReceipt -ReceiptPath $nextIndexedSlot.ReceiptPath -InstallRoot $root -ProductVersion '0.0.0-ci' -ReleaseManifestSha256 $manifestHash -SignerThumbprint $signerThumbprint -ReleaseManifestTransactionId $manifestId -InstalledFiles $files -ComponentManifestBinding $componentBinding -ApplicationTransactionId $nextIndexedTransactionId -IndexedReceipt
+    $nextIndexedVerified = Test-MBApplicationInstallReceipt -ReceiptPath $nextIndexedSlot.ReceiptPath -ExpectedInstallRoot $root -ExpectedReleaseManifestSha256 $manifestHash -ExpectedSignerThumbprint $signerThumbprint -VerifyInstalledFiles -IndexedReceipt
+    if (-not $nextIndexedCreated.Created -or -not $nextIndexedVerified.ReceiptIntegrityVerified -or -not $nextIndexedVerified.ComponentManifestBindingVerified) {
+        throw 'FAIL: second application transaction did not create an independently verified immutable receipt.'
+    }
+    $nextIndexedHash = (Get-FileHash -LiteralPath $nextIndexedSlot.ReceiptPath -Algorithm SHA256).Hash
+    $secondPointerPayload = New-MBApplicationReceiptIndexPointerPayload -ReceiptRelativePath $nextIndexedSlot.ReceiptRelativePath -ReceiptSha256 $nextIndexedHash -ApplicationTransactionId $nextIndexedTransactionId -ReleaseId $releaseId -Generation 2
+    $secondPointer = Write-MBApplicationReceiptIndexPointer -StoreRoot $indexedStore -Payload $secondPointerPayload
+    if (-not $secondPointer.Published -or $secondPointer.Generation -ne 2) { throw 'FAIL: application receipt index did not advance to generation two.' }
+    $activeSecond = Get-MBApplicationReceiptIndexActiveReceipt -StoreRoot $indexedStore
+    try {
+        if (-not $activeSecond.Found -or $activeSecond.ReceiptPath -ne $nextIndexedSlot.ReceiptPath -or $activeSecond.Generation -ne 2 -or $activeSecond.ApplicationTransactionId -ne $nextIndexedTransactionId.ToString('D')) {
+            throw 'FAIL: active index did not resolve the second application receipt after advancement.'
+        }
+        $activeSecondVerified = Test-MBApplicationInstallReceipt -ReceiptPath $activeSecond.ReceiptPath -ExpectedInstallRoot $root -ExpectedReleaseManifestSha256 $manifestHash -ExpectedSignerThumbprint $signerThumbprint -VerifyInstalledFiles -IndexedReceipt
+        if (-not $activeSecondVerified.ReceiptIntegrityVerified -or -not $activeSecondVerified.ComponentManifestBindingVerified) {
+            throw 'FAIL: generation-two active receipt did not pass independent semantic verification.'
+        }
+    } finally { [Array]::Clear($activeSecond.ReceiptBytes,0,$activeSecond.ReceiptBytes.Length) }
+    if (-not (Test-Path -LiteralPath $indexedReceipt -PathType Leaf) -or (Get-FileHash -LiteralPath $indexedReceipt -Algorithm SHA256).Hash -ne $oldIndexedReceiptHash) {
+        throw 'FAIL: advancing the active pointer modified or removed the previous immutable application receipt.'
     }
     $misplacedIndexedRejected = $false
     $misplacedDirectory = Join-Path $indexedStore ([guid]::NewGuid().ToString('D'))
