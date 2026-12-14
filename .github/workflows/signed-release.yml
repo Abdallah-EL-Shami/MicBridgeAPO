@@ -458,11 +458,27 @@ jobs:
             $releaseGuid = [guid]::NewGuid()
             $installTransactionGuid = [guid]::NewGuid()
             Import-Module (Join-Path $PWD 'MicBridgeAPO/MicBridgeAPO/tools/MicBridge.ComponentManifestPublisher.psm1') -Force
-            $applicationComponentFiles = @('setup-ui.bat','MicBridgeUI.ps1','MicBridgeUI.bat','MicBridgeDeviceManager.ps1','MicBridgeDeviceManager.bat','MicBridge.ini')
+            # The application component covers the complete staged application payload.
+            # Keep the APO binary in its own component so APO receipt protection can
+            # exclude it independently during a future coordinated update.
             $apoComponentFiles = @('MicBridgeAPO.dll')
+            $applicationComponentFiles = @(
+              Get-ChildItem -LiteralPath $package -File -Recurse -Force |
+                ForEach-Object { [IO.Path]::GetRelativePath($package,$_.FullName).Replace('\\','/') } |
+                Where-Object { -not [string]::Equals($_,'MicBridgeAPO.dll',[StringComparison]::OrdinalIgnoreCase) } |
+                Sort-Object -Unique
+            )
+            foreach ($requiredApplicationFile in @('install.ps1','MicBridgeUI.ps1','MicBridgeDeviceManager.ps1','tools/MicBridge.ApplicationFileTransaction.psm1','tools/MicBridge.ApplicationInstallReceipt.psm1')) {
+              if (@($applicationComponentFiles | Where-Object { [string]::Equals($_,$requiredApplicationFile,[StringComparison]::OrdinalIgnoreCase) }).Count -ne 1) {
+                throw "Required application component file missing: $requiredApplicationFile"
+              }
+            }
             foreach ($componentFile in @($applicationComponentFiles + $apoComponentFiles)) {
               $componentPath = Join-Path $package $componentFile
               if (-not (Test-Path -LiteralPath $componentPath -PathType Leaf)) { throw "Required component payload file missing: $componentFile" }
+            }
+            if (@($applicationComponentFiles | Where-Object { [string]::Equals($_,'MicBridgeAPO.dll',[StringComparison]::OrdinalIgnoreCase) }).Count -ne 0) {
+              throw 'The APO binary must not be included in the application component manifest.'
             }
             $appComponent = New-MBComponentManifest -PackageRoot $package -ComponentId 'MicBridgeAPO.Application' -RelativePaths $applicationComponentFiles -ProductVersion $version -ComponentVersion $version -ReleaseId $releaseGuid -InstallTransactionId $installTransactionGuid -SigningCertificate $cert
             $apoComponent = New-MBComponentManifest -PackageRoot $package -ComponentId 'MicBridgeAPO.APO' -RelativePaths $apoComponentFiles -ProductVersion $version -ComponentVersion $version -ReleaseId $releaseGuid -InstallTransactionId $installTransactionGuid -SigningCertificate $cert
