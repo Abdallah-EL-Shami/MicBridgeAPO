@@ -50,7 +50,8 @@ function New-LegacyReceiptFixture {
         [Parameter(Mandatory)][int]$SchemaVersion,
         [Parameter(Mandatory)][string]$InstallRoot,
         [Parameter(Mandatory)][string]$RelativePath,
-        [Parameter(Mandatory)][string]$FileSha256
+        [Parameter(Mandatory)][string]$FileSha256,
+        [switch]$DuplicateRecord
     )
     if ($SchemaVersion -notin @(2,3)) { throw 'Only legacy schema 2 and 3 fixtures are supported.' }
     $canonicalRoot=[IO.Path]::GetFullPath($InstallRoot).TrimEnd([IO.Path]::DirectorySeparatorChar,[IO.Path]::AltDirectorySeparatorChar)
@@ -69,7 +70,7 @@ function New-LegacyReceiptFixture {
         InstallRoot=$canonicalRoot
         CreatedUtc=[DateTime]::UtcNow.AddDays(-100).ToString('o')
         BaselineEvidenceSha256=('B'*64)
-        InstalledFiles=@(@{RelativePath=$RelativePath;Sha256=$FileSha256})
+        InstalledFiles=$(if($DuplicateRecord){@(@{RelativePath=$RelativePath;Sha256=$FileSha256},@{RelativePath=$RelativePath.ToUpperInvariant();Sha256=$FileSha256})}else{@(@{RelativePath=$RelativePath;Sha256=$FileSha256})})
     }
     if ($SchemaVersion -ge 3) { $payload.CompositeBaselineEvidenceSha256=('C'*64) }
     $json=ConvertTo-Json -InputObject ([pscustomobject]$payload) -Depth 8 -Compress
@@ -130,6 +131,14 @@ try {
     $legacySchema3Path=Join-Path $data 'legacy-schema3.receipt'
     $legacySchema2=New-LegacyReceiptFixture -ReceiptPath $legacySchema2Path -SchemaVersion 2 -InstallRoot $install -RelativePath 'MicBridgeAPO.dll' -FileSha256 $hash
     $legacySchema3=New-LegacyReceiptFixture -ReceiptPath $legacySchema3Path -SchemaVersion 3 -InstallRoot $install -RelativePath 'MicBridgeAPO.dll' -FileSha256 $hash
+
+    $duplicateLegacyPath=Join-Path $data 'legacy-duplicate-path.receipt'
+    $duplicateLegacy=New-LegacyReceiptFixture -ReceiptPath $duplicateLegacyPath -SchemaVersion 2 -InstallRoot $install -RelativePath 'MicBridgeAPO.dll' -FileSha256 $hash -DuplicateRecord
+    $duplicateLegacyRejected=$false
+    try { Test-MBInstallTransactionReceipt -ReceiptPath $duplicateLegacy.Path -VerifyInstalledFiles | Out-Null } catch {
+        $duplicateLegacyRejected=$_.Exception.Message -match 'duplicate installed-file path'
+    }
+    if (-not $duplicateLegacyRejected) { throw 'FAIL: verifier accepted duplicate APO receipt paths with case-variant spelling.' }
     $legacy2Verified=Test-MBInstallTransactionReceipt -ReceiptPath $legacySchema2.Path -VerifyInstalledFiles
     $legacy3Verified=Test-MBInstallTransactionReceipt -ReceiptPath $legacySchema3.Path -VerifyInstalledFiles
     if (-not $legacy2Verified.ReceiptIntegrityVerified -or -not $legacy2Verified.MachineBound -or -not $legacy2Verified.InstalledFilesVerified -or $legacy2Verified.ReceiptSchemaVersion -ne 2 -or -not [string]::IsNullOrWhiteSpace([string]$legacy2Verified.CompositeBaselineEvidenceSha256) -or -not [string]::IsNullOrWhiteSpace([string]$legacy2Verified.EndpointDeviceId) -or $legacy2Verified.DetachedSignatureRequired -or $legacy2Verified.OwnershipProven -or $legacy2Verified.ComOwnershipProven -or $legacy2Verified.IsExecutionAuthorized) {
