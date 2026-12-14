@@ -46,6 +46,21 @@ try {
     if(-not $duplicateRejected) {
         throw 'FAIL: duplicate application receipt records for a signed component file were accepted.'
     }
+
+    # Windows paths are case-insensitive: a case-variant duplicate must also fail.
+    $caseVariantReceiptFiles=@($files) + @([pscustomobject]@{
+        RelativePath='APP.BIN'
+        Sha256=(Get-FileHash -LiteralPath $payload -Algorithm SHA256).Hash
+    })
+    $caseVariantRejected=$false
+    try {
+        Test-MBApplicationComponentReceiptBinding -InstallRoot $root -ExpectedInstallTransactionId ([guid]::Parse([string]$manifest.InstallTransactionId)) -ExpectedReleaseId ([guid]::Parse([string]$manifest.ReleaseId)) -Binding $binding -InstalledFiles $caseVariantReceiptFiles -TrustedSignerThumbprints @($cert.Thumbprint) | Out-Null
+    } catch {
+        $caseVariantRejected=$_.Exception.Message -match 'exactly one record for signed component file'
+    }
+    if(-not $caseVariantRejected) {
+        throw 'FAIL: case-variant duplicate application receipt record was accepted on a Windows path.'
+    }
     if(-not $verified.ComponentManifestVerified -or -not $verified.ComponentFilesVerified -or -not $verified.ComponentFilesPinned -or $verified.ComponentId -cne 'MicBridgeAPO.Application' -or $verified.OwnershipProven -or $verified.IsExecutionAuthorized) { throw 'FAIL: valid application component receipt binding was not verified with restricted capabilities.' }
     $apoReceiptFiles=@([pscustomobject]@{RelativePath='app.bin'},[pscustomobject]@{RelativePath='apo-only.bin'})
     $classified=Compare-MBApplicationUpdateFileSets -ApoReceiptFiles $apoReceiptFiles -ApplicationComponentFiles @($verified.VerifiedFiles)
