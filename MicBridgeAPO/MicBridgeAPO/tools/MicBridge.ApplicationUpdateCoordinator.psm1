@@ -227,6 +227,20 @@ function Invoke-MBApplicationUpdateTransaction {
         # which re-authenticates the on-disk APO receipts. Do not reuse the
         # earlier preflight evidence snapshot as transaction protection input.
         $protectedFiles=@($plan.ProtectedComponentFiles | ForEach-Object { [string]$_ })
+        $protectedSet=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        foreach($protectedPath in $protectedFiles) {
+            if(-not $protectedSet.Add($protectedPath)) { throw "Application update plan contains a duplicate protected component path: $protectedPath" }
+            if($candidateSet.Contains($protectedPath)) { throw "Application update plan marks a file as both publishable and protected: $protectedPath" }
+        }
+        foreach($file in @($Files)) {
+            if($protectedSet.Contains([string]$file.RelativePath)) {
+                throw "Application update payload attempts to replace a protected component file: $($file.RelativePath)"
+            }
+        }
+        if(@($plan.PreflightEvidence | Where-Object { $_.Kind -in @('VerifiedIndexedApplicationReceipt','VerifiedLegacyApplicationReceipt') }).Count -gt 0 -and
+           (-not $plan.ActiveApplicationReceiptVerified -or $null -eq $plan.ActiveApplicationReceipt)) {
+            throw 'An existing application receipt was discovered but no independently verified active application receipt was selected.'
+        }
         $transactionModule=Join-Path $PSScriptRoot 'MicBridge.ApplicationFileTransaction.psm1'
         if (-not (Test-Path -LiteralPath $transactionModule -PathType Leaf)) { throw 'Application file transaction dependency is missing.' }
         Import-Module -Name $transactionModule -Force -ErrorAction Stop
