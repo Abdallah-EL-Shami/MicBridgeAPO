@@ -216,6 +216,8 @@ try {
        (Get-FileHash -LiteralPath $invokeReceipt -Algorithm SHA256).Hash -cne $receiptBefore) {
         throw 'FAIL: coordinated update did not publish only the unprotected signed file or altered protected state.'
     }
+    # The coordinator imports the transaction module in its own module scope; re-import globally after invocation so rollback is available to this test script.
+    Import-Module (Join-Path $PSScriptRoot 'MicBridge.ApplicationFileTransaction.psm1') -Force -Global -ErrorAction Stop
     $rollback=Restore-MBApplicationFileTransaction -TransactionDirectory $transactionPath -InstallDirectory $invokeInstall
     if(-not $rollback.Success -or [IO.File]::ReadAllText((Join-Path $invokeInstall 'ui.bin')) -ne 'previous-ui-state' -or
        (Get-FileHash -LiteralPath (Join-Path $invokeInstall 'app.bin') -Algorithm SHA256).Hash -cne $protectedBefore -or
