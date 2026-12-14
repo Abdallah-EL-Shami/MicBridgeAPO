@@ -390,6 +390,8 @@ function Test-MBApplicationInstallReceipt {
             ProductVersion=[string]$payload.ProductVersion
             ReleaseManifestSha256=[string]$payload.ReleaseManifestSha256
             SignerThumbprint=[string]$payload.SignerThumbprint
+            ComponentReleaseId=$(if($schemaVersion -eq 2){[string]$componentBindingVerification.ReleaseId}else{$null})
+            ComponentTransactionId=$(if($schemaVersion -eq 2){[string]$componentBindingVerification.ComponentTransactionId}else{$null})
             InstallRoot=$root
             InstalledFiles=@($records.ToArray())
             OwnershipProven=$false
