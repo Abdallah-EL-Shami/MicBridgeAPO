@@ -78,6 +78,10 @@ try {
         throw 'FAIL: read-only update plan modified the authenticated APO receipt.'
     }
 
+    # New-MBApplicationUpdateReadOnlyPlan imports the receipt module in its own scope.
+    # Re-import globally after the plan so subsequent fixture creation commands remain visible.
+    Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallTransactionReceipt.psm1') -Force -Global -ErrorAction Stop
+
     $otherRoot=Join-Path $root 'other-install-root'
     [void](New-Item -ItemType Directory -Path $otherRoot)
     $otherPayload=Join-Path $otherRoot 'app.bin'
