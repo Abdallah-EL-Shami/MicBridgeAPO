@@ -30,6 +30,22 @@ try {
     $files=@(@{RelativePath='app.bin';Sha256=(Get-FileHash -LiteralPath $payload -Algorithm SHA256).Hash},@{RelativePath='application.component.json';Sha256=(Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash},@{RelativePath='application.component.p7s';Sha256=(Get-FileHash -LiteralPath $signaturePath -Algorithm SHA256).Hash},@{RelativePath='ui.bin';Sha256=(Get-FileHash -LiteralPath $uiPayload -Algorithm SHA256).Hash})
     $binding=[pscustomobject]@{ManifestRelativePath='application.component.json';SignatureRelativePath='application.component.p7s';ComponentId='MicBridgeAPO.Application';ReleaseId=$manifest.ReleaseId;ComponentTransactionId=$manifest.ComponentTransactionId;ComponentVersion=$manifest.ComponentVersion;ProductVersion=$manifest.ProductVersion;ManifestSha256=$files[1].Sha256;SignatureSha256=$files[2].Sha256;SignerThumbprint=$cert.Thumbprint}
     $verified=Test-MBApplicationComponentReceiptBinding -InstallRoot $root -ExpectedInstallTransactionId ([guid]::Parse([string]$manifest.InstallTransactionId)) -ExpectedReleaseId ([guid]::Parse([string]$manifest.ReleaseId)) -Binding $binding -InstalledFiles $files -TrustedSignerThumbprints @($cert.Thumbprint) -PinFiles
+
+    # Duplicate receipt records for a signed component path must not be accepted,
+    # even when both records carry the same digest.
+    $duplicateReceiptFiles=@($files) + @([pscustomobject]@{
+        RelativePath='app.bin'
+        Sha256=(Get-FileHash -LiteralPath $payload -Algorithm SHA256).Hash
+    })
+    $duplicateRejected=$false
+    try {
+        Test-MBApplicationComponentReceiptBinding -InstallRoot $root -ExpectedInstallTransactionId ([guid]::Parse([string]$manifest.InstallTransactionId)) -ExpectedReleaseId ([guid]::Parse([string]$manifest.ReleaseId)) -Binding $binding -InstalledFiles $duplicateReceiptFiles -TrustedSignerThumbprints @($cert.Thumbprint) | Out-Null
+    } catch {
+        $duplicateRejected=$_.Exception.Message -match 'exactly one record for signed component file'
+    }
+    if(-not $duplicateRejected) {
+        throw 'FAIL: duplicate application receipt records for a signed component file were accepted.'
+    }
     if(-not $verified.ComponentManifestVerified -or -not $verified.ComponentFilesVerified -or -not $verified.ComponentFilesPinned -or $verified.ComponentId -cne 'MicBridgeAPO.Application' -or $verified.OwnershipProven -or $verified.IsExecutionAuthorized) { throw 'FAIL: valid application component receipt binding was not verified with restricted capabilities.' }
     $apoReceiptFiles=@([pscustomobject]@{RelativePath='app.bin'},[pscustomobject]@{RelativePath='apo-only.bin'})
     $classified=Compare-MBApplicationUpdateFileSets -ApoReceiptFiles $apoReceiptFiles -ApplicationComponentFiles @($verified.VerifiedFiles)
