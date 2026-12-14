@@ -212,6 +212,25 @@ try {
         throw 'FAIL: slash/backslash path alias was not rejected before transaction creation.'
     }
 
+    # APO receipt-protected paths must be excluded before any transaction is created.
+    $protectedPayload=New-Payload 'existing.txt' 'must-not-replace-protected-file'
+    $protectedTx=New-TxPath
+    $protectedRejected=$false
+    try {
+        New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $protectedTx -Files @($protectedPayload) -ProtectedFiles @('EXISTING.TXT') | Out-Null
+    } catch { $protectedRejected=$_.Exception.Message -match 'protected by an APO receipt' }
+    if(-not $protectedRejected -or (Test-Path -LiteralPath $protectedTx) -or
+        [IO.File]::ReadAllText((Join-Path $install 'existing.txt')) -ne 'original') {
+        throw 'FAIL: APO receipt-protected application path was not rejected before transaction creation without changing the install file.'
+    }
+    $unsafeProtectedRejected=$false
+    try {
+        New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory (New-TxPath) -Files @($protectedPayload) -ProtectedFiles @('nested/../existing.txt') | Out-Null
+    } catch { $unsafeProtectedRejected=$_.Exception.Message -match 'Unsafe protected application path' }
+    if(-not $unsafeProtectedRejected) {
+        throw 'FAIL: unsafe protected path was not rejected.'
+    }
+
     # Ambiguous Windows path segments and reserved device names are rejected before transaction creation.
     foreach($unsafeRelative in @('nested/./alias.txt','nested/../escape.txt','nested/trailing./file.txt','nested/CON.txt')) {
         $unsafePayload=New-Payload 'valid-path-probe.txt' 'probe'
