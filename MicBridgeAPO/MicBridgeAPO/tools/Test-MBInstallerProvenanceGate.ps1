@@ -18,6 +18,20 @@ foreach ($path in @($installerPath,$buildWorkflowPath,$releaseWorkflowPath,$life
 }
 $installer = Get-Content -LiteralPath $installerPath -Raw
 $build = Get-Content -LiteralPath $buildWorkflowPath -Raw
+
+# The signed application component must cover the complete staged application
+# payload, while keeping the APO binary in its independently signed component.
+if ($releaseWorkflow -notmatch '(?s)\$applicationComponentFiles\s*=\s*@\(\s*Get-ChildItem\s+-LiteralPath\s+\$package\s+-File\s+-Recurse') {
+    throw 'FAIL: application component must enumerate the complete staged file payload.'
+}
+if ($releaseWorkflow -notmatch '(?s)Where-Object\s*\{\s*-not\s*\[string\]::Equals\(\$_,\s*''MicBridgeAPO[.]dll''') {
+    throw 'FAIL: APO DLL must remain excluded from the application component manifest.'
+}
+foreach ($requiredApplicationFile in @('install.ps1','tools/MicBridge.ApplicationFileTransaction.psm1','tools/MicBridge.ApplicationInstallReceipt.psm1')) {
+    if (-not $releaseWorkflow.Contains("'$requiredApplicationFile'")) {
+        throw "FAIL: signed application component does not require $requiredApplicationFile."
+    }
+}
 $launcherPath = Join-Path $repoRoot 'MicBridgeAPO/MicBridgeAPO/install.bat'
 if (-not (Test-Path -LiteralPath $launcherPath -PathType Leaf)) { throw 'Installer launcher is missing.' }
 $launcher = Get-Content -LiteralPath $launcherPath -Raw
