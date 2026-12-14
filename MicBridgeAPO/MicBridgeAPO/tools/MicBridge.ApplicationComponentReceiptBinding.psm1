@@ -76,6 +76,27 @@ function Test-MBApplicationComponentReceiptBinding {
     $verified=Test-MBComponentManifest @verifyArgs
     try {
         if(-not $verified.ComponentManifestVerified -or -not $verified.ComponentFilesVerified) { throw 'Application component manifest or its files were not verified.' }
+
+        # Every file authenticated by the signed application component must also
+        # appear exactly once in the application receipt with the same digest.
+        # The component manifest and signature are envelope metadata, not members
+        # of their own component file set.
+        foreach($componentFile in @($verified.VerifiedFiles)) {
+            $componentRelative=ConvertTo-MBApplicationComponentBindingPath -RelativePath ([string]$componentFile.RelativePath)
+            if($componentRelative -ceq $manifestRelative -or $componentRelative -ceq $signatureRelative) {
+                throw 'Application component manifest cannot include its own manifest or detached signature.'
+            }
+            $receiptRecords=@($InstalledFiles | Where-Object {
+                (ConvertTo-MBApplicationComponentBindingPath -RelativePath ([string]$_.RelativePath)) -ceq $componentRelative
+            })
+            if($receiptRecords.Count -ne 1) {
+                throw ('Application receipt must contain exactly one record for signed component file: ' + $componentRelative)
+            }
+            if(-not ([string]$receiptRecords[0].Sha256).Equals([string]$componentFile.Sha256,[StringComparison]::OrdinalIgnoreCase)) {
+                throw ('Application receipt digest differs from the signed component file digest: ' + $componentRelative)
+            }
+        }
+
         if(-not [string]::Equals([string]$verified.InstallTransactionId,$ExpectedInstallTransactionId.ToString('D'),[StringComparison]::OrdinalIgnoreCase)) { throw 'Application component manifest InstallTransactionId does not match the signed release transaction.' }
         if(-not [string]::Equals([string]$verified.ReleaseId,$ExpectedReleaseId.ToString('D'),[StringComparison]::OrdinalIgnoreCase)) { throw 'Application component manifest ReleaseId does not match the signed release envelope.' }
         $checks=@(
