@@ -4,6 +4,7 @@ try { Add-Type -AssemblyName System.Security.Cryptography.Pkcs -ErrorAction Stop
 catch { if($PSVersionTable.PSEdition -eq 'Desktop') { Add-Type -AssemblyName System.Security -ErrorAction Stop } else { throw } }
 Import-Module (Join-Path $PSScriptRoot 'MicBridge.ApplicationComponentReceiptBinding.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'MicBridge.ApplicationUpdatePreflight.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'MicBridge.ApplicationUpdateCoordinator.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'MicBridge.InstallTransactionReceipt.psm1') -Force -Global -ErrorAction Stop
 $root=Join-Path ([IO.Path]::GetTempPath()) ('MicBridgeAppComponentBinding-' + [guid]::NewGuid().ToString('N'))
 [void](New-Item -ItemType Directory -Path $root)
@@ -102,6 +103,29 @@ try {
     if((Get-FileHash -LiteralPath $receiptPath -Algorithm SHA256).Hash -cne $firstReceiptHash -or
        (Get-FileHash -LiteralPath $secondReceiptPath -Algorithm SHA256).Hash -cne $secondReceiptHash) {
         throw 'FAIL: multi-receipt read-only planning modified an authenticated APO receipt.'
+    }
+
+    # The coordinator must discover the complete current APO receipt set itself,
+    # reconcile it with the verified application component, and remain read-only.
+    $coordinated=New-MBApplicationUpdateCoordinationPlan -ExpectedInstallRoot $root -ProgramDataRoot $receiptStore -ComponentVerification $verified
+    if($coordinated.Status -cne 'ProtectedFileConflict' -or
+       $coordinated.PreflightStatus -cne 'Ambiguous' -or
+       $coordinated.VerifiedApoReceiptCount -ne 2 -or
+       $coordinated.ProtectedComponentFiles.Count -ne 2 -or
+       $coordinated.CandidateFiles.Count -ne 0 -or
+       $coordinated.UpdateEligible -or -not $coordinated.IsReadOnly -or
+       $coordinated.OwnershipProven -or $coordinated.ComOwnershipProven -or
+       $coordinated.IsExecutionAuthorized) {
+        throw 'FAIL: read-only coordinator did not join verified preflight and the complete APO protected-file set.'
+    }
+    if((Get-FileHash -LiteralPath $receiptPath -Algorithm SHA256).Hash -cne $firstReceiptHash -or
+       (Get-FileHash -LiteralPath $secondReceiptPath -Algorithm SHA256).Hash -cne $secondReceiptHash) {
+        throw 'FAIL: application update coordinator modified an APO receipt.'
+    }
+    foreach($name in @('app.bin','ui.bin','application.component.json','application.component.p7s')) {
+        if((Get-FileHash -LiteralPath (Join-Path $root $name) -Algorithm SHA256).Hash -cne $beforeHashes[$name]) {
+            throw "FAIL: application update coordinator modified component file $name."
+        }
     }
 
     $otherRoot=Join-Path $root 'other-install-root'
