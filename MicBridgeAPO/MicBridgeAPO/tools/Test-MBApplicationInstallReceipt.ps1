@@ -121,7 +121,7 @@ try {
     $indexedReceipt = $indexedSlot.ReceiptPath
     $indexedCreated = New-MBApplicationInstallReceipt -ReceiptPath $indexedReceipt -InstallRoot $root -ProductVersion '0.0.0-ci' -ReleaseManifestSha256 $manifestHash -SignerThumbprint $signerThumbprint -ReleaseManifestTransactionId $manifestId -InstalledFiles $files -ComponentManifestBinding $componentBinding -ApplicationTransactionId $indexedTransactionId -IndexedReceipt
     $indexedVerified = Test-MBApplicationInstallReceipt -ReceiptPath $indexedReceipt -ExpectedInstallRoot $root -ExpectedReleaseManifestSha256 $manifestHash -ExpectedSignerThumbprint $signerThumbprint -VerifyInstalledFiles -IndexedReceipt
-    if (-not $indexedCreated.Created -or $indexedCreated.ApplicationTransactionId -ne $indexedTransactionId.ToString('D') -or -not $indexedVerified.ReceiptIntegrityVerified -or -not $indexedVerified.MachineBound -or -not $indexedVerified.ComponentManifestBindingVerified -or -not $indexedVerified.InstalledFilesVerified) {
+    if (-not $indexedCreated.Created -or $indexedCreated.ApplicationTransactionId -ne $indexedTransactionId.ToString('D') -or -not $indexedVerified.ReceiptIntegrityVerified -or -not $indexedVerified.MachineBound -or -not $indexedVerified.ComponentManifestBindingVerified -or -not $indexedVerified.InstalledFilesVerified -or [string]$indexedVerified.ComponentReleaseId -ne [string]$manifest.ReleaseId -or [string]::IsNullOrWhiteSpace([string]$indexedVerified.ComponentTransactionId)) {
         throw 'FAIL: indexed Schema 2 application receipt did not pass path-bound semantic verification.'
     }
     $indexedReceiptBytes = [IO.File]::ReadAllBytes($indexedReceipt)
