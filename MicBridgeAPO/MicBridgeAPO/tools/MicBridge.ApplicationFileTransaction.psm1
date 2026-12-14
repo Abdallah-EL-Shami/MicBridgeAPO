@@ -414,7 +414,7 @@ function Invoke-MBApplicationFileTransactionCompleteCore {
     }
     if([string]$journal.State -eq 'Published') {
         $journal.State='Committed'
-        $journal.CommittedUtc=[DateTime]::UtcNow.ToString('o')
+        $journal | Add-Member -MemberType NoteProperty -Name CommittedUtc -Value ([DateTime]::UtcNow.ToString('o')) -Force
         Save-MBApplicationFileJournal -Path (Join-Path $tx 'transaction.json') -Journal $journal
         Write-MBApplicationTransactionEvent -TransactionDirectory $tx -Operation 'Complete' -Phase 'Commit' -Status 'Succeeded' -Message 'Caller verification completed; rollback is now disabled.'
     }
@@ -441,7 +441,7 @@ function Invoke-MBApplicationFileTransactionCompleteCore {
         }
     }
     $journal.State='Finalized'
-    $journal.FinalizedUtc=[DateTime]::UtcNow.ToString('o')
+    $journal | Add-Member -MemberType NoteProperty -Name FinalizedUtc -Value ([DateTime]::UtcNow.ToString('o')) -Force
     Save-MBApplicationFileJournal -Path (Join-Path $tx 'transaction.json') -Journal $journal
     Write-MBApplicationTransactionEvent -TransactionDirectory $tx -Operation 'Complete' -Phase 'Cleanup' -Status 'Succeeded' -Message 'Journal-listed stage and backup files cleaned; diagnostic evidence retained.'
     return [pscustomobject]@{Success=$true;State='Finalized';FileCount=$journal.Entries.Count;AlreadyFinalized=$false}
