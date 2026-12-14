@@ -43,6 +43,40 @@ try {
     try { Get-MBApplicationReceiptIndexActiveReceipt -StoreRoot $root | Out-Null }
     catch { $noPointerRejected = $_.Exception.Message -match 'No authenticated active application receipt pointer' }
     if (-not $noPointerRejected) { throw 'FAIL: receipt resolver selected an implicit receipt when no active pointer existed.' }
+
+    # Exercise the slot API end-to-end without disturbing the main pointer fixtures below.
+    $slotBase = Join-Path $testBase 'SlotFixture'
+    $slotProgramData = Join-Path $slotBase 'ProgramData'
+    $slotApoRoot = Join-Path $slotProgramData 'MicBridgeAPO'
+    $slotStore = Join-Path $slotApoRoot 'ApplicationReceipts'
+    [void](New-Item -ItemType Directory -Path $slotApoRoot -Force)
+    $slotInit = Initialize-MBApplicationReceiptIndexStore -StoreRoot $slotStore
+    if (-not $slotInit.Initialized) { throw 'FAIL: isolated receipt slot store did not initialize.' }
+    $slotId = [guid]::NewGuid()
+    $slot = New-MBApplicationReceiptIndexSlot -StoreRoot $slotStore -ApplicationTransactionId $slotId
+    if (-not $slot.Created -or $slot.ApplicationTransactionId -ne $slotId.ToString('D') -or
+        $slot.ReceiptRelativePath -ne ($slotId.ToString('D') + '/receipt.bin') -or
+        (Test-Path -LiteralPath $slot.ReceiptPath)) {
+        throw 'FAIL: receipt slot did not provide a unique final path without pre-creating or replacing the receipt.'
+    }
+    $slotDuplicateRejected = $false
+    try { New-MBApplicationReceiptIndexSlot -StoreRoot $slotStore -ApplicationTransactionId $slotId | Out-Null }
+    catch { $slotDuplicateRejected = $_.Exception.Message -match 'already exists' }
+    if (-not $slotDuplicateRejected) { throw 'FAIL: receipt slot API reused an existing transaction directory.' }
+    $slotBytes = [Text.Encoding]::UTF8.GetBytes('slot-receipt-payload')
+    $slotStream = [IO.FileStream]::new($slot.ReceiptPath,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+    try { $slotStream.Write($slotBytes,0,$slotBytes.Length); $slotStream.Flush($true) } finally { $slotStream.Dispose() }
+    [void](Set-MBApplicationReceiptIndexPrivateAcl -Path $slot.ReceiptPath)
+    $slotHash = (Get-FileHash -LiteralPath $slot.ReceiptPath -Algorithm SHA256).Hash
+    $slotPayload = New-MBApplicationReceiptIndexPointerPayload -ReceiptRelativePath $slot.ReceiptRelativePath -ReceiptSha256 $slotHash -ApplicationTransactionId $slotId -ReleaseId ([guid]::NewGuid()) -Generation 1
+    [void](Write-MBApplicationReceiptIndexPointer -StoreRoot $slotStore -Payload $slotPayload)
+    $slotActive = Get-MBApplicationReceiptIndexActiveReceipt -StoreRoot $slotStore
+    if (-not $slotActive.Found -or $slotActive.ReceiptPath -ne $slot.ReceiptPath -or
+        [Text.Encoding]::UTF8.GetString($slotActive.ReceiptBytes) -ne 'slot-receipt-payload') {
+        throw 'FAIL: receipt created in its reserved final slot could not be selected by the authenticated pointer.'
+    }
+    [Array]::Clear($slotActive.ReceiptBytes,0,$slotActive.ReceiptBytes.Length)
+    [Array]::Clear($slotBytes,0,$slotBytes.Length)
     $storeAcl = Get-Acl -LiteralPath $root
     if (-not $storeAcl.AreAccessRulesProtected) { throw 'FAIL: receipt store root ACL inheritance remains enabled.' }
     $storeAllowedSids = @('S-1-5-18','S-1-5-32-544',[Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
