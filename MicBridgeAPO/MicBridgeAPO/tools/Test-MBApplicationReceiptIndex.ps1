@@ -7,7 +7,6 @@ Import-Module -Name $modulePath -Force -ErrorAction Stop
 $testBase = Join-Path ([IO.Path]::GetTempPath()) ('MicBridge-ReceiptIndex-' + [guid]::NewGuid().ToString('N'))
 $legacyRoot = Join-Path $testBase 'MicBridgeAPO'
 $root = Join-Path $legacyRoot 'ApplicationReceipts'
-[void](New-Item -ItemType Directory -Path $root -Force)
 [void](New-Item -ItemType Directory -Path $legacyRoot -Force)
 # Synthetic legacy APO/application artifacts model the pre-existing layout. The new
 # ApplicationReceipts store must coexist without rewriting or re-acl'ing these files.
