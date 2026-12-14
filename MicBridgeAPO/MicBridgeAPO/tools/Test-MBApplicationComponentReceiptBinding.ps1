@@ -207,7 +207,7 @@ try {
     $protectedBefore=(Get-FileHash -LiteralPath (Join-Path $invokeInstall 'app.bin') -Algorithm SHA256).Hash
     $receiptBefore=(Get-FileHash -LiteralPath $invokeReceipt -Algorithm SHA256).Hash
     $transactionPath=Join-Path $root ('application-files-'+[guid]::NewGuid().ToString())
-    Import-Module (Join-Path $PSScriptRoot 'MicBridge.ApplicationFileTransaction.psm1') -Force -ErrorAction Stop
+    Import-Module (Join-Path $PSScriptRoot 'MicBridge.ApplicationFileTransaction.psm1') -Force -Global -ErrorAction Stop
     $updateFiles=@($manifest.Files | Where-Object { $_.RelativePath -eq 'ui.bin' })
     $published=Invoke-MBApplicationUpdateTransaction -SourceDirectory $root -SourceManifestPath $manifestPath -SourceSignaturePath $signaturePath -TrustedSignerThumbprints @($cert.Thumbprint) -ExpectedReleaseId ([guid]::Parse([string]$manifest.ReleaseId)) -ExpectedInstallRoot $invokeInstall -ProgramDataRoot $invokeProgramData -TransactionDirectory $transactionPath -Files $updateFiles
     $uiExpected=@($manifest.Files | Where-Object { $_.RelativePath -eq 'ui.bin' })[0]
