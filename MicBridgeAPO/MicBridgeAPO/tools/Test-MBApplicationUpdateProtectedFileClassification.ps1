@@ -19,12 +19,16 @@ $result = Compare-MBApplicationUpdateFileSets -ApoReceiptFiles $receiptFiles -Ap
 $byPath = @{}
 foreach ($record in $result.ComponentFiles) { $byPath[$record.RelativePath.ToLowerInvariant()] = $record }
 
-if (-not $result.HasProtectedConflicts -or $result.ProtectedConflicts.Count -ne 3 -or
+if (-not $result.HasProtectedConflicts -or $result.ProtectedConflicts.Count -ne 1 -or
+    -not $byPath['micbridgeapo.dll'].ApoReceiptListed -or
     -not $byPath['micbridgeapo.dll'].ApoReceiptProtected -or
-    $byPath['micbridgeui.ps1'].ApoReceiptProtected -or
-    -not $byPath['micbridge.ini'].ApoReceiptProtected -or
-    -not $byPath['tools/micbridge.installtransactionreceipt.psm1'].ApoReceiptProtected) {
-    throw 'APO receipt/component file intersection was not classified using case-insensitive relative paths.'
+    -not $byPath['micbridge.ini'].ApoReceiptListed -or
+    $byPath['micbridge.ini'].ApoReceiptProtected -or
+    -not $byPath['tools/micbridge.installtransactionreceipt.psm1'].ApoReceiptListed -or
+    $byPath['tools/micbridge.installtransactionreceipt.psm1'].ApoReceiptProtected -or
+    $byPath['micbridgeui.ps1'].ApoReceiptListed -or
+    $byPath['micbridgeui.ps1'].ApoReceiptProtected) {
+    throw 'APO receipt history and APO runtime protection were not classified independently using case-insensitive relative paths.'
 }
 if ($result.OwnershipProven -or $result.IsExecutionAuthorized -or
     @($result.ComponentFiles | Where-Object { $_.UpdateEligible }).Count -ne 0) {
@@ -67,4 +71,4 @@ foreach ($invalidPath in @('CON','NUL.txt','folder\\name.','folder\\name ','fold
     if (-not $invalidRejected) { throw "Unsafe Windows path was accepted: $invalidPath" }
 }
 
-Write-Host 'PASS: protected-file intersection, case-insensitive matching, duplicate/traversal/Windows-name rejection, and no update authorization.'
+Write-Host 'PASS: receipt overlap is recorded independently from APO runtime protection; only the APO runtime binary is excluded, with duplicate/traversal/Windows-name rejection and no update authorization.'
