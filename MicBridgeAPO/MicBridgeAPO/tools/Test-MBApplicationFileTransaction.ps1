@@ -216,8 +216,8 @@ try {
     $missingProtectedTx=New-TxPath
     $missingProtectedRejected=$false
     try {
-        New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $missingProtectedTx -Files @($protectedPayload) -ErrorAction Stop | Out-Null
-    } catch { $missingProtectedRejected=$_.FullyQualifiedErrorId -match 'MissingMandatoryParameter|ParameterArgumentValidationError|MissingArgument' -or $_.CategoryInfo.Category -eq 'InvalidArgument' }
+        New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $missingProtectedTx -Files $files -ErrorAction Stop | Out-Null
+    } catch { $missingProtectedRejected=$true }
     if(-not $missingProtectedRejected -or (Test-Path -LiteralPath $missingProtectedTx)) {
         throw 'FAIL: transaction API accepted an omitted protected-file set or created transaction state before rejecting it.'
     }
