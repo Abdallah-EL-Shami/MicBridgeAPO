@@ -127,6 +127,18 @@ if ($applicationSetupBlock -notmatch '(?s)foreach \(\$record in @\(\$verifiedPac
     throw 'FAIL: signed release provenance must continue to cover the APO DLL in the full package.'
 }
 
+# The application receipt must be bound to signed component metadata that is part of
+# the verified and published package, and that binding must be independently rechecked.
+foreach ($required in @('application.component.json','application.component.p7s')) {
+    if (-not $applicationSetupBlock.Contains($required)) { throw "FAIL: application component metadata is not required before publication: $required" }
+}
+if ($applicationSetupBlock -notmatch '(?s)New-MBApplicationInstallReceipt.*?-ComponentManifestBinding \$componentManifestBinding') {
+    throw 'FAIL: installer must create the application receipt with the signed component manifest binding.'
+}
+if ($applicationSetupBlock -notmatch '(?s)SchemaVersion -ne 2.*?ComponentManifestBindingVerified') {
+    throw 'FAIL: installer must require schema 2 and verified component binding before reporting receipt success.'
+}
+
 # The APO receipt conflict gate must execute before the application file transaction
 # module is imported or any managed application file is published.
 $apoReceiptCheckIndex = $applicationSetupBlock.IndexOf('$existingApoReceipts = @(',[StringComparison]::Ordinal)
