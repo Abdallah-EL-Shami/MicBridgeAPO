@@ -82,6 +82,14 @@ try {
         throw 'FAIL: historical APO receipt overlap incorrectly froze ordinary application files or granted mutation capabilities.'
     }
 
+    $receiptStore=Join-Path $root 'apo-receipt-store'
+    [void](New-Item -ItemType Directory -Path $receiptStore)
+    $receiptPath=Join-Path $receiptStore 'install-transaction-ci.receipt'
+    $appHash=(Get-FileHash -LiteralPath $payload -Algorithm SHA256).Hash
+    $createdReceipt=New-MBInstallTransactionReceipt -ReceiptPath $receiptPath -InstallRoot $root -ProductVersion '0.0.0-ci' -ReleaseManifestSha256 ('A'*64) -SignerThumbprint ('B'*40) -InstalledFiles @([pscustomobject]@{RelativePath='app.bin';Sha256=$appHash}) -ReleaseManifestTransactionId ([guid]::NewGuid())
+    if(-not $createdReceipt.Created) { throw 'FAIL: could not create temporary machine-bound APO receipt fixture.' }
+
+    $beforeHashes=@{}
     foreach($name in @('app.bin','ui.bin','application.component.json','application.component.p7s')) {
         $beforeHashes[$name]=(Get-FileHash -LiteralPath (Join-Path $root $name) -Algorithm SHA256).Hash
     }
