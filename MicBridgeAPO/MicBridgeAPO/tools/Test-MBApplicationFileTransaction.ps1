@@ -66,6 +66,28 @@ try {
     Restore-MBApplicationFileTransaction -TransactionDirectory $tx -InstallDirectory $install | Out-Null
     if([IO.File]::ReadAllText((Join-Path $install 'existing.txt')) -ne 'original' -or (Test-Path (Join-Path $install 'nested/new.txt'))){throw 'FAIL: rollback did not restore original state.'}
 
+    $finalTx=New-TxPath
+    New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $finalTx -Files $files -ProtectedFiles @() | Out-Null
+    $unknownEvidence=Join-Path (Join-Path $finalTx 'backup') 'unmanaged-evidence.keep'
+    [IO.File]::WriteAllText($unknownEvidence,'preserve')
+    $done=Complete-MBApplicationFileTransaction -TransactionDirectory $finalTx -InstallDirectory $install
+    $finalJournal=Get-Content -LiteralPath (Join-Path $finalTx 'transaction.json') -Raw | ConvertFrom-Json
+    if(-not $done.Success -or $done.State -ne 'Finalized' -or [string]$finalJournal.State -ne 'Finalized' -or
+       -not (Test-Path -LiteralPath (Join-Path $finalTx 'transaction.json')) -or
+       -not (Test-Path -LiteralPath (Join-Path $finalTx 'events.jsonl')) -or
+       (Test-Path -LiteralPath (Join-Path (Join-Path $finalTx 'backup') 'existing.txt')) -or
+       (Test-Path -LiteralPath (Join-Path (Join-Path $finalTx 'stage') 'existing.txt')) -or
+       -not (Test-Path -LiteralPath $unknownEvidence) -or
+       [IO.File]::ReadAllText((Join-Path $install 'existing.txt')) -ne 'replacement' -or
+       [IO.File]::ReadAllText((Join-Path $install 'nested/new.txt')) -ne 'new-content') {
+       throw 'FAIL: finalization did not preserve published files and unknown evidence while cleaning journal-listed files.'
+    }
+    $again=Complete-MBApplicationFileTransaction -TransactionDirectory $finalTx -InstallDirectory $install
+    if(-not $again.Success -or -not $again.AlreadyFinalized) { throw 'FAIL: finalization is not idempotent.' }
+    $rollbackRejected=$false
+    try { Restore-MBApplicationFileTransaction -TransactionDirectory $finalTx -InstallDirectory $install | Out-Null } catch { $rollbackRejected=$_.Exception.Message -match 'cannot be rolled back' }
+    if(-not $rollbackRejected) { throw 'FAIL: rollback was allowed after commit.' }
+
     # Fault injection at the staging and backup checkpoints must leave the install root untouched.
     # Each interrupted transaction must retain its journal, staged payload and verified backup so recovery can resume.
     foreach($faultCase in @(

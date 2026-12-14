@@ -347,6 +347,7 @@ function Invoke-MBApplicationFileTransactionRestoreCore {
     $install=[IO.Path]::GetFullPath($InstallDirectory).TrimEnd('\','/')
     $journal=Get-MBApplicationFileJournal -TransactionDirectory $tx
     if(-not $install.Equals([string]$journal.InstallRoot,[StringComparison]::OrdinalIgnoreCase)) { throw 'Install root differs from transaction journal.' }
+    if([string]$journal.State -in @('Committed','Finalized')) { throw 'A committed application transaction cannot be rolled back.' }
     # Complete preflight before the first write: foreign edits and damaged backups block all rollback.
     foreach($e in $journal.Entries) {
         $dest=Join-Path $install $e.RelativePath
@@ -376,6 +377,88 @@ function Invoke-MBApplicationFileTransactionRestoreCore {
     }
     $journal.State='RolledBack'; Save-MBApplicationFileJournal -Path (Join-Path $tx 'transaction.json') -Journal $journal
     return [pscustomobject]@{Success=$true;State=$journal.State;FileCount=$journal.Entries.Count}
+}
+function Invoke-MBApplicationFileTransactionCompleteCore {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$TransactionDirectory,[Parameter(Mandatory)][string]$InstallDirectory)
+    $tx=[IO.Path]::GetFullPath($TransactionDirectory).TrimEnd([char[]]@(92,47))
+    $install=[IO.Path]::GetFullPath($InstallDirectory).TrimEnd([char[]]@(92,47))
+    $journal=Get-MBApplicationFileJournal -TransactionDirectory $tx
+    if(-not $install.Equals([string]$journal.InstallRoot,[StringComparison]::OrdinalIgnoreCase)) { throw 'Install root differs from transaction journal.' }
+    if([string]$journal.State -eq 'Finalized') { return [pscustomobject]@{Success=$true;State='Finalized';FileCount=$journal.Entries.Count;AlreadyFinalized=$true} }
+    if([string]$journal.State -notin @('Published','Committed')) { throw 'Only a fully published application transaction can be finalized.' }
+    $stageRoot=Join-Path $tx 'stage'
+    $backupRoot=Join-Path $tx 'backup'
+    foreach($root in @($stageRoot,$backupRoot)) {
+        if(Test-Path -LiteralPath $root) {
+            $item=Get-Item -LiteralPath $root -Force -ErrorAction Stop
+            if(-not $item.PSIsContainer -or (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) { throw 'Transaction temporary root is not a regular directory.' }
+        }
+    }
+    foreach($entry in @($journal.Entries)) {
+        $dest=Join-Path $install ([string]$entry.RelativePath)
+        if(-not (Test-MBApplicationFileSafePath -Path $dest -Root $install) -or -not (Test-Path -LiteralPath $dest -PathType Leaf) -or (Get-MBApplicationFileHash $dest) -ne [string]$entry.NewSha256) {
+            throw ('Published application file is missing, unsafe, or changed: ' + [string]$entry.RelativePath)
+        }
+        if([string]$journal.State -eq 'Published') {
+            if([string]$entry.State -ne 'Published') { throw 'Transaction has an unpublished journal entry.' }
+            if(-not (Test-MBApplicationFileSafePath -Path ([string]$entry.StagedPath) -Root $stageRoot) -or -not (Test-Path -LiteralPath ([string]$entry.StagedPath) -PathType Leaf) -or (Get-MBApplicationFileHash ([string]$entry.StagedPath)) -ne [string]$entry.NewSha256) {
+                throw ('Staged file is missing, unsafe, or changed: ' + [string]$entry.RelativePath)
+            }
+            if([bool]$entry.Existed) {
+                if(-not (Test-MBApplicationFileSafePath -Path ([string]$entry.BackupPath) -Root $backupRoot) -or -not (Test-Path -LiteralPath ([string]$entry.BackupPath) -PathType Leaf) -or (Get-MBApplicationFileHash ([string]$entry.BackupPath)) -ne [string]$entry.OriginalSha256 -or [string]$entry.BackupSha256 -ne [string]$entry.OriginalSha256) {
+                    throw ('Backup is missing, unsafe, or changed: ' + [string]$entry.RelativePath)
+                }
+            }
+        }
+    }
+    if([string]$journal.State -eq 'Published') {
+        $journal.State='Committed'
+        $journal.CommittedUtc=[DateTime]::UtcNow.ToString('o')
+        Save-MBApplicationFileJournal -Path (Join-Path $tx 'transaction.json') -Journal $journal
+        Write-MBApplicationTransactionEvent -TransactionDirectory $tx -Operation 'Complete' -Phase 'Commit' -Status 'Succeeded' -Message 'Caller verification completed; rollback is now disabled.'
+    }
+    foreach($entry in @($journal.Entries)) {
+        $items=@(
+            [pscustomobject]@{Path=[string]$entry.StagedPath;Root=$stageRoot;Hash=[string]$entry.NewSha256},
+            [pscustomobject]@{Path=[string]$entry.BackupPath;Root=$backupRoot;Hash=[string]$entry.BackupSha256}
+        )
+        foreach($item in $items) {
+            if([string]::IsNullOrWhiteSpace($item.Path) -or -not (Test-Path -LiteralPath $item.Path)) { continue }
+            $rootPrefix=$item.Root+[IO.Path]::DirectorySeparatorChar
+            $full=[IO.Path]::GetFullPath($item.Path)
+            if(-not $full.StartsWith($rootPrefix,[StringComparison]::OrdinalIgnoreCase) -or -not (Test-MBApplicationFileSafePath -Path $full -Root $item.Root) -or -not (Test-Path -LiteralPath $full -PathType Leaf) -or (Get-MBApplicationFileHash $full) -ne $item.Hash) {
+                throw ('Refusing to remove unowned, unsafe, or changed transaction evidence: ' + $item.Path)
+            }
+            Remove-Item -LiteralPath $full -Force -ErrorAction Stop
+        }
+    }
+    foreach($root in @($stageRoot,$backupRoot)) {
+        if(Test-Path -LiteralPath $root) {
+            $item=Get-Item -LiteralPath $root -Force -ErrorAction Stop
+            if(-not $item.PSIsContainer -or (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) { throw 'Transaction temporary root changed during cleanup.' }
+            if(@(Get-ChildItem -LiteralPath $root -Force -ErrorAction Stop).Count -eq 0) { Remove-Item -LiteralPath $root -Force -ErrorAction Stop }
+        }
+    }
+    $journal.State='Finalized'
+    $journal.FinalizedUtc=[DateTime]::UtcNow.ToString('o')
+    Save-MBApplicationFileJournal -Path (Join-Path $tx 'transaction.json') -Journal $journal
+    Write-MBApplicationTransactionEvent -TransactionDirectory $tx -Operation 'Complete' -Phase 'Cleanup' -Status 'Succeeded' -Message 'Journal-listed stage and backup files cleaned; diagnostic evidence retained.'
+    return [pscustomobject]@{Success=$true;State='Finalized';FileCount=$journal.Entries.Count;AlreadyFinalized=$false}
+}
+function Complete-MBApplicationFileTransaction {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$TransactionDirectory,[Parameter(Mandatory)][string]$InstallDirectory)
+    $tx=[IO.Path]::GetFullPath($TransactionDirectory).TrimEnd([char[]]@(92,47))
+    try {
+        Write-MBApplicationTransactionEvent -TransactionDirectory $tx -Operation 'Complete' -Phase 'Finalization' -Status 'Started' -Message 'Post-verification finalization requested.'
+        $result=Invoke-MBApplicationFileTransactionCompleteCore @PSBoundParameters
+        Write-MBApplicationTransactionEvent -TransactionDirectory $tx -Operation 'Complete' -Phase 'Finalization' -Status 'Succeeded' -Message ("Finalized {0} application files." -f $result.FileCount)
+        return $result
+    } catch {
+        if(Test-Path -LiteralPath $tx -PathType Container) { try { Write-MBApplicationTransactionEvent -TransactionDirectory $tx -Operation 'Complete' -Phase 'Finalization' -Status 'Failed' -Message $_.Exception.Message -ErrorType $_.Exception.GetType().FullName } catch { } }
+        throw
+    }
 }
 function New-MBApplicationFileTransaction {
     [CmdletBinding()]
@@ -432,4 +515,4 @@ function Restore-MBApplicationFileTransaction {
         throw
     }
 }
-Export-ModuleMember -Function New-MBApplicationFileTransaction,Resume-MBApplicationFileTransaction,Restore-MBApplicationFileTransaction
+Export-ModuleMember -Function New-MBApplicationFileTransaction,Resume-MBApplicationFileTransaction,Restore-MBApplicationFileTransaction,Complete-MBApplicationFileTransaction
