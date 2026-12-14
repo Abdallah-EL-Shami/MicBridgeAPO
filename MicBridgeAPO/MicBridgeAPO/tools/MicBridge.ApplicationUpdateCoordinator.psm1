@@ -23,13 +23,27 @@ function New-MBApplicationUpdateCoordinationPlan {
         throw 'Application update preflight is blocked; preserve all existing evidence.'
     }
 
-    # Only ordinary existing install content and independently verified APO
-    # transaction receipts are understood by this coordinator version.
-    # Legacy/indexed receipts and recovery evidence remain fail-closed.
-    $allowedKinds=@('ExistingInstallContent','VerifiedApoTransactionReceipt')
+    # Existing install content and authenticated APO receipts are expected.
+    # A validated state.json is only a historical install snapshot; current
+    # recovery journals remain authoritative, while .previous is backup evidence.
+    $allowedKinds=@('ExistingInstallContent','VerifiedApoTransactionReceipt','TransactionSnapshot','RecoveryJournal','RecoveryJournalPreviousBackup')
     foreach($item in @($preflight.Evidence)) {
         if([string]$item.Kind -notin $allowedKinds) {
             throw ('Application update evidence requires compatibility review and cannot be coordinated: ' + [string]$item.Kind)
+        }
+        if([string]$item.Kind -eq 'RecoveryJournal' -and -not [bool]$item.AllStepsCompleted) {
+            throw 'An unfinished current recovery journal blocks application update coordination.'
+        }
+    }
+    foreach($snapshot in @($preflight.Evidence | Where-Object { $_.Kind -eq 'TransactionSnapshot' -and $_.DllReplacementStarted })) {
+        $matchingRollback = @($preflight.Evidence | Where-Object {
+            $_.Kind -eq 'RecoveryJournal' -and
+            $_.Operation -eq 'InstallRollback' -and
+            $_.AllStepsCompleted -and
+            [string]::Equals([string]$_.TransactionDirectory,[string]$snapshot.TransactionDirectory,[StringComparison]::OrdinalIgnoreCase)
+        })
+        if($matchingRollback.Count -ne 1) {
+            throw ('A transaction snapshot records DLL replacement as started without exactly one completed current InstallRollback journal: ' + [string]$snapshot.TransactionDirectory)
         }
     }
 

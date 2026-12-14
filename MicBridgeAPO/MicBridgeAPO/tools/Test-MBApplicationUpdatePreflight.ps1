@@ -67,6 +67,74 @@ try {
         throw 'FAIL: a retained completed recovery journal was incorrectly treated as permission to proceed.'
     }
 
+    # Real-layout regression: state.json is a transaction snapshot, not a recovery journal.
+    # A completed current journal wins over an older .previous backup that still says Pending/Running.
+    $snapshotDir = Join-Path $dataRoot 'transactions-v2-20261128-182751-157'
+    [void](New-Item -ItemType Directory -Path $snapshotDir -Force)
+    $snapshotPath = Join-Path $snapshotDir 'state.json'
+    [IO.File]::WriteAllText($snapshotPath,(ConvertTo-Json -InputObject ([pscustomobject]@{
+        DllReplacementStarted=$true
+        DllExisted=$true
+        InstallDirExisted=$true
+    }) -Compress))
+    $currentJournalPath = Join-Path $snapshotDir 'rollback-recovery.json'
+    $currentJournal = [ordered]@{
+        SchemaVersion=1
+        TransactionId=[guid]::NewGuid().ToString('D')
+        Operation='InstallRollback'
+        DeviceId=[guid]::NewGuid().ToString('D')
+        CreatedUtc=[DateTimeOffset]::Now.ToString('o')
+        UpdatedUtc=[DateTimeOffset]::Now.ToString('o')
+        Steps=@(
+            [pscustomobject]@{ Id='RestoreEndpointFxValues'; State='Completed'; Attempts=1; LastError=$null },
+            [pscustomobject]@{ Id='RestoreEndpointAcl'; State='Completed'; Attempts=1; LastError=$null },
+            [pscustomobject]@{ Id='RestorePreviousInstallState'; State='Completed'; Attempts=1; LastError=$null }
+        )
+    }
+    [IO.File]::WriteAllText($currentJournalPath,(ConvertTo-Json -InputObject ([pscustomobject]$currentJournal) -Depth 8 -Compress))
+    $previousJournal = [ordered]@{
+        SchemaVersion=1
+        TransactionId=$currentJournal.TransactionId
+        Operation='InstallRollback'
+        DeviceId=$currentJournal.DeviceId
+        CreatedUtc=$currentJournal.CreatedUtc
+        UpdatedUtc=$currentJournal.UpdatedUtc
+        Steps=@(
+            [pscustomobject]@{ Id='RestoreEndpointFxValues'; State='Completed'; Attempts=1; LastError=$null },
+            [pscustomobject]@{ Id='RestoreEndpointAcl'; State='Running'; Attempts=1; LastError='older backup state' },
+            [pscustomobject]@{ Id='RestorePreviousInstallState'; State='Pending'; Attempts=0; LastError=$null }
+        )
+    }
+    $previousPath = Join-Path $snapshotDir 'rollback-recovery.json.previous'
+    [IO.File]::WriteAllText($previousPath,(ConvertTo-Json -InputObject ([pscustomobject]$previousJournal) -Depth 8 -Compress))
+    $realLayout = Get-MBApplicationUpdatePreflight -InstallRoot $installRoot -ProgramDataRoot $dataRoot
+    $snapshotEvidence = @($realLayout.Evidence | Where-Object { $_.Kind -eq 'TransactionSnapshot' -and $_.DllReplacementStarted })
+    $currentEvidence = @($realLayout.Evidence | Where-Object { $_.Kind -eq 'RecoveryJournal' -and $_.TransactionDirectory -eq $snapshotDir -and $_.AllStepsCompleted })
+    $previousEvidence = @($realLayout.Evidence | Where-Object { $_.Kind -eq 'RecoveryJournalPreviousBackup' -and $_.TransactionDirectory -eq $snapshotDir })
+    if ($realLayout.Status -eq 'Blocked' -or $snapshotEvidence.Count -ne 1 -or
+        $currentEvidence.Count -ne 1 -or $previousEvidence.Count -ne 1) {
+        throw 'FAIL: real transaction layout did not distinguish state.json, the current completed rollback journal, and its older .previous backup.'
+    }
+
+    # A DLL replacement snapshot without its matching completed current rollback journal must block.
+    $orphanStartedDir = Join-Path $dataRoot 'transactions-v2-started-without-rollback'
+    [void](New-Item -ItemType Directory -Path $orphanStartedDir -Force)
+    [IO.File]::WriteAllText((Join-Path $orphanStartedDir 'state.json'),(ConvertTo-Json -InputObject ([pscustomobject]@{ DllReplacementStarted=$true }) -Compress))
+    $orphanStarted = Get-MBApplicationUpdatePreflight -InstallRoot $installRoot -ProgramDataRoot $dataRoot
+    if ($orphanStarted.Status -ne 'Blocked') {
+        throw 'FAIL: a transaction snapshot with DLL replacement started and no completed current rollback journal was not blocked.'
+    }
+
+    # A transaction snapshot with DLL replacement not started may be retained without a recovery journal.
+    $notStartedDir = Join-Path $dataRoot 'transactions-v2-not-started'
+    [void](New-Item -ItemType Directory -Path $notStartedDir -Force)
+    [IO.File]::WriteAllText((Join-Path $notStartedDir 'state.json'),(ConvertTo-Json -InputObject ([pscustomobject]@{ DllReplacementStarted=$false }) -Compress))
+    $notStarted = Get-MBApplicationUpdatePreflight -InstallRoot $installRoot -ProgramDataRoot $dataRoot
+    if ($notStarted.Status -eq 'Blocked' -or
+        @($notStarted.Evidence | Where-Object { $_.Kind -eq 'TransactionSnapshot' -and -not $_.DllReplacementStarted -and $_.TransactionDirectory -eq $notStartedDir }).Count -ne 1) {
+        throw 'FAIL: a retained pre-replacement transaction snapshot without a recovery journal was incorrectly blocked or not classified.'
+    }
+
     $sameRootAccepted = Test-MBApplicationUpdateReceiptInstallRoot -ReceiptInstallRoot $installRoot -ExpectedInstallRoot $installRoot
     $trailingSeparatorAccepted = Test-MBApplicationUpdateReceiptInstallRoot -ReceiptInstallRoot ($installRoot + [IO.Path]::DirectorySeparatorChar) -ExpectedInstallRoot $installRoot
     $otherInstallRoot = Join-Path $root 'OtherInstall\MicBridgeAPO'

@@ -142,9 +142,43 @@ function Get-MBApplicationUpdatePreflight {
                     $reasons.Add("Recovery transaction directory is a reparse point: $($directory.FullName)")
                     continue
                 }
-                foreach ($journalName in @('rollback-recovery.json','journal.json','state.json')) {
+
+                # state.json is an install-time snapshot, not a recovery journal.
+                # Read only the narrow state needed to correlate a started DLL replacement.
+                $snapshotPath = Join-Path $directory.FullName 'state.json'
+                $dllReplacementStarted = $false
+                if (Test-Path -LiteralPath $snapshotPath -PathType Leaf) {
+                    try {
+                        $snapshotItem = Get-Item -LiteralPath $snapshotPath -Force -ErrorAction Stop
+                        if (($snapshotItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+                            throw 'Transaction state snapshot is a reparse point.'
+                        }
+                        $snapshot = ([IO.File]::ReadAllText($snapshotPath) | ConvertFrom-Json -ErrorAction Stop)
+                        $startedProperty = $snapshot.PSObject.Properties['DllReplacementStarted']
+                        if ($null -eq $startedProperty -or $startedProperty.Value -isnot [bool]) {
+                            throw 'Transaction state snapshot does not contain a Boolean DllReplacementStarted field.'
+                        }
+                        $dllReplacementStarted = [bool]$startedProperty.Value
+                        $evidence.Add([pscustomobject]@{
+                            Kind='TransactionSnapshot'
+                            Path=[IO.Path]::GetFullPath($snapshotPath)
+                            TransactionDirectory=[IO.Path]::GetFullPath($directory.FullName)
+                            DllReplacementStarted=$dllReplacementStarted
+                        })
+                    } catch {
+                        $status='Blocked'
+                        $reasons.Add("Transaction state snapshot is invalid or unreadable; preserve it and stop: $snapshotPath; $($_.Exception.Message)")
+                    }
+                }
+
+                # Only current journals describe the current recovery state.
+                # .previous is a retained backup and must not override a valid current journal.
+                $completedInstallRollbackJournal = $false
+                $currentJournalCount = 0
+                foreach ($journalName in @('rollback-recovery.json','journal.json')) {
                     $journalPath = Join-Path $directory.FullName $journalName
                     if (-not (Test-Path -LiteralPath $journalPath -PathType Leaf)) { continue }
+                    $currentJournalCount++
                     try {
                         $journalItem = Get-Item -LiteralPath $journalPath -Force -ErrorAction Stop
                         if (($journalItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
@@ -154,6 +188,7 @@ function Get-MBApplicationUpdatePreflight {
                         $evidence.Add([pscustomobject]@{
                             Kind='RecoveryJournal'
                             Path=$journal.Path
+                            TransactionDirectory=[IO.Path]::GetFullPath($directory.FullName)
                             Operation=$journal.Operation
                             TransactionId=$journal.TransactionId
                             AllStepsCompleted=$journal.AllStepsCompleted
@@ -162,14 +197,40 @@ function Get-MBApplicationUpdatePreflight {
                         if (-not $journal.AllStepsCompleted) {
                             $status='Blocked'
                             $reasons.Add("Recovery journal has unfinished steps; no application update may proceed: $journalPath")
-                        } elseif ($status -eq 'SafeToProceed') {
-                            $status='Ambiguous'
-                            $reasons.Add("A completed recovery journal remains and must be correlated with its transaction evidence before proceeding: $journalPath")
+                        } else {
+                            if ($journal.Operation -eq 'InstallRollback') { $completedInstallRollbackJournal = $true }
+                            if ($status -eq 'SafeToProceed') {
+                                $status='Ambiguous'
+                                $reasons.Add("A completed current recovery journal remains as historical transaction evidence: $journalPath")
+                            }
                         }
                     } catch {
                         $status='Blocked'
                         $reasons.Add("Recovery journal is invalid or unreadable; preserve it and stop: $journalPath; $($_.Exception.Message)")
                     }
+                }
+
+                $previousJournalPath = Join-Path $directory.FullName 'rollback-recovery.json.previous'
+                if (Test-Path -LiteralPath $previousJournalPath -PathType Leaf) {
+                    try {
+                        $previousItem = Get-Item -LiteralPath $previousJournalPath -Force -ErrorAction Stop
+                        if (($previousItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+                            throw 'Previous recovery journal is a reparse point.'
+                        }
+                        $evidence.Add([pscustomobject]@{
+                            Kind='RecoveryJournalPreviousBackup'
+                            Path=[IO.Path]::GetFullPath($previousJournalPath)
+                            TransactionDirectory=[IO.Path]::GetFullPath($directory.FullName)
+                        })
+                    } catch {
+                        $status='Blocked'
+                        $reasons.Add("Previous recovery journal backup is unsafe or unreadable; preserve it and stop: $previousJournalPath; $($_.Exception.Message)")
+                    }
+                }
+
+                if ($dllReplacementStarted -and -not $completedInstallRollbackJournal) {
+                    $status='Blocked'
+                    $reasons.Add("DLL replacement was recorded as started but no completed current InstallRollback journal exists in this transaction directory: $($directory.FullName)")
                 }
             }
 
