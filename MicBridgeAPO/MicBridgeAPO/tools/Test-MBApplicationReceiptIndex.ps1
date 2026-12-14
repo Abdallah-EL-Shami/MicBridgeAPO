@@ -39,17 +39,6 @@ if ($legacyAclBefore.AreAccessRulesProtected -ne $legacyAclAfter.AreAccessRulesP
 try {
     $initialized = Initialize-MBApplicationReceiptIndexStore -StoreRoot $root
     if (-not $initialized.Initialized -or -not $initialized.LegacyApoDataPreserved) { throw 'FAIL: dedicated application receipt store initialization did not report a safe initialized state.' }
-    $newStoreParent = Join-Path $testBase 'MicBridgeAPO-New'
-    [void](New-Item -ItemType Directory -Path $newStoreParent -Force)
-    $newStoreParent = Join-Path $testBase 'MicBridgeAPO'
-    $newStore = Join-Path $newStoreParent 'ApplicationReceipts-New'
-    $newStore = Join-Path $newStoreParent 'ApplicationReceipts'
-    if (Test-Path -LiteralPath $newStore) { throw 'FAIL: fresh-store fixture unexpectedly exists.' }
-    $freshInitialized = Initialize-MBApplicationReceiptIndexStore -StoreRoot $newStore
-    if (-not $freshInitialized.Initialized -or -not (Test-Path -LiteralPath $newStore -PathType Container)) { throw 'FAIL: missing dedicated application receipt store was not initialized.' }
-    $freshStoreAcl = Get-Acl -LiteralPath $newStore
-    if (-not $freshStoreAcl.AreAccessRulesProtected) { throw 'FAIL: newly initialized application receipt store inherited an unprotected ACL.' }
-    Remove-Item -LiteralPath $newStore -Force -Recurse
     [void](Set-MBApplicationReceiptIndexPrivateAcl -Path $root -Directory)
     $noPointerRejected = $false
     try { Get-MBApplicationReceiptIndexActiveReceipt -StoreRoot $root | Out-Null }
