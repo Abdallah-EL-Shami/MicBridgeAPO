@@ -483,8 +483,12 @@ function New-MBApplicationUpdateReadOnlyPlan {
         $receiptSelection=Select-MBActiveInstallTransactionReceipt -ReceiptPaths @($receiptInventory | ForEach-Object { $_.ReceiptPath })
         $receiptClassificationBasis='SingleAuthenticatedReceipt'
     } elseif ($receiptInventory.Count -gt 1) {
-        $installLog=Join-Path (Split-Path -Parent (Split-Path -Parent $installRoot)) 'Install.log'
-        $upgradeLog=Join-Path (Split-Path -Parent (Split-Path -Parent $installRoot)) 'Upgrade.log'
+        # APO receipts are stored beside the install/upgrade diagnostic logs
+        # under ProgramData\MicBridgeAPO. Derive the log root from the authenticated
+        # receipt location, never from Program Files or a caller-supplied path.
+        $receiptLogRoot=Split-Path -Parent ([IO.Path]::GetFullPath([string]$receiptInventory[0].ReceiptPath))
+        $installLog=Join-Path $receiptLogRoot 'Install.log'
+        $upgradeLog=Join-Path $receiptLogRoot 'Upgrade.log'
         if ((Test-Path -LiteralPath $installLog -PathType Leaf) -and (Test-Path -LiteralPath $upgradeLog -PathType Leaf)) {
             $receiptSelection=Select-MBActiveInstallTransactionReceipt -ReceiptPaths @($receiptInventory | ForEach-Object { $_.ReceiptPath }) -InstallLogPath $installLog -UpgradeLogPath $upgradeLog
             $receiptClassificationBasis='AuthenticatedReceiptsAndCorrelatedLogs'
