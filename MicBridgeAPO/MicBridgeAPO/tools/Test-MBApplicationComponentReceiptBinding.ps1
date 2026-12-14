@@ -210,7 +210,8 @@ try {
     Import-Module (Join-Path $PSScriptRoot 'MicBridge.ApplicationFileTransaction.psm1') -Force -ErrorAction Stop
     $updateFiles=@($manifest.Files | Where-Object { $_.RelativePath -eq 'ui.bin' })
     $published=Invoke-MBApplicationUpdateTransaction -SourceDirectory $root -SourceManifestPath $manifestPath -SourceSignaturePath $signaturePath -TrustedSignerThumbprints @($cert.Thumbprint) -ExpectedReleaseId ([guid]::Parse([string]$manifest.ReleaseId)) -ExpectedInstallRoot $invokeInstall -ProgramDataRoot $invokeProgramData -TransactionDirectory $transactionPath -Files $updateFiles
-    if(-not $published.Success -or [IO.File]::ReadAllText((Join-Path $invokeInstall 'ui.bin')) -ne '5,6,7,8' -or
+    $uiExpected=@($manifest.Files | Where-Object { $_.RelativePath -eq 'ui.bin' })[0]
+    if(-not $published.Success -or (Get-FileHash -LiteralPath (Join-Path $invokeInstall 'ui.bin') -Algorithm SHA256).Hash -cne [string]$uiExpected.Sha256 -or
        (Get-FileHash -LiteralPath (Join-Path $invokeInstall 'app.bin') -Algorithm SHA256).Hash -cne $protectedBefore -or
        (Get-FileHash -LiteralPath $invokeReceipt -Algorithm SHA256).Hash -cne $receiptBefore) {
         throw 'FAIL: coordinated update did not publish only the unprotected signed file or altered protected state.'
