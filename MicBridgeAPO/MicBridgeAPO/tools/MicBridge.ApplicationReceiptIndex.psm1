@@ -183,6 +183,48 @@ function Unprotect-MBApplicationReceiptIndexPointer {
 }
 
 
+function New-MBApplicationReceiptIndexSlot {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$StoreRoot,
+        [guid]$ApplicationTransactionId = [guid]::NewGuid()
+    )
+    if ($ApplicationTransactionId -eq [guid]::Empty) {
+        throw 'Application receipt index slot requires a non-empty transaction ID.'
+    }
+    $root = Assert-MBApplicationReceiptIndexStoreRoot -StoreRoot $StoreRoot
+    [void](Set-MBApplicationReceiptIndexPrivateAcl -Path $root -Directory)
+    $directory = Join-Path $root $ApplicationTransactionId.ToString('D')
+    $receiptPath = Join-Path $directory 'receipt.bin'
+    if (Test-Path -LiteralPath $directory) {
+        throw 'Application receipt transaction directory already exists; an existing slot will never be reused or overwritten.'
+    }
+    [void][IO.Directory]::CreateDirectory($directory)
+    try {
+        $item = Get-Item -LiteralPath $directory -Force -ErrorAction Stop
+        if (-not $item.PSIsContainer -or (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+            throw 'New application receipt slot is not a regular directory.'
+        }
+        [void](Assert-MBApplicationReceiptIndexPath -Path $directory)
+        [void](Set-MBApplicationReceiptIndexPrivateAcl -Path $directory -Directory)
+        $entries = @(Get-ChildItem -LiteralPath $directory -Force -ErrorAction Stop)
+        if ($entries.Count -ne 0) {
+            throw 'New application receipt slot is not empty; unexpected content will be preserved.'
+        }
+        return [pscustomobject]@{
+            Created=$true
+            StoreRoot=$root
+            ApplicationTransactionId=$ApplicationTransactionId.ToString('D')
+            ReceiptDirectory=$directory
+            ReceiptPath=$receiptPath
+            ReceiptRelativePath=$ApplicationTransactionId.ToString('D') + '/receipt.bin'
+        }
+    } catch {
+        # Preserve the directory and any unexpected content as evidence.
+        throw
+    }
+}
+
 function Publish-MBApplicationReceiptIndexReceipt {
     [CmdletBinding()]
     param(
@@ -397,4 +439,4 @@ function Get-MBApplicationReceiptIndexActiveReceipt {
     }
 }
 
-Export-ModuleMember -Function Initialize-MBApplicationReceiptIndexStore,Set-MBApplicationReceiptIndexPrivateAcl,Get-MBApplicationReceiptIndexCanonicalPath,ConvertTo-MBApplicationReceiptIndexRelativePath,New-MBApplicationReceiptIndexPointerPayload,Protect-MBApplicationReceiptIndexPointer,Unprotect-MBApplicationReceiptIndexPointer,Publish-MBApplicationReceiptIndexReceipt,Write-MBApplicationReceiptIndexPointer,Get-MBApplicationReceiptIndexActiveReceipt
+Export-ModuleMember -Function Initialize-MBApplicationReceiptIndexStore,New-MBApplicationReceiptIndexSlot,Set-MBApplicationReceiptIndexPrivateAcl,Get-MBApplicationReceiptIndexCanonicalPath,ConvertTo-MBApplicationReceiptIndexRelativePath,New-MBApplicationReceiptIndexPointerPayload,Protect-MBApplicationReceiptIndexPointer,Unprotect-MBApplicationReceiptIndexPointer,Publish-MBApplicationReceiptIndexReceipt,Write-MBApplicationReceiptIndexPointer,Get-MBApplicationReceiptIndexActiveReceipt
