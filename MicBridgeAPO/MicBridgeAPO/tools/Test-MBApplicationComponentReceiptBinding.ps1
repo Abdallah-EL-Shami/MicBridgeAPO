@@ -36,7 +36,12 @@ try {
     if($classified.ComponentFiles.Count -ne 2 -or
        -not $classifiedByPath['app.bin'].ApoReceiptProtected -or
        $classifiedByPath['ui.bin'].ApoReceiptProtected -or
+       $classifiedByPath['app.bin'].NotProtectedByApoReceipt -or
+       -not $classifiedByPath['ui.bin'].NotProtectedByApoReceipt -or
+       $classified.UnprotectedComponentCandidates.Count -ne 1 -or
+       $classified.UnprotectedComponentCandidates[0] -cne 'ui.bin' -or
        @($classified.ComponentFiles | Where-Object { $_.UpdateEligible }).Count -ne 0 -or
+       -not $classified.IsReadOnly -or
        $classified.OwnershipProven -or $classified.IsExecutionAuthorized) {
         throw 'FAIL: signed application component file set was not reconciled against APO receipt paths with fail-closed update eligibility.'
     }
