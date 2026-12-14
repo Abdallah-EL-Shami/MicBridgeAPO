@@ -122,6 +122,32 @@ function Get-MBApplicationUpdatePreflight {
                 }
             }
 
+            # The first-generation installer on main used this ProgramData snapshot
+            # before machine-bound APO transaction receipts existed. Treat it only as
+            # historical evidence: never infer APO ownership or mutation authority.
+            $legacyApoBackup = Join-Path $dataFull 'backup.json'
+            if (Test-Path -LiteralPath $legacyApoBackup) {
+                $legacyBackupItem = Get-Item -LiteralPath $legacyApoBackup -Force -ErrorAction Stop
+                if ($legacyBackupItem.PSIsContainer -or
+                    (($legacyBackupItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+                    $status='Blocked'
+                    $reasons.Add('Legacy APO backup.json is not a regular file; preserve it and stop.')
+                } else {
+                    $evidence.Add([pscustomobject]@{
+                        Kind='LegacyApoBackupSnapshot'
+                        Path=[IO.Path]::GetFullPath($legacyApoBackup)
+                        Length=[long]$legacyBackupItem.Length
+                        LastWriteTimeUtc=$legacyBackupItem.LastWriteTimeUtc
+                        IsReadOnly=$true
+                        OwnershipProven=$false
+                        ComOwnershipProven=$false
+                        IsExecutionAuthorized=$false
+                    })
+                    if ($status -eq 'SafeToProceed') { $status='Ambiguous' }
+                    $reasons.Add('A first-generation APO backup snapshot exists without a modern transaction receipt; preserve it as historical recovery evidence. It does not establish ownership or authorize APO/Registry changes.')
+                }
+            }
+
             $legacyDataReceipt = Join-Path $dataFull 'application-install.receipt'
             if (Test-Path -LiteralPath $legacyDataReceipt) {
                 $item = Get-Item -LiteralPath $legacyDataReceipt -Force -ErrorAction Stop
