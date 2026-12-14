@@ -334,4 +334,55 @@ function Compare-MBApplicationUpdateFileSets {
     }
 }
 
-Export-ModuleMember -Function Get-MBApplicationUpdatePreflight,Test-MBApplicationUpdateReceiptInstallRoot,Compare-MBApplicationUpdateFileSets
+function New-MBApplicationUpdateReadOnlyPlan {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$ExpectedInstallRoot,
+        [Parameter(Mandatory)][object]$ComponentVerification,
+        [Parameter()][object[]]$ApoReceiptVerifications=@()
+    )
+    $installRoot=Get-MBApplicationUpdateCanonicalPath -Path $ExpectedInstallRoot
+    if (-not $ComponentVerification.ComponentManifestVerified -or
+        -not $ComponentVerification.ComponentFilesVerified -or
+        -not $ComponentVerification.ComponentFilesPinned -or
+        $ComponentVerification.OwnershipProven -or
+        $ComponentVerification.IsExecutionAuthorized -or
+        $null -eq $ComponentVerification.VerifiedFiles -or
+        @($ComponentVerification.VerifiedFiles).Count -eq 0) {
+        throw 'A read-only update plan requires a pinned, verified application component receipt binding.'
+    }
+    $protectedFiles=New-Object 'System.Collections.Generic.List[object]'
+    foreach ($receipt in @($ApoReceiptVerifications)) {
+        if (-not $receipt.ReceiptIntegrityVerified -or -not $receipt.MachineBound -or
+            $receipt.InstalledFilesVerified -or $receipt.OwnershipProven -or
+            $receipt.ComOwnershipProven -or $receipt.IsExecutionAuthorized -or
+            -not (Test-MBApplicationUpdateReceiptInstallRoot -ReceiptInstallRoot ([string]$receipt.InstallRoot) -ExpectedInstallRoot $installRoot)) {
+            throw 'An APO receipt is not integrity-verified, machine-bound, scoped to this install root, or capability-restricted.'
+        }
+        if ($receipt.DetachedSignatureRequired -and -not $receipt.DetachedSignatureVerified) {
+            throw 'An APO receipt requires a detached signature that has not been verified.'
+        }
+        foreach ($record in @($receipt.InstalledFiles)) {
+            $protectedFiles.Add([pscustomobject]@{ RelativePath=[string]$record.RelativePath })
+        }
+    }
+    $classification=Compare-MBApplicationUpdateFileSets -ApoReceiptFiles @($protectedFiles.ToArray()) -ApplicationComponentFiles @($ComponentVerification.VerifiedFiles)
+    $status=if ($classification.HasProtectedConflicts) { 'ProtectedFileConflict' } else { 'CandidatePlanOnly' }
+    return [pscustomobject]@{
+        Status=$status
+        InstallRoot=$installRoot
+        ComponentId=[string]$ComponentVerification.ComponentId
+        ComponentVersion=[string]$ComponentVerification.ComponentVersion
+        VerifiedComponentFileCount=@($ComponentVerification.VerifiedFiles).Count
+        ProtectedComponentFiles=@($classification.ComponentFiles | Where-Object { $_.ApoReceiptProtected } | ForEach-Object { $_.RelativePath })
+        CandidateFiles=@($classification.UnprotectedComponentCandidates)
+        UpdateEligible=$false
+        IsReadOnly=$true
+        OwnershipProven=$false
+        ComOwnershipProven=$false
+        IsExecutionAuthorized=$false
+        Note='This is a read-only comparison plan. CandidateFiles are not permission to replace files; no file, receipt, registry entry, ACL, APO state, or microphone setting is changed.'
+    }
+}
+
+Export-ModuleMember -Function Get-MBApplicationUpdatePreflight,Test-MBApplicationUpdateReceiptInstallRoot,Compare-MBApplicationUpdateFileSets,New-MBApplicationUpdateReadOnlyPlan
