@@ -16,7 +16,7 @@ try {
     [IO.File]::WriteAllText((Join-Path $install 'existing.txt'),'original')
     $files=@((New-Payload 'existing.txt' 'replacement'),(New-Payload 'nested/new.txt' 'new-content'))
     $tx=New-TxPath
-    $r=New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $tx -Files $files
+    $r=New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $tx -Files $files -ProtectedFiles @()
     if(-not $r.Success -or [IO.File]::ReadAllText((Join-Path $install 'existing.txt')) -ne 'replacement' -or [IO.File]::ReadAllText((Join-Path $install 'nested/new.txt')) -ne 'new-content'){throw 'FAIL: publish and hash verification.'}
 
     # The append-only event log must record successful creation and rollback with Windows local-time records.
@@ -78,7 +78,7 @@ try {
         $faultTx=New-TxPath
         $injected=$false
         try {
-            New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $faultTx -Files $files -FaultAt $faultCase.FaultAt | Out-Null
+            New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $faultTx -Files $files -ProtectedFiles @() -FaultAt $faultCase.FaultAt | Out-Null
         } catch {
             $expectedFaultMessage = switch ($faultCase.FaultAt) {
                 'AfterStage' { 'Injected fault after staging.'; break }
@@ -121,7 +121,7 @@ try {
     # Fault after first publish leaves a journal that can be replayed safely; recovery after interrupted publication is verified below.
     $tx2=New-TxPath
     $faulted=$false
-    try { New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $tx2 -Files $files -FaultAt AfterPublish | Out-Null } catch {$faulted=$true}
+    try { New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $tx2 -Files $files -ProtectedFiles @() -FaultAt AfterPublish | Out-Null } catch {$faulted=$true}
     if(-not $faulted){throw 'FAIL: publication fault injection did not fire.'}
     $faultEvents=@(Get-Content -LiteralPath (Join-Path $tx2 'events.jsonl') | ForEach-Object { $_ | ConvertFrom-Json })
     if(@($faultEvents | Where-Object { $_.Status -eq 'Failed' -and $_.Operation -eq 'Create' }).Count -lt 1) {
@@ -141,7 +141,7 @@ try {
 
     # Foreign edits block the entire rollback preflight.
     $tx3=New-TxPath
-    New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $tx3 -Files $files | Out-Null
+    New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $tx3 -Files $files -ProtectedFiles @() | Out-Null
     [IO.File]::WriteAllText((Join-Path $install 'existing.txt'),'foreign-edit')
     $blocked=$false
     try { Restore-MBApplicationFileTransaction -TransactionDirectory $tx3 -InstallDirectory $install | Out-Null } catch {$blocked=$true}
@@ -153,7 +153,7 @@ try {
 
     # A damaged backup must make rollback fail during preflight, before any destination is changed.
     $tx6=New-TxPath
-    New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $tx6 -Files $files | Out-Null
+    New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $tx6 -Files $files -ProtectedFiles @() | Out-Null
     $damagedBackup=Join-Path (Join-Path $tx6 'backup') 'existing.txt'
     [IO.File]::WriteAllText($damagedBackup,'tampered-backup')
     $damagedBackupRejected=$false
@@ -173,7 +173,7 @@ try {
 
     # An interruption during rollback must be safely resumable.
     $tx5=New-TxPath
-    New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $tx5 -Files $files | Out-Null
+    New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $tx5 -Files $files -ProtectedFiles @() | Out-Null
     $restoreInterrupted=$false
     try { Restore-MBApplicationFileTransaction -TransactionDirectory $tx5 -InstallDirectory $install -FaultAfterFirstRestoreBeforeJournal | Out-Null } catch {$restoreInterrupted=$_.Exception.Message -match 'before journal update'}
     $interruptedJournal=Get-Content -LiteralPath (Join-Path $tx5 'transaction.json') -Raw | ConvertFrom-Json
@@ -194,7 +194,7 @@ try {
         $duplicateTx=New-TxPath
         $duplicateRejected=$false
         try {
-            New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $duplicateTx -Files @($duplicateSource,$duplicateAlias) | Out-Null
+            New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $duplicateTx -Files @($duplicateSource,$duplicateAlias) -ProtectedFiles @() | Out-Null
         } catch { $duplicateRejected=$_.Exception.Message -match 'Duplicate application payload path' }
         if(-not $duplicateRejected -or (Test-Path -LiteralPath $duplicateTx)) {
             throw "FAIL: duplicate application payload path was not rejected before transaction creation: $duplicateName"
@@ -206,7 +206,7 @@ try {
     $slashTx=New-TxPath
     $slashRejected=$false
     try {
-        New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $slashTx -Files @($slashSource,$slashAlias) | Out-Null
+        New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $slashTx -Files @($slashSource,$slashAlias) -ProtectedFiles @() | Out-Null
     } catch { $slashRejected=$_.Exception.Message -match 'Duplicate application payload path' }
     if(-not $slashRejected -or (Test-Path -LiteralPath $slashTx)) {
         throw 'FAIL: slash/backslash path alias was not rejected before transaction creation.'
@@ -236,7 +236,7 @@ try {
         $unsafePayload=New-Payload 'valid-path-probe.txt' 'probe'
         $unsafePayload.RelativePath=$unsafeRelative
         $unsafeTx=New-TxPath; $unsafeRejected=$false
-        try { New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $unsafeTx -Files @($unsafePayload) | Out-Null } catch {$unsafeRejected=$true}
+        try { New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $unsafeTx -Files @($unsafePayload) -ProtectedFiles @() | Out-Null } catch {$unsafeRejected=$true}
         if(-not $unsafeRejected -or (Test-Path $unsafeTx)){throw "FAIL: ambiguous or reserved relative path was accepted: $unsafeRelative"}
     }
 
@@ -244,7 +244,7 @@ try {
     $bad=New-Payload 'tampered.txt' 'actual'
     $bad.Sha256=('0'*64)
     $tx4=New-TxPath; $rejected=$false
-    try { New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $tx4 -Files @($bad) | Out-Null } catch {$rejected=$true}
+    try { New-MBApplicationFileTransaction -SourceDirectory $src -InstallDirectory $install -TransactionDirectory $tx4 -Files @($bad) -ProtectedFiles @() | Out-Null } catch {$rejected=$true}
     if(-not $rejected -or (Test-Path $tx4)){throw 'FAIL: invalid source hash was not rejected before changes.'}
     Write-Host 'PASS: staged hashes, durable backups, same-volume atomic publication, journal replay, interrupted rollback resume, foreign-edit preflight, and tamper rejection.'
 } finally { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }
