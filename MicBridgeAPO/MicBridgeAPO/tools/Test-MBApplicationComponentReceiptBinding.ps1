@@ -28,6 +28,18 @@ try {
     [IO.File]::WriteAllBytes($signaturePath,$cms.Encode())
     $files=@(@{RelativePath='app.bin';Sha256=(Get-FileHash -LiteralPath $payload -Algorithm SHA256).Hash},@{RelativePath='application.component.json';Sha256=(Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash},@{RelativePath='application.component.p7s';Sha256=(Get-FileHash -LiteralPath $signaturePath -Algorithm SHA256).Hash})
     $binding=[pscustomobject]@{ManifestRelativePath='application.component.json';SignatureRelativePath='application.component.p7s';ComponentId='MicBridgeAPO.Application';ReleaseId=$manifest.ReleaseId;ComponentTransactionId=$manifest.ComponentTransactionId;ComponentVersion=$manifest.ComponentVersion;ProductVersion=$manifest.ProductVersion;ManifestSha256=$files[1].Sha256;SignatureSha256=$files[2].Sha256;SignerThumbprint=$cert.Thumbprint}
+    # A directory junction inside the install root must be rejected before any component is trusted.
+    $outsideRoot=Join-Path $root 'outside-target'
+    [void](New-Item -ItemType Directory -Path $outsideRoot)
+    [IO.File]::WriteAllBytes((Join-Path $outsideRoot 'redirected.bin'),[byte[]](7,7,7,7))
+    $junctionPath=Join-Path $root 'redirected-directory'
+    [void](New-Item -ItemType Junction -Path $junctionPath -Target $outsideRoot -ErrorAction Stop)
+    $reparseRejected=$false
+    try {
+        Test-MBApplicationComponentReceiptBinding -InstallRoot $root -ExpectedInstallTransactionId ([guid]::Parse([string]$manifest.InstallTransactionId)) -ExpectedReleaseId ([guid]::Parse([string]$manifest.ReleaseId)) -Binding $binding -InstalledFiles $files -TrustedSignerThumbprints @($cert.Thumbprint) | Out-Null
+    } catch { $reparseRejected=$_.Exception.Message -match 'reparse point' }
+    Remove-Item -LiteralPath $junctionPath -Force -ErrorAction Stop
+    if(-not $reparseRejected) { throw 'FAIL: component verification accepted an install tree containing a directory reparse point.' }
     $verified=Test-MBApplicationComponentReceiptBinding -InstallRoot $root -ExpectedInstallTransactionId ([guid]::Parse([string]$manifest.InstallTransactionId)) -ExpectedReleaseId ([guid]::Parse([string]$manifest.ReleaseId)) -Binding $binding -InstalledFiles $files -TrustedSignerThumbprints @($cert.Thumbprint) -PinFiles
     if(-not $verified.ComponentManifestVerified -or -not $verified.ComponentFilesVerified -or -not $verified.ComponentFilesPinned -or $verified.ComponentId -cne 'MicBridgeAPO.Application' -or $verified.OwnershipProven -or $verified.IsExecutionAuthorized) { throw 'FAIL: valid application component receipt binding was not verified with restricted capabilities.' }
     $apoReceiptFiles=@([pscustomobject]@{RelativePath='app.bin'},[pscustomobject]@{RelativePath='apo-only.bin'})
