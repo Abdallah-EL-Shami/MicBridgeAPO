@@ -126,10 +126,14 @@ try {
     }
 
     # A transaction snapshot with DLL replacement not started may be retained without a recovery journal.
-    $notStartedDir = Join-Path $dataRoot 'transactions-v2-not-started'
+    # Use an isolated ProgramData fixture so the deliberately blocked orphan-started
+    # transaction above cannot contaminate this independent classification.
+    $notStartedDataRoot = Join-Path $root 'ProgramDataNotStarted'
+    [void](New-Item -ItemType Directory -Path $notStartedDataRoot -Force)
+    $notStartedDir = Join-Path $notStartedDataRoot 'transactions-v2-not-started'
     [void](New-Item -ItemType Directory -Path $notStartedDir -Force)
     [IO.File]::WriteAllText((Join-Path $notStartedDir 'state.json'),(ConvertTo-Json -InputObject ([pscustomobject]@{ DllReplacementStarted=$false }) -Compress))
-    $notStarted = Get-MBApplicationUpdatePreflight -InstallRoot $installRoot -ProgramDataRoot $dataRoot
+    $notStarted = Get-MBApplicationUpdatePreflight -InstallRoot $installRoot -ProgramDataRoot $notStartedDataRoot
     if ($notStarted.Status -eq 'Blocked' -or
         @($notStarted.Evidence | Where-Object { $_.Kind -eq 'TransactionSnapshot' -and -not $_.DllReplacementStarted -and $_.TransactionDirectory -eq $notStartedDir }).Count -ne 1) {
         throw 'FAIL: a retained pre-replacement transaction snapshot without a recovery journal was incorrectly blocked or not classified.'
