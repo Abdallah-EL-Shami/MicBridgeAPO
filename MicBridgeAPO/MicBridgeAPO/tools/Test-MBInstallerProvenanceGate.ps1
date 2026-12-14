@@ -140,6 +140,23 @@ if ($apoReceiptCheckIndex -lt 0 -or $apoReceiptBlockIndex -le $apoReceiptCheckIn
     $filePublicationIndex -le $fileTransactionImportIndex) {
     throw 'FAIL: APO receipt verification and fail-closed stop must precede application transaction import and file publication.'
 }
+
+$dataRootCheckIndex = $applicationSetupBlock.IndexOf('$apoReceiptDirectory = Get-Item -LiteralPath $dataDir',[StringComparison]::Ordinal)
+$dataRootReparseCheckIndex = $applicationSetupBlock.IndexOf('[IO.FileAttributes]::ReparsePoint',[StringComparison]::Ordinal)
+$receiptEnumerationIndex = $applicationSetupBlock.IndexOf("Get-ChildItem -LiteralPath $dataDir -File -Filter 'install-transaction-*.receipt'",[StringComparison]::Ordinal)
+$installRootCreationIndex = $applicationSetupBlock.IndexOf("New-Item -ItemType Directory -Path $installDir",[StringComparison]::Ordinal)
+$transactionRootCreationIndex = $applicationSetupBlock.IndexOf("New-Item -ItemType Directory -Path $transactionRoot",[StringComparison]::Ordinal)
+$receiptConflictLogIndex = $applicationSetupBlock.IndexOf('ApplicationSetup.APOReceiptConflict',[StringComparison]::Ordinal)
+if ($dataRootCheckIndex -lt 0 -or $dataRootReparseCheckIndex -le $dataRootCheckIndex -or
+    $receiptEnumerationIndex -le $dataRootReparseCheckIndex -or
+    $receiptConflictLogIndex -le $receiptEnumerationIndex -or
+    $installRootCreationIndex -le $apoReceiptStopIndex -or
+    $transactionRootCreationIndex -le $apoReceiptStopIndex) {
+    throw 'FAIL: ProgramData receipt root must be checked for reparse points, receipts enumerated, and conflict logged before any install/transaction directory creation.'
+}
+if ($applicationSetupBlock -match '(?im)^[ \t]*(Remove-Item|Move-Item|Rename-Item|Set-Content|Add-Content|Clear-Content)[ \t]') {
+    throw 'FAIL: ApplicationSetup receipt conflict path must not delete, move, rename, or rewrite existing receipt/state files.'
+}
 $applicationInventoryIndex = $applicationSetupBlock.IndexOf('$applicationFiles = New-Object',[StringComparison]::Ordinal)
 $verifiedPackageInventoryIndex = $applicationSetupBlock.IndexOf('foreach ($record in @($verifiedPackage.VerifiedFiles))',[StringComparison]::Ordinal)
 $transactionCallIndex = $applicationSetupBlock.IndexOf('New-MBApplicationFileTransaction',[StringComparison]::Ordinal)
