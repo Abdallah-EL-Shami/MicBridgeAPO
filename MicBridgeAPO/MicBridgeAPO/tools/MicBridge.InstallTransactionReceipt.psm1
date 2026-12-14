@@ -248,6 +248,7 @@ function Test-MBInstallTransactionReceipt {
         $root = Get-MBReceiptCanonicalPath -Path ([string]$payload.InstallRoot)
         if (-not [string]::Equals($root,[string]$payload.InstallRoot,[StringComparison]::OrdinalIgnoreCase)) { throw 'Receipt install root is not canonical.' }
         $verified = [Collections.Generic.List[object]]::new()
+        $seenInstalledFiles = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
         foreach ($record in @($payload.InstalledFiles)) {
             $relative = [string]$record.RelativePath
             $expected = [string]$record.Sha256
@@ -256,6 +257,7 @@ function Test-MBInstallTransactionReceipt {
                 $expected -notmatch '^[A-Fa-f0-9]{64}$') { throw 'Receipt contains an unsafe installed-file path or digest.' }
             $full = [IO.Path]::GetFullPath((Join-Path $root $relative))
             if (-not $full.StartsWith($root + [IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)) { throw 'Receipt installed-file path escapes install root.' }
+            if (-not $seenInstalledFiles.Add($full)) { throw "Receipt contains a duplicate installed-file path: $relative" }
             if ($VerifyInstalledFiles) {
                 $cursor=$root
                 foreach ($part in ($relative -split '[\\/]')) {
