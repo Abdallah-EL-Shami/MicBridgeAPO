@@ -356,7 +356,33 @@ function Write-MBApplicationReceiptIndexPointer {
                 try {
                     [IO.File]::Replace($tempPath,$pointerPath,$backupPath,$true)
                     if (Test-Path -LiteralPath $backupPath -PathType Leaf) {
-                        Remove-Item -LiteralPath $backupPath -Force -ErrorAction Stop
+                        try {
+                            Remove-Item -LiteralPath $backupPath -Force -ErrorAction Stop
+                        } catch {
+                            # File.Replace has already committed the new pointer. Report that
+                            # durable fact instead of throwing and inviting a caller to roll back
+                            # application files against a newly published receipt pointer.
+                            return [pscustomobject]@{
+                                Published=$true
+                                PointerPath=$pointerPath
+                                Generation=[long]$Payload.Generation
+                                RecoveryCleanupPending=$true
+                                RecoveryArtifactPath=$backupPath
+                                ActiveReceiptSelectionBlocked=$true
+                                RequiresRecoveryBeforeNextUpdate=$true
+                            }
+                        }
+                    }
+                    if (Test-Path -LiteralPath $backupPath -PathType Leaf) {
+                        return [pscustomobject]@{
+                            Published=$true
+                            PointerPath=$pointerPath
+                            Generation=[long]$Payload.Generation
+                            RecoveryCleanupPending=$true
+                            RecoveryArtifactPath=$backupPath
+                            ActiveReceiptSelectionBlocked=$true
+                            RequiresRecoveryBeforeNextUpdate=$true
+                        }
                     }
                 } finally {
                     if (Test-Path -LiteralPath $backupPath -PathType Leaf) {
@@ -366,7 +392,15 @@ function Write-MBApplicationReceiptIndexPointer {
             } else {
                 [IO.File]::Move($tempPath,$pointerPath)
             }
-            return [pscustomobject]@{ Published=$true; PointerPath=$pointerPath; Generation=[long]$Payload.Generation }
+            return [pscustomobject]@{
+                Published=$true
+                PointerPath=$pointerPath
+                Generation=[long]$Payload.Generation
+                RecoveryCleanupPending=$false
+                RecoveryArtifactPath=$null
+                ActiveReceiptSelectionBlocked=$false
+                RequiresRecoveryBeforeNextUpdate=$false
+            }
         } finally {
             if ($null -ne $stream) { $stream.Dispose() }
             if (Test-Path -LiteralPath $tempPath) { Remove-Item -LiteralPath $tempPath -Force -ErrorAction SilentlyContinue }
