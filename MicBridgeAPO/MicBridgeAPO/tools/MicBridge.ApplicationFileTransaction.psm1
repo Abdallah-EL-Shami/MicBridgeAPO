@@ -188,6 +188,7 @@ function Invoke-MBApplicationFileTransactionCore {
         [Parameter(Mandatory)][string]$InstallDirectory,
         [Parameter(Mandatory)][string]$TransactionDirectory,
         [Parameter(Mandatory)][object[]]$Files,
+        [string[]]$ProtectedFiles=@(),
         [ValidateSet('AfterStage','AfterBackup','AfterPublish')][string]$FaultAt
     )
     $source=[IO.Path]::GetFullPath($SourceDirectory).TrimEnd('\','/')
@@ -198,6 +199,12 @@ function Invoke-MBApplicationFileTransactionCore {
     if(-not (Test-Path -LiteralPath $source -PathType Container) -or -not (Test-Path -LiteralPath $install -PathType Container)) { throw 'Source and install directories must already exist.' }
     if(Test-Path -LiteralPath $tx) { throw 'Transaction directory already exists.' }
     $seen=@{}
+    $protected=@{}
+    foreach($protectedPath in @($ProtectedFiles)) {
+        $protectedKey=ConvertTo-MBApplicationTransactionPathKey -RelativePath ([string]$protectedPath)
+        if($protected.ContainsKey($protectedKey)) { throw "Duplicate protected application path: $protectedPath" }
+        $protected[$protectedKey]=$true
+    }
     $plan=@()
     foreach($f in $Files) {
         $rel=[string]$f.RelativePath
@@ -209,6 +216,7 @@ function Invoke-MBApplicationFileTransactionCore {
         }
         $key=($segments -join '\').ToLowerInvariant()
         if($seen.ContainsKey($key)) { throw "Duplicate application payload path (case/slash insensitive): $rel" }
+        if($protected.ContainsKey($key)) { throw "Application payload path is protected by an APO receipt: $rel" }
         $seen[$key]=$true
         $src=Join-Path $source $rel
         if(-not (Test-MBApplicationFileSafePath -Path $src -Root $source) -or -not (Test-Path -LiteralPath $src -PathType Leaf)) { throw "Payload file is missing or unsafe: $rel" }
