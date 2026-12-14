@@ -18,6 +18,7 @@ foreach ($path in @($installerPath,$buildWorkflowPath,$releaseWorkflowPath,$life
 }
 $installer = Get-Content -LiteralPath $installerPath -Raw
 $build = Get-Content -LiteralPath $buildWorkflowPath -Raw
+$releaseWorkflow = Get-Content -LiteralPath $releaseWorkflowPath -Raw
 
 # The signed application component must cover the complete staged application
 # payload, while keeping the APO binary in its independently signed component.
