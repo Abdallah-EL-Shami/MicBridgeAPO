@@ -33,6 +33,14 @@ std::vector<std::wstring> WithoutMicBridge(
     return result;
 }
 
+bool RestoreValue(IEndpointRegistry& registry,
+                  const std::wstring& device_id,
+                  const std::wstring& value_name,
+                  const std::optional<RegistryValue>& previous) {
+    return previous ? registry.WriteValue(device_id, value_name, *previous)
+                    : registry.DeleteValue(device_id, value_name);
+}
+
 bool ReadBaseline(IEndpointRegistry& registry,
                   const std::wstring& device_id,
                   EndpointBaseline* baseline) {
@@ -136,14 +144,20 @@ BindingResult EndpointBindingManager::Attach(const std::wstring& device_id) {
         composite = std::move(normalized);
     }
 
+    std::optional<RegistryValue> previous_association;
+    if (!registry_.ReadValue(device_id, kFxAssociationValue, &previous_association))
+        return BindingResult::RegistryFailure;
+
     if (!registry_.WriteValue(device_id, kFxAssociationValue, association))
         return BindingResult::RegistryFailure;
 
     RegistryValue composite_value;
     composite_value.kind = RegistryValueKind::MultiString;
     composite_value.multi_string_value = std::move(composite);
-    if (!registry_.WriteValue(device_id, kCompositeFxValue, composite_value))
+    if (!registry_.WriteValue(device_id, kCompositeFxValue, composite_value)) {
+        RestoreValue(registry_, device_id, kFxAssociationValue, previous_association);
         return BindingResult::RegistryFailure;
+    }
 
     return BindingResult::Success;
 }
