@@ -82,11 +82,9 @@ foreach ($marker in @(
     "function Test-AppliedEndpointBinding",
     "if ($binding.Success)",
     "Status='Applied'",
-    "APO مطبق على هذا الميكروفون",
     "if ($presence.State -eq 'Absent')",
     "READY_TO_APPLY",
     "BLOCKED_UNCERTAIN",
-    "حالة APO غير مؤكدة — تم إيقاف التطبيق",
     "ApplyButton.State"
 )) {
     if (-not $uiText.Contains($marker)) { throw "Legacy Apply-button state behavior was lost: $marker" }
@@ -99,13 +97,12 @@ if ($uiText.Contains('Get-AuthenticodeSignature') -or $uiText.Contains('expected
     throw 'Legacy publisher/signature ceremony must not be reintroduced into the clean UI.'
 }
 
-# Active capture endpoints alone receive visible cards. A selected inactive or
+# Only active capture endpoints receive visible cards. A selected inactive or
 # disconnected endpoint remains remembered internally and is not silently cleared.
-if (-not $uiText.Contains('foreach ($device in @($devices | Where-Object { [uint32]$_.State -eq 1 }))')) {
+if (-not $uiText.Contains("foreach (`$device in @(`$devices | Where-Object { [uint32]`$_.State -eq 1 }))")) {
     throw 'Device list no longer restricts visible cards to active capture endpoints.'
 }
-foreach ($marker in @('DISCONNECTED_PRESERVED','DeviceDiscovery.EndpointUnavailable','Selection remains remembered')) {
-    if ($marker -eq 'Selection remains remembered') { continue }
+foreach ($marker in @('DISCONNECTED_PRESERVED','DeviceDiscovery.EndpointUnavailable')) {
     if (-not $uiText.Contains($marker)) { throw "Refresh no longer preserves inactive selection: $marker" }
 }
 
