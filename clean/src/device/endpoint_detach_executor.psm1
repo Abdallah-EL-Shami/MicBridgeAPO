@@ -15,7 +15,7 @@ function Invoke-MBEndpointDetach {
  $plan=New-MBEndpointDetachPlan -Baseline $Baseline -CompositeBaseline $CompositeBaseline -CurrentFxSnapshot $CurrentFxSnapshot
  $snapshot=[pscustomobject]@{
   RegistryPath=$plan.RegistryPath
-  KeyExists=$true
+  KeyExists=(-not [bool]$plan.CreatedFx)
   Values=@(
    [pscustomobject]@{Name='{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},7';Exists=[bool]$plan.EndpointEffectRestore.Exists;Kind='String';Value=$plan.EndpointEffectRestore.Value},
    [pscustomobject]@{Name='{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},0';Exists=[bool]$plan.AssociationRestore.Exists;Kind='String';Value=$plan.AssociationRestore.Value},
