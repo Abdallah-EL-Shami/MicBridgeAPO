@@ -412,15 +412,8 @@ function Set-DeviceCardSelectionVisual($Card,[bool]$Selected) {
     $Card.Invalidate()
 }
 
-$manifestPath = Join-Path $PSScriptRoot 'install-manifest.json'
-if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
-    throw "MicBridge signed package version manifest is missing: $manifestPath"
-}
-$releaseManifest = Get-Content -LiteralPath $manifestPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
-$appVersion = [string]$releaseManifest.ProductVersion
-if ([string]::IsNullOrWhiteSpace($appVersion)) {
-    throw 'MicBridge signed package manifest does not declare ProductVersion.'
-}
+# Keep the legacy title-bar version marker without a package/manifest dependency.
+$appVersion = '0.1.1-dev'
 
 $form = New-Object Windows.Forms.Form
 $form.Text = ('MicBridge · ' + $appVersion)
