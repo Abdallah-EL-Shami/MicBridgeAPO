@@ -60,7 +60,7 @@ FileEndpointBaselineStore::FileEndpointBaselineStore(std::wstring dir):state_dir
 bool FileEndpointBaselineStore::Load(const std::wstring& id,std::optional<device::EndpointBaseline>* out){
  if(!out)return false;out->reset();std::wstring path;if(!FileFor(id,&path,state_directory_))return false;
  HANDLE h=CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
- if(h==INVALID_HANDLE_VALUE)return GetLastError()==ERROR_FILE_NOT_FOUND;
+ if(h==INVALID_HANDLE_VALUE){const DWORD error=GetLastError();return error==ERROR_FILE_NOT_FOUND||error==ERROR_PATH_NOT_FOUND;}
  LARGE_INTEGER n{};if(!GetFileSizeEx(h,&n)||n.QuadPart<0||n.QuadPart>kMaxBytes){CloseHandle(h);return false;}
  std::vector<BYTE>b(static_cast<size_t>(n.QuadPart));DWORD got=0;BOOL ok=b.empty()||(ReadFile(h,b.data(),static_cast<DWORD>(b.size()),&got,nullptr)&&got==b.size());CloseHandle(h);
  if(!ok)return false;device::EndpointBaseline x;if(!Decode(b,&x))return false;*out=std::move(x);return true;
@@ -71,7 +71,7 @@ bool FileEndpointBaselineStore::SaveIfAbsent(const std::wstring& id,const device
  std::wstring path;if(!FileFor(id,&path,state_directory_))return false;
  std::vector<BYTE>b(kMagic,kMagic+sizeof(kMagic));b.push_back(x.fx_key_existed?1:0);PutValue(b,x.endpoint_effect);PutValue(b,x.association);PutValue(b,x.composite_fx);if(b.size()>kMaxBytes)return false;
  HANDLE h=CreateFileW(path.c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
- if(h==INVALID_HANDLE_VALUE)return GetLastError()==ERROR_FILE_EXISTS;
+ if(h==INVALID_HANDLE_VALUE){const DWORD error=GetLastError();return error==ERROR_FILE_EXISTS||error==ERROR_ALREADY_EXISTS;}
  DWORD written=0;BOOL ok=WriteFile(h,b.data(),static_cast<DWORD>(b.size()),&written,nullptr)&&written==b.size();if(ok)FlushFileBuffers(h);CloseHandle(h);if(!ok)DeleteFileW(path.c_str());return ok;
 }
 }
