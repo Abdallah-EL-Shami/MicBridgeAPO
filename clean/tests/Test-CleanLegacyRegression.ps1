@@ -91,7 +91,7 @@ foreach ($marker in @(
 }
 if (-not $uiText.Contains('MicBridgeClean.exe')) { throw 'The temporarily retained clean Apply backend is missing.' }
 foreach ($marker in @(
-    "$cleanBackend = Join-Path `$PSScriptRoot 'MicBridgeClean.exe'",
+    '$cleanBackend = Join-Path $PSScriptRoot ''MicBridgeClean.exe''',
     '$argumentList = ''attach --endpoint-id "{0}"'' -f $requestedId',
     'Start-Process -FilePath $cleanBackend -Verb RunAs -ArgumentList $argumentList'
 )) {
