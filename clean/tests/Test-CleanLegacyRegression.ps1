@@ -79,17 +79,17 @@ foreach ($marker in $required) {
 # Verify the legacy Apply-button decision tree was retained while the
 # execution backend remains the temporarily approved MicBridgeClean.exe attach path.
 foreach ($marker in @(
-    "function Test-AppliedEndpointBinding",
-    "if ($binding.Success)",
+    'function Test-AppliedEndpointBinding',
+    'if ($binding.Success)',
     "Status='Applied'",
     "if ($presence.State -eq 'Absent')",
-    "READY_TO_APPLY",
-    "BLOCKED_UNCERTAIN",
-    "ApplyButton.State"
+    'READY_TO_APPLY',
+    'BLOCKED_UNCERTAIN',
+    'ApplyButton.State'
 )) {
     if (-not $uiText.Contains($marker)) { throw "Legacy Apply-button state behavior was lost: $marker" }
 }
-if (-not $uiText.Contains("MicBridgeClean.exe")) { throw 'The temporarily retained clean Apply backend is missing.' }
+if (-not $uiText.Contains('MicBridgeClean.exe')) { throw 'The temporarily retained clean Apply backend is missing.' }
 if ($uiText -notmatch '(?is)MicBridgeClean\.exe.{0,500}attach|attach.{0,500}MicBridgeClean\.exe') {
     throw 'The Apply handler no longer dispatches the approved attach backend.'
 }
@@ -99,7 +99,7 @@ if ($uiText.Contains('Get-AuthenticodeSignature') -or $uiText.Contains('expected
 
 # Only active capture endpoints receive visible cards. A selected inactive or
 # disconnected endpoint remains remembered internally and is not silently cleared.
-if (-not $uiText.Contains("foreach (`$device in @(`$devices | Where-Object { [uint32]`$_.State -eq 1 }))")) {
+if ($uiText -notmatch 'foreach\s*\(\$device in @\(\$devices \| Where-Object \{ \[uint32\]\$_.State -eq 1 \}\)\)') {
     throw 'Device list no longer restricts visible cards to active capture endpoints.'
 }
 foreach ($marker in @('DISCONNECTED_PRESERVED','DeviceDiscovery.EndpointUnavailable')) {
