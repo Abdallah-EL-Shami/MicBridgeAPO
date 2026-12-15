@@ -1,0 +1,159 @@
+#include "platform/windows/windows_endpoint_registry.h"
+
+#include <windows.h>
+#include <objbase.h>
+
+#include <limits>
+#include <string>
+#include <vector>
+
+namespace micbridge::platform::windows {
+namespace {
+constexpr wchar_t kCaptureRoot[] =
+    L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\MMDevices\\Audio\\Capture";
+constexpr wchar_t kFxSubkey[] = L"FxProperties";
+
+bool ResolveFxPath(const std::wstring& endpoint_id, std::wstring* path) {
+    if (!path || endpoint_id.size() != 55 ||
+        endpoint_id.compare(0, 7, L"{0.0.1.") != 0 ||
+        endpoint_id[15] != L'}' || endpoint_id[16] != L'.' ||
+        endpoint_id[17] != L'{') return false;
+    GUID id{};
+    if (FAILED(CLSIDFromString(endpoint_id.substr(17).c_str(), &id))) return false;
+    wchar_t guid_text[40]{};
+    if (StringFromGUID2(id, guid_text, 40) == 0) return false;
+    *path = std::wstring(kCaptureRoot) + L"\\" + guid_text + L"\\" + kFxSubkey;
+    return true;
+}
+
+bool OpenFxKey(const std::wstring& endpoint_id, REGSAM access, HKEY* key) {
+    if (!key) return false;
+    *key = nullptr;
+    std::wstring path;
+    return ResolveFxPath(endpoint_id, &path) &&
+        RegOpenKeyExW(HKEY_LOCAL_MACHINE, path.c_str(), 0, access, key) == ERROR_SUCCESS;
+}
+}
+
+bool WindowsEndpointRegistry::FxKeyExists(const std::wstring& endpoint_id, bool* exists) {
+    if (!exists) return false;
+    *exists = false;
+    std::wstring path;
+    if (!ResolveFxPath(endpoint_id, &path)) return false;
+    HKEY key = nullptr;
+    LONG status = RegOpenKeyExW(HKEY_LOCAL_MACHINE, path.c_str(), 0, KEY_READ, &key);
+    if (status == ERROR_FILE_NOT_FOUND || status == ERROR_PATH_NOT_FOUND) return true;
+    if (status != ERROR_SUCCESS) return false;
+    RegCloseKey(key);
+    *exists = true;
+    return true;
+}
+
+bool WindowsEndpointRegistry::ReadValue(const std::wstring& endpoint_id,
+    const std::wstring& value_name, std::optional<device::RegistryValue>* value) {
+    if (!value) return false;
+    value->reset();
+    HKEY key = nullptr;
+    if (!OpenFxKey(endpoint_id, KEY_QUERY_VALUE, &key)) {
+        bool exists = false;
+        return FxKeyExists(endpoint_id, &exists) && !exists;
+    }
+    DWORD type = 0, bytes = 0;
+    LONG status = RegQueryValueExW(key, value_name.c_str(), nullptr, &type, nullptr, &bytes);
+    if (status == ERROR_FILE_NOT_FOUND) { RegCloseKey(key); return true; }
+    if (status != ERROR_SUCCESS || bytes > 1024 * 1024 || bytes % sizeof(wchar_t) != 0) {
+        RegCloseKey(key); return false;
+    }
+    std::vector<wchar_t> buffer(bytes / sizeof(wchar_t) + 2, L'\\0');
+    status = RegQueryValueExW(key, value_name.c_str(), nullptr, &type,
+        reinterpret_cast<BYTE*>(buffer.data()), &bytes);
+    RegCloseKey(key);
+    if (status != ERROR_SUCCESS) return false;
+    device::RegistryValue result;
+    const size_t length = bytes / sizeof(wchar_t);
+    if (type == REG_SZ) {
+        result.kind = device::RegistryValueKind::String;
+        const size_t chars = length && buffer[length - 1] == L'\\0' ? length - 1 : length;
+        result.string_value.assign(buffer.data(), chars);
+    } else if (type == REG_MULTI_SZ) {
+        result.kind = device::RegistryValueKind::MultiString;
+        size_t pos = 0;
+        while (pos < length && buffer[pos] != L'\\0') {
+            size_t start = pos;
+            while (pos < length && buffer[pos] != L'\\0') ++pos;
+            result.multi_string_value.emplace_back(buffer.data() + start, pos - start);
+            if (pos < length) ++pos;
+        }
+    } else return false;
+    *value = std::move(result);
+    return true;
+}
+
+bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
+    const std::wstring& value_name, const device::RegistryValue& value) {
+    HKEY key = nullptr;
+    if (!OpenFxKey(endpoint_id, KEY_SET_VALUE, &key)) {
+        std::wstring path;
+        if (!ResolveFxPath(endpoint_id, &path)) return false;
+        DWORD disposition = 0;
+        if (RegCreateKeyExW(HKEY_LOCAL_MACHINE, path.c_str(), 0, nullptr, 0,
+            KEY_SET_VALUE, nullptr, &key, &disposition) != ERROR_SUCCESS) return false;
+    }
+    LONG status = ERROR_INVALID_DATA;
+    if (value.kind == device::RegistryValueKind::String) {
+        size_t count = value.string_value.size() + 1;
+        if (count <= std::numeric_limits<DWORD>::max() / sizeof(wchar_t))
+            status = RegSetValueExW(key, value_name.c_str(), 0, REG_SZ,
+                reinterpret_cast<const BYTE*>(value.string_value.c_str()),
+                static_cast<DWORD>(count * sizeof(wchar_t)));
+    } else {
+        std::vector<wchar_t> data;
+        for (const auto& item : value.multi_string_value) {
+            data.insert(data.end(), item.begin(), item.end());
+            data.push_back(L'\\0');
+        }
+        data.push_back(L'\\0');
+        if (data.size() == 1) data.push_back(L'\\0');
+        if (data.size() <= std::numeric_limits<DWORD>::max() / sizeof(wchar_t))
+            status = RegSetValueExW(key, value_name.c_str(), 0, REG_MULTI_SZ,
+                reinterpret_cast<const BYTE*>(data.data()),
+                static_cast<DWORD>(data.size() * sizeof(wchar_t)));
+    }
+    RegCloseKey(key);
+    return status == ERROR_SUCCESS;
+}
+
+bool WindowsEndpointRegistry::DeleteValue(const std::wstring& endpoint_id,
+    const std::wstring& value_name) {
+    HKEY key = nullptr;
+    if (!OpenFxKey(endpoint_id, KEY_SET_VALUE, &key)) {
+        bool exists = false;
+        return FxKeyExists(endpoint_id, &exists) && !exists;
+    }
+    LONG status = RegDeleteValueW(key, value_name.c_str());
+    RegCloseKey(key);
+    return status == ERROR_SUCCESS || status == ERROR_FILE_NOT_FOUND;
+}
+
+bool WindowsEndpointRegistry::RemoveFxKeyIfEmpty(const std::wstring& endpoint_id) {
+    std::wstring path;
+    if (!ResolveFxPath(endpoint_id, &path)) return false;
+    HKEY key = nullptr;
+    LONG status = RegOpenKeyExW(HKEY_LOCAL_MACHINE, path.c_str(), 0, KEY_READ, &key);
+    if (status == ERROR_FILE_NOT_FOUND || status == ERROR_PATH_NOT_FOUND) return true;
+    if (status != ERROR_SUCCESS) return false;
+    DWORD subkeys = 0, values = 0;
+    status = RegQueryInfoKeyW(key, nullptr, nullptr, nullptr, &subkeys, nullptr,
+        nullptr, &values, nullptr, nullptr, nullptr, nullptr);
+    RegCloseKey(key);
+    if (status != ERROR_SUCCESS || subkeys || values) return status == ERROR_SUCCESS;
+    const size_t slash = path.find_last_of(L'\\\\');
+    if (slash == std::wstring::npos) return false;
+    HKEY parent = nullptr;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, path.substr(0, slash).c_str(), 0,
+        KEY_WRITE, &parent) != ERROR_SUCCESS) return false;
+    status = RegDeleteKeyW(parent, path.substr(slash + 1).c_str());
+    RegCloseKey(parent);
+    return status == ERROR_SUCCESS || status == ERROR_FILE_NOT_FOUND;
+}
+} // namespace micbridge::platform::windows
