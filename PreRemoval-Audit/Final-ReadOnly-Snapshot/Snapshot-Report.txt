@@ -1,0 +1,25 @@
+﻿2026-12-15 07:51:29  Starting read-only registry snapshot.
+2026-12-15 07:51:29  Output: C:\Users\BODY10\Desktop\MicBridge-Final-ReadOnly-Snapshot-20261215-075129
+2026-12-15 07:51:29  Reading: HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture\{cf9ccd95-754b-4c27-a433-54265883928a}
+2026-12-15 07:51:29  READ_OK: Capture-Device
+2026-12-15 07:51:29  REG EXPORT: Capture-Device - The operation completed successfully.
+2026-12-15 07:51:29  REG_EXPORT_OK: Capture-Device
+2026-12-15 07:51:29  Reading: HKLM\SOFTWARE\Classes\CLSID\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}
+2026-12-15 07:51:29  READ_OK: MicBridge-COM-CLSID
+2026-12-15 07:51:29  REG EXPORT: MicBridge-COM-CLSID - The operation completed successfully.
+2026-12-15 07:51:29  REG_EXPORT_OK: MicBridge-COM-CLSID
+2026-12-15 07:51:29  Reading: HKLM\SOFTWARE\Classes\AudioEngine\AudioProcessingObjects\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}
+2026-12-15 07:51:29  READ_OK: MicBridge-AudioProcessingObjects
+2026-12-15 07:51:29  REG EXPORT: MicBridge-AudioProcessingObjects - The operation completed successfully.
+2026-12-15 07:51:29  REG_EXPORT_OK: MicBridge-AudioProcessingObjects
+2026-12-15 07:51:29  Reading: HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Audio
+2026-12-15 07:51:29  READ_OK: CurrentVersion-Audio
+2026-12-15 07:51:29  REG EXPORT: CurrentVersion-Audio - The operation completed successfully.
+2026-12-15 07:51:29  REG_EXPORT_OK: CurrentVersion-Audio
+2026-12-15 07:51:29  Reading: HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Audio
+2026-12-15 07:51:29  READ_OK: NT-CurrentVersion-Audio
+2026-12-15 07:51:29  REG EXPORT: NT-CurrentVersion-Audio - The operation completed successfully.
+2026-12-15 07:51:29  REG_EXPORT_OK: NT-CurrentVersion-Audio
+2026-12-15 07:51:29  JSON saved: C:\Users\BODY10\Desktop\MicBridge-Final-ReadOnly-Snapshot-20261215-075129\Registry-Final-Snapshot.json
+2026-12-15 07:51:29  Report saved: C:\Users\BODY10\Desktop\MicBridge-Final-ReadOnly-Snapshot-20261215-075129\Snapshot-Report.txt
+2026-12-15 07:51:29  Snapshot completed. No registry changes were made.

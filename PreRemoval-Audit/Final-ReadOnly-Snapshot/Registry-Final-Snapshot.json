@@ -1,0 +1,807 @@
+﻿[
+    {
+        "Name":  "Capture-Device",
+        "Path":  "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\MMDevices\\Audio\\Capture\\{cf9ccd95-754b-4c27-a433-54265883928a}",
+        "Read":  "OK",
+        "Data":  {
+                     "Path":  "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\MMDevices\\Audio\\Capture\\{cf9ccd95-754b-4c27-a433-54265883928a}",
+                     "SDDL":  null,
+                     "ACLError":  "Cannot find path \u0027HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\MMDevices\\Audio\\Capture\\{cf9ccd95-754b-4c27-a433-54265883928a}\u0027 because it does not exist.",
+                     "Values":  [
+                                    {
+                                        "Name":  "DeviceState",
+                                        "Kind":  "DWord",
+                                        "Value":  1,
+                                        "Read":  "OK",
+                                        "Error":  null
+                                    },
+                                    {
+                                        "Name":  "Level:0",
+                                        "Kind":  "QWord",
+                                        "Value":  115,
+                                        "Read":  "OK",
+                                        "Error":  null
+                                    },
+                                    {
+                                        "Name":  "Level:1",
+                                        "Kind":  "QWord",
+                                        "Value":  115,
+                                        "Read":  "OK",
+                                        "Error":  null
+                                    }
+                                ],
+                     "SubKeys":  [
+                                     {
+                                         "Path":  "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\MMDevices\\Audio\\Capture\\{cf9ccd95-754b-4c27-a433-54265883928a}\\FxProperties",
+                                         "SDDL":  null,
+                                         "ACLError":  "Cannot find path \u0027HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\MMDevices\\Audio\\Capture\\{cf9ccd95-754b-4c27-a433-54265883928a}\\FxProperties\u0027 because it does not exist.",
+                                         "Values":  [
+                                                        {
+                                                            "Name":  "{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},5",
+                                                            "Kind":  "DWord",
+                                                            "Value":  0,
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},0",
+                                                            "Kind":  "String",
+                                                            "Value":  "{00000000-0000-0000-0000-000000000000}",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},7",
+                                                            "Kind":  "String",
+                                                            "Value":  "{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},15",
+                                                            "Kind":  "MultiString",
+                                                            "Value":  [
+                                                                          "{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}"
+                                                                      ],
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        }
+                                                    ],
+                                         "SubKeys":  [
+
+                                                     ],
+                                         "Read":  "OK"
+                                     },
+                                     {
+                                         "Path":  "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\MMDevices\\Audio\\Capture\\{cf9ccd95-754b-4c27-a433-54265883928a}\\Properties",
+                                         "SDDL":  null,
+                                         "ACLError":  "Cannot find path \u0027HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\MMDevices\\Audio\\Capture\\{cf9ccd95-754b-4c27-a433-54265883928a}\\Properties\u0027 because it does not exist.",
+                                         "Values":  [
+                                                        {
+                                                            "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},15",
+                                                            "Kind":  "Binary",
+                                                            "Value":  "41-00-54-00-01-00-00-00-EA-07-0B-00-00-00-01-00-01-00-36-00-03-00-C7-03",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},37",
+                                                            "Kind":  "Binary",
+                                                            "Value":  "0B-00-57-72-01-00-00-00-FF-FF-00-00",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{a45c254e-df1c-4efd-8020-67d146a850e0},2",
+                                                            "Kind":  "String",
+                                                            "Value":  "Microphone",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},6",
+                                                            "Kind":  "String",
+                                                            "Value":  "AT2040USB",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},2",
+                                                            "Kind":  "String",
+                                                            "Value":  "{1}.USB\\VID_0909\u0026PID_0058\u0026MI_00\\9\u0026B352806\u00260\u00260000",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{83da6326-97a6-4088-9453-a1923f573b29},3",
+                                                            "Kind":  "String",
+                                                            "Value":  "wdma_usb.inf:ed86ca114a9cb1b5:USBAudio:10.0.19041.3208:USB\\Class_01",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{83da6326-97a6-4088-9453-a1923f573b29},100",
+                                                            "Kind":  "Binary",
+                                                            "Value":  "40-00-57-72-01-00-00-00-9C-F0-FD-DE-A3-69-DD-01",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{8c7ed206-3f8a-4827-b3ab-ae9e1faefc6c},2",
+                                                            "Kind":  "Binary",
+                                                            "Value":  "48-00-54-00-01-00-00-00-B0-B7-53-BE-8B-7D-0E-5E-A0-DE-9C-70-97-22-C1-9A",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{9637b4b9-11ee-4c35-b43c-7b2452c993cc},1",
+                                                            "Kind":  "String",
+                                                            "Value":  "{B1A51FCC-76D2-4552-9CD1-064242897D82}",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{a45c254e-df1c-4efd-8020-67d146a850e0},24",
+                                                            "Kind":  "String",
+                                                            "Value":  "USB",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},1",
+                                                            "Kind":  "Binary",
+                                                            "Value":  "41-00-3A-9D-01-00-00-00-DB-F5-1C-4E-79-16-3B-46-A7-2F-A5-BF-64-C8-6E-BA-B6-5A-CC-AB-63-C2-3B-46-A7-2F-A5-BF-64-C8-6E-BA-F0-75-12-8F-E9-26-64-42-BA-4D-39-FF-F0-1D-94-AA-51-59-57-FC-60-2E-3B-46-A7-2F-A5-BF-64-C8-6E-BA-10-00-00-00-00-00-00-00",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},0",
+                                                            "Kind":  "DWord",
+                                                            "Value":  4,
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},8",
+                                                            "Kind":  "String",
+                                                            "Value":  "{DFF21BE1-F70F-11D0-B917-00A0C9223196}",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{259abffc-50a7-47ce-af08-68c9a7d73366},12",
+                                                            "Kind":  "String",
+                                                            "Value":  "%windir%\\system32\\mmres.dll,-3014",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{840b8171-b0ad-410f-8581-cccc0382cfef},0",
+                                                            "Kind":  "Binary",
+                                                            "Value":  "41-00-00-00-01-00-00-00-01-00-00-00-E0-00-00-00-00-00-01-00-7B-00-32-00-7D-00-2E-00-5C-00-5C-00-3F-00-5C-00-75-00-73-00-62-00-23-00-76-00-69-00-64-00-5F-00-30-00-39-00-30-00-39-00-26-00-70-00-69-00-64-00-5F-00-30-00-30-00-35-00-38-00-26-00-6D-00-69-00-5F-00-30-00-30-00-23-00-39-00-26-00-62-00-33-00-35-00-32-00-38-00-30-00-36-00-26-00-30-00-26-00-30-00-30-00-30-00-30-00-23-00-7B-00-36-00-39-00-39-00-34-00-61-00-64-00-30-00-34-00-2D-00-39-00-33-00-65-00-66-00-2D-00-31-00-31-00-64-00-30-00-2D-00-61-00-33-00-63-00-63-00-2D-00-30-00-30-00-61-00-30-00-63-00-39-00-32-00-32-00-33-00-31-00-39-00-36-00-7D-00-5C-00-67-00-6C-00-6F-00-62-00-61-00-6C-00-2F-00-30-00-30-00-30-00-31-00-30-00-30-00-30-00-32-00-00-00",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},2",
+                                                            "Kind":  "String",
+                                                            "Value":  "{00000000-0000-0000-0000-000000000000}",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},7",
+                                                            "Kind":  "DWord",
+                                                            "Value":  1,
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{a8b865dd-2e3d-4094-ad97-e593a70c75d6},8",
+                                                            "Kind":  "String",
+                                                            "Value":  "USB\\Class_01",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},24",
+                                                            "Kind":  "Binary",
+                                                            "Value":  "0B-00-FD-82-01-00-00-00-00-00-00-00",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},27",
+                                                            "Kind":  "Binary",
+                                                            "Value":  "0B-00-FD-82-01-00-00-00-00-00-00-00",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{9a82a7db-3ebb-41b4-83ba-18b7311718fc},1",
+                                                            "Kind":  "DWord",
+                                                            "Value":  65536,
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{233164c8-1b2c-4c7d-bc68-b671687a2567},1",
+                                                            "Kind":  "String",
+                                                            "Value":  "{2}.\\\\?\\usb#vid_0909\u0026pid_0058\u0026mi_00#9\u0026b352806\u00260\u00260000#{6994ad04-93ef-11d0-a3cc-00a0c9223196}\\global",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{8943b373-388c-4395-b557-bc6dbaffafdb},2",
+                                                            "Kind":  "Binary",
+                                                            "Value":  "0B-00-90-9E-01-00-00-00-FF-FF-00-00",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{fb1de864-e06d-47f4-82a6-8a0aef44493c},2",
+                                                            "Kind":  "Binary",
+                                                            "Value":  "0B-00-8E-C1-01-00-00-00-00-00-00-00",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{5a9125b7-f367-4924-ace2-0803a4a3a471},0",
+                                                            "Kind":  "DWord",
+                                                            "Value":  1610713036,
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{5a9125b7-f367-4924-ace2-0803a4a3a471},2",
+                                                            "Kind":  "DWord",
+                                                            "Value":  1610709036,
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{5a9125b7-f367-4924-ace2-0803a4a3a471},3",
+                                                            "Kind":  "DWord",
+                                                            "Value":  1610612784,
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{5a9125b7-f367-4924-ace2-0803a4a3a471},4",
+                                                            "Kind":  "DWord",
+                                                            "Value":  1610625536,
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{5a9125b7-f367-4924-ace2-0803a4a3a471},5",
+                                                            "Kind":  "DWord",
+                                                            "Value":  1610686976,
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{5a9125b7-f367-4924-ace2-0803a4a3a471},6",
+                                                            "Kind":  "DWord",
+                                                            "Value":  1610621952,
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{5a9125b7-f367-4924-ace2-0803a4a3a471},7",
+                                                            "Kind":  "DWord",
+                                                            "Value":  1610709036,
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{5a9125b7-f367-4924-ace2-0803a4a3a471},8",
+                                                            "Kind":  "DWord",
+                                                            "Value":  1610713036,
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{194ef948-7cdb-403e-9f47-19418f7b24fd},1",
+                                                            "Kind":  "Binary",
+                                                            "Value":  "15-00-F6-A3-01-00-00-00-E8-91-92-75-35-00-00-00",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},0",
+                                                            "Kind":  "DWord",
+                                                            "Value":  1,
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{3f777207-7e55-4a2a-8a26-39e31d49bdc1},0",
+                                                            "Kind":  "Binary",
+                                                            "Value":  "41-00-61-00-01-00-00-00-05-00-00-00-FF-FF-FF-FF-00-00-00-00-00-00-00-00-00-00-00-00-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-20-EA-90-9E-93-B4-D1-4F-A1-A8-7E-13-61-A9-56-CF-02-00-00-00-03-00-00-00",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{3f777207-7e55-4a2a-8a26-39e31d49bdc1},1",
+                                                            "Kind":  "Binary",
+                                                            "Value":  "41-00-63-00-01-00-00-00-05-00-00-00-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-FF-00-00-00-00-00-00-00-00",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{f19f064d-082c-4e27-bc73-6882a1bb8e4c},0",
+                                                            "Kind":  "Binary",
+                                                            "Value":  "41-00-6D-5B-01-00-00-00-FE-FF-01-00-80-BB-00-00-80-32-02-00-03-00-18-00-16-00-18-00-04-00-00-00-01-00-00-00-00-00-10-00-80-00-00-AA-00-38-9B-71",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{a2a3fff4-353f-407c-9d86-1f9dc7d5a606},2",
+                                                            "Kind":  "Binary",
+                                                            "Value":  "41-00-4F-00-01-00-00-00-0A-00-00-00-01-00-00-00-20-EA-90-9E-93-B4-D1-4F-A1-A8-7E-13-61-A9-56-CF-08-00-00-00-E0-01-00-00-E0-01-00-00-E0-01-00-00-E0-01-00-00-E0-01-00-00-FE-FF-01-00-80-BB-00-00-80-32-02-00-03-00-18-00-16-00-18-00-04-00-00-00-01-00-00-00-00-00-10-00-80-00-00-AA-00-38-9B-71-B9-01-00-00-B9-01-00-00-B9-01-00-00-B9-01-00-00-B9-01-00-00-FE-FF-01-00-44-AC-00-00-88-58-01-00-02-00-10-00-16-00-10-00-04-00-00-00-01-00-00-00-00-00-10-00-80-00-00-AA-00-38-9B-71-B9-01-00-00-B9-01-00-00-B9-01-00-00-B9-01-00-00-B9-01-00-00-FE-FF-01-00-44-AC-00-00-CC-04-02-00-03-00-18-00-16-00-18-00-04-00-00-00-01-00-00-00-00-00-10-00-80-00-00-AA-00-38-9B-71-E0-01-00-00-E0-01-00-00-E0-01-00-00-E0-01-00-00-E0-01-00-00-FE-FF-01-00-80-BB-00-00-00-77-01-00-02-00-10-00-16-00-10-00-04-00-00-00-01-00-00-00-00-00-10-00-80-00-00-AA-00-38-9B-71-72-03-00-00-72-03-00-00-72-03-00-00-72-03-00-00-72-03-00-00-FE-FF-01-00-88-58-01-00-10-B1-02-00-02-00-10-00-16-00-10-00-04-00-00-00-01-00-00-00-00-00-10-00-80-00-00-AA-00-38-9B-71-72-03-00-00-72-03-00-00-72-03-00-00-72-03-00-00-72-03-00-00-FE-FF-01-00-88-58-01-00-98-09-04-00-03-00-18-00-16-00-18-00-04-00-00-00-01-00-00-00-00-00-10-00-80-00-00-AA-00-38-9B-71-C0-03-00-00-C0-03-00-00-C0-03-00-00-C0-03-00-00-C0-03-00-00-FE-FF-01-00-00-77-01-00-00-EE-02-00-02-00-10-00-16-00-10-00-04-00-00-00-01-00-00-00-00-00-10-00-80-00-00-AA-00-38-9B-71-C0-03-00-00-C0-03-00-00-C0-03-00-00-C0-03-00-00-C0-03-00-00-FE-FF-01-00-00-77-01-00-00-65-04-00-03-00-18-00-16-00-18-00-04-00-00-00-01-00-00-00-00-00-10-00-80-00-00-AA-00-38-9B-71",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{74e4357a-7959-47a4-a8b2-feb2ffd48427},2",
+                                                            "Kind":  "Binary",
+                                                            "Value":  "41-00-3A-9D-01-00-00-00-0A-00-04-00-44-AC-00-00-80-BB-00-00-88-58-01-00-00-77-01-00-01-00-20-18-01-00-04-00-01-00-34-00-7C-88-FF-FF-20-EA-90-9E-93-B4-D1-4F-A1-A8-7E-13-61-A9-56-CF-00-00-00-08-00-10-00-18",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{e4870e26-3cc5-4cd2-ba46-ca0a9a70ed04},1",
+                                                            "Kind":  "Binary",
+                                                            "Value":  "41-00-1D-C0-01-00-00-00-A0-86-01-00-00-00-00-00",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},3",
+                                                            "Kind":  "DWord",
+                                                            "Value":  0,
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},4",
+                                                            "Kind":  "DWord",
+                                                            "Value":  0,
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{24dbb0fc-9311-4b3d-9cf0-18ff155639d4},1",
+                                                            "Kind":  "Binary",
+                                                            "Value":  "0B-00-00-00-01-00-00-00-00-00-00-00",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{24dbb0fc-9311-4b3d-9cf0-18ff155639d4},2",
+                                                            "Kind":  "Binary",
+                                                            "Value":  "0B-00-00-00-01-00-00-00-00-00-00-00",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},33",
+                                                            "Kind":  "DWord",
+                                                            "Value":  0,
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},32",
+                                                            "Kind":  "DWord",
+                                                            "Value":  0,
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},31",
+                                                            "Kind":  "DWord",
+                                                            "Value":  0,
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},8",
+                                                            "Kind":  "DWord",
+                                                            "Value":  0,
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},9",
+                                                            "Kind":  "DWord",
+                                                            "Value":  0,
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},35",
+                                                            "Kind":  "DWord",
+                                                            "Value":  0,
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},34",
+                                                            "Kind":  "DWord",
+                                                            "Value":  0,
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{9855c4cd-df8c-449c-a181-8191b68bd06c},1",
+                                                            "Kind":  "Binary",
+                                                            "Value":  "0B-00-C3-CD-01-00-00-00-00-00-00-00",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{3d6e1656-2e50-4c4c-8d85-d0acae3c6c68},3",
+                                                            "Kind":  "Binary",
+                                                            "Value":  "41-00-01-00-01-00-00-00-FE-FF-01-00-80-BB-00-00-00-EE-02-00-04-00-20-00-16-00-20-00-04-00-00-00-03-00-00-00-00-00-10-00-80-00-00-AA-00-38-9B-71",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{e4870e26-3cc5-4cd2-ba46-ca0a9a70ed04},0",
+                                                            "Kind":  "Binary",
+                                                            "Value":  "41-00-01-00-01-00-00-00-FE-FF-01-00-80-BB-00-00-00-EE-02-00-04-00-20-00-16-00-20-00-04-00-00-00-03-00-00-00-00-00-10-00-80-00-00-AA-00-38-9B-71",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{624f56de-fd24-473e-814a-de40aacaed16},3",
+                                                            "Kind":  "Binary",
+                                                            "Value":  "41-00-63-00-01-00-00-00-FE-FF-01-00-80-BB-00-00-00-EE-02-00-04-00-20-00-16-00-20-00-04-00-00-00-03-00-00-00-00-00-10-00-80-00-00-AA-00-38-9B-71",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{3d6e1656-2e50-4c4c-8d85-d0acae3c6c68},5",
+                                                            "Kind":  "Binary",
+                                                            "Value":  "41-00-C2-EB-01-00-00-00-03-00-01-00-80-3E-00-00-00-FA-00-00-04-00-20-00-00-00",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{33b83365-ab41-4b3b-8f32-ab8d96168070},5",
+                                                            "Kind":  "Binary",
+                                                            "Value":  "41-00-C2-EB-01-00-00-00-03-00-01-00-80-3E-00-00-00-FA-00-00-04-00-20-00-00-00",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{3d6e1656-2e50-4c4c-8d85-d0acae3c6c68},9",
+                                                            "Kind":  "Binary",
+                                                            "Value":  "41-00-C3-EB-01-00-00-00-03-00-01-00-80-3E-00-00-00-FA-00-00-04-00-20-00-00-00",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{33b83365-ab41-4b3b-8f32-ab8d96168070},9",
+                                                            "Kind":  "Binary",
+                                                            "Value":  "41-00-C2-EB-01-00-00-00-03-00-01-00-80-3E-00-00-00-FA-00-00-04-00-20-00-00-00",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{3d6e1656-2e50-4c4c-8d85-d0acae3c6c68},10",
+                                                            "Kind":  "Binary",
+                                                            "Value":  "41-00-C2-EB-01-00-00-00-03-00-01-00-80-3E-00-00-00-FA-00-00-04-00-20-00-00-00",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{33b83365-ab41-4b3b-8f32-ab8d96168070},10",
+                                                            "Kind":  "Binary",
+                                                            "Value":  "41-00-C3-EB-01-00-00-00-03-00-01-00-80-3E-00-00-00-FA-00-00-04-00-20-00-00-00",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{9c119480-ddc2-4954-a150-5bd240d454ad},1",
+                                                            "Kind":  "String",
+                                                            "Value":  "\\\\?\\SWD#MMDEVAPI#{0.0.1.00000000}.{cf9ccd95-754b-4c27-a433-54265883928a}#{2eef81be-33fa-4800-9670-1cd474972c3f}",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "{9c119480-ddc2-4954-a150-5bd240d454ad},2",
+                                                            "Kind":  "String",
+                                                            "Value":  "SWD\\MMDEVAPI\\{0.0.1.00000000}.{cf9ccd95-754b-4c27-a433-54265883928a}",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        }
+                                                    ],
+                                         "SubKeys":  [
+
+                                                     ],
+                                         "Read":  "OK"
+                                     }
+                                 ],
+                     "Read":  "OK"
+                 },
+        "Error":  null
+    },
+    {
+        "Name":  "MicBridge-COM-CLSID",
+        "Path":  "SOFTWARE\\Classes\\CLSID\\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}",
+        "Read":  "OK",
+        "Data":  {
+                     "Path":  "HKLM\\SOFTWARE\\Classes\\CLSID\\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}",
+                     "SDDL":  null,
+                     "ACLError":  "Cannot find path \u0027HKEY_LOCAL_MACHINE\\SOFTWARE\\Classes\\CLSID\\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}\u0027 because it does not exist.",
+                     "Values":  [
+                                    {
+                                        "Name":  "",
+                                        "Kind":  "String",
+                                        "Value":  "MicBridge APO",
+                                        "Read":  "OK",
+                                        "Error":  null
+                                    }
+                                ],
+                     "SubKeys":  [
+                                     {
+                                         "Path":  "HKLM\\SOFTWARE\\Classes\\CLSID\\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}\\InprocServer32",
+                                         "SDDL":  null,
+                                         "ACLError":  "Cannot find path \u0027HKEY_LOCAL_MACHINE\\SOFTWARE\\Classes\\CLSID\\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}\\InprocServer32\u0027 because it does not exist.",
+                                         "Values":  [
+                                                        {
+                                                            "Name":  "",
+                                                            "Kind":  "String",
+                                                            "Value":  "C:\\Program Files\\MicBridgeAPO\\MicBridgeAPO.dll",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        },
+                                                        {
+                                                            "Name":  "ThreadingModel",
+                                                            "Kind":  "String",
+                                                            "Value":  "Both",
+                                                            "Read":  "OK",
+                                                            "Error":  null
+                                                        }
+                                                    ],
+                                         "SubKeys":  [
+
+                                                     ],
+                                         "Read":  "OK"
+                                     }
+                                 ],
+                     "Read":  "OK"
+                 },
+        "Error":  null
+    },
+    {
+        "Name":  "MicBridge-AudioProcessingObjects",
+        "Path":  "SOFTWARE\\Classes\\AudioEngine\\AudioProcessingObjects\\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}",
+        "Read":  "OK",
+        "Data":  {
+                     "Path":  "HKLM\\SOFTWARE\\Classes\\AudioEngine\\AudioProcessingObjects\\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}",
+                     "SDDL":  null,
+                     "ACLError":  "Cannot find path \u0027HKEY_LOCAL_MACHINE\\SOFTWARE\\Classes\\AudioEngine\\AudioProcessingObjects\\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}\u0027 because it does not exist.",
+                     "Values":  [
+                                    {
+                                        "Name":  "FriendlyName",
+                                        "Kind":  "String",
+                                        "Value":  "MicBridge APO",
+                                        "Read":  "OK",
+                                        "Error":  null
+                                    },
+                                    {
+                                        "Name":  "Copyright",
+                                        "Kind":  "String",
+                                        "Value":  "MicBridge APO",
+                                        "Read":  "OK",
+                                        "Error":  null
+                                    },
+                                    {
+                                        "Name":  "MajorVersion",
+                                        "Kind":  "DWord",
+                                        "Value":  1,
+                                        "Read":  "OK",
+                                        "Error":  null
+                                    },
+                                    {
+                                        "Name":  "MinInputConnections",
+                                        "Kind":  "DWord",
+                                        "Value":  1,
+                                        "Read":  "OK",
+                                        "Error":  null
+                                    },
+                                    {
+                                        "Name":  "MaxInputConnections",
+                                        "Kind":  "DWord",
+                                        "Value":  1,
+                                        "Read":  "OK",
+                                        "Error":  null
+                                    },
+                                    {
+                                        "Name":  "MinOutputConnections",
+                                        "Kind":  "DWord",
+                                        "Value":  1,
+                                        "Read":  "OK",
+                                        "Error":  null
+                                    },
+                                    {
+                                        "Name":  "MaxOutputConnections",
+                                        "Kind":  "DWord",
+                                        "Value":  1,
+                                        "Read":  "OK",
+                                        "Error":  null
+                                    },
+                                    {
+                                        "Name":  "NumAPOInterfaces",
+                                        "Kind":  "DWord",
+                                        "Value":  1,
+                                        "Read":  "OK",
+                                        "Error":  null
+                                    },
+                                    {
+                                        "Name":  "MinorVersion",
+                                        "Kind":  "DWord",
+                                        "Value":  0,
+                                        "Read":  "OK",
+                                        "Error":  null
+                                    },
+                                    {
+                                        "Name":  "Flags",
+                                        "Kind":  "DWord",
+                                        "Value":  15,
+                                        "Read":  "OK",
+                                        "Error":  null
+                                    },
+                                    {
+                                        "Name":  "MaxInstances",
+                                        "Kind":  "DWord",
+                                        "Value":  -1,
+                                        "Read":  "OK",
+                                        "Error":  null
+                                    },
+                                    {
+                                        "Name":  "APOInterface0",
+                                        "Kind":  "String",
+                                        "Value":  "{FD7F2B29-24D0-4B5C-B177-592C39F9CA10}",
+                                        "Read":  "OK",
+                                        "Error":  null
+                                    }
+                                ],
+                     "SubKeys":  [
+
+                                 ],
+                     "Read":  "OK"
+                 },
+        "Error":  null
+    },
+    {
+        "Name":  "CurrentVersion-Audio",
+        "Path":  "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Audio",
+        "Read":  "OK",
+        "Data":  {
+                     "Path":  "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Audio",
+                     "SDDL":  null,
+                     "ACLError":  "Cannot find path \u0027HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Audio\u0027 because it does not exist.",
+                     "Values":  [
+                                    {
+                                        "Name":  "DisableSpatialOnComboEndpoints",
+                                        "Kind":  "DWord",
+                                        "Value":  0,
+                                        "Read":  "OK",
+                                        "Error":  null
+                                    },
+                                    {
+                                        "Name":  "EnableCaptureMonitor",
+                                        "Kind":  "DWord",
+                                        "Value":  1,
+                                        "Read":  "OK",
+                                        "Error":  null
+                                    },
+                                    {
+                                        "Name":  "EnableLogonHIDControls",
+                                        "Kind":  "DWord",
+                                        "Value":  1,
+                                        "Read":  "OK",
+                                        "Error":  null
+                                    },
+                                    {
+                                        "Name":  "VolumeAccelThreshold",
+                                        "Kind":  "DWord",
+                                        "Value":  6,
+                                        "Read":  "OK",
+                                        "Error":  null
+                                    },
+                                    {
+                                        "Name":  "VolumeDownTransitionTime",
+                                        "Kind":  "DWord",
+                                        "Value":  2000,
+                                        "Read":  "OK",
+                                        "Error":  null
+                                    },
+                                    {
+                                        "Name":  "VolumeRepeatWindow",
+                                        "Kind":  "DWord",
+                                        "Value":  300,
+                                        "Read":  "OK",
+                                        "Error":  null
+                                    },
+                                    {
+                                        "Name":  "VolumeUpTransitionTime",
+                                        "Kind":  "DWord",
+                                        "Value":  0,
+                                        "Read":  "OK",
+                                        "Error":  null
+                                    },
+                                    {
+                                        "Name":  "DisableProtectedAudioDG",
+                                        "Kind":  "DWord",
+                                        "Value":  1,
+                                        "Read":  "OK",
+                                        "Error":  null
+                                    }
+                                ],
+                     "SubKeys":  [
+                                     {
+                                         "Path":  "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Audio\\Containers",
+                                         "SDDL":  null,
+                                         "ACLError":  "Cannot find path \u0027HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Audio\\Containers\u0027 because it does not exist.",
+                                         "Values":  [
+
+                                                    ],
+                                         "SubKeys":  [
+                                                         {
+                                                             "Path":  "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Audio\\Containers\\{5E4737DB-A108-456F-A976-CE8F5735A6D7}",
+                                                             "SDDL":  null,
+                                                             "ACLError":  "Cannot find path \u0027HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Audio\\Containers\\{5E4737DB-A108-456F-A976-CE8F5735A6D7}\u0027 because it does not exist.",
+                                                             "Values":  [
+                                                                            {
+                                                                                "Name":  "{51BF8464-CA09-4EAB-9A81-305957240C74},0",
+                                                                                "Kind":  "String",
+                                                                                "Value":  "{D65D42B4-E225-4A93-B7A4-72F2786B4FCD}",
+                                                                                "Read":  "OK",
+                                                                                "Error":  null
+                                                                            },
+                                                                            {
+                                                                                "Name":  "{51BF8464-CA09-4EAB-9A81-305957240C74},1",
+                                                                                "Kind":  "String",
+                                                                                "Value":  "{C5B6E376-979F-4175-92E1-1F0C2D8BAF7D}",
+                                                                                "Read":  "OK",
+                                                                                "Error":  null
+                                                                            }
+                                                                        ],
+                                                             "SubKeys":  [
+
+                                                                         ],
+                                                             "Read":  "OK"
+                                                         }
+                                                     ],
+                                         "Read":  "OK"
+                                     }
+                                 ],
+                     "Read":  "OK"
+                 },
+        "Error":  null
+    },
+    {
+        "Name":  "NT-CurrentVersion-Audio",
+        "Path":  "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Audio",
+        "Read":  "OK",
+        "Data":  {
+                     "Path":  "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Audio",
+                     "SDDL":  null,
+                     "ACLError":  "Cannot find path \u0027HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Audio\u0027 because it does not exist.",
+                     "Values":  [
+
+                                ],
+                     "SubKeys":  [
+
+                                 ],
+                     "Read":  "OK"
+                 },
+        "Error":  null
+    }
+]
