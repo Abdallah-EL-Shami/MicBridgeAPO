@@ -1,0 +1,199 @@
+#include "device/endpoint_binding_manager.h"
+
+#include <algorithm>
+
+namespace micbridge::device {
+namespace {
+
+bool EqualOrdinalIgnoreCase(const std::wstring& left,
+                            const std::wstring& right) {
+    if (left.size() != right.size()) return false;
+    for (size_t i = 0; i < left.size(); ++i) {
+        wchar_t a = left[i], b = right[i];
+        if (a >= L'a' && a <= L'z') a = static_cast<wchar_t>(a - (L'a' - L'A'));
+        if (b >= L'a' && b <= L'z') b = static_cast<wchar_t>(b - (L'a' - L'A'));
+        if (a != b) return false;
+    }
+    return true;
+}
+
+bool ContainsClsid(const std::vector<std::wstring>& values) {
+    return std::any_of(values.begin(), values.end(), [](const std::wstring& value) {
+        return EqualOrdinalIgnoreCase(value, kMicBridgeClsid);
+    });
+}
+
+std::vector<std::wstring> WithoutMicBridge(
+    const std::vector<std::wstring>& values) {
+    std::vector<std::wstring> result;
+    result.reserve(values.size());
+    for (const auto& value : values) {
+        if (!EqualOrdinalIgnoreCase(value, kMicBridgeClsid)) result.push_back(value);
+    }
+    return result;
+}
+
+bool ReadBaseline(IEndpointRegistry& registry,
+                  const std::wstring& device_id,
+                  EndpointBaseline* baseline) {
+    if (!baseline) return false;
+    if (!registry.FxKeyExists(device_id, &baseline->fx_key_existed)) return false;
+    return registry.ReadValue(device_id, kFxEndpointEffectValue,
+                              &baseline->endpoint_effect) &&
+           registry.ReadValue(device_id, kFxAssociationValue,
+                              &baseline->association) &&
+           registry.ReadValue(device_id, kCompositeFxValue,
+                              &baseline->composite_fx);
+}
+
+bool ValidateBaselineTypes(const EndpointBaseline& baseline) {
+    if (baseline.endpoint_effect &&
+        baseline.endpoint_effect->kind != RegistryValueKind::String) return false;
+    if (baseline.association &&
+        baseline.association->kind != RegistryValueKind::String) return false;
+    if (baseline.composite_fx &&
+        baseline.composite_fx->kind != RegistryValueKind::MultiString) return false;
+    return true;
+}
+
+bool ReadLiveComposite(IEndpointRegistry& registry,
+                       const std::wstring& device_id,
+                       const EndpointBaseline& baseline,
+                       std::vector<std::wstring>* values) {
+    if (!values) return false;
+    std::optional<RegistryValue> live;
+    if (!registry.ReadValue(device_id, kCompositeFxValue, &live)) return false;
+    if (live) {
+        if (live->kind != RegistryValueKind::MultiString) return false;
+        *values = live->multi_string_value;
+        return true;
+    }
+    if (baseline.composite_fx) {
+        *values = baseline.composite_fx->multi_string_value;
+    } else if (baseline.endpoint_effect &&
+               !EqualOrdinalIgnoreCase(baseline.endpoint_effect->string_value,
+                                       kMicBridgeClsid)) {
+        values->assign(1, baseline.endpoint_effect->string_value);
+    } else {
+        values->clear();
+    }
+    return true;
+}
+
+} // namespace
+
+EndpointBindingManager::EndpointBindingManager(
+    IEndpointRegistry& registry,
+    IEndpointBaselineStore& baselines) noexcept
+    : registry_(registry), baselines_(baselines) {}
+
+BindingResult EndpointBindingManager::Attach(const std::wstring& device_id) {
+    if (device_id.empty()) return BindingResult::InvalidArgument;
+
+    std::optional<EndpointBaseline> saved;
+    if (!baselines_.Load(device_id, &saved)) return BindingResult::BaselineFailure;
+
+    if (!saved) {
+        EndpointBaseline captured;
+        if (!ReadBaseline(registry_, device_id, &captured))
+            return BindingResult::RegistryFailure;
+        if (!ValidateBaselineTypes(captured))
+            return BindingResult::UnexpectedRegistryType;
+        if (!baselines_.SaveIfAbsent(device_id, captured))
+            return BindingResult::BaselineFailure;
+        // Re-read so a concurrent first attach cannot cause us to use a stale
+        // in-memory baseline if the store reports an already-existing record.
+        if (!baselines_.Load(device_id, &saved) || !saved)
+            return BindingResult::BaselineFailure;
+    }
+    if (!ValidateBaselineTypes(*saved))
+        return BindingResult::UnexpectedRegistryType;
+
+    const std::wstring association_value =
+        saved->association ? saved->association->string_value : kKsNodeTypeAny;
+    RegistryValue association;
+    association.kind = RegistryValueKind::String;
+    association.string_value = association_value;
+
+    std::vector<std::wstring> composite;
+    if (!ReadLiveComposite(registry_, device_id, *saved, &composite))
+        return BindingResult::UnexpectedRegistryType;
+    composite = WithoutMicBridge(composite);
+    composite.emplace_back(kMicBridgeClsid);
+
+    if (!registry_.WriteValue(device_id, kFxAssociationValue, association))
+        return BindingResult::RegistryFailure;
+
+    RegistryValue composite_value;
+    composite_value.kind = RegistryValueKind::MultiString;
+    composite_value.multi_string_value = std::move(composite);
+    if (!registry_.WriteValue(device_id, kCompositeFxValue, composite_value))
+        return BindingResult::RegistryFailure;
+
+    return BindingResult::Success;
+}
+
+BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
+    if (device_id.empty()) return BindingResult::InvalidArgument;
+
+    std::optional<EndpointBaseline> saved;
+    if (!baselines_.Load(device_id, &saved) || !saved)
+        return BindingResult::BaselineFailure;
+    if (!ValidateBaselineTypes(*saved))
+        return BindingResult::UnexpectedRegistryType;
+
+    std::optional<RegistryValue> current_association;
+    if (!registry_.ReadValue(device_id, kFxAssociationValue,
+                             &current_association))
+        return BindingResult::RegistryFailure;
+
+    const std::wstring installed_association =
+        saved->association ? saved->association->string_value : kKsNodeTypeAny;
+    if (current_association &&
+        current_association->kind == RegistryValueKind::String &&
+        EqualOrdinalIgnoreCase(current_association->string_value,
+                               installed_association)) {
+        if (saved->association) {
+            if (!registry_.WriteValue(device_id, kFxAssociationValue,
+                                      *saved->association))
+                return BindingResult::RegistryFailure;
+        } else if (!registry_.DeleteValue(device_id, kFxAssociationValue)) {
+            return BindingResult::RegistryFailure;
+        }
+    }
+
+    std::vector<std::wstring> current_composite;
+    if (!ReadLiveComposite(registry_, device_id, *saved, &current_composite))
+        return BindingResult::UnexpectedRegistryType;
+
+    const bool original_had_micbridge = saved->composite_fx &&
+        ContainsClsid(saved->composite_fx->multi_string_value);
+    current_composite = WithoutMicBridge(current_composite);
+    if (original_had_micbridge)
+        current_composite.emplace_back(kMicBridgeClsid);
+
+    if (saved->composite_fx) {
+        RegistryValue restored;
+        restored.kind = RegistryValueKind::MultiString;
+        restored.multi_string_value = std::move(current_composite);
+        if (!registry_.WriteValue(device_id, kCompositeFxValue, restored))
+            return BindingResult::RegistryFailure;
+    } else if (current_composite.empty()) {
+        if (!registry_.DeleteValue(device_id, kCompositeFxValue))
+            return BindingResult::RegistryFailure;
+    } else {
+        RegistryValue retained;
+        retained.kind = RegistryValueKind::MultiString;
+        retained.multi_string_value = std::move(current_composite);
+        if (!registry_.WriteValue(device_id, kCompositeFxValue, retained))
+            return BindingResult::RegistryFailure;
+    }
+
+    if (!saved->fx_key_existed &&
+        !registry_.RemoveFxKeyIfEmpty(device_id))
+        return BindingResult::RegistryFailure;
+
+    return BindingResult::Success;
+}
+
+} // namespace micbridge::device
