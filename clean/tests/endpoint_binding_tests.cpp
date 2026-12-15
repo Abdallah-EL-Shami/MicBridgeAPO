@@ -1,0 +1,176 @@
+#include "device/endpoint_binding_manager.h"
+
+#include <cstdio>
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+
+using namespace micbridge::device;
+
+namespace {
+class FakeRegistry final : public IEndpointRegistry {
+public:
+    bool fx_key_exists = false;
+    std::map<std::wstring, RegistryValue> values;
+    bool key_removed = false;
+
+    bool FxKeyExists(const std::wstring&, bool* exists) override {
+        if (!exists) return false;
+        *exists = fx_key_exists;
+        return true;
+    }
+    bool ReadValue(const std::wstring&, const std::wstring& name,
+                   std::optional<RegistryValue>* value) override {
+        if (!value) return false;
+        auto it = values.find(name);
+        if (it == values.end()) value->reset();
+        else *value = it->second;
+        return true;
+    }
+    bool WriteValue(const std::wstring&, const std::wstring& name,
+                    const RegistryValue& value) override {
+        values[name] = value;
+        fx_key_exists = true;
+        return true;
+    }
+    bool DeleteValue(const std::wstring&, const std::wstring& name) override {
+        values.erase(name);
+        return true;
+    }
+    bool RemoveFxKeyIfEmpty(const std::wstring&) override {
+        if (values.empty()) {
+            fx_key_exists = false;
+            key_removed = true;
+        }
+        return true;
+    }
+};
+
+class FakeBaselineStore final : public IEndpointBaselineStore {
+public:
+    std::map<std::wstring, EndpointBaseline> records;
+    bool Load(const std::wstring& id,
+              std::optional<EndpointBaseline>* baseline) override {
+        if (!baseline) return false;
+        auto it = records.find(id);
+        if (it == records.end()) baseline->reset();
+        else *baseline = it->second;
+        return true;
+    }
+    bool SaveIfAbsent(const std::wstring& id,
+                      const EndpointBaseline& baseline) override {
+        records.emplace(id, baseline);
+        return true;
+    }
+};
+
+RegistryValue StringValue(const std::wstring& value) {
+    RegistryValue result;
+    result.kind = RegistryValueKind::String;
+    result.string_value = value;
+    return result;
+}
+RegistryValue MultiValue(std::vector<std::wstring> values) {
+    RegistryValue result;
+    result.kind = RegistryValueKind::MultiString;
+    result.multi_string_value = std::move(values);
+    return result;
+}
+
+int failures = 0;
+#define CHECK(x) do { if (!(x)) { ++failures; std::printf("FAIL line %d: %s\n", __LINE__, #x); } } while (0)
+
+void TestAttachPreservesVendorEntriesAndTypes() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    registry.fx_key_exists = true;
+    registry.values[kFxAssociationValue] = StringValue(L"{VENDOR-ASSOCIATION}");
+    registry.values[kFxEndpointEffectValue] = StringValue(L"{VENDOR-LEGACY}");
+    registry.values[kCompositeFxValue] =
+        MultiValue({L"{VENDOR-A}", L"{VENDOR-B}"});
+
+    EndpointBindingManager manager(registry, baselines);
+    CHECK(manager.Attach(L"{DEVICE-1}") == BindingResult::Success);
+    CHECK(registry.values[kFxAssociationValue].kind == RegistryValueKind::String);
+    CHECK(registry.values[kFxAssociationValue].string_value == L"{VENDOR-ASSOCIATION}");
+    const auto& chain = registry.values[kCompositeFxValue].multi_string_value;
+    CHECK(chain.size() == 3);
+    CHECK(chain[0] == L"{VENDOR-A}" && chain[1] == L"{VENDOR-B}");
+    CHECK(chain[2] == kMicBridgeClsid);
+    CHECK(baselines.records.size() == 1);
+    CHECK(baselines.records[L"{DEVICE-1}"].endpoint_effect.has_value());
+}
+
+void TestRepeatedAttachDoesNotDuplicateMicBridgeOrReplaceBaseline() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    registry.values[kCompositeFxValue] = MultiValue({L"{VENDOR-A}"});
+    EndpointBindingManager manager(registry, baselines);
+
+    CHECK(manager.Attach(L"{DEVICE-2}") == BindingResult::Success);
+    registry.values[kCompositeFxValue].multi_string_value.insert(
+        registry.values[kCompositeFxValue].multi_string_value.begin(),
+        L"{VENDOR-ADDED-LATER}");
+    CHECK(manager.Attach(L"{DEVICE-2}") == BindingResult::Success);
+
+    const auto& chain = registry.values[kCompositeFxValue].multi_string_value;
+    CHECK(chain.size() == 3);
+    CHECK(chain[0] == L"{VENDOR-ADDED-LATER}");
+    CHECK(chain[1] == L"{VENDOR-A}");
+    CHECK(chain[2] == kMicBridgeClsid);
+    CHECK(baselines.records.size() == 1);
+    CHECK(baselines.records[L"{DEVICE-2}"].composite_fx->multi_string_value.size() == 1);
+}
+
+void TestDetachRestoresAssociationAndPreservesLaterVendorEntry() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    registry.fx_key_exists = true;
+    registry.values[kFxAssociationValue] = StringValue(L"{ORIGINAL-ASSOCIATION}");
+    registry.values[kCompositeFxValue] = MultiValue({L"{VENDOR-A}"});
+
+    EndpointBindingManager manager(registry, baselines);
+    CHECK(manager.Attach(L"{DEVICE-3}") == BindingResult::Success);
+    registry.values[kCompositeFxValue].multi_string_value.insert(
+        registry.values[kCompositeFxValue].multi_string_value.begin(),
+        L"{VENDOR-ADDED-LATER}");
+    CHECK(manager.Detach(L"{DEVICE-3}") == BindingResult::Success);
+
+    CHECK(registry.values[kFxAssociationValue].string_value == L"{ORIGINAL-ASSOCIATION}");
+    const auto& chain = registry.values[kCompositeFxValue].multi_string_value;
+    CHECK(chain.size() == 2);
+    CHECK(chain[0] == L"{VENDOR-ADDED-LATER}" && chain[1] == L"{VENDOR-A}");
+}
+
+void TestDetachRemovesOnlyMicBridgeAndEmptyCreatedKey() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    EndpointBindingManager manager(registry, baselines);
+    CHECK(manager.Attach(L"{DEVICE-4}") == BindingResult::Success);
+    CHECK(registry.fx_key_exists);
+    CHECK(manager.Detach(L"{DEVICE-4}") == BindingResult::Success);
+    CHECK(registry.values.empty());
+    CHECK(registry.key_removed);
+}
+
+void TestMalformedCompositeTypeIsRejected() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    registry.values[kCompositeFxValue] = StringValue(L"not-a-multi-string");
+    EndpointBindingManager manager(registry, baselines);
+    CHECK(manager.Attach(L"{DEVICE-5}") == BindingResult::UnexpectedRegistryType);
+    CHECK(baselines.records.empty());
+}
+} // namespace
+
+int main() {
+    TestAttachPreservesVendorEntriesAndTypes();
+    TestRepeatedAttachDoesNotDuplicateMicBridgeOrReplaceBaseline();
+    TestDetachRestoresAssociationAndPreservesLaterVendorEntry();
+    TestDetachRemovesOnlyMicBridgeAndEmptyCreatedKey();
+    TestMalformedCompositeTypeIsRejected();
+    std::printf("endpoint_binding_tests: %s (%d failures)\n",
+                failures == 0 ? "PASS" : "FAIL", failures);
+    return failures == 0 ? 0 : 1;
+}
