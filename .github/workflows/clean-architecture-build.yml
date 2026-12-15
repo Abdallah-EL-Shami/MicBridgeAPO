@@ -24,6 +24,10 @@ jobs:
         shell: powershell
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File clean/tests/Test-CleanLegacyRegression.ps1
+      - name: Run ported APO detach and recovery journal regression tests
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File clean/tests/Test-CleanEndpointDetach.ps1
       - name: Configure clean project
         run: cmake -S clean -B build-clean -A x64 -DMICBRIDGE_BUILD_TESTS=ON
       - name: Build clean project
