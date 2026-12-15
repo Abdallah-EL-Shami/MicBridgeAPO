@@ -1,0 +1,111 @@
+﻿
+=====================================================================================
+1. REGISTRY ACCESS
+=====================================================================================
+
+=====================================================================================
+2. PARENT AND CHILD ACL
+=====================================================================================
+Parent: SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture
+Child:  SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture\{cf9ccd95-754b-4c27-a433-54265883928a}
+
+Parent Owner: S-1-5-18
+Child Owner: S-1-5-32-544
+Parent Group: S-1-5-18
+Child Group: S-1-5-18
+
+Parent ControlFlags: DiscretionaryAclPresent, DiscretionaryAclAutoInherited, SelfRelative
+Child ControlFlags: DiscretionaryAclPresent, DiscretionaryAclAutoInherited, SelfRelative
+Parent DaclAutoInherited: False
+Child DaclAutoInherited: False
+Parent DaclProtected: False
+Child DaclProtected: False
+
+Parent ACE count: 13
+Child ACE count: 14
+
+=====================================================================================
+3. PARENT ACE DETAILS
+=====================================================================================
+Index=0 | Type=AccessAllowed | SID=S-1-5-80-2676549577-1911656217-2625096541-4178041876-1366760775 | Mask=0x0003001F | OI=False | CI=False | NP=False | IO=False | ID=True | Flags=Inherited
+Index=1 | Type=AccessAllowed | SID=S-1-5-80-2676549577-1911656217-2625096541-4178041876-1366760775 | Mask=0xE0010000 | OI=False | CI=True | NP=False | IO=True | ID=True | Flags=ContainerInherit, InheritOnly, Inherited
+Index=2 | Type=AccessAllowed | SID=S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464 | Mask=0x000F003F | OI=False | CI=False | NP=False | IO=False | ID=True | Flags=Inherited
+Index=3 | Type=AccessAllowed | SID=S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464 | Mask=0x10000000 | OI=False | CI=True | NP=False | IO=True | ID=True | Flags=ContainerInherit, InheritOnly, Inherited
+Index=4 | Type=AccessAllowed | SID=S-1-5-80-1580948945-3239616721-2529237571-3761093093-1214243633 | Mask=0x0003001F | OI=False | CI=False | NP=False | IO=False | ID=True | Flags=Inherited
+Index=5 | Type=AccessAllowed | SID=S-1-5-80-1580948945-3239616721-2529237571-3761093093-1214243633 | Mask=0xE0010000 | OI=False | CI=True | NP=False | IO=True | ID=True | Flags=ContainerInherit, InheritOnly, Inherited
+Index=6 | Type=AccessAllowed | SID=S-1-5-32-544 | Mask=0x0002001B | OI=False | CI=True | NP=False | IO=False | ID=True | Flags=ContainerInherit, Inherited
+Index=7 | Type=AccessAllowed | SID=S-1-5-32-545 | Mask=0x00020019 | OI=False | CI=False | NP=False | IO=False | ID=True | Flags=Inherited
+Index=8 | Type=AccessAllowed | SID=S-1-5-32-545 | Mask=0xA0000000 | OI=False | CI=True | NP=False | IO=True | ID=True | Flags=ContainerInherit, InheritOnly, Inherited
+Index=9 | Type=AccessAllowed | SID=S-1-15-2-1 | Mask=0x00020019 | OI=False | CI=False | NP=False | IO=False | ID=True | Flags=Inherited
+Index=10 | Type=AccessAllowed | SID=S-1-15-2-1 | Mask=0x80000000 | OI=False | CI=True | NP=False | IO=True | ID=True | Flags=ContainerInherit, InheritOnly, Inherited
+Index=11 | Type=AccessAllowed | SID=S-1-15-3-1024-1692970155-4054893335-185714091-3362601943-3526593181-1159816984-2199008581-497492991 | Mask=0x00020019 | OI=False | CI=False | NP=False | IO=False | ID=True | Flags=Inherited
+Index=12 | Type=AccessAllowed | SID=S-1-15-3-1024-1692970155-4054893335-185714091-3362601943-3526593181-1159816984-2199008581-497492991 | Mask=0x80000000 | OI=False | CI=True | NP=False | IO=True | ID=True | Flags=ContainerInherit, InheritOnly, Inherited
+
+=====================================================================================
+4. CHILD ACE DETAILS
+=====================================================================================
+Index=0 | Type=AccessAllowed | SID=S-1-5-32-544 | Mask=0x000F003F | OI=False | CI=True | NP=False | IO=False | ID=False | Flags=ContainerInherit
+Index=1 | Type=AccessAllowed | SID=S-1-5-80-2676549577-1911656217-2625096541-4178041876-1366760775 | Mask=0x0003003F | OI=False | CI=False | NP=False | IO=False | ID=True | Flags=Inherited
+Index=2 | Type=AccessAllowed | SID=S-1-5-80-2676549577-1911656217-2625096541-4178041876-1366760775 | Mask=0xE0010000 | OI=False | CI=True | NP=False | IO=True | ID=True | Flags=ContainerInherit, InheritOnly, Inherited
+Index=3 | Type=AccessAllowed | SID=S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464 | Mask=0x000F003F | OI=False | CI=False | NP=False | IO=False | ID=True | Flags=Inherited
+Index=4 | Type=AccessAllowed | SID=S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464 | Mask=0x10000000 | OI=False | CI=True | NP=False | IO=True | ID=True | Flags=ContainerInherit, InheritOnly, Inherited
+Index=5 | Type=AccessAllowed | SID=S-1-5-80-1580948945-3239616721-2529237571-3761093093-1214243633 | Mask=0x0003003F | OI=False | CI=False | NP=False | IO=False | ID=True | Flags=Inherited
+Index=6 | Type=AccessAllowed | SID=S-1-5-80-1580948945-3239616721-2529237571-3761093093-1214243633 | Mask=0xE0010000 | OI=False | CI=True | NP=False | IO=True | ID=True | Flags=ContainerInherit, InheritOnly, Inherited
+Index=7 | Type=AccessAllowed | SID=S-1-5-32-544 | Mask=0x0002001B | OI=False | CI=True | NP=False | IO=False | ID=True | Flags=ContainerInherit, Inherited
+Index=8 | Type=AccessAllowed | SID=S-1-5-32-545 | Mask=0x00020039 | OI=False | CI=False | NP=False | IO=False | ID=True | Flags=Inherited
+Index=9 | Type=AccessAllowed | SID=S-1-5-32-545 | Mask=0xA0000000 | OI=False | CI=True | NP=False | IO=True | ID=True | Flags=ContainerInherit, InheritOnly, Inherited
+Index=10 | Type=AccessAllowed | SID=S-1-15-2-1 | Mask=0x00020019 | OI=False | CI=False | NP=False | IO=False | ID=True | Flags=Inherited
+Index=11 | Type=AccessAllowed | SID=S-1-15-2-1 | Mask=0x80000000 | OI=False | CI=True | NP=False | IO=True | ID=True | Flags=ContainerInherit, InheritOnly, Inherited
+Index=12 | Type=AccessAllowed | SID=S-1-15-3-1024-1692970155-4054893335-185714091-3362601943-3526593181-1159816984-2199008581-497492991 | Mask=0x00020019 | OI=False | CI=False | NP=False | IO=False | ID=True | Flags=Inherited
+Index=13 | Type=AccessAllowed | SID=S-1-15-3-1024-1692970155-4054893335-185714091-3362601943-3526593181-1159816984-2199008581-497492991 | Mask=0x80000000 | OI=False | CI=True | NP=False | IO=True | ID=True | Flags=ContainerInherit, InheritOnly, Inherited
+
+=====================================================================================
+5. ADMINISTRATORS ACE COMPARISON
+=====================================================================================
+Parent Administrators ACEs:
+Index=6 | Mask=0x0002001B | OI=False | CI=True | NP=False | IO=False | ID=True
+
+Child Administrators ACEs:
+Index=0 | Mask=0x000F003F | OI=False | CI=True | NP=False | IO=False | ID=False
+Index=7 | Mask=0x0002001B | OI=False | CI=True | NP=False | IO=False | ID=True
+
+=====================================================================================
+6. PARENT INHERITANCE CANDIDATES
+=====================================================================================
+Parent ACEs with OI or CI: 7
+ParentIndex=1 | Type=AccessAllowed | SID=S-1-5-80-2676549577-1911656217-2625096541-4178041876-1366760775 | Mask=0xE0010000 | OI=False | CI=True | NP=False | IO=True | ID=True
+ParentIndex=3 | Type=AccessAllowed | SID=S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464 | Mask=0x10000000 | OI=False | CI=True | NP=False | IO=True | ID=True
+ParentIndex=5 | Type=AccessAllowed | SID=S-1-5-80-1580948945-3239616721-2529237571-3761093093-1214243633 | Mask=0xE0010000 | OI=False | CI=True | NP=False | IO=True | ID=True
+ParentIndex=6 | Type=AccessAllowed | SID=S-1-5-32-544 | Mask=0x0002001B | OI=False | CI=True | NP=False | IO=False | ID=True
+ParentIndex=8 | Type=AccessAllowed | SID=S-1-5-32-545 | Mask=0xA0000000 | OI=False | CI=True | NP=False | IO=True | ID=True
+ParentIndex=10 | Type=AccessAllowed | SID=S-1-15-2-1 | Mask=0x80000000 | OI=False | CI=True | NP=False | IO=True | ID=True
+ParentIndex=12 | Type=AccessAllowed | SID=S-1-15-3-1024-1692970155-4054893335-185714091-3362601943-3526593181-1159816984-2199008581-497492991 | Mask=0x80000000 | OI=False | CI=True | NP=False | IO=True | ID=True
+
+=====================================================================================
+7. INHERITED CHILD ACE CORRELATION
+=====================================================================================
+ChildIndex=1 | SID=S-1-5-80-2676549577-1911656217-2625096541-4178041876-1366760775 | Mask=0x0003003F | ParentMatchingACECount=0 | ParentIndexes=
+ChildIndex=2 | SID=S-1-5-80-2676549577-1911656217-2625096541-4178041876-1366760775 | Mask=0xE0010000 | ParentMatchingACECount=1 | ParentIndexes=1
+ChildIndex=3 | SID=S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464 | Mask=0x000F003F | ParentMatchingACECount=1 | ParentIndexes=2
+ChildIndex=4 | SID=S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464 | Mask=0x10000000 | ParentMatchingACECount=1 | ParentIndexes=3
+ChildIndex=5 | SID=S-1-5-80-1580948945-3239616721-2529237571-3761093093-1214243633 | Mask=0x0003003F | ParentMatchingACECount=0 | ParentIndexes=
+ChildIndex=6 | SID=S-1-5-80-1580948945-3239616721-2529237571-3761093093-1214243633 | Mask=0xE0010000 | ParentMatchingACECount=1 | ParentIndexes=5
+ChildIndex=7 | SID=S-1-5-32-544 | Mask=0x0002001B | ParentMatchingACECount=1 | ParentIndexes=6
+ChildIndex=8 | SID=S-1-5-32-545 | Mask=0x00020039 | ParentMatchingACECount=0 | ParentIndexes=
+ChildIndex=9 | SID=S-1-5-32-545 | Mask=0xA0000000 | ParentMatchingACECount=1 | ParentIndexes=8
+ChildIndex=10 | SID=S-1-15-2-1 | Mask=0x00020019 | ParentMatchingACECount=1 | ParentIndexes=9
+ChildIndex=11 | SID=S-1-15-2-1 | Mask=0x80000000 | ParentMatchingACECount=1 | ParentIndexes=10
+ChildIndex=12 | SID=S-1-15-3-1024-1692970155-4054893335-185714091-3362601943-3526593181-1159816984-2199008581-497492991 | Mask=0x00020019 | ParentMatchingACECount=1 | ParentIndexes=11
+ChildIndex=13 | SID=S-1-15-3-1024-1692970155-4054893335-185714091-3362601943-3526593181-1159816984-2199008581-497492991 | Mask=0x80000000 | ParentMatchingACECount=1 | ParentIndexes=12
+
+=====================================================================================
+8. SUMMARY
+=====================================================================================
+Parent ACE count: 13
+Child ACE count: 14
+Parent Admin ACE count: 1
+Child Admin ACE count: 2
+Child inherited ACE count: 13
+Parent inheritance candidates: 7
+
+READ ONLY: No registry or ACL modifications were made.
