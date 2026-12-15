@@ -16,11 +16,30 @@ constexpr wchar_t kCaptureRoot[] =
     L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\MMDevices\\Audio\\Capture";
 constexpr wchar_t kFxSubkey[] = L"FxProperties";
 
+bool IsHexDigit(wchar_t value) {
+    return (value >= L'0' && value <= L'9') ||
+           (value >= L'a' && value <= L'f') ||
+           (value >= L'A' && value <= L'F');
+}
+
 bool ResolveFxPath(const std::wstring& endpoint_id, std::wstring* path) {
+    // Match the exact canonical form accepted by the legacy device manager:
+    // {0.0.1.XXXXXXXX}.{XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX}
     if (!path || endpoint_id.size() != 55 ||
         endpoint_id.compare(0, 7, L"{0.0.1.") != 0 ||
         endpoint_id[15] != L'}' || endpoint_id[16] != L'.' ||
         endpoint_id[17] != L'{') return false;
+    for (size_t i = 7; i < 15; ++i)
+        if (!IsHexDigit(endpoint_id[i])) return false;
+    for (size_t i = 18; i < endpoint_id.size(); ++i) {
+        if (i == 26 || i == 31 || i == 36 || i == 41) {
+            if (endpoint_id[i] != L'-') return false;
+        } else if (i == 54) {
+            if (endpoint_id[i] != L'}') return false;
+        } else if (!IsHexDigit(endpoint_id[i])) {
+            return false;
+        }
+    }
     GUID id{};
     if (FAILED(CLSIDFromString(endpoint_id.substr(17).c_str(), &id))) return false;
     wchar_t guid_text[40]{};
