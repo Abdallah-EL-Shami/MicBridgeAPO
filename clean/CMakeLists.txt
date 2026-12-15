@@ -53,8 +53,8 @@ if(MICBRIDGE_BUILD_TESTS)
 
     add_executable(micbridge_device_selection_state_tests tests/device_selection_state_tests.cpp)
     target_include_directories(micbridge_device_selection_state_tests PRIVATE src)
-    target_link_libraries(micbridge_device_selection_model_tests PRIVATE micbridge_core)
-    add_test(NAME micbridge_device_selection_model_tests COMMAND micbridge_device_selection_model_tests)
+    target_link_libraries(micbridge_device_selection_state_tests PRIVATE micbridge_core)
+    add_test(NAME micbridge_device_selection_state_tests COMMAND micbridge_device_selection_state_tests)
 
     if(WIN32)
         add_executable(micbridge_windows_audio_format_smoke
