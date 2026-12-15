@@ -1,0 +1,580 @@
+========== 1. PACKAGE DIRECTORY DETAILS ==========
+
+
+Package      : 4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9
+Exists       : True
+FileCount    : 35
+TotalSizeMB  : 1.41
+Created      : 2026-12-04 10:23:20 AM
+LastModified : 2026-12-04 10:23:21 AM
+
+
+
+
+Manifest: C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\install-manifest.json
+{"SchemaVersion":1,"ProductId":"MicBridgeAPO","ProductVersion":"2.1.0-rc19","InstallTransactionId":"4b464849-abcb-45fd-8172-097cab380e44","Files":[{"RelativePath":"Inspect-ApoEndpoint.ps1","Sha256":"CD5DDD7D3F96610F5FA561E231162AED3BB490DCCAD2F54E122CBC8A0B384A10"},{"RelativePath":"INSTALL-TRUST-AR.md","Sha256":"71BD9DB4369E85C78D79A88C81FAD9DC8AB6CB4EF24A2C7FD9468CEC638EC4E1"},{"RelativePath":"install.bat","Sha256":"7F3ED29701731F7E02D56B93EFA56B458A93521D47E34965E313A9FBD44B812A"},{"RelativePath":"install.ps1","Sha256":"59B3C7689D42FAB0C2256D3AEFF437A846830417DEE35AEF01A01ABEB1F1586D"},{"RelativePath":"MicBridge.ini","Sha256":"2868F4CD6AD6D9994D69DB86F9E9F3CD4AE92384A628509BB00844B75DD5282A"},{"RelativePath":"MicBridgeAPO-Release.cer","Sha256":"CF4104CA62A9A1384DE546B41B82E5C336462764AEA30488815922105EF7D369"},{"RelativePath":"MicBridgeAPO.dll","Sha256":"81AC95F9E86265A226ACA0994DF0AEFEA916B41F3E45E92A7AAA84DC31E82B3E"},{"RelativePath":"MicBridgeDeviceManager.bat","Sha256":"714F08BFD5A98EAD1D5C4AB8B84B60D9586EC7A238C2D54FC5D7A580CBA79AC3"},{"RelativePath":"MicBridgeDeviceManager.ps1","Sha256":"DBF180FF0DACABF5658A30CFBC218E4A98A169AC12F45CAA2CB6601BC8E55052"},{"RelativePath":"MicBridgeUI.bat","Sha256":"91B678AB890E3D1D920181A687D92056799DBE124A5A536C16B111B40EF41210"},{"RelativePath":"MicBridgeUI.ps1","Sha256":"1E0F105F9F4FC9234D549F604444C4FA451C3BB2EFA4D42D4E56104C156B0B0F"},{"RelativePath":"README.md","Sha256":"CD78A260E7A36D8E75D691C1873A353F1ED9DF8FB7872A35BC9D13C1081E1C89"},{"RelativePath":"setup-ui.bat","Sha256":"2FBE50E0BC016209AA1BDAEF655C66DEFAD61562290BEB12E98642F773CEDA06"},{"RelativePath":"Test-ApoRuntime.ps1","Sha256":"3F05DFE35588EBAF7D2F1C655242F203AA5147FC2979EB9FBC6FBDD5C9815EA3"},{"RelativePath":"tools/Inspect-MBLegacyInstallation.ps1","Sha256":"62F345F532AF9F488B101A23AD5A271BFADAA03BAF799F349F6DCF3AB2909BE3"},{"RelativePath":"tools/MicBridge.ComRegistrationRollback.psm1","Sha256":"9923AA2AC08DD28EB0E09665B743B193481884C5A7D7BDFAC5F8A9D35894039C"},{"RelativePath":"tools/MicBridge.EndpointRegistryRollback.psm1","Sha256":"8DD2BBCAC1416F516857EB3BAC29E5884072A0C49DC66790889B82D046DF51CE"},{"RelativePath":"tools/MicBridge.FullInstallRollbackExecutor.psm1","Sha256":"344954D67C213D9785224577F07E8D017DD6B1A172EA53DEF8C17E3752E14109"},{"RelativePath":"tools/MicBridge.InstallerFileLifecycle.psm1","Sha256":"BEA0C3E1C835678D5BECBF6E2355D0E05F310BD2D6168F87150679EE42DA183C"},{"RelativePath":"tools/MicBridge.InstallFileExecutor.psm1","Sha256":"F77A635ABFEC09ED9D42318F6D5C27AE912C1EFA0FA5D1F0A41E4017384EB5F1"},{"RelativePath":"tools/MicBridge.InstallFileRollback.psm1","Sha256":"2DD556E0351A376CF83EF6DE7F565BE16B7A1C1C261ADE7ED8358C05F70C80C7"},{"RelativePath":"tools/MicBridge.InstallMetadataRollback.psm1","Sha256":"1F109AEF202D95DCF3EA6C3E55AF0B191FF106914B42001F207BF264E8476550"},{"RelativePath":"tools/MicBridge.InstallPackageFileLease.psm1","Sha256":"8AC699D17787B71EF2D366DE38426F9E7C0FA641618913A1D872952DBC969F73"},{"RelativePath":"tools/MicBridge.InstallProvenanceManifest.psm1","Sha256":"A061E9B9E221F94D7B0FDCFFA3486EB7E81301F535B6AEA103B57703A37FF7CA"},{"RelativePath":"tools/MicBridge.InstallRollbackActions.psm1","Sha256":"87F00F7F7157B7E6F95C2CEBB0313E136F562CEBB2E50BBA42B223B6E64D17F3"},{"RelativePath":"tools/MicBridge.InstallRollbackValidation.psm1","Sha256":"1C6A7FA97E80CF7D0C5AFC97B4B5698C6EADAA07ECB36B92F5F440EDEC116EC6"},{"RelativePath":"tools/MicBridge.InstallTransactionReceipt.psm1","Sha256":"03085F09CC46F357ACE679B7BBF42215820D1139FD46DF2B79ACD060FC8727A5"},{"RelativePath":"tools/MicBridge.LegacyInstallAudit.psm1","Sha256":"07B0799F363FFD377D591E43F2F298930144618C18AF3126CE1E27584F94BA26"},{"RelativePath":"tools/MicBridge.MetadataExecutor.psm1","Sha256":"E3416DB3E4660258496B1C379B4C8B224FC73C2B9B1A91C7E2CE2DAEBB1B991C"},{"RelativePath":"tools/MicBridge.RecoveryJournal.psm1","Sha256":"982B814A735348B08B52C84D03A944D818EF77E2B23557D6CCFDF4F7E32A8426"},{"RelativePath":"tools/MicBridge.RegistryAclRollback.psm1","Sha256":"5138B1AC51669F55C3D11A2F82D63439FCC6909808D743608BFE15142586E34B"},{"RelativePath":"uninstall.bat","Sha256":"BBFCE868FCD67F0223E8BCDBC8A99FC6C1BFDD05D8ACDDD59E50357B74CF0FE1"},{"RelativePath":"uninstall.ps1","Sha256":"00BE1EC91295C09135DE9A9995E95A34AF8B4042526D2F13527DF297EDF47C73"}],"ComRegistrations":[]}
+
+
+Package      : cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587
+Exists       : True
+FileCount    : 35
+TotalSizeMB  : 1.4
+Created      : 2026-12-04 9:17:01 AM
+LastModified : 2026-12-04 9:17:01 AM
+
+
+
+
+Manifest: C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\install-manifest.json
+{"SchemaVersion":1,"ProductId":"MicBridgeAPO","ProductVersion":"2.1.0-rc18","InstallTransactionId":"cbddd815-ae54-4dd8-93c6-5beb37bd2e7f","Files":[{"RelativePath":"Inspect-ApoEndpoint.ps1","Sha256":"CD5DDD7D3F96610F5FA561E231162AED3BB490DCCAD2F54E122CBC8A0B384A10"},{"RelativePath":"INSTALL-TRUST-AR.md","Sha256":"71BD9DB4369E85C78D79A88C81FAD9DC8AB6CB4EF24A2C7FD9468CEC638EC4E1"},{"RelativePath":"install.bat","Sha256":"7F3ED29701731F7E02D56B93EFA56B458A93521D47E34965E313A9FBD44B812A"},{"RelativePath":"install.ps1","Sha256":"A4A8F84F3B01F6673188E91573BC4B5DA4D677BF0292A67B55C9D6537FEF5581"},{"RelativePath":"MicBridge.ini","Sha256":"2868F4CD6AD6D9994D69DB86F9E9F3CD4AE92384A628509BB00844B75DD5282A"},{"RelativePath":"MicBridgeAPO-Release.cer","Sha256":"CF4104CA62A9A1384DE546B41B82E5C336462764AEA30488815922105EF7D369"},{"RelativePath":"MicBridgeAPO.dll","Sha256":"C4F3AD60E9A8982B58F0578E34E1D0AAB87AF1DD418F30E51B18E4D0BBBFA0FD"},{"RelativePath":"MicBridgeDeviceManager.bat","Sha256":"714F08BFD5A98EAD1D5C4AB8B84B60D9586EC7A238C2D54FC5D7A580CBA79AC3"},{"RelativePath":"MicBridgeDeviceManager.ps1","Sha256":"F266976C619A40C4D9F4F05B9F62FE2122315D6315155E6E5FC425CD93207E40"},{"RelativePath":"MicBridgeUI.bat","Sha256":"91B678AB890E3D1D920181A687D92056799DBE124A5A536C16B111B40EF41210"},{"RelativePath":"MicBridgeUI.ps1","Sha256":"8034ADAE11ADEB023631610E1F26362B6249802007707B11DB3F473A2C5B3A62"},{"RelativePath":"README.md","Sha256":"CD78A260E7A36D8E75D691C1873A353F1ED9DF8FB7872A35BC9D13C1081E1C89"},{"RelativePath":"setup-ui.bat","Sha256":"2FBE50E0BC016209AA1BDAEF655C66DEFAD61562290BEB12E98642F773CEDA06"},{"RelativePath":"Test-ApoRuntime.ps1","Sha256":"3F05DFE35588EBAF7D2F1C655242F203AA5147FC2979EB9FBC6FBDD5C9815EA3"},{"RelativePath":"tools/Inspect-MBLegacyInstallation.ps1","Sha256":"62F345F532AF9F488B101A23AD5A271BFADAA03BAF799F349F6DCF3AB2909BE3"},{"RelativePath":"tools/MicBridge.ComRegistrationRollback.psm1","Sha256":"9923AA2AC08DD28EB0E09665B743B193481884C5A7D7BDFAC5F8A9D35894039C"},{"RelativePath":"tools/MicBridge.EndpointRegistryRollback.psm1","Sha256":"8DD2BBCAC1416F516857EB3BAC29E5884072A0C49DC66790889B82D046DF51CE"},{"RelativePath":"tools/MicBridge.FullInstallRollbackExecutor.psm1","Sha256":"344954D67C213D9785224577F07E8D017DD6B1A172EA53DEF8C17E3752E14109"},{"RelativePath":"tools/MicBridge.InstallerFileLifecycle.psm1","Sha256":"BEA0C3E1C835678D5BECBF6E2355D0E05F310BD2D6168F87150679EE42DA183C"},{"RelativePath":"tools/MicBridge.InstallFileExecutor.psm1","Sha256":"F77A635ABFEC09ED9D42318F6D5C27AE912C1EFA0FA5D1F0A41E4017384EB5F1"},{"RelativePath":"tools/MicBridge.InstallFileRollback.psm1","Sha256":"2DD556E0351A376CF83EF6DE7F565BE16B7A1C1C261ADE7ED8358C05F70C80C7"},{"RelativePath":"tools/MicBridge.InstallMetadataRollback.psm1","Sha256":"1F109AEF202D95DCF3EA6C3E55AF0B191FF106914B42001F207BF264E8476550"},{"RelativePath":"tools/MicBridge.InstallPackageFileLease.psm1","Sha256":"8AC699D17787B71EF2D366DE38426F9E7C0FA641618913A1D872952DBC969F73"},{"RelativePath":"tools/MicBridge.InstallProvenanceManifest.psm1","Sha256":"A061E9B9E221F94D7B0FDCFFA3486EB7E81301F535B6AEA103B57703A37FF7CA"},{"RelativePath":"tools/MicBridge.InstallRollbackActions.psm1","Sha256":"87F00F7F7157B7E6F95C2CEBB0313E136F562CEBB2E50BBA42B223B6E64D17F3"},{"RelativePath":"tools/MicBridge.InstallRollbackValidation.psm1","Sha256":"1C6A7FA97E80CF7D0C5AFC97B4B5698C6EADAA07ECB36B92F5F440EDEC116EC6"},{"RelativePath":"tools/MicBridge.InstallTransactionReceipt.psm1","Sha256":"03085F09CC46F357ACE679B7BBF42215820D1139FD46DF2B79ACD060FC8727A5"},{"RelativePath":"tools/MicBridge.LegacyInstallAudit.psm1","Sha256":"07B0799F363FFD377D591E43F2F298930144618C18AF3126CE1E27584F94BA26"},{"RelativePath":"tools/MicBridge.MetadataExecutor.psm1","Sha256":"E3416DB3E4660258496B1C379B4C8B224FC73C2B9B1A91C7E2CE2DAEBB1B991C"},{"RelativePath":"tools/MicBridge.RecoveryJournal.psm1","Sha256":"982B814A735348B08B52C84D03A944D818EF77E2B23557D6CCFDF4F7E32A8426"},{"RelativePath":"tools/MicBridge.RegistryAclRollback.psm1","Sha256":"5138B1AC51669F55C3D11A2F82D63439FCC6909808D743608BFE15142586E34B"},{"RelativePath":"uninstall.bat","Sha256":"BBFCE868FCD67F0223E8BCDBC8A99FC6C1BFDD05D8ACDDD59E50357B74CF0FE1"},{"RelativePath":"uninstall.ps1","Sha256":"00BE1EC91295C09135DE9A9995E95A34AF8B4042526D2F13527DF297EDF47C73"}],"ComRegistrations":[]}
+
+========== 2. ROOT VS PACKAGE HASH COMPARISON ==========
+
+
+File          : MicBridgeAPO.dll
+Package       : 4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9
+Comparison    : DIFFERENT
+RootSHA256    : DB1979D8A99B56BA3EF26CE6BCAFAECD60C82C12758456827FA77D93A00B9FB2
+PackageSHA256 : 81AC95F9E86265A226ACA0994DF0AEFEA916B41F3E45E92A7AAA84DC31E82B3E
+
+
+
+
+
+File          : MicBridgeAPO.dll
+Package       : cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587
+Comparison    : DIFFERENT
+RootSHA256    : DB1979D8A99B56BA3EF26CE6BCAFAECD60C82C12758456827FA77D93A00B9FB2
+PackageSHA256 : C4F3AD60E9A8982B58F0578E34E1D0AAB87AF1DD418F30E51B18E4D0BBBFA0FD
+
+
+
+
+
+File          : MicBridge.ini
+Package       : 4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9
+Comparison    : IDENTICAL
+RootSHA256    : 2868F4CD6AD6D9994D69DB86F9E9F3CD4AE92384A628509BB00844B75DD5282A
+PackageSHA256 : 2868F4CD6AD6D9994D69DB86F9E9F3CD4AE92384A628509BB00844B75DD5282A
+
+
+
+
+
+File          : MicBridge.ini
+Package       : cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587
+Comparison    : IDENTICAL
+RootSHA256    : 2868F4CD6AD6D9994D69DB86F9E9F3CD4AE92384A628509BB00844B75DD5282A
+PackageSHA256 : 2868F4CD6AD6D9994D69DB86F9E9F3CD4AE92384A628509BB00844B75DD5282A
+
+
+
+
+
+File          : install.ps1
+Package       : 4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9
+Comparison    : DIFFERENT
+RootSHA256    : 878AB0AADFCE6E34D555DA5814D1EDD86CE8B9D34739121B4D214E237F8DA8E1
+PackageSHA256 : 59B3C7689D42FAB0C2256D3AEFF437A846830417DEE35AEF01A01ABEB1F1586D
+
+
+
+
+
+File          : install.ps1
+Package       : cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587
+Comparison    : DIFFERENT
+RootSHA256    : 878AB0AADFCE6E34D555DA5814D1EDD86CE8B9D34739121B4D214E237F8DA8E1
+PackageSHA256 : A4A8F84F3B01F6673188E91573BC4B5DA4D677BF0292A67B55C9D6537FEF5581
+
+
+
+
+
+File          : MicBridgeDeviceManager.ps1
+Package       : 4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9
+Comparison    : DIFFERENT
+RootSHA256    : F266976C619A40C4D9F4F05B9F62FE2122315D6315155E6E5FC425CD93207E40
+PackageSHA256 : DBF180FF0DACABF5658A30CFBC218E4A98A169AC12F45CAA2CB6601BC8E55052
+
+
+
+
+
+File          : MicBridgeDeviceManager.ps1
+Package       : cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587
+Comparison    : IDENTICAL
+RootSHA256    : F266976C619A40C4D9F4F05B9F62FE2122315D6315155E6E5FC425CD93207E40
+PackageSHA256 : F266976C619A40C4D9F4F05B9F62FE2122315D6315155E6E5FC425CD93207E40
+
+
+
+
+
+File          : MicBridgeUI.ps1
+Package       : 4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9
+Comparison    : DIFFERENT
+RootSHA256    : 55D660354B4316EF8884741237860674960B78E4A4D3ADE62EB2D9EE9A9D7E3D
+PackageSHA256 : 1E0F105F9F4FC9234D549F604444C4FA451C3BB2EFA4D42D4E56104C156B0B0F
+
+
+
+
+
+File          : MicBridgeUI.ps1
+Package       : cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587
+Comparison    : DIFFERENT
+RootSHA256    : 55D660354B4316EF8884741237860674960B78E4A4D3ADE62EB2D9EE9A9D7E3D
+PackageSHA256 : 8034ADAE11ADEB023631610E1F26362B6249802007707B11DB3F473A2C5B3A62
+
+
+
+
+
+File          : Inspect-ApoEndpoint.ps1
+Package       : 4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9
+Comparison    : IDENTICAL
+RootSHA256    : CD5DDD7D3F96610F5FA561E231162AED3BB490DCCAD2F54E122CBC8A0B384A10
+PackageSHA256 : CD5DDD7D3F96610F5FA561E231162AED3BB490DCCAD2F54E122CBC8A0B384A10
+
+
+
+
+
+File          : Inspect-ApoEndpoint.ps1
+Package       : cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587
+Comparison    : IDENTICAL
+RootSHA256    : CD5DDD7D3F96610F5FA561E231162AED3BB490DCCAD2F54E122CBC8A0B384A10
+PackageSHA256 : CD5DDD7D3F96610F5FA561E231162AED3BB490DCCAD2F54E122CBC8A0B384A10
+
+
+
+
+
+File          : Test-ApoRuntime.ps1
+Package       : 4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9
+Comparison    : IDENTICAL
+RootSHA256    : 3F05DFE35588EBAF7D2F1C655242F203AA5147FC2979EB9FBC6FBDD5C9815EA3
+PackageSHA256 : 3F05DFE35588EBAF7D2F1C655242F203AA5147FC2979EB9FBC6FBDD5C9815EA3
+
+
+
+
+
+File          : Test-ApoRuntime.ps1
+Package       : cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587
+Comparison    : IDENTICAL
+RootSHA256    : 3F05DFE35588EBAF7D2F1C655242F203AA5147FC2979EB9FBC6FBDD5C9815EA3
+PackageSHA256 : 3F05DFE35588EBAF7D2F1C655242F203AA5147FC2979EB9FBC6FBDD5C9815EA3
+
+
+
+
+
+File          : install-manifest.json
+Package       : 4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9
+Comparison    : DIFFERENT
+RootSHA256    : C2DA485CCDC0A928259E9ACE9AD8B99982303831615ECA9F52AE21512E45E8D3
+PackageSHA256 : A71ECB2EEFB151B5E6C54DF402E8D5BDD11C319B27B0E37255D3DC486A35988E
+
+
+
+
+
+File          : install-manifest.json
+Package       : cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587
+Comparison    : DIFFERENT
+RootSHA256    : C2DA485CCDC0A928259E9ACE9AD8B99982303831615ECA9F52AE21512E45E8D3
+PackageSHA256 : A94BC96A9226816C65BC294E6C8427A10288015A6F49B26549D729D9920DB714
+
+
+
+
+
+File          : MicBridge.ComRegistrationRollback.psm1
+Package       : 4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9
+Comparison    : MISSING
+RootSHA256    : MISSING
+PackageSHA256 : MISSING
+
+
+
+
+
+File          : MicBridge.ComRegistrationRollback.psm1
+Package       : cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587
+Comparison    : MISSING
+RootSHA256    : MISSING
+PackageSHA256 : MISSING
+
+
+
+
+
+File          : MicBridge.EndpointRegistryRollback.psm1
+Package       : 4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9
+Comparison    : MISSING
+RootSHA256    : MISSING
+PackageSHA256 : MISSING
+
+
+
+
+
+File          : MicBridge.EndpointRegistryRollback.psm1
+Package       : cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587
+Comparison    : MISSING
+RootSHA256    : MISSING
+PackageSHA256 : MISSING
+
+
+
+
+========== 3. PROGRAMDATA FULL CONTENTS ==========
+
+--- C:\ProgramData\MicBridgeAPO ---
+
+FullName                                                                                                                    Type      Length LastWriteTime
+--------                                                                                                                    ----      ------ -------------
+C:\ProgramData\MicBridgeAPO\dll-backups                                                                                     Directory        2026-12-04 12:14:22 AM
+C:\ProgramData\MicBridgeAPO\install-com-registration-baseline-v2                                                            Directory        2026-11-28 7:56:07 AM
+C:\ProgramData\MicBridgeAPO\Quarantine                                                                                      Directory        2026-12-04 12:15:43 AM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-132058-908                                                             Directory        2026-11-28 4:45:05 PM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-170011-219                                                             Directory        2026-11-28 5:00:11 PM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-182751-157                                                             Directory        2026-11-28 6:27:52 PM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261129-045120-611                                                             Directory        2026-11-29 4:51:21 AM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261130-055407-084                                                             Directory        2026-11-30 10:52:57 AM
+C:\ProgramData\MicBridgeAPO\ApplicationSetup.log                                                                            File      797    2026-12-07 5:50:36 AM
+C:\ProgramData\MicBridgeAPO\control.ini                                                                                     File      26     2026-12-04 3:54:11 AM
+C:\ProgramData\MicBridgeAPO\desktop-shortcut.sha256                                                                         File      64     2026-11-28 11:07:39 AM
+C:\ProgramData\MicBridgeAPO\install-baseline-v2.json                                                                        File      2446   2026-11-28 11:07:35 AM
+C:\ProgramData\MicBridgeAPO\install-composite-baseline-v2.json                                                              File      152    2026-11-28 8:32:14 AM
+C:\ProgramData\MicBridgeAPO\install-transaction-04ff1fcd90e44861b01eea04348275b3.receipt                                    File      1430   2026-12-02 3:16:25 PM
+C:\ProgramData\MicBridgeAPO\install-transaction-28ec2e1ef3d245ae964bacd77ff8f2eb.receipt                                    File      1334   2026-12-01 1:25:49 AM
+C:\ProgramData\MicBridgeAPO\install-transaction-4a3afa80f010451bacbd3e03d2f02d52.receipt                                    File      1334   2026-11-28 11:48:46 PM
+C:\ProgramData\MicBridgeAPO\install-transaction-5495aa7ad5c640ae935f1d30292bfe45.receipt                                    File      1334   2026-11-28 11:07:40 AM
+C:\ProgramData\MicBridgeAPO\install-transaction-717897fe9d604674833beeadf3dce71f.receipt                                    File      1334   2026-11-28 8:56:38 PM
+C:\ProgramData\MicBridgeAPO\install-transaction-8a5ff3e5354049f5a355d5fced95b5f9.receipt                                    File      1334   2026-11-28 11:52:57 PM
+C:\ProgramData\MicBridgeAPO\install-transaction-948ef8c83e2c4561bf21ededef48eea4.receipt                                    File      1334   2026-11-30 5:54:09 AM
+C:\ProgramData\MicBridgeAPO\install-transaction-de65af9d3590406a969d910c3f8f2ac2.receipt                                    File      1334   2026-12-02 3:22:08 AM
+C:\ProgramData\MicBridgeAPO\install-transaction-e4c05ad603374a849db31dc35cb02945.receipt                                    File      1430   2026-12-03 10:59:48 PM
+C:\ProgramData\MicBridgeAPO\install-transaction-f72edc49c56d45d9b4e31527643e2f9e.receipt                                    File      1334   2026-11-30 12:14:28 PM
+C:\ProgramData\MicBridgeAPO\Install.log                                                                                     File      116297 2026-12-04 10:24:12 AM
+C:\ProgramData\MicBridgeAPO\MicBridge-UI.log                                                                                File      42005  2026-12-04 9:33:40 AM
+C:\ProgramData\MicBridgeAPO\MicBridge.ini                                                                                   File      1242   2026-11-28 7:45:40 AM
+C:\ProgramData\MicBridgeAPO\MicBridge.log                                                                                   File      34781  2026-12-01 1:30:22 AM
+C:\ProgramData\MicBridgeAPO\New Text Document.txt                                                                           File      0      2026-11-29 6:06:51 AM
+C:\ProgramData\MicBridgeAPO\operation.operation.lock                                                                        File      42     2026-12-04 10:24:11 AM
+C:\ProgramData\MicBridgeAPO\pending-file-cleanup.json                                                                       File      157    2026-12-04 10:24:11 AM
+C:\ProgramData\MicBridgeAPO\Recovery.log                                                                                    File      3414   2026-11-30 10:52:57 AM
+C:\ProgramData\MicBridgeAPO\RuntimeTest-20261129-000208.txt                                                                 File      721    2026-11-29 12:02:09 AM
+C:\ProgramData\MicBridgeAPO\RuntimeTest-20261129-000756.txt                                                                 File      1567   2026-11-29 12:09:01 AM
+C:\ProgramData\MicBridgeAPO\RuntimeTest-20261129-082137.txt                                                                 File      1514   2026-11-29 8:24:39 AM
+C:\ProgramData\MicBridgeAPO\RuntimeTest-20261129-221117.txt                                                                 File      9667   2026-11-29 10:12:27 PM
+C:\ProgramData\MicBridgeAPO\status.txt                                                                                      File      70     2026-12-04 12:25:22 AM
+C:\ProgramData\MicBridgeAPO\Upgrade.log                                                                                     File      256158 2026-12-04 7:26:12 AM
+C:\ProgramData\MicBridgeAPO\dll-backups\MicBridgeAPO-20261128-132059-170.dll                                                File      221696 2026-11-28 7:46:02 AM
+C:\ProgramData\MicBridgeAPO\dll-backups\MicBridgeAPO-20261128-182751-388.dll                                                File      221696 2026-11-28 7:46:02 AM
+C:\ProgramData\MicBridgeAPO\dll-backups\MicBridgeAPO-20261128-205633-586.dll                                                File      221696 2026-11-28 7:46:02 AM
+C:\ProgramData\MicBridgeAPO\dll-backups\MicBridgeAPO-20261128-234845-047.dll                                                File      222208 2026-11-28 3:59:48 PM
+C:\ProgramData\MicBridgeAPO\dll-backups\MicBridgeAPO-20261128-235254-948.dll                                                File      222208 2026-11-28 3:59:48 PM
+C:\ProgramData\MicBridgeAPO\dll-backups\MicBridgeAPO-20261129-045120-770.dll                                                File      222720 2026-11-28 7:30:46 PM
+C:\ProgramData\MicBridgeAPO\dll-backups\MicBridgeAPO-20261130-055407-238.dll                                                File      222720 2026-11-28 7:30:46 PM
+C:\ProgramData\MicBridgeAPO\dll-backups\MicBridgeAPO-20261130-121425-617.dll                                                File      222720 2026-11-28 7:30:46 PM
+C:\ProgramData\MicBridgeAPO\dll-backups\MicBridgeAPO-20261201-012546-730.dll                                                File      229376 2026-11-30 10:11:06 AM
+C:\ProgramData\MicBridgeAPO\dll-backups\MicBridgeAPO-20261202-032206-127.dll                                                File      70656  2026-11-30 9:33:36 PM
+C:\ProgramData\MicBridgeAPO\dll-backups\MicBridgeAPO-20261202-151622-631.dll                                                File      241664 2026-12-02 12:49:20 AM
+C:\ProgramData\MicBridgeAPO\dll-backups\MicBridgeAPO-20261203-225945-490.dll                                                File      242176 2026-12-02 12:42:40 PM
+C:\ProgramData\MicBridgeAPO\dll-backups\MicBridgeAPO-rollback-3de2fe72bc994c64b042bd8637d42dae.dll                          File      223744 2026-11-30 2:46:30 AM
+C:\ProgramData\MicBridgeAPO\Quarantine\20261128-203004                                                                      Directory        2026-11-28 8:33:54 PM
+C:\ProgramData\MicBridgeAPO\Quarantine\Pre-rc11-Manifest-Repair                                                             Directory        2026-12-04 12:15:43 AM
+C:\ProgramData\MicBridgeAPO\Quarantine\20261128-203004\.MicBridgeAPO.publish.f320a8df60554b2b903c7905f25dfeb1.bak           File      221696 2026-11-28 7:46:02 AM
+C:\ProgramData\MicBridgeAPO\Quarantine\20261128-203004\Original-e24dabcd91e94db9afafc928af377d99.bak                        File      221696 2026-11-28 7:46:02 AM
+C:\ProgramData\MicBridgeAPO\Quarantine\Pre-rc11-Manifest-Repair\.MicBridgeAPO.publish.de8c964be8ab48f39a5a1f8137cc6657.bak  File      222720 2026-11-28 7:30:46 PM
+C:\ProgramData\MicBridgeAPO\Quarantine\Pre-rc11-Manifest-Repair\.MicBridgeAPO.rollback.3de2fe72bc994c64b042bd8637d42dae.bak File      223744 2026-11-30 2:46:30 AM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-132058-908\install-files                                               Directory        2026-11-28 1:20:59 PM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-132058-908\audioengine-apo.reg                                         File      1162   2026-11-28 1:20:59 PM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-132058-908\clsid.reg                                                   File      654    2026-11-28 1:20:59 PM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-132058-908\MicBridge.lnk                                               File      1415   2026-11-28 11:07:39 AM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-132058-908\rollback-recovery.json                                      File      1006   2026-11-28 4:45:05 PM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-132058-908\rollback-recovery.json.lock                                 File      0      2026-11-28 1:20:59 PM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-132058-908\rollback-recovery.json.previous                             File      1004   2026-11-28 4:45:04 PM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-132058-908\rollback-recovery.json.write.lock                           File      0      2026-11-28 1:20:59 PM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-132058-908\state.json                                                  File      6716   2026-11-28 1:20:59 PM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-132058-908\install-files\MicBridgeUI.bat                               File      119    2026-11-28 7:45:40 AM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-132058-908\install-files\MicBridgeUI.ps1                               File      20452  2026-11-28 7:47:12 AM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-132058-908\install-files\uninstall.bat                                 File      88     2026-11-28 7:45:40 AM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-132058-908\install-files\uninstall.ps1                                 File      48851  2026-11-28 7:47:14 AM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-170011-219\install-files                                               Directory        2026-11-28 5:00:11 PM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-170011-219\audioengine-apo.reg                                         File      1162   2026-11-28 5:00:11 PM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-170011-219\clsid.reg                                                   File      654    2026-11-28 5:00:11 PM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-170011-219\MicBridge.lnk                                               File      1415   2026-11-28 11:07:39 AM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-170011-219\state.json                                                  File      6776   2026-11-28 5:00:11 PM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-170011-219\install-files\MicBridgeUI.bat                               File      119    2026-11-28 7:45:40 AM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-170011-219\install-files\MicBridgeUI.ps1                               File      20452  2026-11-28 7:47:12 AM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-170011-219\install-files\uninstall.bat                                 File      88     2026-11-28 7:45:40 AM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-170011-219\install-files\uninstall.ps1                                 File      48851  2026-11-28 7:47:14 AM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-182751-157\install-files                                               Directory        2026-11-28 6:27:51 PM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-182751-157\audioengine-apo.reg                                         File      1162   2026-11-28 6:27:51 PM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-182751-157\clsid.reg                                                   File      654    2026-11-28 6:27:51 PM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-182751-157\MicBridge.lnk                                               File      1415   2026-11-28 11:07:39 AM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-182751-157\rollback-recovery.json                                      File      1006   2026-11-28 6:27:52 PM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-182751-157\rollback-recovery.json.lock                                 File      0      2026-11-28 6:27:51 PM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-182751-157\rollback-recovery.json.previous                             File      1004   2026-11-28 6:27:52 PM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-182751-157\rollback-recovery.json.write.lock                           File      0      2026-11-28 6:27:51 PM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-182751-157\state.json                                                  File      6915   2026-11-28 6:27:51 PM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-182751-157\install-files\MicBridgeUI.bat                               File      119    2026-11-28 7:45:40 AM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-182751-157\install-files\MicBridgeUI.ps1                               File      20452  2026-11-28 7:47:12 AM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-182751-157\install-files\uninstall.bat                                 File      88     2026-11-28 7:45:40 AM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-182751-157\install-files\uninstall.ps1                                 File      48851  2026-11-28 7:47:14 AM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261129-045120-611\install-files                                               Directory        2026-11-29 4:51:20 AM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261129-045120-611\audioengine-apo.reg                                         File      1162   2026-11-29 4:51:20 AM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261129-045120-611\clsid.reg                                                   File      654    2026-11-29 4:51:20 AM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261129-045120-611\MicBridge.lnk                                               File      1415   2026-11-28 11:07:39 AM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261129-045120-611\rollback-recovery.json                                      File      1006   2026-11-29 4:51:21 AM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261129-045120-611\rollback-recovery.json.lock                                 File      0      2026-11-29 4:51:21 AM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261129-045120-611\rollback-recovery.json.previous                             File      1004   2026-11-29 4:51:21 AM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261129-045120-611\rollback-recovery.json.write.lock                           File      0      2026-11-29 4:51:20 AM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261129-045120-611\state.json                                                  File      6915   2026-11-29 4:51:20 AM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261129-045120-611\install-files\MicBridgeUI.bat                               File      119    2026-11-28 7:30:28 PM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261129-045120-611\install-files\MicBridgeUI.ps1                               File      20448  2026-11-28 7:31:32 PM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261129-045120-611\install-files\uninstall.bat                                 File      88     2026-11-28 7:30:28 PM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261129-045120-611\install-files\uninstall.ps1                                 File      48851  2026-11-28 7:31:32 PM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261130-055407-084\install-files                                               Directory        2026-11-30 5:54:07 AM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261130-055407-084\audioengine-apo.reg                                         File      1162   2026-11-30 5:54:07 AM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261130-055407-084\clsid.reg                                                   File      654    2026-11-30 5:54:07 AM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261130-055407-084\MicBridge.lnk                                               File      1415   2026-11-28 11:07:39 AM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261130-055407-084\rollback-recovery.json                                      File      1006   2026-11-30 10:52:57 AM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261130-055407-084\rollback-recovery.json.lock                                 File      0      2026-11-30 10:52:57 AM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261130-055407-084\rollback-recovery.json.previous                             File      1004   2026-11-30 10:52:57 AM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261130-055407-084\rollback-recovery.json.write.lock                           File      0      2026-11-30 5:54:07 AM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261130-055407-084\state.json                                                  File      7140   2026-11-30 5:54:07 AM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261130-055407-084\install-files\MicBridgeUI.bat                               File      119    2026-11-28 7:30:28 PM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261130-055407-084\install-files\MicBridgeUI.ps1                               File      20448  2026-11-28 7:31:32 PM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261130-055407-084\install-files\uninstall.bat                                 File      88     2026-11-28 7:30:28 PM
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261130-055407-084\install-files\uninstall.ps1                                 File      48851  2026-11-28 7:31:32 PM
+
+
+
+--- C:\ProgramData\MicBridgeAPO-Quarantine-20261128 ---
+
+FullName                                                                          Type Length LastWriteTime
+--------                                                                          ---- ------ -------------
+C:\ProgramData\MicBridgeAPO-Quarantine-20261128\install-baseline-v2.json          File   2482 2026-11-28 7:56:09 AM
+C:\ProgramData\MicBridgeAPO-Quarantine-20261128\install-baseline-v2.original.json File   2482 2026-11-28 7:56:09 AM
+
+
+
+--- C:\ProgramData\MicBridgeAPO-Quarantine-20261128-TransactionFailure ---
+
+FullName                                                                                                                       Type      Length LastWriteTime
+--------                                                                                                                       ----      ------ -------------
+C:\ProgramData\MicBridgeAPO-Quarantine-20261128-TransactionFailure\transaction-original                                        Directory        2026-11-28 8:32:15 AM
+C:\ProgramData\MicBridgeAPO-Quarantine-20261128-TransactionFailure\transaction-verified-copy                                   Directory        2026-11-28 8:52:17 AM
+C:\ProgramData\MicBridgeAPO-Quarantine-20261128-TransactionFailure\install-baseline-v2.original.json                           File      2482   2026-11-28 8:32:14 AM
+C:\ProgramData\MicBridgeAPO-Quarantine-20261128-TransactionFailure\install-baseline-v2.verified-copy.json                      File      2482   2026-11-28 8:32:14 AM
+C:\ProgramData\MicBridgeAPO-Quarantine-20261128-TransactionFailure\transaction-original\install-files                          Directory        2026-11-28 8:32:15 AM
+C:\ProgramData\MicBridgeAPO-Quarantine-20261128-TransactionFailure\transaction-original\rollback-recovery.json                 File      1000   2026-11-28 8:32:15 AM
+C:\ProgramData\MicBridgeAPO-Quarantine-20261128-TransactionFailure\transaction-original\rollback-recovery.json.write.lock      File      0      2026-11-28 8:32:15 AM
+C:\ProgramData\MicBridgeAPO-Quarantine-20261128-TransactionFailure\transaction-original\state.json                             File      5641   2026-11-28 8:32:15 AM
+C:\ProgramData\MicBridgeAPO-Quarantine-20261128-TransactionFailure\transaction-verified-copy\install-files                     Directory        2026-11-28 8:52:17 AM
+C:\ProgramData\MicBridgeAPO-Quarantine-20261128-TransactionFailure\transaction-verified-copy\rollback-recovery.json            File      1000   2026-11-28 8:32:15 AM
+C:\ProgramData\MicBridgeAPO-Quarantine-20261128-TransactionFailure\transaction-verified-copy\rollback-recovery.json.write.lock File      0      2026-11-28 8:32:15 AM
+C:\ProgramData\MicBridgeAPO-Quarantine-20261128-TransactionFailure\transaction-verified-copy\state.json                        File      5641   2026-11-28 8:32:15 AM
+
+
+
+========== 4. PROGRAMDATA TOP-LEVEL FILES ==========
+
+
+FullName      : C:\ProgramData\MicBridgeAPO-Embedded.manifest
+Length        : 406
+CreationTime  : 2026-11-30 4:18:48 PM
+LastWriteTime : 2026-11-30 4:18:48 PM
+
+
+
+CONTENT: C:\ProgramData\MicBridgeAPO-Embedded.manifest
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
+    <security>
+      <requestedPrivileges>
+        <requestedExecutionLevel level="asInvoker" uiAccess="false"></requestedExecutionLevel>
+      </requestedPrivileges>
+    </security>
+  </trustInfo>
+</assembly>
+
+
+FullName      : C:\ProgramData\MicBridgeAudioSummary.txt
+Length        : 8399
+CreationTime  : 2026-11-30 3:38:19 PM
+LastWriteTime : 2026-11-30 3:38:19 PM
+
+
+
+CONTENT: C:\ProgramData\MicBridgeAudioSummary.txt
+Files Processed:
+        C:\ProgramData\MicBridgeAudioTrace.etl
+Total Buffers Processed 64402
+Total Events  Processed 4640680
+Total Events  Lost      0
+Start Time              Monday, November 30, 2026
+End Time                Monday, November 30, 2026
+Elapsed Time            233 sec
++-------------------------------------------------------------------------------------------------------------------------+
+|Event Count   Event Name           Task            Opcode          Version         Guid                                  |
++-------------------------------------------------------------------------------------------------------------------------+
+|          1   EventTrace           0               PartitionInfoExtension 2               {68fdd900-4a3e-11d1-84f4-0000f80464e3}|
+|          1   EventTrace           0               Header          2               {68fdd900-4a3e-11d1-84f4-0000f80464e3}|
+|          1   Microsoft-Windows-Audio  152             Info            0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|          1   Microsoft-Windows-Audio  142             Stop            0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|          1   Microsoft-Windows-Audio  142             Created StreamGroup and stream  0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|        194   Microsoft-Windows-Audio  162             Info            0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|          1   Microsoft-Windows-Audio  142             Derived stream settings for stream  0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|          1   Microsoft-Windows-Audio  142             Start           0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|          1   Microsoft-Windows-Audio  140             Stop            0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|          1   Microsoft-Windows-Audio  140             Start           0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|      23379   Microsoft-Windows-Audio  160             Info            0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|      23381   Microsoft-Windows-Audio  164             Info            0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|      30025   Microsoft-Windows-Audio  134             0               0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|      93525   Microsoft-Windows-Audio  156             Info            0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|      46767   Microsoft-Windows-Audio  145             Start           0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|     163684   Microsoft-Windows-Audio  161             Info            0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|      46767   Microsoft-Windows-Audio  146             Stop            0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|      23386   Microsoft-Windows-Audio  135             Info            1               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|      23386   Microsoft-Windows-Audio  144             Info            0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|      46767   Microsoft-Windows-Audio  147             Info            0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|     123564   Microsoft-Windows-Audio  167             Info            0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|    1583432   Microsoft-Windows-Audio  151             Info            0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|      76812   Microsoft-Windows-Audio  165             Info            0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|    1820400   Microsoft-Windows-Audio  155             Info            0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|      53417   Microsoft-Windows-Audio  159             Info            0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|     204499   Microsoft-Windows-Audio  153             Info            0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|      46777   Microsoft-Windows-Audio  158             Info            0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|     116955   Microsoft-Windows-Audio  163             Info            0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|      46777   Microsoft-Windows-Audio  146             Start           0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|      46777   Microsoft-Windows-Audio  145             Stop            0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
++-------------------------------------------------------------------------------------------------------------------------+
++---------------------------------------------------------------------------------------------------------+
+|Event Count   Event Name           Event ID        Version         Guid                                  |
++---------------------------------------------------------------------------------------------------------+
+|          2   EventTrace           0               2               {68fdd900-4a3e-11d1-84f4-0000f80464e3}|
+|      30025   Microsoft-Windows-Audio  115             0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|      23386   Microsoft-Windows-Audio  116             1               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|          1   Microsoft-Windows-Audio  123             0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|          1   Microsoft-Windows-Audio  124             0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|          1   Microsoft-Windows-Audio  127             0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|          1   Microsoft-Windows-Audio  128             0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|          1   Microsoft-Windows-Audio  129             0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|          1   Microsoft-Windows-Audio  130             0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|      23386   Microsoft-Windows-Audio  135             0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|      46767   Microsoft-Windows-Audio  136             0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|      46777   Microsoft-Windows-Audio  137             0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|      46777   Microsoft-Windows-Audio  138             0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|      46767   Microsoft-Windows-Audio  139             0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|      46767   Microsoft-Windows-Audio  140             0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|    1583432   Microsoft-Windows-Audio  144             0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|          1   Microsoft-Windows-Audio  145             0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|     204499   Microsoft-Windows-Audio  146             0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|    1820400   Microsoft-Windows-Audio  148             0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|      93525   Microsoft-Windows-Audio  149             0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|      46777   Microsoft-Windows-Audio  151             0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|      53417   Microsoft-Windows-Audio  152             0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|      23379   Microsoft-Windows-Audio  153             0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|     163684   Microsoft-Windows-Audio  154             0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|        194   Microsoft-Windows-Audio  155             0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|     116955   Microsoft-Windows-Audio  156             0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|      23381   Microsoft-Windows-Audio  157             0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|      76812   Microsoft-Windows-Audio  158             0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
+|     123564   Microsoft-Windows-Audio  160             0               {ae4bd3be-f36f-45b6-8d21-bdd6fb832853}|
++---------------------------------------------------------------------------------------------------------+
+
+
+FullName      : C:\ProgramData\MicBridgeCOM-Events.xml
+Length        : 228343
+CreationTime  : 2026-11-30 3:40:48 PM
+LastWriteTime : 2026-11-30 3:40:48 PM
+
+
+
+
+
+FullName      : C:\ProgramData\MicBridgeCOMSummary.txt
+Length        : 1829
+CreationTime  : 2026-11-30 3:38:27 PM
+LastWriteTime : 2026-11-30 3:38:27 PM
+
+
+
+CONTENT: C:\ProgramData\MicBridgeCOMSummary.txt
+Files Processed:
+        C:\ProgramData\MicBridgeCOMTrace.etl
+Total Buffers Processed 5
+Total Events  Processed 137
+Total Events  Lost      0
+Start Time              Monday, November 30, 2026
+End Time                Monday, November 30, 2026
+Elapsed Time            210 sec
++-------------------------------------------------------------------------------------------------------------------------+
+|Event Count   Event Name           Task            Opcode          Version         Guid                                  |
++-------------------------------------------------------------------------------------------------------------------------+
+|          1   EventTrace           0               PartitionInfoExtension 2               {68fdd900-4a3e-11d1-84f4-0000f80464e3}|
+|          1   EventTrace           0               Header          2               {68fdd900-4a3e-11d1-84f4-0000f80464e3}|
+|        135   Microsoft-Windows-COMRuntime  0               Info            0               {bf406804-6afa-46e7-8a48-6c357e1d6d61}|
++-------------------------------------------------------------------------------------------------------------------------+
++---------------------------------------------------------------------------------------------------------+
+|Event Count   Event Name           Event ID        Version         Guid                                  |
++---------------------------------------------------------------------------------------------------------+
+|          2   EventTrace           0               2               {68fdd900-4a3e-11d1-84f4-0000f80464e3}|
+|        135   Microsoft-Windows-COMRuntime  32769           0               {bf406804-6afa-46e7-8a48-6c357e1d6d61}|
++---------------------------------------------------------------------------------------------------------+
+
+========== 5. RUNNING MICBRIDGE PROCESSES ==========
+No matching running processes found.
+
+========== 6. SHORTCUT TARGET VERIFICATION ==========
+
+
+Shortcut       : C:\Users\Public\Desktop\MicBridge - اختيار الأجهزة.lnk
+Target         : C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
+Arguments      : -NoProfile -ExecutionPolicy AllSigned -WindowStyle Hidden -File "C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\MicBridgeDeviceManager.ps1"
+ReferencedFile : C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\MicBridgeDeviceManager.ps1
+Exists         : True
+
+
+
+
+
+Shortcut       : C:\Users\Public\Desktop\MicBridge - الحالة.lnk
+Target         : C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
+Arguments      : -NoProfile -ExecutionPolicy AllSigned -WindowStyle Hidden -File "C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\MicBridgeUI.ps1"
+ReferencedFile : C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\MicBridgeUI.ps1
+Exists         : True
+
+
+
+
+
+Shortcut       : C:\Users\Public\Desktop\MicBridge 2.1.0-rc19.lnk
+Target         : C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
+Arguments      : -NoProfile -ExecutionPolicy AllSigned -WindowStyle Hidden -File "C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\MicBridgeUI.ps1"
+ReferencedFile : C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\MicBridgeUI.ps1
+Exists         : True
+
+
+
+
+
+Shortcut       : C:\Users\Public\Desktop\MicBridge.lnk
+Target         : C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
+Arguments      : -NoProfile -ExecutionPolicy AllSigned -WindowStyle Hidden -File "C:\Program Files\MicBridgeAPO\MicBridgeUI.ps1"
+ReferencedFile : C:\Program Files\MicBridgeAPO\MicBridgeUI.ps1
+Exists         : True
+
+
+
+
+Shortcut verification complete. READ ONLY.
+READ ONLY: No files, folders, registry, shortcuts, or processes were changed.
