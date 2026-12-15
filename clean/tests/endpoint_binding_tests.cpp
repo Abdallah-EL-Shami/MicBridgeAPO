@@ -121,7 +121,8 @@ void TestRepeatedAttachDoesNotDuplicateMicBridgeOrReplaceBaseline() {
     FakeRegistry registry;
     FakeBaselineStore baselines;
     registry.values[kCompositeFxValue] = MultiValue({L"{VENDOR-A}"});
-    EndpointBindingManager manager(registry, baselines);
+    FakeEndpointValidator validator;
+    EndpointBindingManager manager(registry, baselines, validator);
 
     CHECK(manager.Attach(L"{DEVICE-2}") == BindingResult::Success);
     registry.values[kCompositeFxValue].multi_string_value.insert(
@@ -145,7 +146,8 @@ void TestDetachRestoresAssociationAndPreservesLaterVendorEntry() {
     registry.values[kFxAssociationValue] = StringValue(L"{ORIGINAL-ASSOCIATION}");
     registry.values[kCompositeFxValue] = MultiValue({L"{VENDOR-A}"});
 
-    EndpointBindingManager manager(registry, baselines);
+    FakeEndpointValidator validator;
+    EndpointBindingManager manager(registry, baselines, validator);
     CHECK(manager.Attach(L"{DEVICE-3}") == BindingResult::Success);
     registry.values[kCompositeFxValue].multi_string_value.insert(
         registry.values[kCompositeFxValue].multi_string_value.begin(),
@@ -161,7 +163,8 @@ void TestDetachRestoresAssociationAndPreservesLaterVendorEntry() {
 void TestDetachRemovesOnlyMicBridgeAndEmptyCreatedKey() {
     FakeRegistry registry;
     FakeBaselineStore baselines;
-    EndpointBindingManager manager(registry, baselines);
+    FakeEndpointValidator validator;
+    EndpointBindingManager manager(registry, baselines, validator);
     CHECK(manager.Attach(L"{DEVICE-4}") == BindingResult::Success);
     CHECK(registry.fx_key_exists);
     CHECK(manager.Detach(L"{DEVICE-4}") == BindingResult::Success);
@@ -173,7 +176,8 @@ void TestMalformedCompositeTypeIsRejected() {
     FakeRegistry registry;
     FakeBaselineStore baselines;
     registry.values[kCompositeFxValue] = StringValue(L"not-a-multi-string");
-    EndpointBindingManager manager(registry, baselines);
+    FakeEndpointValidator validator;
+    EndpointBindingManager manager(registry, baselines, validator);
     CHECK(manager.Attach(L"{DEVICE-5}") == BindingResult::UnexpectedRegistryType);
     CHECK(baselines.records.empty());
 }
@@ -181,7 +185,8 @@ void TestRepeatedAttachKeepsExistingMicBridgePosition() {
     FakeRegistry registry;
     FakeBaselineStore baselines;
     registry.values[kCompositeFxValue] = MultiValue({L"{VENDOR-A}", kMicBridgeClsid, L"{VENDOR-B}"});
-    EndpointBindingManager manager(registry, baselines);
+    FakeEndpointValidator validator;
+    EndpointBindingManager manager(registry, baselines, validator);
     CHECK(manager.Attach(L"{DEVICE-EXISTING}") == BindingResult::Success);
     const auto& chain = registry.values[kCompositeFxValue].multi_string_value;
     CHECK(chain.size() == 3);
@@ -196,7 +201,8 @@ void TestAttachRestoresAssociationWhenCompositeWriteFails() {
     registry.values[kFxAssociationValue] = StringValue(L"{ORIGINAL-ASSOCIATION}");
     registry.values[kCompositeFxValue] = MultiValue({L"{VENDOR-A}"});
     registry.fail_write_name = kCompositeFxValue;
-    EndpointBindingManager manager(registry, baselines);
+    FakeEndpointValidator validator;
+    EndpointBindingManager manager(registry, baselines, validator);
     CHECK(manager.Attach(L"{DEVICE-WRITE-FAIL}") == BindingResult::RegistryFailure);
     CHECK(registry.values[kFxAssociationValue].string_value == L"{ORIGINAL-ASSOCIATION}");
     CHECK(registry.values[kCompositeFxValue].multi_string_value.size() == 1);
@@ -222,7 +228,8 @@ void TestDetachLeavesLegacyEndpointEffectUntouchedWithoutCompositeProperty() {
     FakeBaselineStore baselines;
     registry.fx_key_exists = true;
     registry.values[kFxEndpointEffectValue] = StringValue(L"{LEGACY-APO}");
-    EndpointBindingManager manager(registry, baselines);
+    FakeEndpointValidator validator;
+    EndpointBindingManager manager(registry, baselines, validator);
     CHECK(manager.Attach(L"{DEVICE-LEGACY}") == BindingResult::Success);
     CHECK(registry.values.find(kCompositeFxValue) != registry.values.end());
     CHECK(manager.Detach(L"{DEVICE-LEGACY}") == BindingResult::Success);
