@@ -251,7 +251,17 @@ namespace MicBridge {
             return GetCaptureEndpoints(DEVICE_STATE_ALL);
         }
 
+        [DllImport("ole32.dll")]
+        private static extern int CoInitializeEx(IntPtr reserved, uint coInit);
+        [DllImport("ole32.dll")]
+        private static extern void CoUninitialize();
+
         public static CaptureEndpoint[] GetCaptureEndpoints(uint stateMask) {
+            int initHr = CoInitializeEx(IntPtr.Zero, 0x2);
+            bool uninitialize = initHr == 0 || initHr == 1;
+            if (initHr < 0 && initHr != unchecked((int)0x80010106))
+                Marshal.ThrowExceptionForHR(initHr);
+            try {
             object instance = Activator.CreateInstance(Type.GetTypeFromCLSID(EnumeratorClsid));
             IMMDeviceEnumerator enumerator = (IMMDeviceEnumerator)instance;
             IMMDeviceCollection collection = null;
@@ -301,6 +311,9 @@ namespace MicBridge {
             } finally {
                 if (collection != null) Marshal.ReleaseComObject(collection);
                 if (enumerator != null) Marshal.ReleaseComObject(enumerator);
+            }
+            } finally {
+                if (uninitialize) CoUninitialize();
             }
         }
 
@@ -1740,43 +1753,26 @@ function Test-AppliedEndpointBinding([string]$EndpointId) {
     }
     $captureKey = Join-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture' $registryDeviceId
     $fxKey = Join-Path $captureKey 'FxProperties'
-    $comClsid = '{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}'
-    $comServerKey = 'HKLM:\SOFTWARE\Classes\CLSID\' + $comClsid + '\InprocServer32'
-    $apoRegistrationKey = 'HKLM:\SOFTWARE\Classes\AudioEngine\AudioProcessingObjects\' + $comClsid
     $compositeValueName = '{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},15'
-
+    $comClsid = '{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}'
     try {
         $device = Get-ItemProperty -LiteralPath $captureKey -Name DeviceState -ErrorAction Stop
         if ([uint32]$device.DeviceState -ne 1) {
             return [pscustomobject]@{ Success=$false; Detail=('Selected endpoint is no longer active (DeviceState={0}).' -f $device.DeviceState); RegistryDeviceId=$registryDeviceId }
         }
-
         $fx = Get-ItemProperty -LiteralPath $fxKey -Name $compositeValueName -ErrorAction Stop
         $fxProperty = $fx.PSObject.Properties[$compositeValueName]
-        $efxChain = @()
-        if ($null -ne $fxProperty) { $efxChain = @($fxProperty.Value | ForEach-Object { [string]$_ }) }
-        if (-not (@($efxChain | Where-Object { [string]::Equals($_,$comClsid,[StringComparison]::OrdinalIgnoreCase) }).Count -eq 1)) {
-            return [pscustomobject]@{ Success=$false; Detail='MicBridge CLSID was not found exactly once in the selected endpoint CompositeFX chain.'; RegistryDeviceId=$registryDeviceId }
+        $chain = @()
+        if ($null -ne $fxProperty) { $chain = @($fxProperty.Value | ForEach-Object { [string]$_ }) }
+        $count = @($chain | Where-Object { [string]::Equals($_,$comClsid,[StringComparison]::OrdinalIgnoreCase) }).Count
+        if ($count -ne 1) {
+            return [pscustomobject]@{ Success=$false; Detail=('MicBridge CLSID must occur exactly once in the selected endpoint CompositeFX chain; found={0}.' -f $count); RegistryDeviceId=$registryDeviceId }
         }
-
-        if (-not (Test-Path -LiteralPath $comServerKey -PathType Container) -or
-            -not (Test-Path -LiteralPath $apoRegistrationKey -PathType Container)) {
-            return [pscustomobject]@{ Success=$false; Detail='Machine-wide MicBridge COM/APO registration is incomplete.'; RegistryDeviceId=$registryDeviceId }
-        }
-        $comServer = Get-Item -LiteralPath $comServerKey -ErrorAction Stop
-        $registeredDll = [string]$comServer.GetValue('')
-        $expectedDll = Join-Path $env:ProgramFiles 'MicBridgeAPO\MicBridgeAPO.dll'
-        if (-not [string]::Equals([IO.Path]::GetFullPath($registeredDll),[IO.Path]::GetFullPath($expectedDll),[StringComparison]::OrdinalIgnoreCase) -or
-            -not (Test-Path -LiteralPath $expectedDll -PathType Leaf)) {
-            return [pscustomobject]@{ Success=$false; Detail=('COM server path does not resolve to the installed MicBridge DLL. Registered={0}' -f $registeredDll); RegistryDeviceId=$registryDeviceId }
-        }
-
-        return [pscustomobject]@{ Success=$true; Detail='Exact endpoint EFX chain, active device state, and COM/APO registration were independently read back.'; RegistryDeviceId=$registryDeviceId }
+        return [pscustomobject]@{ Success=$true; Detail='The selected active endpoint CompositeFX chain contains exactly one MicBridge CLSID.'; RegistryDeviceId=$registryDeviceId }
     } catch {
-        return [pscustomobject]@{ Success=$false; Detail=('Post-install Registry verification failed: ' + $_.Exception.Message); RegistryDeviceId=$registryDeviceId }
+        return [pscustomobject]@{ Success=$false; Detail=('Endpoint binding read-back failed: ' + $_.Exception.Message); RegistryDeviceId=$registryDeviceId }
     }
 }
-
 
 function Get-MBEndpointMicBridgePresence([string]$EndpointId) {
     try {
@@ -1904,7 +1900,7 @@ $apply.Add_Click({
         return
     }
 
-    $cleanBackend = Join-Path (Split-Path -Parent $PSScriptRoot) 'MicBridgeClean.exe'
+    $cleanBackend = Join-Path $PSScriptRoot 'MicBridgeClean.exe'
     try {
         if (-not (Test-Path -LiteralPath $cleanBackend -PathType Leaf)) {
             throw "ملف عمليات MicBridgeClean.exe غير موجود: $cleanBackend"
@@ -1969,7 +1965,7 @@ $apply.Add_Click({
 })
 
 # Live engine status view (ported from the legacy status window).
-$dir = Join-Path $env:LOCALAPPDATA 'MicBridgeAPO'
+$dir = Join-Path $env:ProgramData 'MicBridgeAPO'
 $statusFile = Join-Path $dir 'status.txt'
 $ctrlFile = Join-Path $dir 'control.ini'
 $inv = [Globalization.CultureInfo]::InvariantCulture
@@ -1985,33 +1981,7 @@ $script:lastCpuAt = [DateTime]::UtcNow
 $script:lastCpuSeconds = $null
 $script:cpuPercent = $null
 
-# Create a non-audio bootstrap state only when the APO has not published status yet.
-# The APO remains the sole writer of live audio telemetry and atomically replaces this file.
-function Initialize-StatusFile {
-    if (Test-Path -LiteralPath $statusFile -PathType Leaf) { return }
-    if (-not (Test-Path -LiteralPath $dir -PathType Container)) {
-        [void](New-Item -ItemType Directory -Path $dir -Force -ErrorAction Stop)
-    }
-    $stamp = [DateTime]::UtcNow.ToFileTimeUtc()
-    $body = "ts=$stamp`r`nstate=WAITING_FOR_APO`r`nendpointId=UNAVAILABLE`r`n"
-    $stream = $null
-    try {
-        $stream = New-Object IO.FileStream($statusFile,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::ReadWrite)
-        $bytes = (New-Object Text.UTF8Encoding($false)).GetBytes($body)
-        $stream.Write($bytes,0,$bytes.Length)
-        $stream.Flush()
-        Write-UiLog -Stage 'Status.Bootstrap' -Outcome 'CREATED' -Detail 'Created WAITING_FOR_APO status because no APO telemetry file exists'
-    } catch {
-        if (-not (Test-Path -LiteralPath $statusFile -PathType Leaf)) {
-            Write-UiLog -Stage 'Status.Bootstrap' -Outcome 'FAILED' -Detail $_.Exception.ToString()
-            throw
-        }
-    } finally {
-        if ($null -ne $stream) { $stream.Dispose() }
-    }
-}
-Initialize-StatusFile
-
+# Read the existing APO-owned IPC files. The UI does not create status.txt or the ProgramData folder.
 function Read-Status {
     $h = @{}
     try {
