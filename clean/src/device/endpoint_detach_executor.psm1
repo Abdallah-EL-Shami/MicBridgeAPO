@@ -15,7 +15,7 @@ function Invoke-MBEndpointDetach {
  )
  if($DeviceId -eq [guid]::Empty -or [guid]$Baseline.DeviceId -ne $DeviceId -or [guid]$CompositeBaseline.DeviceId -ne $DeviceId){throw 'Detach executor endpoint identity does not match its baseline.'}
  $expectedPath='HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture\{'+$DeviceId.ToString('D')+'}\FxProperties'
- $testExpectedPath='HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture\{'+$DeviceId.ToString('D')+'}\FxProperties'
+ $testExpectedPath='HKCU\SOFTWARE\MicBridgeAPO.Tests\MMDevices\Audio\Capture\{'+$DeviceId.ToString('D')+'}\FxProperties'
  if(-not ([string]::Equals($RegistryPath,$expectedPath,[StringComparison]::OrdinalIgnoreCase) -or [string]::Equals($RegistryPath,$testExpectedPath,[StringComparison]::OrdinalIgnoreCase))){throw 'Detach executor registry path does not match endpoint identity.'}
  $activeRegistryPath=$RegistryPath
  $stepIds=@($StepId)
@@ -23,7 +23,7 @@ function Invoke-MBEndpointDetach {
   $journal=Read-MBEndpointDetachJournal -Path $JournalPath -ExpectedDeviceId $DeviceId -ExpectedStepIds $stepIds
   if($null -eq $journal.Context -or $null -eq $journal.Context.Snapshot){throw 'Existing detach journal has no persisted restore snapshot; refusing to reconstruct a changed transaction.'}
   $snapshot=$journal.Context.Snapshot
-  if(-not [string]::Equals([string]$snapshot.RegistryPath,$expectedPath,[StringComparison]::OrdinalIgnoreCase)){throw 'Persisted detach snapshot belongs to another endpoint registry path.'}
+  if(-not [string]::Equals([string]$snapshot.RegistryPath,$activeRegistryPath,[StringComparison]::OrdinalIgnoreCase)){throw 'Persisted detach snapshot belongs to another endpoint registry path.'}
  }else{
   $names=@('{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},7','{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},0','{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},15')
   $live=Get-MBEndpointRegistrySnapshot -RegistryPath $activeRegistryPath -ValueNames $names
