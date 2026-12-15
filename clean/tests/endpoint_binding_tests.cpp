@@ -54,9 +54,12 @@ public:
     bool active = true;
     std::wstring last_endpoint;
     int checks = 0;
+    int deactivate_on_check = 0;
     bool IsActiveCaptureEndpoint(const std::wstring& endpoint_id) override {
         ++checks;
         last_endpoint = endpoint_id;
+        if (deactivate_on_check != 0 && checks >= deactivate_on_check)
+            active = false;
         return active;
     }
 };
@@ -223,6 +226,23 @@ void TestAttachRejectsInactiveEndpointBeforeRegistryWrites() {
     CHECK(baselines.records.empty());
 }
 
+
+void TestAttachRevalidatesEndpointImmediatelyBeforeRegistryWrites() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    registry.values[kCompositeFxValue] = MultiValue({L"{VENDOR-A}"});
+    FakeEndpointValidator validator;
+    validator.deactivate_on_check = 2;
+    EndpointBindingManager manager(registry, baselines, validator);
+
+    CHECK(manager.Attach(L"{DEVICE-GOES-INACTIVE}") == BindingResult::InvalidArgument);
+    CHECK(validator.checks == 2);
+    CHECK(registry.values[kCompositeFxValue].multi_string_value.size() == 1);
+    CHECK(registry.values[kFxAssociationValue] == RegistryValue{});
+    CHECK(registry.values.find(kFxAssociationValue) == registry.values.end());
+    CHECK(registry.values[kCompositeFxValue].multi_string_value[0] == L"{VENDOR-A}");
+}
+
 void TestDetachLeavesLegacyEndpointEffectUntouchedWithoutCompositeProperty() {
     FakeRegistry registry;
     FakeBaselineStore baselines;
@@ -245,6 +265,7 @@ int main() {
     TestMalformedCompositeTypeIsRejected();
     TestAttachRestoresAssociationWhenCompositeWriteFails();
     TestAttachRejectsInactiveEndpointBeforeRegistryWrites();
+    TestAttachRevalidatesEndpointImmediatelyBeforeRegistryWrites();
     TestDetachLeavesLegacyEndpointEffectUntouchedWithoutCompositeProperty();
     std::printf("endpoint_binding_tests: %s (%d failures)\n",
                 failures == 0 ? "PASS" : "FAIL", failures);
