@@ -318,6 +318,22 @@ void TestDetachRejectsMalformedLiveCompositeWithoutChangingAssociation() {
     CHECK(registry.values[kCompositeFxValue].kind == RegistryValueKind::String);
 }
 
+
+void TestDetachRestoresCompositeWhenAssociationRestoreFails() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    registry.fx_key_exists = true;
+    registry.values[kFxAssociationValue] = StringValue(L"{ORIGINAL-ASSOCIATION}");
+    registry.values[kCompositeFxValue] = MultiValue({L"{VENDOR-A}"});
+    FakeEndpointValidator validator;
+    EndpointBindingManager manager(registry, baselines, validator);
+    CHECK(manager.Attach(L"{DEVICE-DETACH-WRITE-FAIL}") == BindingResult::Success);
+    const auto before = registry.values[kCompositeFxValue].multi_string_value;
+    registry.fail_write_name = kFxAssociationValue;
+    CHECK(manager.Detach(L"{DEVICE-DETACH-WRITE-FAIL}") == BindingResult::RegistryFailure);
+    CHECK(registry.values[kCompositeFxValue].multi_string_value == before);
+}
+
 int main() {
     TestAttachPreservesVendorEntriesAndTypes();
     TestRepeatedAttachDoesNotDuplicateMicBridgeOrReplaceBaseline();
@@ -333,6 +349,7 @@ int main() {
     TestDetachDoesNotOverwriteAssociationChangedByAnotherComponent();
     TestDetachDoesNotRemoveFxKeyContainingUnrelatedValues();
     TestDetachRejectsMalformedLiveCompositeWithoutChangingAssociation();
+    TestDetachRestoresCompositeWhenAssociationRestoreFails();
     std::printf("endpoint_binding_tests: %s (%d failures)\n",
                 failures == 0 ? "PASS" : "FAIL", failures);
     return failures == 0 ? 0 : 1;
