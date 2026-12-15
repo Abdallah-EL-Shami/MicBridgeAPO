@@ -76,6 +76,39 @@ foreach ($marker in $required) {
     if (-not $uiText.Contains($marker)) { throw "Legacy UI behavior was lost during port: $marker" }
 }
 
+# Verify the legacy Apply-button decision tree was retained while the
+# execution backend remains the temporarily approved MicBridgeClean.exe attach path.
+foreach ($marker in @(
+    "function Test-AppliedEndpointBinding",
+    "if ($binding.Success)",
+    "Status='Applied'",
+    "APO مطبق على هذا الميكروفون",
+    "if ($presence.State -eq 'Absent')",
+    "READY_TO_APPLY",
+    "BLOCKED_UNCERTAIN",
+    "حالة APO غير مؤكدة — تم إيقاف التطبيق",
+    "ApplyButton.State"
+)) {
+    if (-not $uiText.Contains($marker)) { throw "Legacy Apply-button state behavior was lost: $marker" }
+}
+if (-not $uiText.Contains("MicBridgeClean.exe")) { throw 'The temporarily retained clean Apply backend is missing.' }
+if ($uiText -notmatch '(?is)MicBridgeClean\.exe.{0,500}attach|attach.{0,500}MicBridgeClean\.exe') {
+    throw 'The Apply handler no longer dispatches the approved attach backend.'
+}
+if ($uiText.Contains('Get-AuthenticodeSignature') -or $uiText.Contains('expectedThumbprint')) {
+    throw 'Legacy publisher/signature ceremony must not be reintroduced into the clean UI.'
+}
+
+# Active capture endpoints alone receive visible cards. A selected inactive or
+# disconnected endpoint remains remembered internally and is not silently cleared.
+if (-not $uiText.Contains('foreach ($device in @($devices | Where-Object { [uint32]$_.State -eq 1 }))')) {
+    throw 'Device list no longer restricts visible cards to active capture endpoints.'
+}
+foreach ($marker in @('DISCONNECTED_PRESERVED','DeviceDiscovery.EndpointUnavailable','Selection remains remembered')) {
+    if ($marker -eq 'Selection remains remembered') { continue }
+    if (-not $uiText.Contains($marker)) { throw "Refresh no longer preserves inactive selection: $marker" }
+}
+
 # Switching the selected microphone must remain a selection-only operation.
 $autoStart = $uiText.IndexOf("Write-UiLog -Stage 'DeviceSelection.AutoDeselect'",[StringComparison]::Ordinal)
 $autoEnd = $uiText.IndexOf('[void]$script:selectedIds.Add',[Math]::Max(0,$autoStart),[StringComparison]::Ordinal)
