@@ -162,6 +162,18 @@ void TestMalformedCompositeTypeIsRejected() {
     CHECK(manager.Attach(L"{DEVICE-5}") == BindingResult::UnexpectedRegistryType);
     CHECK(baselines.records.empty());
 }
+void TestRepeatedAttachKeepsExistingMicBridgePosition() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    registry.values[kCompositeFxValue] = MultiValue({L"{VENDOR-A}", kMicBridgeClsid, L"{VENDOR-B}"});
+    EndpointBindingManager manager(registry, baselines);
+    CHECK(manager.Attach(L"{DEVICE-EXISTING}") == BindingResult::Success);
+    const auto& chain = registry.values[kCompositeFxValue].multi_string_value;
+    CHECK(chain.size() == 3);
+    CHECK(chain[0] == L"{VENDOR-A}");
+    CHECK(chain[1] == kMicBridgeClsid);
+    CHECK(chain[2] == L"{VENDOR-B}");
+}
 } // namespace
 
 void TestDetachLeavesLegacyEndpointEffectUntouchedWithoutCompositeProperty() {
@@ -179,6 +191,7 @@ void TestDetachLeavesLegacyEndpointEffectUntouchedWithoutCompositeProperty() {
 int main() {
     TestAttachPreservesVendorEntriesAndTypes();
     TestRepeatedAttachDoesNotDuplicateMicBridgeOrReplaceBaseline();
+    TestRepeatedAttachKeepsExistingMicBridgePosition();
     TestDetachRestoresAssociationAndPreservesLaterVendorEntry();
     TestDetachRemovesOnlyMicBridgeAndEmptyCreatedKey();
     TestMalformedCompositeTypeIsRejected();
