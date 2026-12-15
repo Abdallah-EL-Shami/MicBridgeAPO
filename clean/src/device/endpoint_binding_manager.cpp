@@ -168,9 +168,25 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
 
     const bool original_had_micbridge = saved->composite_fx &&
         ContainsClsid(saved->composite_fx->multi_string_value);
-    current_composite = WithoutMicBridge(current_composite);
-    if (original_had_micbridge)
-        current_composite.emplace_back(kMicBridgeClsid);
+    if (original_had_micbridge) {
+        // The original chain already contained this APO. Keep its current position
+        // if it is still present; restore one entry only if it was removed later.
+        if (!ContainsClsid(current_composite))
+            current_composite.emplace_back(kMicBridgeClsid);
+        bool kept_first = false;
+        std::vector<std::wstring> normalized;
+        normalized.reserve(current_composite.size());
+        for (const auto& entry : current_composite) {
+            if (EqualOrdinalIgnoreCase(entry, kMicBridgeClsid)) {
+                if (kept_first) continue;
+                kept_first = true;
+            }
+            normalized.push_back(entry);
+        }
+        current_composite = std::move(normalized);
+    } else {
+        current_composite = WithoutMicBridge(current_composite);
+    }
 
     if (saved->composite_fx) {
         RegistryValue restored;
