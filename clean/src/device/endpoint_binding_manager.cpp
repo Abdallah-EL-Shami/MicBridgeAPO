@@ -179,36 +179,30 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
     if (!ValidateBaselineTypes(*saved))
         return BindingResult::UnexpectedRegistryType;
 
+    // Read and validate the complete live state before the first mutation.
+    // A malformed CompositeFX value must never leave a half-detached endpoint.
     std::optional<RegistryValue> current_association;
+    std::optional<RegistryValue> live_composite;
     if (!registry_.ReadValue(device_id, kFxAssociationValue,
-                             &current_association))
+                             &current_association) ||
+        !registry_.ReadValue(device_id, kCompositeFxValue, &live_composite))
         return BindingResult::RegistryFailure;
+    if (live_composite &&
+        live_composite->kind != RegistryValueKind::MultiString)
+        return BindingResult::UnexpectedRegistryType;
 
     const std::wstring installed_association =
         saved->association ? saved->association->string_value : kKsNodeTypeAny;
-    if (current_association &&
+    const bool restore_association =
+        current_association &&
         current_association->kind == RegistryValueKind::String &&
         EqualOrdinalIgnoreCase(current_association->string_value,
-                               installed_association)) {
-        if (saved->association) {
-            if (!registry_.WriteValue(device_id, kFxAssociationValue,
-                                      *saved->association))
-                return BindingResult::RegistryFailure;
-        } else if (!registry_.DeleteValue(device_id, kFxAssociationValue)) {
-            return BindingResult::RegistryFailure;
-        }
-    }
+                               installed_association);
 
     // Detach starts from the current CompositeFX value. The legacy
-    // EndpointEffect value is intentionally left untouched and must not be
-    // copied into a new CompositeFX property during removal.
+    // EndpointEffect value is intentionally left untouched.
     std::vector<std::wstring> current_composite;
-    std::optional<RegistryValue> live_composite;
-    if (!registry_.ReadValue(device_id, kCompositeFxValue, &live_composite))
-        return BindingResult::RegistryFailure;
     if (live_composite) {
-        if (live_composite->kind != RegistryValueKind::MultiString)
-            return BindingResult::UnexpectedRegistryType;
         current_composite = live_composite->multi_string_value;
     } else if (saved->composite_fx) {
         current_composite = saved->composite_fx->multi_string_value;
@@ -217,8 +211,6 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
     const bool original_had_micbridge = saved->composite_fx &&
         ContainsClsid(saved->composite_fx->multi_string_value);
     if (original_had_micbridge) {
-        // The original chain already contained this APO. Keep its current position
-        // if it is still present; restore one entry only if it was removed later.
         if (!ContainsClsid(current_composite))
             current_composite.emplace_back(kMicBridgeClsid);
         bool kept_first = false;
@@ -234,10 +226,6 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
         current_composite = std::move(normalized);
     } else {
         current_composite = WithoutMicBridge(current_composite);
-        // Attach may have synthesized CompositeFX from the pre-existing
-        // single EndpointEffect entry. That fallback is not a separate
-        // composite-chain vendor entry: EndpointEffect remains the source
-        // of truth and must not be duplicated after Detach.
         if (saved->endpoint_effect &&
             !EqualOrdinalIgnoreCase(saved->endpoint_effect->string_value,
                                     kMicBridgeClsid)) {
@@ -251,21 +239,53 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
         }
     }
 
+    std::optional<RegistryValue> desired_composite;
     if (saved->composite_fx) {
         RegistryValue restored;
         restored.kind = RegistryValueKind::MultiString;
-        restored.multi_string_value = std::move(current_composite);
-        if (!registry_.WriteValue(device_id, kCompositeFxValue, restored))
-            return BindingResult::RegistryFailure;
-    } else if (current_composite.empty()) {
-        if (!registry_.DeleteValue(device_id, kCompositeFxValue))
-            return BindingResult::RegistryFailure;
-    } else {
+        restored.multi_string_value = current_composite;
+        desired_composite = std::move(restored);
+    } else if (!current_composite.empty()) {
         RegistryValue retained;
         retained.kind = RegistryValueKind::MultiString;
-        retained.multi_string_value = std::move(current_composite);
-        if (!registry_.WriteValue(device_id, kCompositeFxValue, retained))
+        retained.multi_string_value = current_composite;
+        desired_composite = std::move(retained);
+    }
+
+    // Write CompositeFX first. If restoring the association then fails,
+    // put the original live CompositeFX value back before reporting failure.
+    bool composite_changed = false;
+    if (desired_composite) {
+        if (!live_composite ||
+            live_composite->kind != desired_composite->kind ||
+            live_composite->multi_string_value !=
+                desired_composite->multi_string_value) {
+            if (!registry_.WriteValue(device_id, kCompositeFxValue,
+                                      *desired_composite))
+                return BindingResult::RegistryFailure;
+            composite_changed = true;
+        }
+    } else if (live_composite) {
+        if (!registry_.DeleteValue(device_id, kCompositeFxValue))
             return BindingResult::RegistryFailure;
+        composite_changed = true;
+    }
+
+    if (restore_association) {
+        const bool association_ok = saved->association
+            ? registry_.WriteValue(device_id, kFxAssociationValue,
+                                   *saved->association)
+            : registry_.DeleteValue(device_id, kFxAssociationValue);
+        if (!association_ok) {
+            if (composite_changed) {
+                if (live_composite)
+                    registry_.WriteValue(device_id, kCompositeFxValue,
+                                         *live_composite);
+                else
+                    registry_.DeleteValue(device_id, kCompositeFxValue);
+            }
+            return BindingResult::RegistryFailure;
+        }
     }
 
     if (!saved->fx_key_existed &&
