@@ -57,6 +57,13 @@ if(MICBRIDGE_BUILD_TESTS)
     add_test(NAME micbridge_device_selection_state_tests COMMAND micbridge_device_selection_state_tests)
 
     if(WIN32)
+        add_executable(micbridge_udp_broadcast_share_smoke
+            tests/udp_broadcast_share_smoke.cpp
+        )
+        target_link_libraries(micbridge_udp_broadcast_share_smoke PRIVATE ws2_32)
+        add_test(NAME micbridge_udp_broadcast_share_smoke
+            COMMAND micbridge_udp_broadcast_share_smoke)
+
         add_executable(micbridge_windows_audio_format_smoke
             tests/windows_audio_format_smoke.cpp
         )
