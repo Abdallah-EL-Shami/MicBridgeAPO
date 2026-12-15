@@ -1,4 +1,6 @@
 #include "device/capture_endpoint_enumerator.h"
+#include <mmdeviceapi.h>
+#include <objbase.h>
 
 #include <iostream>
 #include <vector>
