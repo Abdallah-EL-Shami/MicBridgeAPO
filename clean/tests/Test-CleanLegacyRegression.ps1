@@ -82,7 +82,7 @@ foreach ($marker in @(
     'function Test-AppliedEndpointBinding',
     'if ($binding.Success)',
     "Status='Applied'",
-    "if ($presence.State -eq 'Absent')",
+    'if ($presence.State -eq ''Absent'')',
     'READY_TO_APPLY',
     'BLOCKED_UNCERTAIN',
     'ApplyButton.State'
