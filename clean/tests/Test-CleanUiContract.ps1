@@ -5,11 +5,24 @@ $uiPath = Join-Path $PSScriptRoot '..\ui\MicBridgeDeviceManager.ps1'
 $uiPath = (Resolve-Path -LiteralPath $uiPath).Path
 $source = [IO.File]::ReadAllText($uiPath, [Text.Encoding]::UTF8)
 
-$tokens = $null
-$errors = $null
-[System.Management.Automation.Language.Parser]::ParseFile($uiPath, [ref]$tokens, [ref]$errors) | Out-Null
-if ($errors.Count -gt 0) {
-    throw ("Clean UI PowerShell syntax error at line {0}: {1}" -f $errors[0].Extent.StartLineNumber, $errors[0].Message)
+$strictUtf8 = [Text.UTF8Encoding]::new($false,$true)
+$uiBytes = [IO.File]::ReadAllBytes($uiPath)
+$uiText = $strictUtf8.GetString($uiBytes)
+if ($uiText.Length -gt 0 -and $uiText[0] -eq [char]0xFEFF) { $uiText = $uiText.Substring(1) }
+$tempUi = Join-Path ([IO.Path]::GetTempPath()) ('MicBridgeCleanUi-' + [guid]::NewGuid().ToString('N') + '.ps1')
+try {
+    # Windows PowerShell 5.1 ParseFile must receive BOM-marked UTF-16LE
+    # for an unambiguous parse of the UTF-8 Arabic source.
+    [IO.File]::WriteAllText($tempUi,$uiText,[Text.UnicodeEncoding]::new($false,$true,$true))
+    $tokens = $null
+    $errors = $null
+    [System.Management.Automation.Language.Parser]::ParseFile($tempUi, [ref]$tokens, [ref]$errors) | Out-Null
+    if ($errors.Count -gt 0) {
+        throw ("Clean UI PowerShell syntax error at line {0}: {1}" -f $errors[0].Extent.StartLineNumber, $errors[0].Message)
+    }
+}
+finally {
+    if (Test-Path -LiteralPath $tempUi) { Remove-Item -LiteralPath $tempUi -Force }
 }
 
 $required = @(
