@@ -118,8 +118,23 @@ BindingResult EndpointBindingManager::Attach(const std::wstring& device_id) {
     std::vector<std::wstring> composite;
     if (!ReadLiveComposite(registry_, device_id, *saved, &composite))
         return BindingResult::UnexpectedRegistryType;
-    composite = WithoutMicBridge(composite);
-    composite.emplace_back(kMicBridgeClsid);
+    if (!ContainsClsid(composite)) {
+        composite.emplace_back(kMicBridgeClsid);
+    } else {
+        // If an earlier installation already placed MicBridge in this chain,
+        // preserve its position instead of moving it to the end on re-attach.
+        bool kept_first = false;
+        std::vector<std::wstring> normalized;
+        normalized.reserve(composite.size());
+        for (const auto& entry : composite) {
+            if (EqualOrdinalIgnoreCase(entry, kMicBridgeClsid)) {
+                if (kept_first) continue;
+                kept_first = true;
+            }
+            normalized.push_back(entry);
+        }
+        composite = std::move(normalized);
+    }
 
     if (!registry_.WriteValue(device_id, kFxAssociationValue, association))
         return BindingResult::RegistryFailure;
