@@ -197,6 +197,21 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
         current_composite = std::move(normalized);
     } else {
         current_composite = WithoutMicBridge(current_composite);
+        // Attach may have synthesized CompositeFX from the pre-existing
+        // single EndpointEffect entry. That fallback is not a separate
+        // composite-chain vendor entry: EndpointEffect remains the source
+        // of truth and must not be duplicated after Detach.
+        if (saved->endpoint_effect &&
+            !EqualOrdinalIgnoreCase(saved->endpoint_effect->string_value,
+                                    kMicBridgeClsid)) {
+            const auto legacy = std::find_if(current_composite.begin(),
+                current_composite.end(), [&](const std::wstring& entry) {
+                    return EqualOrdinalIgnoreCase(
+                        entry, saved->endpoint_effect->string_value);
+                });
+            if (legacy != current_composite.end())
+                current_composite.erase(legacy);
+        }
     }
 
     if (saved->composite_fx) {
