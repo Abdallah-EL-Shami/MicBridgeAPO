@@ -238,7 +238,6 @@ void TestAttachRevalidatesEndpointImmediatelyBeforeRegistryWrites() {
     CHECK(manager.Attach(L"{DEVICE-GOES-INACTIVE}") == BindingResult::InvalidArgument);
     CHECK(validator.checks == 2);
     CHECK(registry.values[kCompositeFxValue].multi_string_value.size() == 1);
-    CHECK(registry.values[kFxAssociationValue] == RegistryValue{});
     CHECK(registry.values.find(kFxAssociationValue) == registry.values.end());
     CHECK(registry.values[kCompositeFxValue].multi_string_value[0] == L"{VENDOR-A}");
 }
