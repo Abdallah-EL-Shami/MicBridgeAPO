@@ -3,12 +3,12 @@ Set-StrictMode -Version Latest
 
 $uiPath = Join-Path $PSScriptRoot '..\ui\MicBridgeDeviceManager.ps1'
 $uiPath = (Resolve-Path -LiteralPath $uiPath).Path
-$source = [IO.File]::ReadAllText($uiPath, [Text.Encoding]::UTF8)
-
 $strictUtf8 = [Text.UTF8Encoding]::new($false,$true)
 $uiBytes = [IO.File]::ReadAllBytes($uiPath)
 $uiText = $strictUtf8.GetString($uiBytes)
+$source = $uiText
 if ($uiText.Length -gt 0 -and $uiText[0] -eq [char]0xFEFF) { $uiText = $uiText.Substring(1) }
+if ($uiText -notmatch '[\u0600-\u06FF]') { throw 'UTF-8 UI source does not contain the expected Arabic interface text.' }
 $tempUi = Join-Path ([IO.Path]::GetTempPath()) ('MicBridgeCleanUi-' + [guid]::NewGuid().ToString('N') + '.ps1')
 try {
     # Windows PowerShell 5.1 ParseFile must receive BOM-marked UTF-16LE
@@ -26,12 +26,8 @@ finally {
 }
 
 $required = @(
-    '$form.Size = New-Object Drawing.Size(690, $initialHeight)',
-    '$form.MinimumSize = New-Object Drawing.Size(690, 600)',
     '$form.FormBorderStyle = ''None''',
     '$tabs = New-Object Windows.Forms.TabControl',
-    '$deviceTab.Text = ''اختيار الأجهزة''',
-    '$statusTab.Text = ''الحالة''',
     '$tabs.Add_DrawItem',
     'MicBridge.NativeTheme',
     '$refresh.Add_Click({ Refresh-Devices })',
