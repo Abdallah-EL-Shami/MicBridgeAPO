@@ -255,6 +255,69 @@ void TestDetachLeavesLegacyEndpointEffectUntouchedWithoutCompositeProperty() {
     CHECK(registry.values[kFxEndpointEffectValue].string_value == L"{LEGACY-APO}");
     CHECK(registry.values.find(kCompositeFxValue) == registry.values.end());
 }
+
+void TestDetachPreservesMicBridgeThatWasAlreadyInOriginalVendorChain() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    registry.fx_key_exists = true;
+    registry.values[kFxAssociationValue] = StringValue(L"{ORIGINAL-ASSOCIATION}");
+    registry.values[kCompositeFxValue] =
+        MultiValue({L"{VENDOR-A}", kMicBridgeClsid, L"{VENDOR-B}"});
+    FakeEndpointValidator validator;
+    EndpointBindingManager manager(registry, baselines, validator);
+    CHECK(manager.Attach(L"{DEVICE-ORIGINAL-MICBRIDGE}") == BindingResult::Success);
+    CHECK(manager.Detach(L"{DEVICE-ORIGINAL-MICBRIDGE}") == BindingResult::Success);
+    const auto& chain = registry.values[kCompositeFxValue].multi_string_value;
+    CHECK(chain.size() == 3);
+    CHECK(chain[0] == L"{VENDOR-A}");
+    CHECK(chain[1] == kMicBridgeClsid);
+    CHECK(chain[2] == L"{VENDOR-B}");
+}
+void TestDetachDoesNotOverwriteAssociationChangedByAnotherComponent() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    registry.fx_key_exists = true;
+    registry.values[kFxAssociationValue] = StringValue(L"{ORIGINAL-ASSOCIATION}");
+    registry.values[kCompositeFxValue] = MultiValue({L"{VENDOR-A}"});
+    FakeEndpointValidator validator;
+    EndpointBindingManager manager(registry, baselines, validator);
+    CHECK(manager.Attach(L"{DEVICE-ASSOCIATION-CHANGED}") == BindingResult::Success);
+    registry.values[kFxAssociationValue] = StringValue(L"{THIRD-PARTY-UPDATED}");
+    CHECK(manager.Detach(L"{DEVICE-ASSOCIATION-CHANGED}") == BindingResult::Success);
+    CHECK(registry.values[kFxAssociationValue].string_value == L"{THIRD-PARTY-UPDATED}");
+    const auto& chain = registry.values[kCompositeFxValue].multi_string_value;
+    CHECK(chain.size() == 1 && chain[0] == L"{VENDOR-A}");
+}
+void TestDetachDoesNotRemoveFxKeyContainingUnrelatedValues() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    FakeEndpointValidator validator;
+    EndpointBindingManager manager(registry, baselines, validator);
+    CHECK(manager.Attach(L"{DEVICE-UNRELATED-VALUE}") == BindingResult::Success);
+    RegistryValue unrelated = StringValue(L"keep");
+    registry.values[L"ThirdPartyValue"] = unrelated;
+    CHECK(manager.Detach(L"{DEVICE-UNRELATED-VALUE}") == BindingResult::Success);
+    CHECK(registry.fx_key_exists);
+    CHECK(!registry.key_removed);
+    CHECK(registry.values.size() == 1);
+    CHECK(registry.values[L"ThirdPartyValue"].string_value == L"keep");
+}
+void TestDetachRejectsMalformedLiveCompositeWithoutChangingAssociation() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    registry.fx_key_exists = true;
+    registry.values[kFxAssociationValue] = StringValue(L"{ORIGINAL-ASSOCIATION}");
+    registry.values[kCompositeFxValue] = MultiValue({L"{VENDOR-A}"});
+    FakeEndpointValidator validator;
+    EndpointBindingManager manager(registry, baselines, validator);
+    CHECK(manager.Attach(L"{DEVICE-MALFORMED-DETACH}") == BindingResult::Success);
+    registry.values[kFxAssociationValue] = StringValue(kKsNodeTypeAny);
+    registry.values[kCompositeFxValue] = StringValue(L"wrong-type");
+    CHECK(manager.Detach(L"{DEVICE-MALFORMED-DETACH}") == BindingResult::UnexpectedRegistryType);
+    CHECK(registry.values[kFxAssociationValue].string_value == kKsNodeTypeAny);
+    CHECK(registry.values[kCompositeFxValue].kind == RegistryValueKind::String);
+}
+
 int main() {
     TestAttachPreservesVendorEntriesAndTypes();
     TestRepeatedAttachDoesNotDuplicateMicBridgeOrReplaceBaseline();
@@ -266,6 +329,10 @@ int main() {
     TestAttachRejectsInactiveEndpointBeforeRegistryWrites();
     TestAttachRevalidatesEndpointImmediatelyBeforeRegistryWrites();
     TestDetachLeavesLegacyEndpointEffectUntouchedWithoutCompositeProperty();
+    TestDetachPreservesMicBridgeThatWasAlreadyInOriginalVendorChain();
+    TestDetachDoesNotOverwriteAssociationChangedByAnotherComponent();
+    TestDetachDoesNotRemoveFxKeyContainingUnrelatedValues();
+    TestDetachRejectsMalformedLiveCompositeWithoutChangingAssociation();
     std::printf("endpoint_binding_tests: %s (%d failures)\n",
                 failures == 0 ? "PASS" : "FAIL", failures);
     return failures == 0 ? 0 : 1;
