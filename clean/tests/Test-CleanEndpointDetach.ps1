@@ -9,9 +9,10 @@ $composite='{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},15'
 $vendorA='{11111111-1111-1111-1111-111111111111}'
 $vendorB='{22222222-2222-2222-2222-222222222222}'
 $path='HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture\{'+$device.ToString('D')+'}\FxProperties'
-$baseline=[pscustomobject]@{DeviceId=$device.ToString('D');PrevFxAssociation=$null;CreatedFx=$false}
+$baseline=[pscustomobject]@{DeviceId=$device.ToString('D');PrevEndpointEffect=$null;PrevFxAssociation=$null;CreatedFx=$false}
 $compositeBaseline=[pscustomobject]@{DeviceId=$device.ToString('D');Exists=$false;Kind='MultiString';Value=@()}
 $snapshot=[pscustomobject]@{RegistryPath=$path;Values=@(
+ [pscustomobject]@{Name='{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},7';Exists=$false;Kind='String';Value=$null},
  [pscustomobject]@{Name=$assoc;Exists=$true;Kind='String';Value='{00000000-0000-0000-0000-000000000000}'},
  [pscustomobject]@{Name=$composite;Exists=$true;Kind='MultiString';Value=@($vendorA,$clsid,$vendorB)}
 )}
