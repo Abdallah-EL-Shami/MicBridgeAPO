@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Stop'
 # UI/discovery diagnostics are deliberately outside the audio real-time callback.
 # Preserve the existing UI diagnostic events under the current user's LocalAppData;
 # TEMP remains an explicit fallback.
-$script:uiLogPrimaryPath = Join-Path (Join-Path $env:LOCALAPPDATA 'MicBridgeAPO\\Logs') 'MicBridge-UI.log'
+$script:uiLogPrimaryPath = Join-Path (Join-Path $env:LOCALAPPDATA 'MicBridgeAPO\Logs') 'MicBridge-UI.log'
 $script:uiLogFallbackPath = Join-Path $env:TEMP 'MicBridgeAPO-MicBridge-UI.log'
 $script:uiLogPath = $null
 function Test-UiLogPath {
@@ -1438,23 +1438,8 @@ function Refresh-Devices {
                 if ($script:suppressSelectionEvents) { return }
                 $changedEndpointId = [string]$sender.Tag
                 if (-not $sender.Checked) {
-                    # Give every explicit uncheck a correlation ID, including
-                    # requests that are refused or find APO already absent.
-                    $detachOperationId = [guid]::NewGuid().ToString('D')
-                    Write-UiLog -Stage 'Detach.Request' -Outcome 'RECEIVED' -Detail ('operationId="{0}" endpointId="{1}" phase="presence-preflight"' -f $detachOperationId,($changedEndpointId -replace '"','\"'))
-                    $presence = Get-MBEndpointMicBridgePresence -EndpointId $changedEndpointId
-                    if ($presence.State -ne 'Absent') {
-                        Write-UiLog -Stage 'Detach.Request' -Outcome 'ENTER' -Detail ('operationId="{0}" endpointId="{1}" presence={2} detail="{3}"' -f $detachOperationId,($changedEndpointId -replace '"','\"'),$presence.State,($presence.Detail -replace '[
-	]+',' ' -replace '"','\"'))
-                        $reason = if ($presence.State -eq 'Present') { 'Safe endpoint detach executor is not implemented; no Registry or ACL changes were attempted.' } else { 'Endpoint ownership/presence could not be established safely; detach was refused without system changes.' }
-                        Write-UiLog -Stage 'Detach.Refusal' -Outcome 'BLOCKED' -Detail ('operationId="{0}" endpointId="{1}" reason="{2}" evidence="{3}"' -f $detachOperationId,($changedEndpointId -replace '"','\"'),$reason,($presence.Detail -replace '[
-	]+',' ' -replace '"','\"'))
-                        $script:suppressSelectionEvents = $true
-                        try { $sender.Checked = $true } finally { $script:suppressSelectionEvents = $false }
-                        Show-TransientNotice ('لم تتم إزالة APO من هذا الميكروفون. ' + $reason)
-                        return
-                    }
-                    Write-UiLog -Stage 'Detach.Request' -Outcome 'NOT_INSTALLED' -Detail ('operationId="{0}" endpointId="{1}" reason="{2}"' -f $detachOperationId,($changedEndpointId -replace '"','\"'),($presence.Detail -replace '"','\"'))
+                    # Unchecking is selection-only. It never detaches APO.
+                    Write-UiLog -Stage 'DeviceSelection.Uncheck' -Outcome 'SELECTION_ONLY' -Detail ('endpointId="{0}" detach=false' -f ($changedEndpointId -replace '"','\\"'))
                 }
                 if ($sender.Checked) {
                     # Keep the UI checkbox model single-select without forcing a
@@ -1479,7 +1464,7 @@ function Refresh-Devices {
                 # Apply action stays hidden until this exact endpoint is re-verified.
                 $script:lastVerificationResult = $null
                 Update-VerificationCard
-                $script:lastApplyResult = $null
+                # Keep the last known applied endpoint independently from the new selection.
                 $apply.Enabled = $false
                 $apply.Visible = $false
                 $countLabel.Text = ('تم تحديد {0} جهاز' -f $script:selectedIds.Count)
