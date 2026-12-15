@@ -90,8 +90,12 @@ foreach ($marker in @(
     if (-not $uiText.Contains($marker)) { throw "Legacy Apply-button state behavior was lost: $marker" }
 }
 if (-not $uiText.Contains('MicBridgeClean.exe')) { throw 'The temporarily retained clean Apply backend is missing.' }
-if ($uiText -notmatch '(?is)MicBridgeClean\.exe.{0,500}attach|attach.{0,500}MicBridgeClean\.exe') {
-    throw 'The Apply handler no longer dispatches the approved attach backend.'
+foreach ($marker in @(
+    "$cleanBackend = Join-Path `$PSScriptRoot 'MicBridgeClean.exe'",
+    '$argumentList = ''attach --endpoint-id "{0}"'' -f $requestedId',
+    'Start-Process -FilePath $cleanBackend -Verb RunAs -ArgumentList $argumentList'
+)) {
+    if (-not $applyBody.Contains($marker)) { throw "The Apply handler no longer dispatches the approved attach backend: $marker" }
 }
 if ($uiText.Contains('Get-AuthenticodeSignature') -or $uiText.Contains('expectedThumbprint')) {
     throw 'Legacy publisher/signature ceremony must not be reintroduced into the clean UI.'
