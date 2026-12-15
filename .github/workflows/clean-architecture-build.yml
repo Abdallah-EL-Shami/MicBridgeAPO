@@ -16,6 +16,10 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Validate ported legacy WinForms UI contract
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File clean/tests/Test-CleanUiContract.ps1
       - name: Configure clean project
         run: cmake -S clean -B build-clean -A x64 -DMICBRIDGE_BUILD_TESTS=ON
       - name: Build clean project
