@@ -2,11 +2,11 @@ $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot '..\src\device\endpoint_detach_executor.psm1') -Force
 
-# This is an isolated CI-only endpoint under HKLM. It never targets a real audio endpoint.
+# Isolated CI-only fixture under HKCU; it never touches machine-wide or real audio endpoints.
 $device=[guid]::NewGuid()
-$endpoint='HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture\{'+$device.ToString('D')+'}'
+$endpoint='HKCU\Software\MicBridgeAPO.Tests\MMDevices\Audio\Capture\{'+$device.ToString('D')+'}'
 $fxPath=$endpoint+'\FxProperties'
-$provider='Registry::HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture\{'+$device.ToString('D')+'}\FxProperties'
+$provider='Registry::HKEY_CURRENT_USER\Software\MicBridgeAPO.Tests\MMDevices\Audio\Capture\{'+$device.ToString('D')+'}\FxProperties'
 $journalRoot=Join-Path ([IO.Path]::GetTempPath()) ('CleanDetachExecutor-'+[guid]::NewGuid().ToString('N'))
 $journal=Join-Path $journalRoot 'detach.json'
 $clsid='{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}'
