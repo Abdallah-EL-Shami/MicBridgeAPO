@@ -28,7 +28,15 @@ public:
  explicit Reader(const std::vector<BYTE>& b):b_(b){}
  bool U8(BYTE* v){if(!v||p_>=b_.size())return false;*v=b_[p_++];return true;}
  bool U32(uint32_t* v){if(!v||b_.size()-p_<4)return false;*v=0;for(unsigned i=0;i<4;++i)*v|=static_cast<uint32_t>(b_[p_++])<<(i*8);return true;}
- bool Str(std::wstring* s){uint32_t n=0;if(!s||!U32(&n)||n>32768||static_cast<size_t>(n)*sizeof(wchar_t)>b_.size()-p_)return false;s->assign(reinterpret_cast<const wchar_t*>(b_.data()+p_),n);p_+=static_cast<size_t>(n)*sizeof(wchar_t);return true;}
+ bool Str(std::wstring* s){
+  uint32_t n=0;
+  if(!s||!U32(&n)||n>32768||
+     static_cast<size_t>(n)*sizeof(wchar_t)>b_.size()-p_) return false;
+  s->resize(n);
+  if(n) std::memcpy(s->data(),b_.data()+p_,static_cast<size_t>(n)*sizeof(wchar_t));
+  p_+=static_cast<size_t>(n)*sizeof(wchar_t);
+  return true;
+ }
  bool Val(std::optional<device::RegistryValue>* v){BYTE present=0;if(!v||!U8(&present)||present>1)return false;if(!present){v->reset();return true;}BYTE k=0;if(!U8(&k)||(k!=1&&k!=2))return false;device::RegistryValue x;if(k==1){x.kind=device::RegistryValueKind::String;if(!Str(&x.string_value))return false;}else{x.kind=device::RegistryValueKind::MultiString;uint32_t n=0;if(!U32(&n)||n>4096)return false;for(uint32_t i=0;i<n;++i){std::wstring s;if(!Str(&s))return false;x.multi_string_value.push_back(std::move(s));}}*v=std::move(x);return true;}
  bool End()const{return p_==b_.size();}
 private: const std::vector<BYTE>& b_;size_t p_=0;
