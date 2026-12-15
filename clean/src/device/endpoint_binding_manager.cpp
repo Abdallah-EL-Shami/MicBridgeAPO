@@ -92,11 +92,14 @@ bool ReadLiveComposite(IEndpointRegistry& registry,
 
 EndpointBindingManager::EndpointBindingManager(
     IEndpointRegistry& registry,
-    IEndpointBaselineStore& baselines) noexcept
-    : registry_(registry), baselines_(baselines) {}
+    IEndpointBaselineStore& baselines,
+    IEndpointValidator& validator) noexcept
+    : registry_(registry), baselines_(baselines), validator_(validator) {}
 
 BindingResult EndpointBindingManager::Attach(const std::wstring& device_id) {
     if (device_id.empty()) return BindingResult::InvalidArgument;
+    if (!validator_.IsActiveCaptureEndpoint(device_id))
+        return BindingResult::InvalidArgument;
 
     std::optional<EndpointBaseline> saved;
     if (!baselines_.Load(device_id, &saved)) return BindingResult::BaselineFailure;
