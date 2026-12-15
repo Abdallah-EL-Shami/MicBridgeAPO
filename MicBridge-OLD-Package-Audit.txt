@@ -1,0 +1,991 @@
+﻿MICBRIDGE OLD PACKAGE AUDIT
+Root: H:\MicBridgeAPO-OLD
+Collected: 2026-12-15 03:29:03
+
+========== FILE INVENTORY ==========
+
+
+RelativePath  : .github\workflows\build.yml
+Length        : 406
+LastWriteTime : 2026-11-24 12:46:51
+SHA256        : AF841DFFF9F0CD00BE0D7D94A69CA4EEB9D9F482EA50453B7CCF684B42D3A789
+
+
+
+
+
+
+RelativePath  : CMakeLists.txt
+Length        : 552
+LastWriteTime : 2026-11-24 13:23:22
+SHA256        : C57DE593BAA26E0C2E25D34D16B408E623D21E6392F99BC59ED11B46986072F4
+
+
+
+
+
+
+RelativePath  : install.ps1
+Length        : 7969
+LastWriteTime : 2026-11-24 12:29:01
+SHA256        : 091C016209A51DFF8C3413FE3FF071013FAB21555598688FED640E8F962FDC35
+
+
+
+
+
+
+RelativePath  : MicBridge.ini
+Length        : 1557
+LastWriteTime : 2026-11-24 12:27:34
+SHA256        : E15ACF78BF77D14A4D17D47C83B24A4905775E8B521A483811DBA1F0E3215D36
+
+
+
+
+
+
+RelativePath  : MicBridge.RegistryAclRollback.psm1
+Length        : 7301
+LastWriteTime : 2026-11-30 23:04:07
+SHA256        : 71B3C7B3B6133DE49DFF77726DE88554FA782D2C7ED0F59D8DD73BF979F21F59
+
+
+
+
+
+
+RelativePath  : MicBridgeAPO.dll
+Length        : 175616
+LastWriteTime : 2026-11-24 11:25:02
+SHA256        : 067F71A2F9C76CCCC19596AB4CD9A21EDD953EA5A8E09A16065A2DED7F349167
+
+
+
+
+
+
+RelativePath  : New\MicBridgeAPO\.github\workflows\build.yml
+Length        : 406
+LastWriteTime : 2026-11-24 12:46:51
+SHA256        : AF841DFFF9F0CD00BE0D7D94A69CA4EEB9D9F482EA50453B7CCF684B42D3A789
+
+
+
+
+
+
+RelativePath  : New\MicBridgeAPO\CMakeLists.txt
+Length        : 552
+LastWriteTime : 2026-11-24 13:23:22
+SHA256        : C57DE593BAA26E0C2E25D34D16B408E623D21E6392F99BC59ED11B46986072F4
+
+
+
+
+
+
+RelativePath  : New\MicBridgeAPO\install.bat
+Length        : 83
+LastWriteTime : 2026-11-24 14:09:58
+SHA256        : 4A19B46E1234D3C6A9EE2A6CD3438D63AD7D552481B626706FBF3E5A40203280
+
+
+
+
+
+
+RelativePath  : New\MicBridgeAPO\install.ps1
+Length        : 11220
+LastWriteTime : 2026-11-24 14:09:58
+SHA256        : 32020AA4FF15684EC794EFFA1F52209BD04E03E350F8248A69038FD57691D211
+
+
+
+
+
+
+RelativePath  : New\MicBridgeAPO\MicBridge.ini
+Length        : 1242
+LastWriteTime : 2026-11-24 14:09:56
+SHA256        : 2868F4CD6AD6D9994D69DB86F9E9F3CD4AE92384A628509BB00844B75DD5282A
+
+
+
+
+
+
+RelativePath  : New\MicBridgeAPO\MicBridgeAPO.dll
+Length        : 175616
+LastWriteTime : 2026-11-24 15:01:18
+SHA256        : EE2A3A7E2E0F2E0C79CA1027D4677B222DAF30E991F86B0DE1CC8567C213832F
+
+
+
+
+
+
+RelativePath  : New\MicBridgeAPO\MicBridgeUI.bat
+Length        : 116
+LastWriteTime : 2026-11-24 14:09:58
+SHA256        : DDD4928E18FB819BB202D634D0E8526DB7B248E40B156C9C30C7F0E1012E11B8
+
+
+
+
+
+
+RelativePath  : New\MicBridgeAPO\MicBridgeUI.ps1
+Length        : 5263
+LastWriteTime : 2026-11-24 14:09:58
+SHA256        : C2EE3F1E5C4D087E873C2303C206BECC48EFB49EDE57F04AD413F234343BFCC3
+
+
+
+
+
+
+RelativePath  : New\MicBridgeAPO\README.md
+Length        : 1313
+LastWriteTime : 2026-11-24 14:09:58
+SHA256        : 0280A09A804F31A089B899DDCE665638D0D8DECFE3986A280D197CA569B205D3
+
+
+
+
+
+
+RelativePath  : New\MicBridgeAPO\src\MicBridgeAPO.cpp
+Length        : 24391
+LastWriteTime : 2026-11-24 13:23:42
+SHA256        : 2AA40592298592AB7560A31789995401CEECB8C17B75814CAD9F4C099C0BCC6D
+
+
+
+
+
+
+RelativePath  : New\MicBridgeAPO\src\MicBridgeAPO.def
+Length        : 89
+LastWriteTime : 2026-11-24 12:27:34
+SHA256        : 0DEC54B2C03F74500499673899E51A2CDA5E3B5C9074877FEBCC89A90B861FCA
+
+
+
+
+
+
+RelativePath  : New\MicBridgeAPO\uninstall.bat
+Length        : 85
+LastWriteTime : 2026-11-24 14:09:58
+SHA256        : F982D826E9BBB894F02CB3520D2002E3714157069A331C5B47017F961082BADD
+
+
+
+
+
+
+RelativePath  : New\MicBridgeAPO\uninstall.ps1
+Length        : 5480
+LastWriteTime : 2026-11-24 14:09:58
+SHA256        : 50B7697DE8B10B7ABBBC27534C4A4479F4FBDB6364AFDC2162C7FCE18DD87A29
+
+
+
+
+
+
+RelativePath  : README.md
+Length        : 1452
+LastWriteTime : 2026-11-24 12:46:51
+SHA256        : ED06CAA272A737A853BC48729E94E662C016B06364A1A170BB219ABB0D2C8D9E
+
+
+
+
+
+
+RelativePath  : src\MicBridgeAPO.cpp
+Length        : 24391
+LastWriteTime : 2026-11-24 13:23:42
+SHA256        : 2AA40592298592AB7560A31789995401CEECB8C17B75814CAD9F4C099C0BCC6D
+
+
+
+
+
+
+RelativePath  : src\MicBridgeAPO.def
+Length        : 89
+LastWriteTime : 2026-11-24 12:27:34
+SHA256        : 0DEC54B2C03F74500499673899E51A2CDA5E3B5C9074877FEBCC89A90B861FCA
+
+
+
+
+
+
+RelativePath  : Test-MBRegistryAclRollbackHKLM.ps1
+Length        : 5806
+LastWriteTime : 2026-11-30 22:58:05
+SHA256        : E7959F831BFA1F38F42701B29C7E04F4A132303D739159E742A8AC074248F3BF
+
+
+
+
+
+
+RelativePath  : uninstall.ps1
+Length        : 2047
+LastWriteTime : 2026-11-24 12:29:01
+SHA256        : E5738DD058506C9C48F30C4A7A9BAC28D6086BBC6AAEA2FE30A06968EAD0A350
+
+
+
+
+
+
+RelativePath  : امر التثبيت.txt
+Length        : 195
+LastWriteTime : 2026-12-03 23:10:42
+SHA256        : B0A21E8FAE5ABBA99ADBF5BCA30BF117BD4EB323D51D4DFB2ACA478217DEF292
+
+
+
+
+
+========== INSTALL / UNINSTALL / CONFIG SOURCE ==========
+
+----- H:\MicBridgeAPO-OLD\CMakeLists.txt -----
+cmake_minimum_required(VERSION 3.20)
+project(MicBridgeAPO CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+# CRT ط³ط§ظƒظ† ط­طھظ‰ ظ„ط§ ظٹط­طھط§ط¬ audiodg.exe ط¥ظ„ظ‰ ظ…ظƒطھط¨ط§طھ VC ظˆظ‚طھ ط§ظ„طھط´ط؛ظٹظ„
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+add_library(MicBridgeAPO SHARED src/MicBridgeAPO.cpp src/MicBridgeAPO.def)
+target_compile_definitions(MicBridgeAPO PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _WINSOCK_DEPRECATED_NO_WARNINGS)
+target_link_libraries(MicBridgeAPO PRIVATE ws2_32 ole32)
+
+
+----- H:\MicBridgeAPO-OLD\install.ps1 -----
+#Requires -RunAsAdministrator
+# طھط«ط¨ظٹطھ MicBridge APO ط¹ظ„ظ‰ ط§ظ„ظ…ط§ظٹظƒ ط§ظ„ظ…ط­ط¯ط¯ ط¨ط§ظ„ط§ط³ظ…. ط´ط؛ظ‘ظ„ظ‡ ظ…ظ† PowerShell ظƒظ…ط³ط¤ظˆظ„.
+param(
+    [string]$DeviceName = 'AT2040USB',
+    [string]$DllSource  = (Join-Path $PSScriptRoot 'MicBridgeAPO.dll')
+)
+$ErrorActionPreference = 'Stop'
+
+$clsid      = '{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}'
+$iidApo     = '{FD7F2B29-24D0-4B5C-B177-592C39F9CA10}'
+$fxValue    = '{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},7'   # PKEY_FX_EndpointEffectClsid
+$installDir = Join-Path $env:ProgramFiles 'MicBridgeAPO'
+$dataDir    = Join-Path $env:ProgramData  'MicBridgeAPO'
+$backupFile = Join-Path $dataDir 'backup.json'
+$audioKey   = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Audio'
+$capRoot    = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture'
+
+if (-not (Test-Path $DllSource)) { throw "ظ„ظ… ط£ط¬ط¯ $DllSource . ط§ط¨ظ†ظگ ط§ظ„ظ…ط´ط±ظˆط¹ ط£ظˆظ„ظ‹ط§ ظˆط¶ط¹ MicBridgeAPO.dll ط¨ط¬ط§ظ†ط¨ ط§ظ„ط³ظƒط±ط¨طھ." }
+
+Add-Type @'
+using System; using System.Runtime.InteropServices;
+public class TokenPriv {
+  [DllImport("advapi32.dll", SetLastError=true)] static extern bool OpenProcessToken(IntPtr h, int acc, ref IntPtr tok);
+  [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+  [DllImport("advapi32.dll", SetLastError=true)] static extern bool LookupPrivilegeValue(string host, string name, ref long luid);
+  [DllImport("advapi32.dll", SetLastError=true)] static extern bool AdjustTokenPrivileges(IntPtr tok, bool dis, ref TokPriv1Luid n, int len, IntPtr prev, IntPtr rlen);
+  [StructLayout(LayoutKind.Sequential, Pack=1)] struct TokPriv1Luid { public int Count; public long Luid; public int Attr; }
+  public static bool Enable(string priv) {
+    TokPriv1Luid tp; IntPtr tok = IntPtr.Zero;
+    tp.Count = 1; tp.Luid = 0; tp.Attr = 2;
+    if (!OpenProcessToken(GetCurrentProcess(), 0x28, ref tok)) return false;
+    if (!LookupPrivilegeValue(null, priv, ref tp.Luid)) return false;
+    return AdjustTokenPrivileges(tok, false, ref tp, 0, IntPtr.Zero, IntPtr.Zero);
+  }
+}
+'@
+
+function Grant-Key([string]$subPath) {   # subPath ظ†ط³ط¨ط©ظ‹ ط¥ظ„ظ‰ HKLM
+    [TokenPriv]::Enable('SeTakeOwnershipPrivilege') | Out-Null
+    [TokenPriv]::Enable('SeRestorePrivilege') | Out-Null
+    $admins = New-Object System.Security.Principal.SecurityIdentifier('S-1-5-32-544')
+    $hklm = [Microsoft.Win32.Registry]::LocalMachine
+    $k = $hklm.OpenSubKey($subPath, [Microsoft.Win32.RegistryKeyPermissionCheck]::ReadWriteSubTree, [System.Security.AccessControl.RegistryRights]::TakeOwnership)
+    $acl = New-Object System.Security.AccessControl.RegistrySecurity
+    $acl.SetOwner($admins); $k.SetAccessControl($acl); $k.Close()
+    $k = $hklm.OpenSubKey($subPath, [Microsoft.Win32.RegistryKeyPermissionCheck]::ReadWriteSubTree, [System.Security.AccessControl.RegistryRights]::ChangePermissions)
+    $acl = $k.GetAccessControl()
+    $rule = New-Object System.Security.AccessControl.RegistryAccessRule($admins, 'FullControl', 'ContainerInherit', 'None', 'Allow')
+    $acl.SetAccessRule($rule); $k.SetAccessControl($acl); $k.Close()
+}
+
+# ---- 1) ط¥ظٹط¬ط§ط¯ ط§ظ„ظ…ط§ظٹظƒ ط¨ط§ظ„ط§ط³ظ…
+$matches_ = @()
+foreach ($k in Get-ChildItem $capRoot) {
+    $state = (Get-ItemProperty -LiteralPath $k.PSPath -Name DeviceState -ErrorAction SilentlyContinue).DeviceState
+    if ($state -ne 1) { continue }   # ط§ظ„ط£ط¬ظ‡ط²ط© ط§ظ„ظ†ط´ط·ط© ظپظ‚ط·
+    $props = Get-ItemProperty -LiteralPath "$($k.PSPath)\Properties" -ErrorAction SilentlyContinue
+    if (-not $props) { continue }
+    $names = $props.PSObject.Properties | Where-Object { $_.Name -notlike 'PS*' -and $_.Value -is [string] }
+    if ($names | Where-Object { $_.Value -like "*$DeviceName*" }) {
+        $matches_ += [pscustomobject]@{ Id = $k.PSChildName; Names = (($names | Select-Object -First 3 | ForEach-Object Value) -join ' | ') }
+    }
+}
+if ($matches_.Count -eq 0) { throw "ظ„ظ… ط£ط¬ط¯ ظ…ط§ظٹظƒظ‹ط§ ظ†ط´ط·ظ‹ط§ ظٹط­طھظˆظٹ ط§ظ„ط§ط³ظ… '$DeviceName'. طھط£ظƒط¯ ط£ظ†ظ‡ ظ…ظˆطµظˆظ„ ظˆظ…ظپط¹ظ‘ظ„ ظپظٹ Recording." }
+if ($matches_.Count -gt 1) { $matches_ | Format-Table | Out-String | Write-Host; throw "ط£ظƒط«ط± ظ…ظ† ط¬ظ‡ط§ط² ظٹط·ط§ط¨ظ‚ ط§ظ„ط§ط³ظ…. ط§ظƒطھط¨ ط§ط³ظ…ظ‹ط§ ط£ط¯ظ‚ ط¹ط¨ط± -DeviceName" }
+$dev = $matches_[0]
+Write-Host "طھظ… ط§ظ„ط¹ط«ظˆط± ط¹ظ„ظ‰: $($dev.Names)  ($($dev.Id))"
+
+# ---- 2) ظ†ظ‚ط·ط© ط§ط³طھط¹ط§ط¯ط© (ظ‚ط¯ طھظپط´ظ„ ط¥ظ† ظƒط§ظ†طھ ط§ظ„ط­ظ…ط§ظٹط© ظ…ط¹ط·ظ„ط©طŒ ظ„ط§ ط¨ط£ط³)
+try { Checkpoint-Computer -Description 'ظ‚ط¨ظ„ MicBridge APO' -RestorePointType MODIFY_SETTINGS -ErrorAction Stop; Write-Host 'طھظ… ط¥ظ†ط´ط§ط، ظ†ظ‚ط·ط© ط§ط³طھط¹ط§ط¯ط©' }
+catch { Write-Warning "ظ„ظ… طھظڈظ†ط´ط£ ظ†ظ‚ط·ط© ط§ط³طھط¹ط§ط¯ط©: $($_.Exception.Message)" }
+
+# ---- 3) ط§ظ„ظ†ط³ط® ط§ظ„ط§ط­طھظٹط§ط·ظٹ (ظ„ط§ ظ†ظƒطھط¨ ظپظˆظ‚ ظ†ط³ط®ط© ظ‚ط¯ظٹظ…ط© ط­طھظ‰ ظ„ط§ ظ†ظپظ‚ط¯ ط§ظ„ط£طµظ„)
+New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
+if (Test-Path $backupFile) { $backup = Get-Content $backupFile -Raw | ConvertFrom-Json }
+else {
+    $prevDis = $null
+    if (Test-Path $audioKey) { $prevDis = (Get-ItemProperty -LiteralPath $audioKey -Name DisableProtectedAudioDG -ErrorAction SilentlyContinue).DisableProtectedAudioDG }
+    $fxPath = "$capRoot\$($dev.Id)\FxProperties"
+    $prevFx = $null
+    if (Test-Path $fxPath) { $prevFx = (Get-ItemProperty -LiteralPath $fxPath -Name $fxValue -ErrorAction SilentlyContinue).$fxValue }
+    $backup = [pscustomobject]@{ DeviceId = $dev.Id; PrevDisableProtectedAudioDG = $prevDis; PrevEndpointEffect = $prevFx }
+    $backup | ConvertTo-Json | Set-Content $backupFile -Encoding UTF8
+}
+
+# ---- 4) ط§ظ„ظ…ظ„ظپط§طھ
+New-Item -ItemType Directory -Force -Path $installDir | Out-Null
+Copy-Item $DllSource (Join-Path $installDir 'MicBridgeAPO.dll') -Force
+$ini = Join-Path $dataDir 'MicBridge.ini'
+if (-not (Test-Path $ini)) { Copy-Item (Join-Path $PSScriptRoot 'MicBridge.ini') $ini }
+icacls $dataDir /grant '*S-1-5-19:(OI)(CI)M' | Out-Null   # LOCAL SERVICE ظٹظƒطھط¨ ط§ظ„ط³ط¬ظ„
+
+# ---- 5) طھط³ط¬ظٹظ„ COM ظˆ APO
+$dllPath = Join-Path $installDir 'MicBridgeAPO.dll'
+New-Item -Force "HKLM:\SOFTWARE\Classes\CLSID\$clsid" -Value 'MicBridge APO' | Out-Null
+New-Item -Force "HKLM:\SOFTWARE\Classes\CLSID\$clsid\InprocServer32" -Value $dllPath | Out-Null
+Set-ItemProperty "HKLM:\SOFTWARE\Classes\CLSID\$clsid\InprocServer32" -Name ThreadingModel -Value 'Both'
+$apo = "HKLM:\SOFTWARE\Classes\AudioEngine\AudioProcessingObjects\$clsid"
+New-Item -Force $apo | Out-Null
+Set-ItemProperty $apo FriendlyName 'MicBridge APO'
+Set-ItemProperty $apo Copyright 'MicBridge APO'
+foreach ($n in 'MajorVersion','MinInputConnections','MaxInputConnections','MinOutputConnections','MaxOutputConnections','NumAPOInterfaces') { Set-ItemProperty $apo $n 1 -Type DWord }
+Set-ItemProperty $apo MinorVersion 0 -Type DWord
+Set-ItemProperty $apo Flags 15 -Type DWord               # SAMPLESPERFRAME|FRAMESPERSECOND|BITSPERSAMPLE|INPLACE
+Set-ItemProperty $apo MaxInstances 0xFFFFFFFF -Type DWord
+Set-ItemProperty $apo APOInterface0 $iidApo
+
+# ---- 6) ط§ظ„ط³ظ…ط§ط­ ط¨طھط­ظ…ظٹظ„ APO ط؛ظٹط± ظ…ظˆظ‚ظ‘ط¹ ط¯ط§ط®ظ„ audiodg
+if (-not (Test-Path $audioKey)) { New-Item -Force $audioKey | Out-Null }
+Set-ItemProperty -LiteralPath $audioKey -Name DisableProtectedAudioDG -Value 1 -Type DWord
+
+# ---- 7) ط±ط¨ط· ط§ظ„ظ€ APO ط¨ط§ظ„ظ…ط§ظٹظƒ
+$devSub = "SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture\$($dev.Id)"
+Grant-Key $devSub
+if (-not (Test-Path "$capRoot\$($dev.Id)\FxProperties")) { New-Item "$capRoot\$($dev.Id)\FxProperties" | Out-Null }
+Grant-Key "$devSub\FxProperties"
+Set-ItemProperty -LiteralPath "$capRoot\$($dev.Id)\FxProperties" -Name $fxValue -Value $clsid -Type String
+
+# ---- 8) ط¥ط¹ط§ط¯ط© طھط´ط؛ظٹظ„ ط®ط¯ظ…ط© ط§ظ„طµظˆطھ
+Restart-Service -Name Audiosrv -Force
+Write-Host "طھظ… ط§ظ„طھط«ط¨ظٹطھ. ط£ط؛ظ„ظ‚ Chrome ظˆط£ظٹ ط¨ط±ظ†ط§ظ…ط¬ ظٹط³طھط®ط¯ظ… ط§ظ„ظ…ط§ظٹظƒ ط«ظ… ط§ظپطھط­ظ‡ ظ…ظ† ط¬ط¯ظٹط¯."
+Write-Host "ط§ظ„ط¥ط¹ط¯ط§ط¯ط§طھ: $ini   |   ط§ظ„ط³ط¬ظ„: $(Join-Path $dataDir 'MicBridge.log')"
+Write-Host "ط¥ظ† ظ„ظ… ظٹط¹ظ…ظ„ ظپط£ط¹ط¯ طھط´ط؛ظٹظ„ ط§ظ„ط¬ظ‡ط§ط² ظ…ط±ط© ظˆط§ط­ط¯ط©."
+
+
+----- H:\MicBridgeAPO-OLD\MicBridge.ini -----
+; ==========================================================
+;  MicBridge APO - ظ…ظ„ظپ ط§ظ„ط¥ط¹ط¯ط§ط¯ط§طھ
+;  ظ…ظƒط§ظ†ظ‡ ط¨ط¹ط¯ ط§ظ„طھط«ط¨ظٹطھ: C:\ProgramData\MicBridgeAPO\MicBridge.ini
+;  ظ„ط§ طھظƒطھط¨ طھط¹ظ„ظٹظ‚ط§طھ ظپظٹ ظ†ظ‡ط§ظٹط© ط§ظ„ط³ط·ط±طŒ ط§ظ„طھط¹ظ„ظٹظ‚ط§طھ ط¹ظ„ظ‰ ط³ط·ط± ظ…ط³طھظ‚ظ„ ظپظ‚ط·.
+;  ط§ظ„طھط¹ط¯ظٹظ„ط§طھ طھظڈط·ط¨ظژظ‘ظ‚ ط¹ظ†ط¯ ط¥ط¹ط§ط¯ط© ظپطھط­ ظ…ط¬ط±ظ‰ ط§ظ„ظ…ط§ظٹظƒ (ط£ط؛ظ„ظ‚ Chrome ط«ظ… ط§ظپطھط­ظ‡)
+;  ط£ظˆ ط¹ظ†ط¯ ط¥ط¹ط§ط¯ط© طھط´ط؛ظٹظ„ ط®ط¯ظ…ط© Windows Audio.
+; ==========================================================
+[Bridge]
+; 1 = ظ…ظپط¹ظ‘ظ„ طŒ 0 = طھظ…ط±ظٹط± ط§ظ„ظ…ط§ظٹظƒ ظƒظ…ط§ ظ‡ظˆ ط¨ط¯ظˆظ† ط£ظٹ ظ…ط¹ط§ظ„ط¬ط©
+Enabled=1
+
+; ط§ظ„ظ…ط¹ط±ظ‘ظپ ط§ظ„ط°ظٹ ظٹط±ط³ظ„ ط¨ظ‡ ط§ظ„ظ€ APO طµظˆطھ ط§ظ„ظ…ط§ظٹظƒ ط§ظ„ط®ط§ظ… (ظپظٹ Cantabile: ReaStream Receive ط¨ظ‡ط°ط§ ط§ظ„ط§ط³ظ…)
+SendId=APO_MIC_RAW
+
+; ط§ظ„ظ…ط¹ط±ظ‘ظپ ط§ظ„ط°ظٹ ظٹط³طھظ‚ط¨ظ„ ط¨ظ‡ ط§ظ„ظ€ APO ط§ظ„طµظˆطھ ط§ظ„ظ…ط¹ط§ظ„ط¬ (ظپظٹ Cantabile: ReaStream Send ط¨ظ‡ط°ط§ ط§ظ„ط§ط³ظ…)
+ReceiveId=APO_MIC_FX
+
+; ظ…ظ†ظپط° ReaStream ط§ظ„ط§ظپطھط±ط§ط¶ظٹ
+Port=58710
+
+; ط¹ظ†ظˆط§ظ† ط§ظ„ط¨ط« (Local broadcast ظƒظ…ط§ ط§ظ„طھظ‚ط·ظ†ط§ظ‡ ظپظٹ Wireshark)
+BroadcastAddress=127.255.255.255
+
+; ط¹ظ†ظˆط§ظ† ط§ظ„ط§ط³طھظ…ط§ط¹. 0.0.0.0 ظٹط¹ظ†ظٹ ط§ظ„ظƒظ„. ظ„ط§ طھط؛ظٹظ‘ط±ظ‡ ط¥ظ„ط§ ظ„ظ„طھط¬ط±ط¨ط©.
+BindAddress=0.0.0.0
+
+; 1 = ط¥ط°ط§ ظ„ظ… ظٹطµظ„ طµظˆطھ ظ…ط¹ط§ظ„ط¬ (Cantabile ظ…ط؛ظ„ظ‚) ظٹظ…ط±ظ‘ط± ط§ظ„ظ…ط§ظٹظƒ ط§ظ„ط£طµظ„ظٹ ظƒظ…ط§ ظ‡ظˆ
+; 0 = ظٹط®ط±ط¬ طµظ…طھظ‹ط§ ظپظٹ ظ‡ط°ظ‡ ط§ظ„ط­ط§ظ„ط©
+Fallback=1
+
+; ط­ط¬ظ… ط§ظ„ط­ظ…ط§ظٹط© ظ…ظ† ط§ظ„طھظ‚ط·ظٹط¹ ط¨ط§ظ„ظ…ظٹظ„ظٹ ط«ط§ظ†ظٹط© (ط£ظƒط¨ط± = ط£ط«ط¨طھ ظ„ظƒظ† طھط£ط®ظٹط± ط£ظƒط«ط±)
+JitterBufferMs=40
+
+
+----- H:\MicBridgeAPO-OLD\README.md -----
+# MicBridge APO
+
+## ط§ظ„ط¨ظ†ط§ط، (Visual Studio 2022)
+1. ط«ط¨ظ‘طھ workload: Desktop development with C++ ظˆظ…ط¹ظ‡ Windows 10/11 SDK.
+2. File > Open > Folder... ظˆط§ط®طھط± ظ‡ط°ط§ ط§ظ„ظ…ط¬ظ„ط¯طŒ ط«ظ… ط§ط®طھط± x64-Release ظˆط§ط¨ظ†ظگ.
+3. ط§ظ†ط³ط® MicBridgeAPO.dll ط§ظ„ظ†ط§طھط¬ ط¨ط¬ط§ظ†ط¨ install.ps1.
+
+## ط§ظ„طھط«ط¨ظٹطھ
+PowerShell ظƒظ…ط³ط¤ظˆظ„:
+    Set-ExecutionPolicy -Scope Process Bypass
+    .\install.ps1                    # ط§ظ„ط§ظپطھط±ط§ط¶ظٹ AT2040USB
+    .\install.ps1 -DeviceName "ط§ط³ظ… ط¢ط®ط±"
+
+## Cantabile
+- ReaStream Receive ط¨ط§ظ„ظ…ط¹ط±ظ‘ظپ APO_MIC_RAW ظپظٹ ط£ظˆظ„ ط§ظ„ط³ظ„ط³ظ„ط©.
+- ReaStream Send ط¨ط§ظ„ظ…ط¹ط±ظ‘ظپ APO_MIC_FX ظپظٹ ط¢ط®ط±ظ‡ط§ (ط§ط¬ط¹ظ„ظ‡ Mono).
+- ظˆط¶ط¹ ط§ظ„ط´ط¨ظƒط© ظپظٹ ط§ظ„ط§ط«ظ†ظٹظ†: Local broadcast (ط§ظ„ط§ظپطھط±ط§ط¶ظٹ).
+
+## طھط؛ظٹظٹط± ط§ظ„ظ…ط¹ط±ظ‘ظپط§طھ
+ط¹ط¯ظ‘ظ„ C:\ProgramData\MicBridgeAPO\MicBridge.ini ط«ظ… ط£ط¹ط¯ ظپطھط­ Chrome.
+ط§ظ„ط³ط¬ظ„: C:\ProgramData\MicBridgeAPO\MicBridge.log
+
+## ط§ظ„ط¥ط²ط§ظ„ط©
+    .\uninstall.ps1
+
+## ط§ظ„ط¨ظ†ط§ط، ط¨ط¯ظˆظ† طھط«ط¨ظٹطھ ط£ظٹ ط´ظٹط، (GitHub Actions)
+1. ط£ظ†ط´ط¦ ط­ط³ط§ط¨ظ‹ط§ ظ…ط¬ط§ظ†ظٹظ‹ط§ ط¹ظ„ظ‰ github.com ط«ظ… New repository (ظٹظپط¶ظ‘ظ„ Private).
+2. ط§ط±ظپط¹ ظ…ط­طھظˆظٹط§طھ ظ‡ط°ط§ ط§ظ„ظ…ط¬ظ„ط¯ ظƒظ„ظ‡ط§ (Add file > Upload files) ظ…ط¹ ط§ظ„ظ…ط¬ظ„ط¯ ط§ظ„ظ…ط®ظپظٹ .github
+3. طھط¨ظˆظٹط¨ Actions > build-dll > Run workflowطŒ ظˆط§ظ†طھط¸ط± ط¯ظ‚ظٹظ‚ط© ط£ظˆ ط¯ظ‚ظٹظ‚طھظٹظ†.
+4. ط§ظپطھط­ ط§ظ„طھط´ط؛ظٹظ„ ط§ظ„ظ†ط§ط¬ط­ ظˆظ†ط²ظ‘ظ„ MicBridgeAPO-dll ظ…ظ† ظ‚ط³ظ… ArtifactsطŒ ظˆظپظƒ ط§ظ„ط¶ط؛ط·.
+
+
+----- H:\MicBridgeAPO-OLD\uninstall.ps1 -----
+#Requires -RunAsAdministrator
+# ط¥ط²ط§ظ„ط© MicBridge APO ظˆط¥ط±ط¬ط§ط¹ ط§ظ„ظ‚ظٹظ… ط§ظ„طھظٹ ط؛ظٹظ‘ط±ظ‡ط§ ط§ظ„طھط«ط¨ظٹطھ.
+$ErrorActionPreference = 'Continue'
+$clsid      = '{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}'
+$fxValue    = '{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},7'
+$installDir = Join-Path $env:ProgramFiles 'MicBridgeAPO'
+$dataDir    = Join-Path $env:ProgramData  'MicBridgeAPO'
+$backupFile = Join-Path $dataDir 'backup.json'
+$audioKey   = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Audio'
+$capRoot    = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture'
+
+if (Test-Path $backupFile) {
+    $b = Get-Content $backupFile -Raw | ConvertFrom-Json
+    $fxPath = "$capRoot\$($b.DeviceId)\FxProperties"
+    if (Test-Path $fxPath) {
+        if ($b.PrevEndpointEffect) { Set-ItemProperty -LiteralPath $fxPath -Name $fxValue -Value $b.PrevEndpointEffect -Type String }
+        else { Remove-ItemProperty -LiteralPath $fxPath -Name $fxValue -ErrorAction SilentlyContinue }
+    }
+    if ($null -ne $b.PrevDisableProtectedAudioDG) { Set-ItemProperty -LiteralPath $audioKey -Name DisableProtectedAudioDG -Value $b.PrevDisableProtectedAudioDG -Type DWord }
+    else { Remove-ItemProperty -LiteralPath $audioKey -Name DisableProtectedAudioDG -ErrorAction SilentlyContinue }
+} else { Write-Warning 'ظ„ظ… ط£ط¬ط¯ backup.jsonطŒ ط³ط£ط²ظٹظ„ ط§ظ„طھط³ط¬ظٹظ„ ظپظ‚ط·.' }
+
+Remove-Item -Recurse -Force "HKLM:\SOFTWARE\Classes\AudioEngine\AudioProcessingObjects\$clsid" -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force "HKLM:\SOFTWARE\Classes\CLSID\$clsid" -ErrorAction SilentlyContinue
+
+Restart-Service -Name Audiosrv -Force
+Start-Sleep -Seconds 2
+Remove-Item -Recurse -Force $installDir -ErrorAction SilentlyContinue
+Write-Host "طھظ…طھ ط§ظ„ط¥ط²ط§ظ„ط©. ظ…ظ„ظپط§طھظƒ ظپظٹ $dataDir (ط§ظ„ط¥ط¹ط¯ط§ط¯ط§طھ ظˆط§ظ„ط³ط¬ظ„) ظ„ظ… طھظڈط­ط°ظپطŒ ط§ط­ط°ظپظ‡ط§ ظٹط¯ظˆظٹظ‹ط§ ط¥ظ† ط£ط±ط¯طھ."
+Write-Host "ظ…ظ„ط§ط­ط¸ط©: ظ…ظ„ظƒظٹط© ظ…ظپطھط§ط­ ط§ظ„ظ…ط§ظٹظƒ ظپظٹ ط§ظ„ط³ط¬ظ„ ط¨ظ‚ظٹطھ ظ„ظ„ظ…ط³ط¤ظˆظ„ظٹظ†طŒ ظˆظ‡ط°ط§ ظ„ط§ ظٹط¤ط«ط± ط¹ظ„ظ‰ ط¹ظ…ظ„ ط§ظ„ط¬ظ‡ط§ط²."
+
+
+----- H:\MicBridgeAPO-OLD\.github\workflows\build.yml -----
+name: build-dll
+on:
+  workflow_dispatch:
+  push:
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -A x64
+      - name: Build
+        run: cmake --build build --config Release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MicBridgeAPO-dll
+          path: build/Release/MicBridgeAPO.dll
+
+
+----- H:\MicBridgeAPO-OLD\New\MicBridgeAPO\CMakeLists.txt -----
+cmake_minimum_required(VERSION 3.20)
+project(MicBridgeAPO CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+# CRT ط³ط§ظƒظ† ط­طھظ‰ ظ„ط§ ظٹط­طھط§ط¬ audiodg.exe ط¥ظ„ظ‰ ظ…ظƒطھط¨ط§طھ VC ظˆظ‚طھ ط§ظ„طھط´ط؛ظٹظ„
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+add_library(MicBridgeAPO SHARED src/MicBridgeAPO.cpp src/MicBridgeAPO.def)
+target_compile_definitions(MicBridgeAPO PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _WINSOCK_DEPRECATED_NO_WARNINGS)
+target_link_libraries(MicBridgeAPO PRIVATE ws2_32 ole32)
+
+
+----- H:\MicBridgeAPO-OLD\New\MicBridgeAPO\install.bat -----
+@echo off
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0install.ps1"
+
+
+----- H:\MicBridgeAPO-OLD\New\MicBridgeAPO\install.ps1 -----
+# تثبيت MicBridge APO على المايك المحدد بالاسم.
+param(
+    [string]$DeviceName = 'AT2040USB',
+    [string]$DllSource  = (Join-Path $PSScriptRoot 'MicBridgeAPO.dll')
+)
+$ErrorActionPreference = 'Stop'
+
+# رفع الصلاحيات تلقائيًا
+$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if (-not $isAdmin) {
+    $a = "-NoProfile -ExecutionPolicy Bypass -NoExit -File `"$PSCommandPath`" -DeviceName `"$DeviceName`""
+    Start-Process powershell -Verb RunAs -ArgumentList $a
+    exit
+}
+
+$clsid      = '{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}'
+$iidApo     = '{FD7F2B29-24D0-4B5C-B177-592C39F9CA10}'
+$fxValue    = '{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},7'   # PKEY_FX_EndpointEffectClsid
+$installDir = Join-Path $env:ProgramFiles 'MicBridgeAPO'
+$dataDir    = Join-Path $env:ProgramData  'MicBridgeAPO'
+$backupFile = Join-Path $dataDir 'backup.json'
+$audioKey   = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Audio'
+$capSub     = 'SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture'
+$capRoot    = "HKLM:\$capSub"
+
+Add-Type @'
+using System; using System.Runtime.InteropServices;
+public class TokenPriv {
+  [DllImport("advapi32.dll", SetLastError=true)] static extern bool OpenProcessToken(IntPtr h, int acc, ref IntPtr tok);
+  [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+  [DllImport("advapi32.dll", SetLastError=true)] static extern bool LookupPrivilegeValue(string host, string name, ref long luid);
+  [DllImport("advapi32.dll", SetLastError=true)] static extern bool AdjustTokenPrivileges(IntPtr tok, bool dis, ref TokPriv1Luid n, int len, IntPtr prev, IntPtr rlen);
+  [StructLayout(LayoutKind.Sequential, Pack=1)] struct TokPriv1Luid { public int Count; public long Luid; public int Attr; }
+  public static bool Enable(string priv) {
+    TokPriv1Luid tp; IntPtr tok = IntPtr.Zero;
+    tp.Count = 1; tp.Luid = 0; tp.Attr = 2;
+    if (!OpenProcessToken(GetCurrentProcess(), 0x28, ref tok)) return false;
+    if (!LookupPrivilegeValue(null, priv, ref tp.Luid)) return false;
+    return AdjustTokenPrivileges(tok, false, ref tp, 0, IntPtr.Zero, IntPtr.Zero);
+  }
+}
+'@
+
+$secAll = [System.Security.AccessControl.AccessControlSections]'Owner,Group,Access'
+$hklm   = [Microsoft.Win32.Registry]::LocalMachine
+
+function Get-Sddl([string]$sub) {      # يقرأ المالك والصلاحيات بصيغة SDDL
+    $k = $hklm.OpenSubKey($sub, [Microsoft.Win32.RegistryKeyPermissionCheck]::ReadSubTree, [System.Security.AccessControl.RegistryRights]::ReadPermissions)
+    if (-not $k) { return $null }
+    $sd = $k.GetAccessControl($secAll); $k.Close()
+    return $sd.GetSecurityDescriptorSddlForm($secAll)
+}
+function Restore-Sddl([string]$sub, [string]$sddl) {   # يعيد المالك والصلاحيات الأصلية
+    [TokenPriv]::Enable('SeTakeOwnershipPrivilege') | Out-Null
+    [TokenPriv]::Enable('SeRestorePrivilege') | Out-Null
+    $k = $hklm.OpenSubKey($sub, [Microsoft.Win32.RegistryKeyPermissionCheck]::ReadWriteSubTree, [System.Security.AccessControl.RegistryRights]'TakeOwnership,ChangePermissions')
+    if (-not $k) { throw "تعذر فتح المفتاح $sub" }
+    $sec = New-Object System.Security.AccessControl.RegistrySecurity
+    $sec.SetSecurityDescriptorSddlForm($sddl)
+    $k.SetAccessControl($sec); $k.Close()
+}
+
+try {
+if (-not (Test-Path $DllSource)) { throw "لم أجد $DllSource . ضع MicBridgeAPO.dll بجانب هذا السكربت." }
+
+# ---- 1) إيجاد المايك بالاسم
+$found = @()
+foreach ($k in Get-ChildItem $capRoot) {
+    $state = (Get-ItemProperty -LiteralPath $k.PSPath -Name DeviceState -ErrorAction SilentlyContinue).DeviceState
+    if ($state -ne 1) { continue }
+    $props = Get-ItemProperty -LiteralPath "$($k.PSPath)\Properties" -ErrorAction SilentlyContinue
+    if (-not $props) { continue }
+    $names = $props.PSObject.Properties | Where-Object { $_.Name -notlike 'PS*' -and $_.Value -is [string] }
+    if ($names | Where-Object { $_.Value -like "*$DeviceName*" }) {
+        $found += [pscustomobject]@{ Id = $k.PSChildName; Names = (($names | Select-Object -First 3 | ForEach-Object Value) -join ' | ') }
+    }
+}
+if ($found.Count -eq 0) { throw "لم أجد مايكًا نشطًا يحتوي الاسم '$DeviceName'. تأكد أنه موصول ومفعّل في Recording." }
+if ($found.Count -gt 1) { $found | Format-Table | Out-String | Write-Host; throw "أكثر من جهاز يطابق الاسم. اكتب اسمًا أدق عبر -DeviceName" }
+$dev = $found[0]
+Write-Host "تم العثور على: $($dev.Names)  ($($dev.Id))"
+$devSub = "$capSub\$($dev.Id)"
+$fxSub  = "$devSub\FxProperties"
+
+# ---- 2) نقطة استعادة (قد تفشل، لا بأس)
+try { Checkpoint-Computer -Description 'قبل MicBridge APO' -RestorePointType MODIFY_SETTINGS -ErrorAction Stop; Write-Host 'تم إنشاء نقطة استعادة' }
+catch { Write-Warning "لم تُنشأ نقطة استعادة: $($_.Exception.Message)" }
+
+# ---- 3) النسخ الاحتياطي، بما فيه الصلاحيات الأصلية SDDL. لا نكتب فوق نسخة قديمة حتى لا نفقد الأصل.
+New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
+if (-not (Test-Path $backupFile)) {
+    $prevDis = $null
+    if (Test-Path $audioKey) { $prevDis = (Get-ItemProperty -LiteralPath $audioKey -Name DisableProtectedAudioDG -ErrorAction SilentlyContinue).DisableProtectedAudioDG }
+    $fxExists = Test-Path "$capRoot\$($dev.Id)\FxProperties"
+    $prevFx = $null
+    if ($fxExists) { $prevFx = (Get-ItemProperty -LiteralPath "$capRoot\$($dev.Id)\FxProperties" -Name $fxValue -ErrorAction SilentlyContinue).$fxValue }
+    $devSddl = Get-Sddl $devSub
+    $fxSddl  = if ($fxExists) { Get-Sddl $fxSub } else { $null }
+    if (-not $devSddl) { throw 'تعذر قراءة صلاحيات مفتاح المايك، ألغيت التثبيت قبل أي تغيير.' }
+    $backup = [pscustomobject]@{
+        DeviceId = $dev.Id; PrevDisableProtectedAudioDG = $prevDis; PrevEndpointEffect = $prevFx
+        DevKeySddl = $devSddl; FxKeySddl = $fxSddl; CreatedFx = (-not $fxExists)
+    }
+    $backup | ConvertTo-Json | Set-Content $backupFile -Encoding UTF8
+    Write-Host "حُفظت القيم والصلاحيات الأصلية في $backupFile"
+}
+
+# ---- 4) الملفات
+New-Item -ItemType Directory -Force -Path $installDir | Out-Null
+Copy-Item $DllSource (Join-Path $installDir 'MicBridgeAPO.dll') -Force
+foreach ($f in 'MicBridgeUI.ps1','uninstall.ps1','uninstall.bat') { if (Test-Path (Join-Path $PSScriptRoot $f)) { Copy-Item (Join-Path $PSScriptRoot $f) $installDir -Force } }
+$ini = Join-Path $dataDir 'MicBridge.ini'
+if (-not (Test-Path $ini)) { Copy-Item (Join-Path $PSScriptRoot 'MicBridge.ini') $ini }
+$ctrl = Join-Path $dataDir 'control.ini'
+if (-not (Test-Path $ctrl)) { Set-Content $ctrl "[Control]`r`nEnabled=1`r`n" -Encoding ASCII }
+icacls $dataDir /grant '*S-1-5-19:(OI)(CI)M' | Out-Null    # LOCAL SERVICE: يكتب السجل والحالة
+icacls $ctrl    /grant '*S-1-5-32-545:M'      | Out-Null    # المستخدمون: يغيّرون التشغيل/الإيقاف من الواجهة
+
+# ---- 5) تسجيل COM و APO
+$dllPath = Join-Path $installDir 'MicBridgeAPO.dll'
+New-Item -Force "HKLM:\SOFTWARE\Classes\CLSID\$clsid" -Value 'MicBridge APO' | Out-Null
+New-Item -Force "HKLM:\SOFTWARE\Classes\CLSID\$clsid\InprocServer32" -Value $dllPath | Out-Null
+Set-ItemProperty "HKLM:\SOFTWARE\Classes\CLSID\$clsid\InprocServer32" -Name ThreadingModel -Value 'Both'
+$apo = "HKLM:\SOFTWARE\Classes\AudioEngine\AudioProcessingObjects\$clsid"
+New-Item -Force $apo | Out-Null
+Set-ItemProperty $apo FriendlyName 'MicBridge APO'
+Set-ItemProperty $apo Copyright 'MicBridge APO'
+foreach ($n in 'MajorVersion','MinInputConnections','MaxInputConnections','MinOutputConnections','MaxOutputConnections','NumAPOInterfaces') { Set-ItemProperty $apo $n 1 -Type DWord }
+Set-ItemProperty $apo MinorVersion 0 -Type DWord
+Set-ItemProperty $apo Flags 15 -Type DWord
+Set-ItemProperty $apo MaxInstances 0xFFFFFFFF -Type DWord
+Set-ItemProperty $apo APOInterface0 $iidApo
+
+# ---- 6) السماح بتحميل APO غير موقّع داخل audiodg
+if (-not (Test-Path $audioKey)) { New-Item -Force $audioKey | Out-Null }
+Set-ItemProperty -LiteralPath $audioKey -Name DisableProtectedAudioDG -Value 1 -Type DWord
+
+# ---- 7) ربط الـ APO بالمايك (مع أخذ ملكية المفتاح مؤقتًا؛ تُعاد عند الإزالة)
+[TokenPriv]::Enable('SeTakeOwnershipPrivilege') | Out-Null
+[TokenPriv]::Enable('SeRestorePrivilege') | Out-Null
+function Grant-Key([string]$sub) {
+    $admins = New-Object System.Security.Principal.SecurityIdentifier('S-1-5-32-544')
+    $k = $hklm.OpenSubKey($sub, [Microsoft.Win32.RegistryKeyPermissionCheck]::ReadWriteSubTree, [System.Security.AccessControl.RegistryRights]::TakeOwnership)
+    $acl = New-Object System.Security.AccessControl.RegistrySecurity
+    $acl.SetOwner($admins); $k.SetAccessControl($acl); $k.Close()
+    $k = $hklm.OpenSubKey($sub, [Microsoft.Win32.RegistryKeyPermissionCheck]::ReadWriteSubTree, [System.Security.AccessControl.RegistryRights]::ChangePermissions)
+    $acl = $k.GetAccessControl()
+    $acl.SetAccessRule((New-Object System.Security.AccessControl.RegistryAccessRule($admins, 'FullControl', 'ContainerInherit', 'None', 'Allow')))
+    $k.SetAccessControl($acl); $k.Close()
+}
+Grant-Key $devSub
+if (-not (Test-Path "$capRoot\$($dev.Id)\FxProperties")) { New-Item "$capRoot\$($dev.Id)\FxProperties" | Out-Null }
+Grant-Key $fxSub
+Set-ItemProperty -LiteralPath "$capRoot\$($dev.Id)\FxProperties" -Name $fxValue -Value $clsid -Type String
+
+# ---- 8) اختصار الواجهة على سطح المكتب
+try {
+    $ws = New-Object -ComObject WScript.Shell
+    $lnk = $ws.CreateShortcut((Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) 'MicBridge.lnk'))
+    $lnk.TargetPath = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+    $lnk.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$installDir\MicBridgeUI.ps1`""
+    $lnk.Save()
+} catch { Write-Warning "لم يُنشأ اختصار سطح المكتب: $($_.Exception.Message)" }
+
+# ---- 9) إعادة تشغيل خدمة الصوت
+Restart-Service -Name Audiosrv -Force
+Write-Host ""
+Write-Host "تم التثبيت. أغلق Chrome وأي برنامج يستخدم المايك ثم افتحه من جديد."
+Write-Host "الواجهة: اختصار MicBridge على سطح المكتب."
+Write-Host "الإعدادات: $ini   |   السجل: $(Join-Path $dataDir 'MicBridge.log')"
+Write-Host "إن لم يعمل فأعد تشغيل الجهاز مرة واحدة."
+} catch {
+    Write-Host ""
+    Write-Host "فشل التثبيت: $($_.Exception.Message)" -ForegroundColor Red
+    Write-Host "إن كنت قد وصلت لخطوة التسجيل، شغّل uninstall.bat للتراجع."
+}
+
+
+----- H:\MicBridgeAPO-OLD\New\MicBridgeAPO\MicBridge.ini -----
+; ==========================================================
+;  MicBridge APO - settings
+;  Installed location: C:\ProgramData\MicBridgeAPO\MicBridge.ini
+;  Put comments on their own line only (no comments after a value).
+;  Changes apply when the mic stream restarts (close and reopen Chrome)
+;  or after restarting the Windows Audio service.
+;  Day-to-day ON/OFF is done from the MicBridge window, not from here.
+; ==========================================================
+[Bridge]
+; 1 = enabled, 0 = completely disabled (plain pass-through of the mic)
+Enabled=1
+
+; ID the APO uses to SEND the raw mic (Cantabile: ReaStream Receive with this name)
+SendId=APO_MIC_RAW
+
+; ID the APO RECEIVES the processed audio on (Cantabile: ReaStream Send with this name)
+ReceiveId=APO_MIC_FX
+
+; ReaStream default port
+Port=58710
+
+; Local broadcast address (as captured with Wireshark)
+BroadcastAddress=127.255.255.255
+
+; Listening address. 0.0.0.0 = all. Do not change unless testing.
+BindAddress=0.0.0.0
+
+; 1 = if no processed audio arrives (Cantabile closed) pass the original mic through
+; 0 = output silence in that case
+Fallback=1
+
+; Anti-dropout buffer in ms (bigger = more stable but more delay)
+JitterBufferMs=40
+
+
+----- H:\MicBridgeAPO-OLD\New\MicBridgeAPO\MicBridgeUI.ps1 -----
+# واجهة MicBridge: تشغيل/إيقاف + معلومات مختصرة
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+[System.Windows.Forms.Application]::EnableVisualStyles()
+
+$dir        = Join-Path $env:ProgramData 'MicBridgeAPO'
+$statusFile = Join-Path $dir 'status.txt'
+$ctrlFile   = Join-Path $dir 'control.ini'
+$inv        = [Globalization.CultureInfo]::InvariantCulture
+
+function Read-Status {
+    $h = @{}
+    try {
+        $fs = New-Object IO.FileStream($statusFile, 'Open', 'Read', 'ReadWrite,Delete')
+        $txt = (New-Object IO.StreamReader($fs)).ReadToEnd(); $fs.Close()
+        foreach ($l in ($txt -split "`n")) { $p = $l.Trim() -split '=', 2; if ($p.Count -eq 2) { $h[$p[0]] = $p[1] } }
+    } catch {}
+    return $h
+}
+function Get-Enabled {
+    try { return -not ((Get-Content $ctrlFile -Raw) -match 'Enabled\s*=\s*0') } catch { return $true }
+}
+function Set-Enabled([int]$v) { [IO.File]::WriteAllText($ctrlFile, "[Control]`r`nEnabled=$v`r`n") }
+function Num($h, $k) { try { return [double]::Parse($h[$k], $inv) } catch { return 0 } }
+
+$form = New-Object Windows.Forms.Form
+$form.Text = 'MicBridge'
+$form.Size = New-Object Drawing.Size(440, 330)
+$form.StartPosition = 'CenterScreen'
+$form.FormBorderStyle = 'FixedSingle'
+$form.MaximizeBox = $false
+$form.RightToLeft = 'Yes'
+$form.RightToLeftLayout = $true
+$form.Font = New-Object Drawing.Font('Segoe UI', 10)
+
+function New-Label($y, $size, $bold) {
+    $l = New-Object Windows.Forms.Label
+    $l.Location = New-Object Drawing.Point(15, $y); $l.Size = New-Object Drawing.Size(395, $size)
+    if ($bold) { $l.Font = New-Object Drawing.Font('Segoe UI', 11, [Drawing.FontStyle]::Bold) }
+    $form.Controls.Add($l); return $l
+}
+$lblState = New-Label 15 44 $true
+$lblLat   = New-Label 70 24 $false
+$lblCpu   = New-Label 98 24 $false
+$lblFmt   = New-Label 126 24 $false
+$lblPkt   = New-Label 154 24 $false
+$lblWarn  = New-Label 182 24 $false
+$lblWarn.ForeColor = [Drawing.Color]::DarkRed
+$lblNote  = New-Label 262 30 $false
+$lblNote.Font = New-Object Drawing.Font('Segoe UI', 8)
+$lblNote.ForeColor = [Drawing.Color]::Gray
+$lblNote.Text = 'التأخير تقريبي من جهة البرنامج ولا يشمل تأخير Cantabile. الحمل نسبة من نواة واحدة.'
+
+$btn = New-Object Windows.Forms.Button
+$btn.Location = New-Object Drawing.Point(15, 212); $btn.Size = New-Object Drawing.Size(395, 42)
+$btn.Font = New-Object Drawing.Font('Segoe UI', 11, [Drawing.FontStyle]::Bold)
+$form.Controls.Add($btn)
+
+function Refresh-Ui {
+    $enabled = Get-Enabled
+    if ($enabled) { $btn.Text = 'إيقاف (تمرير المايك الأصلي)' } else { $btn.Text = 'تشغيل المعالجة' }
+    $h = Read-Status
+    $fresh = $false
+    if ($h.ContainsKey('ts')) {
+        try { $age = ([DateTime]::UtcNow - [DateTime]::FromFileTimeUtc([int64]$h['ts'])).TotalSeconds; $fresh = ($age -lt 3.5) } catch {}
+    }
+    $lblWarn.Text = ''
+    if (-not $fresh -or $h['state'] -eq 'IDLE') {
+        $lblState.Text = 'الحالة: لا يوجد برنامج يستخدم المايك الآن (انتظار)'
+        $lblState.ForeColor = [Drawing.Color]::Gray
+        $lblLat.Text = 'التأخير الإضافي: -'; $lblCpu.Text = 'حمل المعالج: -'; $lblFmt.Text = 'الصيغة: -'; $lblPkt.Text = 'الحزم: -'
+        return
+    }
+    switch ($h['state']) {
+        'PROCESSING' { $lblState.Text = 'الحالة: يعمل، الصوت يمر عبر Cantabile'; $lblState.ForeColor = [Drawing.Color]::DarkGreen }
+        'FALLBACK'   { $lblState.Text = 'الحالة: لا يصل صوت من Cantabile، يمرّر المايك الأصلي'; $lblState.ForeColor = [Drawing.Color]::DarkOrange }
+        'BYPASS'     { $lblState.Text = 'الحالة: متوقف بأمرك، يمرّر المايك الأصلي'; $lblState.ForeColor = [Drawing.Color]::Gray }
+        'DISABLED'   { $lblState.Text = 'الحالة: معطّل من ملف الإعدادات (Enabled=0)'; $lblState.ForeColor = [Drawing.Color]::Gray }
+        default      { $lblState.Text = 'الحالة: ' + $h['state']; $lblState.ForeColor = [Drawing.Color]::Black }
+    }
+    $lat = (Num $h 'bufMs') + (Num $h 'blockMs')
+    $lblLat.Text = ('التأخير الإضافي التقريبي: {0:N0} ms' -f $lat)
+    $lblCpu.Text = ('حمل المعالج (الـ APO): {0:N2} %' -f (Num $h 'cpu'))
+    $lblFmt.Text = ('الصيغة: {0} Hz، {1} قناة' -f (Num $h 'rate'), (Num $h 'ch'))
+    $lblPkt.Text = ('حزم/ثانية: إرسال {0:N0} | استقبال {1:N0} | انقطاعات: {2}' -f (Num $h 'tx'), (Num $h 'rx'), (Num $h 'underruns'))
+    if ($h['bind'] -eq '0') { $lblWarn.Text = 'تحذير: تعذّر فتح منفذ الاستقبال، راجع MicBridge.log' }
+}
+
+$btn.Add_Click({
+    try { if (Get-Enabled) { Set-Enabled 0 } else { Set-Enabled 1 }; Refresh-Ui }
+    catch { [Windows.Forms.MessageBox]::Show("تعذر تغيير الحالة: $($_.Exception.Message)", 'MicBridge') | Out-Null }
+})
+
+$timer = New-Object Windows.Forms.Timer
+$timer.Interval = 500
+$timer.Add_Tick({ Refresh-Ui })
+$timer.Start()
+Refresh-Ui
+[void]$form.ShowDialog()
+
+
+----- H:\MicBridgeAPO-OLD\New\MicBridgeAPO\README.md -----
+# MicBridge APO
+
+## البناء (بدون تثبيت شيء) - GitHub Actions
+ارفع المجلد، ثم Actions > build-dll > Run workflow، ونزّل MicBridgeAPO-dll.
+
+## التثبيت
+1. ضع في مجلد واحد: MicBridgeAPO.dll و install.ps1 و install.bat و uninstall.ps1 و uninstall.bat و MicBridgeUI.ps1 و MicBridge.ini
+2. انقر مرتين على install.bat (يطلب صلاحيات المسؤول تلقائيًا).
+   لتثبيت مايك آخر: powershell -ExecutionPolicy Bypass -File install.ps1 -DeviceName "الاسم"
+
+## الواجهة
+اختصار MicBridge على سطح المكتب: زر تشغيل/إيقاف، والتأخير وحمل المعالج والحزم.
+الإيقاف يمرّر المايك الأصلي فقط ولا يغيّر أي شيء آخر في النظام.
+الواجهة تعرض بيانات فقط أثناء استخدام برنامج للمايك (كروم مثلًا).
+
+## Cantabile
+- ReaStream Receive بالمعرّف APO_MIC_RAW في أول السلسلة.
+- ReaStream Send بالمعرّف APO_MIC_FX في آخرها (Mono). وضع الشبكة: Local broadcast.
+
+## الإزالة
+انقر مرتين على uninstall.bat. يعيد القيم الأصلية ومالك المفتاح وصلاحياته (SDDL).
+
+
+----- H:\MicBridgeAPO-OLD\New\MicBridgeAPO\uninstall.bat -----
+@echo off
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0uninstall.ps1"
+
+
+----- H:\MicBridgeAPO-OLD\New\MicBridgeAPO\uninstall.ps1 -----
+# إزالة MicBridge APO وإرجاع كل ما غيّره التثبيت، بما فيه مالك المفتاح وصلاحياته.
+param()
+$ErrorActionPreference = 'Continue'
+
+$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if (-not $isAdmin) {
+    Start-Process powershell -Verb RunAs -ArgumentList "-NoProfile -ExecutionPolicy Bypass -NoExit -File `"$PSCommandPath`""
+    exit
+}
+
+$clsid      = '{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}'
+$fxValue    = '{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},7'
+$installDir = Join-Path $env:ProgramFiles 'MicBridgeAPO'
+$dataDir    = Join-Path $env:ProgramData  'MicBridgeAPO'
+$backupFile = Join-Path $dataDir 'backup.json'
+$audioKey   = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Audio'
+$capSub     = 'SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture'
+$capRoot    = "HKLM:\$capSub"
+
+Add-Type @'
+using System; using System.Runtime.InteropServices;
+public class TokenPriv {
+  [DllImport("advapi32.dll", SetLastError=true)] static extern bool OpenProcessToken(IntPtr h, int acc, ref IntPtr tok);
+  [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+  [DllImport("advapi32.dll", SetLastError=true)] static extern bool LookupPrivilegeValue(string host, string name, ref long luid);
+  [DllImport("advapi32.dll", SetLastError=true)] static extern bool AdjustTokenPrivileges(IntPtr tok, bool dis, ref TokPriv1Luid n, int len, IntPtr prev, IntPtr rlen);
+  [StructLayout(LayoutKind.Sequential, Pack=1)] struct TokPriv1Luid { public int Count; public long Luid; public int Attr; }
+  public static bool Enable(string priv) {
+    TokPriv1Luid tp; IntPtr tok = IntPtr.Zero;
+    tp.Count = 1; tp.Luid = 0; tp.Attr = 2;
+    if (!OpenProcessToken(GetCurrentProcess(), 0x28, ref tok)) return false;
+    if (!LookupPrivilegeValue(null, priv, ref tp.Luid)) return false;
+    return AdjustTokenPrivileges(tok, false, ref tp, 0, IntPtr.Zero, IntPtr.Zero);
+  }
+}
+'@
+
+$secAll = [System.Security.AccessControl.AccessControlSections]'Owner,Group,Access'
+$hklm   = [Microsoft.Win32.Registry]::LocalMachine
+
+function Get-Sddl([string]$sub) {      # يقرأ المالك والصلاحيات بصيغة SDDL
+    $k = $hklm.OpenSubKey($sub, [Microsoft.Win32.RegistryKeyPermissionCheck]::ReadSubTree, [System.Security.AccessControl.RegistryRights]::ReadPermissions)
+    if (-not $k) { return $null }
+    $sd = $k.GetAccessControl($secAll); $k.Close()
+    return $sd.GetSecurityDescriptorSddlForm($secAll)
+}
+function Restore-Sddl([string]$sub, [string]$sddl) {   # يعيد المالك والصلاحيات الأصلية
+    [TokenPriv]::Enable('SeTakeOwnershipPrivilege') | Out-Null
+    [TokenPriv]::Enable('SeRestorePrivilege') | Out-Null
+    $k = $hklm.OpenSubKey($sub, [Microsoft.Win32.RegistryKeyPermissionCheck]::ReadWriteSubTree, [System.Security.AccessControl.RegistryRights]'TakeOwnership,ChangePermissions')
+    if (-not $k) { throw "تعذر فتح المفتاح $sub" }
+    $sec = New-Object System.Security.AccessControl.RegistrySecurity
+    $sec.SetSecurityDescriptorSddlForm($sddl)
+    $k.SetAccessControl($sec); $k.Close()
+}
+
+if (Test-Path $backupFile) {
+    $b = Get-Content $backupFile -Raw | ConvertFrom-Json
+    $devSub = "$capSub\$($b.DeviceId)"
+    $fxSub  = "$devSub\FxProperties"
+    $fxPath = "$capRoot\$($b.DeviceId)\FxProperties"
+
+    # 1) القيم (والمفاتيح ما زالت بصلاحيات كاملة للمسؤولين)
+    if (Test-Path $fxPath) {
+        if ($b.CreatedFx) { Remove-Item -LiteralPath $fxPath -Recurse -Force -ErrorAction SilentlyContinue }
+        elseif ($b.PrevEndpointEffect) { Set-ItemProperty -LiteralPath $fxPath -Name $fxValue -Value $b.PrevEndpointEffect -Type String }
+        else { Remove-ItemProperty -LiteralPath $fxPath -Name $fxValue -ErrorAction SilentlyContinue }
+    }
+    if ($null -ne $b.PrevDisableProtectedAudioDG) { Set-ItemProperty -LiteralPath $audioKey -Name DisableProtectedAudioDG -Value $b.PrevDisableProtectedAudioDG -Type DWord }
+    else { Remove-ItemProperty -LiteralPath $audioKey -Name DisableProtectedAudioDG -ErrorAction SilentlyContinue }
+
+    # 2) إرجاع المالك والصلاحيات الأصلية (الداخلي أولًا ثم المفتاح الأب)
+    try {
+        if ($b.FxKeySddl -and (Test-Path $fxPath)) { Restore-Sddl $fxSub $b.FxKeySddl }
+        Restore-Sddl $devSub $b.DevKeySddl
+        Write-Host 'أُعيد مالك المفتاح وصلاحياته كما كانت.'
+    } catch { Write-Warning "تعذر إرجاع الصلاحيات الأصلية: $($_.Exception.Message)" }
+} else { Write-Warning 'لم أجد backup.json، سأزيل التسجيل فقط.' }
+
+Remove-Item -Recurse -Force "HKLM:\SOFTWARE\Classes\AudioEngine\AudioProcessingObjects\$clsid" -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force "HKLM:\SOFTWARE\Classes\CLSID\$clsid" -ErrorAction SilentlyContinue
+Remove-Item (Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) 'MicBridge.lnk') -Force -ErrorAction SilentlyContinue
+
+Restart-Service -Name Audiosrv -Force
+Start-Sleep -Seconds 2
+Remove-Item -Recurse -Force $installDir -ErrorAction SilentlyContinue
+Write-Host "تمت الإزالة. الإعدادات والسجل ما زالت في $dataDir، احذفه يدويًا إن أردت."
+
+
+----- H:\MicBridgeAPO-OLD\New\MicBridgeAPO\.github\workflows\build.yml -----
+name: build-dll
+on:
+  workflow_dispatch:
+  push:
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -A x64
+      - name: Build
+        run: cmake --build build --config Release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MicBridgeAPO-dll
+          path: build/Release/MicBridgeAPO.dll
+
+
+========== AUDIT COMPLETE ==========
