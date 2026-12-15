@@ -1,0 +1,27 @@
+[
+    {
+        "RegistryPath":  "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\MMDevices\\Audio\\Capture\\{cf9ccd95-754b-4c27-a433-54265883928a}",
+        "Owner":  null,
+        "Sddl":  null
+    },
+    {
+        "RegistryPath":  "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\MMDevices\\Audio\\Capture\\{cf9ccd95-754b-4c27-a433-54265883928a}\\FxProperties",
+        "Owner":  null,
+        "Sddl":  null
+    },
+    {
+        "RegistryPath":  "HKEY_LOCAL_MACHINE\\SOFTWARE\\Classes\\CLSID\\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}",
+        "Owner":  null,
+        "Sddl":  null
+    },
+    {
+        "RegistryPath":  "HKEY_LOCAL_MACHINE\\SOFTWARE\\Classes\\CLSID\\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}\\InprocServer32",
+        "Owner":  null,
+        "Sddl":  null
+    },
+    {
+        "RegistryPath":  "HKEY_LOCAL_MACHINE\\SOFTWARE\\Classes\\AudioEngine\\AudioProcessingObjects\\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}",
+        "Owner":  null,
+        "Sddl":  null
+    }
+]

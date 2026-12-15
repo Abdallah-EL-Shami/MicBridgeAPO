@@ -1,0 +1,672 @@
+MICBRIDGE PRE-REMOVAL AUDIT
+Date: 2026-12-15 07:16:13
+Read-only audit. No source files or registry values are changed.
+
+========== ORIGINAL BACKUP ==========
+
+
+FullName      : C:\Users\BODY10\Desktop\MicBridge-Safety-Before-Install\backup.json
+Length        : 1069
+CreationTime  : 2026-11-25 6:23:38 PM
+LastWriteTime : 2026-11-24 5:21:52 PM
+
+
+
+
+
+
+Algorithm : SHA256
+Hash      : 1BC2D364898E495892AD653AF87640F7E1AE603450418268036AED95837D6179
+Path      : C:\Users\BODY10\Desktop\MicBridge-Safety-Before-Install\backup.json
+
+
+
+
+
+========== REGISTRY EXPORTS ==========
+The operation completed successfully.
+
+
+EXPORTED: HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture\{cf9ccd95-754b-4c27-a433-54265883928a} -> C:\Users\BODY10\Desktop\MicBridge-Safety-Before-Install\PreRemoval-Audit-20261215-071613\HKLM_SOFTWARE_Microsoft_Windows_CurrentVersion_MMDevices_Audio_Capture__cf9ccd95-754b-4c27-a433-54265883928a_.reg
+The operation completed successfully.
+
+
+EXPORTED: HKLM\SOFTWARE\Classes\CLSID\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47} -> C:\Users\BODY10\Desktop\MicBridge-Safety-Before-Install\PreRemoval-Audit-20261215-071613\HKLM_SOFTWARE_Classes_CLSID__A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47_.reg
+The operation completed successfully.
+
+
+EXPORTED: HKLM\SOFTWARE\Classes\AudioEngine\AudioProcessingObjects\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47} -> C:\Users\BODY10\Desktop\MicBridge-Safety-Before-Install\PreRemoval-Audit-20261215-071613\HKLM_SOFTWARE_Classes_AudioEngine_AudioProcessingObjects__A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47_.reg
+The operation completed successfully.
+
+
+EXPORTED: HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Audio -> C:\Users\BODY10\Desktop\MicBridge-Safety-Before-Install\PreRemoval-Audit-20261215-071613\HKLM_SOFTWARE_Microsoft_Windows NT_CurrentVersion_Audio.reg
+The operation completed successfully.
+
+
+EXPORTED: HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Audio -> C:\Users\BODY10\Desktop\MicBridge-Safety-Before-Install\PreRemoval-Audit-20261215-071613\HKLM_SOFTWARE_Microsoft_Windows_CurrentVersion_Audio.reg
+
+========== REGISTRY SECURITY DESCRIPTORS ==========
+PATH: HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture\{cf9ccd95-754b-4c27-a433-54265883928a}
+OWNER: 
+SDDL: 
+PATH: HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture\{cf9ccd95-754b-4c27-a433-54265883928a}\FxProperties
+OWNER: 
+SDDL: 
+PATH: HKEY_LOCAL_MACHINE\SOFTWARE\Classes\CLSID\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}
+OWNER: 
+SDDL: 
+PATH: HKEY_LOCAL_MACHINE\SOFTWARE\Classes\CLSID\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}\InprocServer32
+OWNER: 
+SDDL: 
+PATH: HKEY_LOCAL_MACHINE\SOFTWARE\Classes\AudioEngine\AudioProcessingObjects\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}
+OWNER: 
+SDDL: 
+
+========== ALL CAPTURE ENDPOINT MICBRIDGE REFERENCES ==========
+
+
+DeviceId  : {cf9ccd95-754b-4c27-a433-54265883928a}
+ValueName : {d04e05a6-594b-4fb6-a80d-01af5eed7d1d},7
+ValueData : {A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}
+
+DeviceId  : {cf9ccd95-754b-4c27-a433-54265883928a}
+ValueName : {d04e05a6-594b-4fb6-a80d-01af5eed7d1d},15
+ValueData : {A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}
+
+
+
+
+
+========== TARGET DEVICE FXPROPERTIES FULL SNAPSHOT ==========
+
+
+Name : {1da5d803-d492-4edd-8c23-e0c0ffee7f0e},5
+Kind : DWord
+Data : 0
+
+Name : {d04e05a6-594b-4fb6-a80d-01af5eed7d1d},0
+Kind : String
+Data : {00000000-0000-0000-0000-000000000000}
+
+Name : {d04e05a6-594b-4fb6-a80d-01af5eed7d1d},7
+Kind : String
+Data : {A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}
+
+Name : {d04e05a6-594b-4fb6-a80d-01af5eed7d1d},15
+Kind : MultiString
+Data : {{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}}
+
+
+
+
+
+========== OTHER REGISTRY REFERENCES ==========
+
+
+MatchType : KEY
+Path      : HKEY_LOCAL_MACHINE\SOFTWARE\Classes\AudioEngine\AudioProcessingObjects\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}
+Detail    : 
+
+MatchType : VALUE
+Path      : HKEY_LOCAL_MACHINE\SOFTWARE\Classes\AudioEngine\AudioProcessingObjects\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}
+Detail    : FriendlyName = MicBridge APO
+
+MatchType : VALUE
+Path      : HKEY_LOCAL_MACHINE\SOFTWARE\Classes\AudioEngine\AudioProcessingObjects\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}
+Detail    : Copyright = MicBridge APO
+
+MatchType : KEY
+Path      : HKEY_LOCAL_MACHINE\SOFTWARE\Classes\CLSID\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}
+Detail    : 
+
+MatchType : VALUE
+Path      : HKEY_LOCAL_MACHINE\SOFTWARE\Classes\CLSID\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}
+Detail    : (default) = MicBridge APO
+
+MatchType : KEY
+Path      : HKEY_LOCAL_MACHINE\SOFTWARE\Classes\CLSID\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}\InprocServer32
+Detail    : 
+
+MatchType : VALUE
+Path      : HKEY_LOCAL_MACHINE\SOFTWARE\Classes\CLSID\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}\InprocServer32
+Detail    : (default) = C:\Program Files\MicBridgeAPO\MicBridgeAPO.dll
+
+
+
+
+
+========== SERVICES ==========
+
+
+========== SCHEDULED TASKS ==========
+
+
+========== C DRIVE FILE AND FOLDER MATCHES ==========
+
+Type      FullName                                                                                                                                                                            Length  CreationTime           LastWriteTime          Attributes                  
+----      --------                                                                                                                                                                            ------  ------------           -------------          ----------                  
+Directory C:\Program Files\MicBridgeAPO                                                                                                                                                               2026-11-28 11:07:37 AM 2026-12-04 9:17:01 AM  Directory                   
+File      C:\Program Files\MicBridgeAPO\MicBridge.ini                                                                                                                                         1242    2026-12-03 11:18:51 PM 2026-12-04 5:20:22 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\MicBridgeAPO.dll                                                                                                                                      244224  2026-11-28 11:07:37 AM 2026-12-04 5:21:00 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\MicBridgeAPO-Release.cer                                                                                                                              1058    2026-12-03 11:18:51 PM 2026-12-04 5:22:08 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\MicBridgeDeviceManager.bat                                                                                                                            130     2026-12-03 11:18:51 PM 2026-12-04 5:20:22 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\MicBridgeDeviceManager.ps1                                                                                                                            269748  2026-12-03 11:18:51 PM 2026-12-04 5:22:10 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\MicBridgeUI.bat                                                                                                                                       119     2026-11-28 11:07:37 AM 2026-12-04 5:20:22 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\MicBridgeUI.ps1                                                                                                                                       6288    2026-11-28 11:07:37 AM 2026-12-04 5:22:10 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\MicBridge.ini                                                              1242    2026-12-04 10:23:20 AM 2026-12-04 8:18:50 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\MicBridgeAPO.dll                                                           244224  2026-12-04 10:23:20 AM 2026-12-04 8:19:20 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\MicBridgeAPO-Release.cer                                                   1058    2026-12-04 10:23:20 AM 2026-12-04 8:20:32 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\MicBridgeDeviceManager.bat                                                 130     2026-12-04 10:23:20 AM 2026-12-04 8:18:50 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\MicBridgeDeviceManager.ps1                                                 270844  2026-12-04 10:23:20 AM 2026-12-04 8:20:34 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\MicBridgeUI.bat                                                            119     2026-12-04 10:23:20 AM 2026-12-04 8:18:50 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\MicBridgeUI.ps1                                                            6288    2026-12-04 10:23:20 AM 2026-12-04 8:20:34 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\tools\MicBridge.ComRegistrationRollback.psm1                               30182   2026-12-04 10:23:20 AM 2026-12-04 8:20:34 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\tools\MicBridge.EndpointRegistryRollback.psm1                              20690   2026-12-04 10:23:20 AM 2026-12-04 8:20:34 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\tools\MicBridge.FullInstallRollbackExecutor.psm1                           32094   2026-12-04 10:23:20 AM 2026-12-04 8:20:34 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\tools\MicBridge.InstallerFileLifecycle.psm1                                22876   2026-12-04 10:23:20 AM 2026-12-04 8:20:34 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\tools\MicBridge.InstallFileExecutor.psm1                                   14158   2026-12-04 10:23:20 AM 2026-12-04 8:20:34 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\tools\MicBridge.InstallFileRollback.psm1                                   20822   2026-12-04 10:23:21 AM 2026-12-04 8:20:34 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\tools\MicBridge.InstallMetadataRollback.psm1                               40158   2026-12-04 10:23:21 AM 2026-12-04 8:20:34 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\tools\MicBridge.InstallPackageFileLease.psm1                               37984   2026-12-04 10:23:21 AM 2026-12-04 8:20:34 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\tools\MicBridge.InstallProvenanceManifest.psm1                             40848   2026-12-04 10:23:21 AM 2026-12-04 8:20:34 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\tools\MicBridge.InstallRollbackActions.psm1                                27364   2026-12-04 10:23:21 AM 2026-12-04 8:20:34 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\tools\MicBridge.InstallRollbackValidation.psm1                             51128   2026-12-04 10:23:21 AM 2026-12-04 8:20:34 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\tools\MicBridge.InstallTransactionReceipt.psm1                             39112   2026-12-04 10:23:21 AM 2026-12-04 8:20:34 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\tools\MicBridge.LegacyInstallAudit.psm1                                    62326   2026-12-04 10:23:21 AM 2026-12-04 8:20:34 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\tools\MicBridge.MetadataExecutor.psm1                                      14534   2026-12-04 10:23:21 AM 2026-12-04 8:20:34 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\tools\MicBridge.RecoveryJournal.psm1                                       49256   2026-12-04 10:23:21 AM 2026-12-04 8:20:34 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\tools\MicBridge.RegistryAclRollback.psm1                                   11998   2026-12-04 10:23:21 AM 2026-12-04 8:20:34 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\MicBridge.ini                                                              1242    2026-12-04 9:17:01 AM  2026-12-04 7:13:08 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\MicBridgeAPO.dll                                                           244224  2026-12-04 9:17:01 AM  2026-12-04 7:13:32 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\MicBridgeAPO-Release.cer                                                   1058    2026-12-04 9:17:01 AM  2026-12-04 7:14:48 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\MicBridgeDeviceManager.bat                                                 130     2026-12-04 9:17:01 AM  2026-12-04 7:13:08 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\MicBridgeDeviceManager.ps1                                                 269748  2026-12-04 9:17:01 AM  2026-12-04 7:14:48 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\MicBridgeUI.bat                                                            119     2026-12-04 9:17:01 AM  2026-12-04 7:13:08 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\MicBridgeUI.ps1                                                            6288    2026-12-04 9:17:01 AM  2026-12-04 7:14:48 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\tools\MicBridge.ComRegistrationRollback.psm1                               30182   2026-12-04 9:17:01 AM  2026-12-04 7:14:50 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\tools\MicBridge.EndpointRegistryRollback.psm1                              20690   2026-12-04 9:17:01 AM  2026-12-04 7:14:50 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\tools\MicBridge.FullInstallRollbackExecutor.psm1                           32094   2026-12-04 9:17:01 AM  2026-12-04 7:14:50 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\tools\MicBridge.InstallerFileLifecycle.psm1                                22876   2026-12-04 9:17:01 AM  2026-12-04 7:14:50 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\tools\MicBridge.InstallFileExecutor.psm1                                   14158   2026-12-04 9:17:01 AM  2026-12-04 7:14:50 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\tools\MicBridge.InstallFileRollback.psm1                                   20822   2026-12-04 9:17:01 AM  2026-12-04 7:14:50 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\tools\MicBridge.InstallMetadataRollback.psm1                               40158   2026-12-04 9:17:01 AM  2026-12-04 7:14:50 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\tools\MicBridge.InstallPackageFileLease.psm1                               37984   2026-12-04 9:17:01 AM  2026-12-04 7:14:50 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\tools\MicBridge.InstallProvenanceManifest.psm1                             40848   2026-12-04 9:17:01 AM  2026-12-04 7:14:50 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\tools\MicBridge.InstallRollbackActions.psm1                                27364   2026-12-04 9:17:01 AM  2026-12-04 7:14:50 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\tools\MicBridge.InstallRollbackValidation.psm1                             51128   2026-12-04 9:17:01 AM  2026-12-04 7:14:50 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\tools\MicBridge.InstallTransactionReceipt.psm1                             39112   2026-12-04 9:17:01 AM  2026-12-04 7:14:50 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\tools\MicBridge.LegacyInstallAudit.psm1                                    62326   2026-12-04 9:17:01 AM  2026-12-04 7:14:50 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\tools\MicBridge.MetadataExecutor.psm1                                      14534   2026-12-04 9:17:01 AM  2026-12-04 7:14:50 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\tools\MicBridge.RecoveryJournal.psm1                                       49256   2026-12-04 9:17:01 AM  2026-12-04 7:14:50 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\tools\MicBridge.RegistryAclRollback.psm1                                   11998   2026-12-04 9:17:01 AM  2026-12-04 7:14:50 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\tools\MicBridge.ComRegistrationRollback.psm1                                                                                                          30182   2026-12-03 11:18:52 PM 2026-12-04 5:22:10 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\tools\MicBridge.EndpointRegistryRollback.psm1                                                                                                         20690   2026-12-03 11:18:52 PM 2026-12-04 5:22:10 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\tools\MicBridge.FullInstallRollbackExecutor.psm1                                                                                                      32094   2026-12-03 11:18:52 PM 2026-12-04 5:22:10 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\tools\MicBridge.InstallerFileLifecycle.psm1                                                                                                           22876   2026-12-03 11:18:52 PM 2026-12-04 5:22:10 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\tools\MicBridge.InstallFileExecutor.psm1                                                                                                              14158   2026-12-03 11:18:52 PM 2026-12-04 5:22:10 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\tools\MicBridge.InstallFileRollback.psm1                                                                                                              20822   2026-12-03 11:18:52 PM 2026-12-04 5:22:10 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\tools\MicBridge.InstallMetadataRollback.psm1                                                                                                          40158   2026-12-03 11:18:52 PM 2026-12-04 5:22:10 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\tools\MicBridge.InstallPackageFileLease.psm1                                                                                                          37984   2026-12-03 11:18:52 PM 2026-12-04 5:22:10 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\tools\MicBridge.InstallProvenanceManifest.psm1                                                                                                        40848   2026-12-03 11:18:52 PM 2026-12-04 5:22:10 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\tools\MicBridge.InstallRollbackActions.psm1                                                                                                           27364   2026-12-03 11:18:52 PM 2026-12-04 5:22:10 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\tools\MicBridge.InstallRollbackValidation.psm1                                                                                                        51128   2026-12-03 11:18:52 PM 2026-12-04 5:22:10 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\tools\MicBridge.InstallTransactionReceipt.psm1                                                                                                        39112   2026-12-03 11:18:52 PM 2026-12-04 5:22:10 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\tools\MicBridge.LegacyInstallAudit.psm1                                                                                                               62326   2026-12-03 11:18:52 PM 2026-12-04 5:22:10 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\tools\MicBridge.MetadataExecutor.psm1                                                                                                                 14534   2026-12-03 11:18:52 PM 2026-12-04 5:22:10 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\tools\MicBridge.RecoveryJournal.psm1                                                                                                                  49256   2026-12-03 11:18:52 PM 2026-12-04 5:22:10 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO\tools\MicBridge.RegistryAclRollback.psm1                                                                                                              11998   2026-12-03 11:18:52 PM 2026-12-04 5:22:10 AM  Archive                     
+Directory C:\Program Files\MicBridgeAPO-Removed-20261128                                                                                                                                              2026-11-24 5:21:52 PM  2026-11-24 5:21:52 PM  Directory                   
+File      C:\Program Files\MicBridgeAPO-Removed-20261128\MicBridgeAPO.dll                                                                                                                     191488  2026-11-24 5:21:52 PM  2026-11-25 4:58:10 PM  Archive                     
+File      C:\Program Files\MicBridgeAPO-Removed-20261128\MicBridgeUI.ps1                                                                                                                      5263    2026-11-24 5:21:52 PM  2026-11-25 4:57:48 PM  Archive                     
+Directory C:\Program Files\MicBridgeAPO-UI                                                                                                                                                            2026-12-02 7:47:40 AM  2026-12-02 3:29:23 PM  Directory                   
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc7\MicBridge.ini                                                                                                                            1242    2026-12-02 7:47:40 AM  2026-12-02 5:34:08 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc7\MicBridgeAPO.dll                                                                                                                         241664  2026-12-02 7:47:40 AM  2026-12-02 5:34:32 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc7\MicBridgeAPO-Release.cer                                                                                                                 1058    2026-12-02 7:47:40 AM  2026-12-02 5:35:38 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc7\MicBridgeDeviceManager.bat                                                                                                               130     2026-12-02 7:47:40 AM  2026-12-02 5:34:08 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc7\MicBridgeDeviceManager.ps1                                                                                                               94998   2026-12-02 7:47:40 AM  2026-12-02 5:35:40 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc7\MicBridgeUI.bat                                                                                                                          119     2026-12-02 7:47:40 AM  2026-12-02 5:34:08 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc7\MicBridgeUI.ps1                                                                                                                          37168   2026-12-02 7:47:40 AM  2026-12-02 5:35:40 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc7\tools\MicBridge.ComRegistrationRollback.psm1                                                                                             30182   2026-12-02 7:47:40 AM  2026-12-02 5:35:40 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc7\tools\MicBridge.EndpointRegistryRollback.psm1                                                                                            20690   2026-12-02 7:47:40 AM  2026-12-02 5:35:40 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc7\tools\MicBridge.FullInstallRollbackExecutor.psm1                                                                                         32094   2026-12-02 7:47:40 AM  2026-12-02 5:35:40 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc7\tools\MicBridge.InstallerFileLifecycle.psm1                                                                                              22876   2026-12-02 7:47:40 AM  2026-12-02 5:35:40 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc7\tools\MicBridge.InstallFileExecutor.psm1                                                                                                 14158   2026-12-02 7:47:40 AM  2026-12-02 5:35:40 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc7\tools\MicBridge.InstallFileRollback.psm1                                                                                                 20822   2026-12-02 7:47:40 AM  2026-12-02 5:35:40 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc7\tools\MicBridge.InstallMetadataRollback.psm1                                                                                             29470   2026-12-02 7:47:40 AM  2026-12-02 5:35:40 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc7\tools\MicBridge.InstallPackageFileLease.psm1                                                                                             37984   2026-12-02 7:47:40 AM  2026-12-02 5:35:40 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc7\tools\MicBridge.InstallProvenanceManifest.psm1                                                                                           40848   2026-12-02 7:47:40 AM  2026-12-02 5:35:40 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc7\tools\MicBridge.InstallRollbackActions.psm1                                                                                              27364   2026-12-02 7:47:40 AM  2026-12-02 5:35:40 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc7\tools\MicBridge.InstallRollbackValidation.psm1                                                                                           51128   2026-12-02 7:47:40 AM  2026-12-02 5:35:40 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc7\tools\MicBridge.InstallTransactionReceipt.psm1                                                                                           37392   2026-12-02 7:47:40 AM  2026-12-02 5:35:40 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc7\tools\MicBridge.LegacyInstallAudit.psm1                                                                                                  59794   2026-12-02 7:47:40 AM  2026-12-02 5:35:40 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc7\tools\MicBridge.MetadataExecutor.psm1                                                                                                    14534   2026-12-02 7:47:40 AM  2026-12-02 5:35:40 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc7\tools\MicBridge.RecoveryJournal.psm1                                                                                                     49086   2026-12-02 7:47:40 AM  2026-12-02 5:35:40 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc7\tools\MicBridge.RegistryAclRollback.psm1                                                                                                 11998   2026-12-02 7:47:40 AM  2026-12-02 5:35:40 AM  Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc8\MicBridge.ini                                                                                                                            1242    2026-12-02 3:29:23 PM  2026-12-02 12:42:16 PM Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc8\MicBridgeAPO.dll                                                                                                                         242176  2026-12-02 3:29:23 PM  2026-12-02 12:42:40 PM Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc8\MicBridgeAPO-Release.cer                                                                                                                 1058    2026-12-02 3:29:23 PM  2026-12-02 12:43:40 PM Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc8\MicBridgeDeviceManager.bat                                                                                                               130     2026-12-02 3:29:23 PM  2026-12-02 12:42:16 PM Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc8\MicBridgeDeviceManager.ps1                                                                                                               101072  2026-12-02 3:29:23 PM  2026-12-02 12:43:40 PM Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc8\MicBridgeUI.bat                                                                                                                          119     2026-12-02 3:29:23 PM  2026-12-02 12:42:16 PM Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc8\MicBridgeUI.ps1                                                                                                                          39442   2026-12-02 3:29:23 PM  2026-12-02 12:43:40 PM Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc8\tools\MicBridge.ComRegistrationRollback.psm1                                                                                             30182   2026-12-02 3:29:23 PM  2026-12-02 12:43:40 PM Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc8\tools\MicBridge.EndpointRegistryRollback.psm1                                                                                            20690   2026-12-02 3:29:23 PM  2026-12-02 12:43:40 PM Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc8\tools\MicBridge.FullInstallRollbackExecutor.psm1                                                                                         32094   2026-12-02 3:29:23 PM  2026-12-02 12:43:40 PM Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc8\tools\MicBridge.InstallerFileLifecycle.psm1                                                                                              22876   2026-12-02 3:29:23 PM  2026-12-02 12:43:40 PM Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc8\tools\MicBridge.InstallFileExecutor.psm1                                                                                                 14158   2026-12-02 3:29:23 PM  2026-12-02 12:43:40 PM Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc8\tools\MicBridge.InstallFileRollback.psm1                                                                                                 20822   2026-12-02 3:29:23 PM  2026-12-02 12:43:40 PM Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc8\tools\MicBridge.InstallMetadataRollback.psm1                                                                                             29470   2026-12-02 3:29:23 PM  2026-12-02 12:43:40 PM Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc8\tools\MicBridge.InstallPackageFileLease.psm1                                                                                             37984   2026-12-02 3:29:23 PM  2026-12-02 12:43:40 PM Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc8\tools\MicBridge.InstallProvenanceManifest.psm1                                                                                           40848   2026-12-02 3:29:23 PM  2026-12-02 12:43:40 PM Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc8\tools\MicBridge.InstallRollbackActions.psm1                                                                                              27364   2026-12-02 3:29:23 PM  2026-12-02 12:43:40 PM Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc8\tools\MicBridge.InstallRollbackValidation.psm1                                                                                           51128   2026-12-02 3:29:23 PM  2026-12-02 12:43:40 PM Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc8\tools\MicBridge.InstallTransactionReceipt.psm1                                                                                           39112   2026-12-02 3:29:23 PM  2026-12-02 12:43:40 PM Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc8\tools\MicBridge.LegacyInstallAudit.psm1                                                                                                  59794   2026-12-02 3:29:23 PM  2026-12-02 12:43:40 PM Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc8\tools\MicBridge.MetadataExecutor.psm1                                                                                                    14534   2026-12-02 3:29:23 PM  2026-12-02 12:43:40 PM Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc8\tools\MicBridge.RecoveryJournal.psm1                                                                                                     49256   2026-12-02 3:29:23 PM  2026-12-02 12:43:42 PM Archive                     
+File      C:\Program Files\MicBridgeAPO-UI\2.1.0-rc8\tools\MicBridge.RegistryAclRollback.psm1                                                                                                 11998   2026-12-02 3:29:23 PM  2026-12-02 12:43:42 PM Archive                     
+Directory C:\ProgramData\MicBridgeAPO                                                                                                                                                                 2026-11-28 7:18:51 AM  2026-12-07 5:50:36 AM  Directory, NotContentIndexed
+File      C:\ProgramData\MicBridgeAPO\control.ini                                                                                                                                             26      2026-11-28 11:07:37 AM 2026-12-04 3:54:11 AM  Archive, NotContentIndexed  
+File      C:\ProgramData\MicBridgeAPO\dll-backups\MicBridgeAPO-20261128-132059-170.dll                                                                                                        221696  2026-11-28 1:20:59 PM  2026-11-28 7:46:02 AM  Archive, NotContentIndexed  
+File      C:\ProgramData\MicBridgeAPO\dll-backups\MicBridgeAPO-20261128-182751-388.dll                                                                                                        221696  2026-11-28 6:27:51 PM  2026-11-28 7:46:02 AM  Archive, NotContentIndexed  
+File      C:\ProgramData\MicBridgeAPO\dll-backups\MicBridgeAPO-20261128-205633-586.dll                                                                                                        221696  2026-11-28 8:56:33 PM  2026-11-28 7:46:02 AM  Archive, NotContentIndexed  
+File      C:\ProgramData\MicBridgeAPO\dll-backups\MicBridgeAPO-20261128-234845-047.dll                                                                                                        222208  2026-11-28 11:48:45 PM 2026-11-28 3:59:48 PM  Archive, NotContentIndexed  
+File      C:\ProgramData\MicBridgeAPO\dll-backups\MicBridgeAPO-20261128-235254-948.dll                                                                                                        222208  2026-11-28 11:52:54 PM 2026-11-28 3:59:48 PM  Archive, NotContentIndexed  
+File      C:\ProgramData\MicBridgeAPO\dll-backups\MicBridgeAPO-20261129-045120-770.dll                                                                                                        222720  2026-11-29 4:51:20 AM  2026-11-28 7:30:46 PM  Archive, NotContentIndexed  
+File      C:\ProgramData\MicBridgeAPO\dll-backups\MicBridgeAPO-20261130-055407-238.dll                                                                                                        222720  2026-11-30 5:54:07 AM  2026-11-28 7:30:46 PM  Archive, NotContentIndexed  
+File      C:\ProgramData\MicBridgeAPO\dll-backups\MicBridgeAPO-20261130-121425-617.dll                                                                                                        222720  2026-11-30 12:14:25 PM 2026-11-28 7:30:46 PM  Archive, NotContentIndexed  
+File      C:\ProgramData\MicBridgeAPO\dll-backups\MicBridgeAPO-20261201-012546-730.dll                                                                                                        229376  2026-12-01 1:25:46 AM  2026-11-30 10:11:06 AM Archive, NotContentIndexed  
+File      C:\ProgramData\MicBridgeAPO\dll-backups\MicBridgeAPO-20261202-032206-127.dll                                                                                                        70656   2026-12-02 3:22:06 AM  2026-11-30 9:33:36 PM  Archive, NotContentIndexed  
+File      C:\ProgramData\MicBridgeAPO\dll-backups\MicBridgeAPO-20261202-151622-631.dll                                                                                                        241664  2026-12-02 3:16:22 PM  2026-12-02 12:49:20 AM Archive, NotContentIndexed  
+File      C:\ProgramData\MicBridgeAPO\dll-backups\MicBridgeAPO-20261203-225945-490.dll                                                                                                        242176  2026-12-03 10:59:45 PM 2026-12-02 12:42:40 PM Archive, NotContentIndexed  
+File      C:\ProgramData\MicBridgeAPO\dll-backups\MicBridgeAPO-rollback-3de2fe72bc994c64b042bd8637d42dae.dll                                                                                  223744  2026-12-04 12:14:22 AM 2026-11-30 2:46:30 AM  Archive, NotContentIndexed  
+File      C:\ProgramData\MicBridgeAPO\MicBridge.ini                                                                                                                                           1242    2026-11-28 11:07:37 AM 2026-11-28 7:45:40 AM  Archive, NotContentIndexed  
+File      C:\ProgramData\MicBridgeAPO\MicBridge.log                                                                                                                                           34781   2026-11-28 11:09:38 AM 2026-12-01 1:30:22 AM  Archive, NotContentIndexed  
+File      C:\ProgramData\MicBridgeAPO\MicBridge-UI.log                                                                                                                                        42005   2026-12-02 3:26:38 AM  2026-12-04 9:33:40 AM  Archive, NotContentIndexed  
+File      C:\ProgramData\MicBridgeAPO\Quarantine\20261128-203004\.MicBridgeAPO.publish.f320a8df60554b2b903c7905f25dfeb1.bak                                                                   221696  2026-11-28 8:30:04 PM  2026-11-28 7:46:02 AM  Archive, NotContentIndexed  
+File      C:\ProgramData\MicBridgeAPO\Quarantine\Pre-rc11-Manifest-Repair\.MicBridgeAPO.publish.de8c964be8ab48f39a5a1f8137cc6657.bak                                                          222720  2026-11-28 11:07:37 AM 2026-11-28 7:30:46 PM  Archive                     
+File      C:\ProgramData\MicBridgeAPO\Quarantine\Pre-rc11-Manifest-Repair\.MicBridgeAPO.rollback.3de2fe72bc994c64b042bd8637d42dae.bak                                                         223744  2026-11-28 11:07:37 AM 2026-11-30 2:46:30 AM  Archive                     
+File      C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-132058-908\install-files\MicBridgeUI.bat                                                                                       119     2026-11-28 1:20:59 PM  2026-11-28 7:45:40 AM  Archive, NotContentIndexed  
+File      C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-132058-908\install-files\MicBridgeUI.ps1                                                                                       20452   2026-11-28 1:20:59 PM  2026-11-28 7:47:12 AM  Archive, NotContentIndexed  
+File      C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-132058-908\MicBridge.lnk                                                                                                       1415    2026-11-28 1:20:59 PM  2026-11-28 11:07:39 AM Archive, NotContentIndexed  
+File      C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-170011-219\install-files\MicBridgeUI.bat                                                                                       119     2026-11-28 5:00:11 PM  2026-11-28 7:45:40 AM  Archive, NotContentIndexed  
+File      C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-170011-219\install-files\MicBridgeUI.ps1                                                                                       20452   2026-11-28 5:00:11 PM  2026-11-28 7:47:12 AM  Archive, NotContentIndexed  
+File      C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-170011-219\MicBridge.lnk                                                                                                       1415    2026-11-28 5:00:11 PM  2026-11-28 11:07:39 AM Archive, NotContentIndexed  
+File      C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-182751-157\install-files\MicBridgeUI.bat                                                                                       119     2026-11-28 6:27:51 PM  2026-11-28 7:45:40 AM  Archive, NotContentIndexed  
+File      C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-182751-157\install-files\MicBridgeUI.ps1                                                                                       20452   2026-11-28 6:27:51 PM  2026-11-28 7:47:12 AM  Archive, NotContentIndexed  
+File      C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-182751-157\MicBridge.lnk                                                                                                       1415    2026-11-28 6:27:51 PM  2026-11-28 11:07:39 AM Archive, NotContentIndexed  
+File      C:\ProgramData\MicBridgeAPO\transactions-v2-20261129-045120-611\install-files\MicBridgeUI.bat                                                                                       119     2026-11-29 4:51:20 AM  2026-11-28 7:30:28 PM  Archive, NotContentIndexed  
+File      C:\ProgramData\MicBridgeAPO\transactions-v2-20261129-045120-611\install-files\MicBridgeUI.ps1                                                                                       20448   2026-11-29 4:51:20 AM  2026-11-28 7:31:32 PM  Archive, NotContentIndexed  
+File      C:\ProgramData\MicBridgeAPO\transactions-v2-20261129-045120-611\MicBridge.lnk                                                                                                       1415    2026-11-29 4:51:20 AM  2026-11-28 11:07:39 AM Archive, NotContentIndexed  
+File      C:\ProgramData\MicBridgeAPO\transactions-v2-20261130-055407-084\install-files\MicBridgeUI.bat                                                                                       119     2026-11-30 5:54:07 AM  2026-11-28 7:30:28 PM  Archive, NotContentIndexed  
+File      C:\ProgramData\MicBridgeAPO\transactions-v2-20261130-055407-084\install-files\MicBridgeUI.ps1                                                                                       20448   2026-11-30 5:54:07 AM  2026-11-28 7:31:32 PM  Archive, NotContentIndexed  
+File      C:\ProgramData\MicBridgeAPO\transactions-v2-20261130-055407-084\MicBridge.lnk                                                                                                       1415    2026-11-30 5:54:07 AM  2026-11-28 11:07:39 AM Archive, NotContentIndexed  
+File      C:\ProgramData\MicBridgeAPO-Embedded.manifest                                                                                                                                       406     2026-11-30 4:18:48 PM  2026-11-30 4:18:48 PM  Archive, NotContentIndexed  
+Directory C:\ProgramData\MicBridgeAPO-Quarantine-20261128                                                                                                                                             2026-11-28 8:30:41 AM  2026-11-28 8:30:41 AM  Directory, NotContentIndexed
+Directory C:\ProgramData\MicBridgeAPO-Quarantine-20261128-TransactionFailure                                                                                                                          2026-11-28 8:52:17 AM  2026-11-28 8:52:17 AM  Directory, NotContentIndexed
+File      C:\ProgramData\MicBridgeAudioSummary.txt                                                                                                                                            8399    2026-11-30 3:38:19 PM  2026-11-30 3:38:19 PM  Archive, NotContentIndexed  
+File      C:\ProgramData\MicBridgeCOM-Events.xml                                                                                                                                              228343  2026-11-30 3:40:48 PM  2026-11-30 3:40:48 PM  Archive, NotContentIndexed  
+File      C:\ProgramData\MicBridgeCOMSummary.txt                                                                                                                                              1829    2026-11-30 3:38:27 PM  2026-11-30 3:38:27 PM  Archive, NotContentIndexed  
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridge APO UI.png.lnk                                                                                                   600     2026-12-05 12:13:45 PM 2026-12-15 1:46:06 AM  Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridge.ini.lnk                                                                                                          862     2026-11-24 5:33:12 PM  2026-12-04 6:09:34 AM  Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridge.log.lnk                                                                                                          861     2026-11-24 5:47:18 PM  2026-12-15 5:07:59 AM  Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridge.RegistryAclRollback.psm1.lnk                                                                                     547     2026-11-30 11:04:06 PM 2026-11-30 11:04:06 PM Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridge-ACL-Windows-Events-20261215-060045.txt.lnk                                                                       740     2026-12-15 6:00:57 AM  2026-12-15 6:00:57 AM  Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridgeAPO (2).lnk                                                                                                       646     2026-11-24 5:05:55 PM  2026-11-25 12:27:54 AM Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridgeAPO (3).lnk                                                                                                       658     2026-11-25 3:50:54 PM  2026-12-15 6:32:59 AM  Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridgeAPO.lnk                                                                                                           457     2026-11-24 1:23:21 PM  2026-11-24 5:05:50 PM  Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridge-APO-COM-Audit-20261215-055441.txt.lnk                                                                            715     2026-12-15 5:54:53 AM  2026-12-15 5:54:53 AM  Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridgeAPO-DLL-Security-Audit.txt.lnk                                                                                    675     2026-12-15 6:46:51 AM  2026-12-15 6:46:51 AM  Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridgeAPO-Install-PackageUITest.zip.lnk                                                                                 400     2026-12-02 7:28:35 AM  2026-12-02 7:28:35 AM  Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridgeAPO-OLD.lnk                                                                                                       469     2026-11-29 6:07:20 AM  2026-12-07 6:01:18 AM  Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridge-APO-Registration-Audit-20261215-065900.txt.lnk                                                                   760     2026-12-15 6:59:04 AM  2026-12-15 6:59:04 AM  Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridgeAPO-Signed-Release-v0.2.0-architecture.zip.lnk                                                                    451     2026-11-30 8:44:48 PM  2026-11-30 8:44:48 PM  Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridgeAPO-Signed-Release-v0.2.1-architecture.zip.lnk                                                                    451     2026-11-30 11:37:54 PM 2026-11-30 11:37:54 PM Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridgeAPO-Signed-Release-v2.1.0-rc1.zip.lnk                                                                             416     2026-12-02 12:42:28 AM 2026-12-02 12:42:28 AM Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridgeAPO-Signed-Release-v2.1.0-rc10.zip.lnk                                                                            419     2026-12-03 10:52:50 PM 2026-12-03 10:52:50 PM Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridgeAPO-Signed-Release-v2.1.0-rc11.zip.lnk                                                                            419     2026-12-03 11:36:43 PM 2026-12-03 11:36:43 PM Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridgeAPO-Signed-Release-v2.1.0-rc12.zip.lnk                                                                            419     2026-12-04 1:01:13 AM  2026-12-04 1:01:13 AM  Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridgeAPO-Signed-Release-v2.1.0-rc13.zip.lnk                                                                            419     2026-12-04 3:07:45 AM  2026-12-04 3:07:45 AM  Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridgeAPO-Signed-Release-v2.1.0-rc14.zip.lnk                                                                            419     2026-12-04 3:30:46 AM  2026-12-04 3:30:46 AM  Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridgeAPO-Signed-Release-v2.1.0-rc15.zip.lnk                                                                            419     2026-12-04 4:59:48 AM  2026-12-04 4:59:48 AM  Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridgeAPO-Signed-Release-v2.1.0-rc16.zip.lnk                                                                            419     2026-12-04 6:24:38 AM  2026-12-04 6:24:38 AM  Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridgeAPO-Signed-Release-v2.1.0-rc17.zip.lnk                                                                            419     2026-12-04 7:23:59 AM  2026-12-04 7:23:59 AM  Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridgeAPO-Signed-Release-v2.1.0-rc18.zip.lnk                                                                            419     2026-12-04 9:16:08 AM  2026-12-04 9:16:08 AM  Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridgeAPO-Signed-Release-v2.1.0-rc19.zip.lnk                                                                            419     2026-12-04 10:21:48 AM 2026-12-04 10:21:48 AM Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridgeAPO-Signed-Release-v2.1.0-rc20.zip.lnk                                                                            419     2026-12-07 5:49:02 AM  2026-12-07 5:49:02 AM  Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridgeAPO-Signed-Release-v2.1.0-rc21.zip.lnk                                                                            419     2026-12-07 9:20:27 AM  2026-12-07 9:20:27 AM  Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridgeAPO-Signed-Release-v2.1.0-rc6.zip.lnk                                                                             416     2026-12-02 3:07:17 AM  2026-12-02 3:07:17 AM  Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridgeAPO-Signed-Release-v2.1.0-rc7.zip.lnk                                                                             416     2026-12-02 7:39:59 AM  2026-12-02 7:39:59 AM  Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridgeAPO-Signed-Release-v2.1.0-rc8.zip.lnk                                                                             416     2026-12-02 2:46:22 PM  2026-12-02 2:46:22 PM  Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridge-Audio-20261130-072434.xml.lnk                                                                                    972     2026-11-30 7:29:39 AM  2026-11-30 3:43:39 PM  Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridge-Cleanup-Audit.txt.lnk                                                                                            635     2026-12-15 6:47:10 AM  2026-12-15 6:47:10 AM  Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridge-Full-State-Audit-20261215-054937.json.lnk                                                                        735     2026-12-15 5:49:58 AM  2026-12-15 5:49:58 AM  Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridge-Full-State-Audit-20261215-054937.txt.lnk                                                                         730     2026-12-15 5:49:52 AM  2026-12-15 5:49:52 AM  Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridge-FxProperties-Comparison-20261215-065528.txt.lnk                                                                  765     2026-12-15 6:55:38 AM  2026-12-15 6:55:38 AM  Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridge-OLD-Installer-ACL-Audit-20261215-062459.txt.lnk                                                                  765     2026-12-15 6:25:44 AM  2026-12-15 6:46:25 AM  Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridge-OLD-Installer-ACL-Audit-20261215-063054.txt.lnk                                                                  765     2026-12-15 6:31:37 AM  2026-12-15 6:31:37 AM  Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridge-Parent-ACL-Check-20261215-061605.json.lnk                                                                        735     2026-12-15 6:16:19 AM  2026-12-15 6:16:19 AM  Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridge-Parent-ACL-Check-20261215-061605.txt.lnk                                                                         730     2026-12-15 6:16:16 AM  2026-12-15 6:16:16 AM  Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridge-Restore-Evidence.txt.lnk                                                                                         650     2026-12-15 2:27:11 AM  2026-12-15 2:27:11 AM  Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridge-Safety-Before-Install.lnk                                                                                        603     2026-12-15 3:37:52 AM  2026-12-15 6:21:35 AM  Archive                     
+File      C:\Users\BODY10\AppData\Roaming\Microsoft\Windows\Recent\MicBridge-UI.log.lnk                                                                                                       877     2026-12-04 5:23:17 AM  2026-12-04 9:37:24 AM  Archive                     
+File      C:\Users\BODY10\Desktop\48\MicBridgeAPO.dll                                                                                                                                         190464  2026-11-25 5:44:30 PM  2026-11-25 3:41:32 PM  Archive                     
+File      C:\Users\BODY10\Desktop\48\MicBridgeAPO-dll.zip                                                                                                                                     97963   2026-11-25 5:44:24 PM  2026-11-25 5:44:25 PM  Archive                     
+File      C:\Users\BODY10\Desktop\forGpt\MicBridgeAPO-main.zip                                                                                                                                21718   2026-11-24 6:35:52 PM  2026-11-24 6:35:53 PM  Archive                     
+File      C:\Users\BODY10\Desktop\MicBridge APO UI.png                                                                                                                                        2215763 2026-12-02 7:01:44 AM  2026-12-02 7:01:45 AM  Archive                     
+File      C:\Users\BODY10\Desktop\MicBridge-ACL-ACE-Comparison-20261215-061119.json                                                                                                           33178   2026-12-15 6:11:19 AM  2026-12-15 6:11:19 AM  Archive                     
+File      C:\Users\BODY10\Desktop\MicBridge-ACL-ACE-Comparison-20261215-061119.txt                                                                                                            8812    2026-12-15 6:11:19 AM  2026-12-15 6:11:19 AM  Archive                     
+File      C:\Users\BODY10\Desktop\MicBridge-ACL-Windows-Events-20261215-060045.txt                                                                                                            2293    2026-12-15 6:00:46 AM  2026-12-15 6:00:46 AM  Archive                     
+File      C:\Users\BODY10\Desktop\MicBridgeAPO.zip                                                                                                                                            15476   2026-11-24 12:41:16 PM 2026-11-24 12:51:34 PM Archive                     
+Directory C:\Users\BODY10\Desktop\MicBridgeAPO-Build45                                                                                                                                                2026-11-25 1:03:16 AM  2026-11-25 1:03:58 AM  Directory                   
+File      C:\Users\BODY10\Desktop\MicBridgeAPO-Build45\MicBridgeAPO.dll                                                                                                                       190464  2026-11-25 1:03:58 AM  2026-11-24 10:58:10 PM Archive                     
+File      C:\Users\BODY10\Desktop\MicBridgeAPO-Build45\MicBridgeAPO-dll.zip                                                                                                                   97743   2026-11-25 1:03:49 AM  2026-11-25 1:03:50 AM  Archive                     
+Directory C:\Users\BODY10\Desktop\MicBridgeAPO-Build47                                                                                                                                                2026-11-25 1:17:20 AM  2026-11-25 1:20:18 AM  Directory                   
+File      C:\Users\BODY10\Desktop\MicBridgeAPO-Build47\MicBridgeAPO.dll                                                                                                                       190464  2026-11-25 1:17:38 AM  2026-11-24 11:08:40 PM Archive                     
+File      C:\Users\BODY10\Desktop\MicBridgeAPO-Build47\MicBridgeAPO-dll (1).zip                                                                                                               97743   2026-11-25 1:17:34 AM  2026-11-25 1:17:34 AM  Archive                     
+Directory C:\Users\BODY10\Desktop\MicBridgeAPO-Build47\MicBridgeAPO-integration-sonnet-core-review                                                                                                    2026-11-25 1:20:18 AM  2026-11-25 1:20:18 AM  Directory                   
+File      C:\Users\BODY10\Desktop\MicBridgeAPO-Build47\MicBridgeAPO-integration-sonnet-core-review.zip                                                                                        51432   2026-11-25 1:19:51 AM  2026-11-25 1:19:52 AM  Archive                     
+Directory C:\Users\BODY10\Desktop\MicBridgeAPO-Build47\MicBridgeAPO-integration-sonnet-core-review\MicBridgeAPO-integration-sonnet-core-review                                                        2026-11-25 1:20:18 AM  2026-11-25 1:08:08 AM  Directory                   
+Directory C:\Users\BODY10\Desktop\MicBridgeAPO-Build47\MicBridgeAPO-integration-sonnet-core-review\MicBridgeAPO-integration-sonnet-core-review\MicBridgeAPO                                           2026-11-25 1:20:18 AM  2026-11-25 1:08:08 AM  Directory                   
+Directory C:\Users\BODY10\Desktop\MicBridgeAPO-Build47\MicBridgeAPO-integration-sonnet-core-review\MicBridgeAPO-integration-sonnet-core-review\MicBridgeAPO\MicBridgeAPO                              2026-11-25 1:20:18 AM  2026-11-25 1:23:23 AM  Directory                   
+File      C:\Users\BODY10\Desktop\MicBridgeAPO-Build47\MicBridgeAPO-integration-sonnet-core-review\MicBridgeAPO-integration-sonnet-core-review\MicBridgeAPO\MicBridgeAPO\MicBridge.ini        1242    2026-11-25 1:20:18 AM  2026-11-25 1:08:08 AM  Normal                      
+File      C:\Users\BODY10\Desktop\MicBridgeAPO-Build47\MicBridgeAPO-integration-sonnet-core-review\MicBridgeAPO-integration-sonnet-core-review\MicBridgeAPO\MicBridgeAPO\MicBridgeAPO.dll     190464  2026-11-25 1:23:23 AM  2026-11-24 11:08:40 PM Archive                     
+File      C:\Users\BODY10\Desktop\MicBridgeAPO-Build47\MicBridgeAPO-integration-sonnet-core-review\MicBridgeAPO-integration-sonnet-core-review\MicBridgeAPO\MicBridgeAPO\MicBridgeUI.bat      116     2026-11-25 1:20:18 AM  2026-11-25 1:08:08 AM  Archive                     
+File      C:\Users\BODY10\Desktop\MicBridgeAPO-Build47\MicBridgeAPO-integration-sonnet-core-review\MicBridgeAPO-integration-sonnet-core-review\MicBridgeAPO\MicBridgeAPO\MicBridgeUI.ps1      5263    2026-11-25 1:20:18 AM  2026-11-25 1:08:08 AM  Archive                     
+File      C:\Users\BODY10\Desktop\MicBridgeAPO-Build47\MicBridgeAPO-integration-sonnet-core-review\MicBridgeAPO-integration-sonnet-core-review\MicBridgeAPO\MicBridgeAPO\src\MicBridgeAPO.cpp 37843   2026-11-25 1:20:18 AM  2026-11-25 1:08:08 AM  Normal                      
+File      C:\Users\BODY10\Desktop\MicBridgeAPO-Build47\MicBridgeAPO-integration-sonnet-core-review\MicBridgeAPO-integration-sonnet-core-review\MicBridgeAPO\MicBridgeAPO\src\MicBridgeAPO.def 89      2026-11-25 1:20:18 AM  2026-11-25 1:08:08 AM  Normal                      
+File      C:\Users\BODY10\Desktop\MicBridge-APO-COM-Audit-20261215-055441.txt                                                                                                                 2420    2026-12-15 5:54:41 AM  2026-12-15 5:54:41 AM  Archive                     
+File      C:\Users\BODY10\Desktop\MicBridgeAPO-DLL-Security-Audit.txt                                                                                                                         4041    2026-12-15 1:05:36 AM  2026-12-15 1:05:36 AM  Archive                     
+Directory C:\Users\BODY10\Desktop\MicBridgeAPO-ManualRemoval-Backup-20261128-013039                                                                                                                   2026-11-28 1:30:39 AM  2026-11-28 1:30:40 AM  Directory                   
+Directory C:\Users\BODY10\Desktop\MicBridgeAPO-ManualRemoval-Backup-20261128-013039\ProgramData-MicBridgeAPO                                                                                          2026-11-24 5:21:52 PM  2026-11-25 10:02:49 PM Directory, NotContentIndexed
+File      C:\Users\BODY10\Desktop\MicBridgeAPO-ManualRemoval-Backup-20261128-013039\ProgramData-MicBridgeAPO\control.ini                                                                      22      2026-11-24 5:21:52 PM  2026-11-25 6:47:07 PM  Archive, NotContentIndexed  
+File      C:\Users\BODY10\Desktop\MicBridgeAPO-ManualRemoval-Backup-20261128-013039\ProgramData-MicBridgeAPO\dll-backups\MicBridgeAPO-20261125-182517-216.dll                                 175616  2026-11-25 6:25:17 PM  2026-11-24 3:01:18 PM  Archive, NotContentIndexed  
+File      C:\Users\BODY10\Desktop\MicBridgeAPO-ManualRemoval-Backup-20261128-013039\ProgramData-MicBridgeAPO\dll-backups\MicBridgeAPO-20261125-183812-946.dll                                 175616  2026-11-25 6:38:12 PM  2026-11-24 3:01:18 PM  Archive, NotContentIndexed  
+File      C:\Users\BODY10\Desktop\MicBridgeAPO-ManualRemoval-Backup-20261128-013039\ProgramData-MicBridgeAPO\dll-backups\MicBridgeAPO-20261125-190801-252.dll                                 190464  2026-11-25 7:08:01 PM  2026-11-25 4:09:52 PM  Archive, NotContentIndexed  
+File      C:\Users\BODY10\Desktop\MicBridgeAPO-ManualRemoval-Backup-20261128-013039\ProgramData-MicBridgeAPO\dll-backups\MicBridgeAPO-20261125-191148-776.dll                                 190464  2026-11-25 7:11:48 PM  2026-11-25 4:09:52 PM  Archive, NotContentIndexed  
+File      C:\Users\BODY10\Desktop\MicBridgeAPO-ManualRemoval-Backup-20261128-013039\ProgramData-MicBridgeAPO\MicBridge.ini                                                                    1281    2026-11-24 5:21:52 PM  2026-11-25 6:39:58 PM  Archive, NotContentIndexed  
+File      C:\Users\BODY10\Desktop\MicBridgeAPO-ManualRemoval-Backup-20261128-013039\ProgramData-MicBridgeAPO\MicBridge.log                                                                    1481    2026-11-24 5:47:14 PM  2026-11-25 6:43:16 PM  Archive, NotContentIndexed  
+File      C:\Users\BODY10\Desktop\MicBridge-APO-Registration-Audit-20261215-065900.txt                                                                                                        2339    2026-12-15 6:59:00 AM  2026-12-15 6:59:00 AM  Archive                     
+File      C:\Users\BODY10\Desktop\MicBridgeAPO-Signed-Release-v0.1.15 (1).zip                                                                                                                 258407  2026-11-29 3:11:43 AM  2026-11-29 3:11:44 AM  Archive                     
+Directory C:\Users\BODY10\Desktop\MicBridge-Audit-208                                                                                                                                                 2026-12-04 11:21:58 AM 2026-12-04 11:22:41 AM Directory                   
+File      C:\Users\BODY10\Desktop\MicBridge-Cleanup-Audit.txt                                                                                                                                 229662  2026-12-15 2:20:14 AM  2026-12-15 2:20:19 AM  Archive                     
+Directory C:\Users\BODY10\Desktop\MicBridge-COM-Backup                                                                                                                                                2026-12-15 2:50:12 AM  2026-12-15 2:50:12 AM  Directory                   
+File      C:\Users\BODY10\Desktop\MicBridge-Full-State-Audit-20261215-054937.json                                                                                                             10777   2026-12-15 5:49:37 AM  2026-12-15 5:49:37 AM  Archive                     
+File      C:\Users\BODY10\Desktop\MicBridge-Full-State-Audit-20261215-054937.txt                                                                                                              5688    2026-12-15 5:49:37 AM  2026-12-15 5:49:37 AM  Archive                     
+Directory C:\Users\BODY10\Desktop\MicBridge-FxBackup-20261128-110544                                                                                                                                  2026-11-28 11:05:44 AM 2026-11-28 11:05:44 AM Directory                   
+File      C:\Users\BODY10\Desktop\MicBridge-FxProperties-Comparison-20261215-065528.txt                                                                                                       2116    2026-12-15 6:55:28 AM  2026-12-15 6:55:28 AM  Archive                     
+File      C:\Users\BODY10\Desktop\MicBridge-OLD-Installer-ACL-Audit-20261215-062459.txt                                                                                                       11665   2026-12-15 6:24:59 AM  2026-12-15 6:24:59 AM  Archive                     
+File      C:\Users\BODY10\Desktop\MicBridge-OLD-Installer-ACL-Audit-20261215-063054.txt                                                                                                       5454    2026-12-15 6:30:54 AM  2026-12-15 6:30:54 AM  Archive                     
+File      C:\Users\BODY10\Desktop\MicBridge-OLD-Package-Audit.txt                                                                                                                             49226   2026-12-15 3:29:03 AM  2026-12-15 3:29:04 AM  Archive                     
+File      C:\Users\BODY10\Desktop\MicBridge-Parent-ACL-Check-20261215-061605.json                                                                                                             56097   2026-12-15 6:16:05 AM  2026-12-15 6:16:05 AM  Archive                     
+File      C:\Users\BODY10\Desktop\MicBridge-Parent-ACL-Check-20261215-061605.txt                                                                                                              10743   2026-12-15 6:16:05 AM  2026-12-15 6:16:05 AM  Archive                     
+File      C:\Users\BODY10\Desktop\MicBridge-rc7-Initial-Audit.txt                                                                                                                             23802   2026-12-02 8:41:59 AM  2026-12-02 8:41:59 AM  Archive                     
+Directory C:\Users\BODY10\Desktop\MicBridge-ReadOnly-Audit-20261204-112950                                                                                                                            2026-12-04 11:29:50 AM 2026-12-04 11:29:51 AM Directory                   
+File      C:\Users\BODY10\Desktop\MicBridge-Recovery-Review.txt                                                                                                                               250955  2026-12-02 3:15:47 AM  2026-12-02 3:15:47 AM  Archive                     
+File      C:\Users\BODY10\Desktop\MicBridge-Registry-DeepCheck-20261215-041057.txt                                                                                                            75481   2026-12-15 4:10:57 AM  2026-12-15 4:10:58 AM  Archive                     
+File      C:\Users\BODY10\Desktop\MicBridge-Registry-Verification-20261215-035618.txt                                                                                                         52776   2026-12-15 3:56:18 AM  2026-12-15 3:56:18 AM  Archive                     
+File      C:\Users\BODY10\Desktop\MicBridge-Restore-Evidence.txt                                                                                                                              62555   2026-12-15 2:26:03 AM  2026-12-15 2:26:03 AM  Archive                     
+File      C:\Users\BODY10\Desktop\MicBridgeUI.ps1                                                                                                                                             20448   2026-11-28 11:45:10 AM 2026-11-28 11:45:55 AM Archive                     
+Directory C:\Users\BODY10\Documents\MicBridgeAPO-Signing                                                                                                                                              2026-11-27 6:26:27 AM  2026-11-27 6:28:30 AM  Directory                   
+File      C:\Users\BODY10\Documents\MicBridgeAPO-Signing\MicBridgeAPO-Release-Certificate-Info.json                                                                                           542     2026-11-27 6:28:30 AM  2026-11-27 6:28:30 AM  Archive                     
+File      C:\Users\BODY10\Documents\MicBridgeAPO-Signing\MicBridgeAPO-Release-Signing.cer                                                                                                     1058    2026-11-27 6:26:28 AM  2026-11-27 6:26:28 AM  Archive                     
+File      C:\Users\BODY10\Documents\MicBridgeAPO-Signing\MicBridgeAPO-Release-Signing.pfx                                                                                                     3470    2026-11-27 6:28:30 AM  2026-11-27 6:28:30 AM  Archive                     
+File      C:\Users\Public\Desktop\MicBridge - «Œ Ì«— «·√ÃÂ“….lnk                                                                                                                              1877    2026-12-02 3:29:23 PM  2026-12-04 9:17:02 AM  Archive                     
+File      C:\Users\Public\Desktop\MicBridge - «·Õ«·….lnk                                                                                                                                      1833    2026-12-02 3:29:23 PM  2026-12-04 9:17:02 AM  Archive                     
+File      C:\Users\Public\Desktop\MicBridge 2.1.0-rc19.lnk                                                                                                                                    1861    2026-12-04 10:23:21 AM 2026-12-04 10:23:21 AM Archive                     
+File      C:\Users\Public\Desktop\MicBridge.lnk                                                                                                                                               1415    2026-11-28 11:07:39 AM 2026-11-28 11:07:39 AM Archive                     
+
+
+
+
+========== FILE HASHES ==========
+
+========== KNOWN APPLICATION FOLDERS ==========
+FOLDER: C:\Program Files\MicBridgeAPO
+
+FullName                                                                                                                                                  Length CreationTime           LastWriteTime          Attributes
+--------                                                                                                                                                  ------ ------------           -------------          ----------
+C:\Program Files\MicBridgeAPO\packages                                                                                                                           2026-12-04 9:17:01 AM  2026-12-04 10:23:20 AM  Directory
+C:\Program Files\MicBridgeAPO\tools                                                                                                                              2026-12-03 11:18:52 PM 2026-12-03 11:41:21 PM  Directory
+C:\Program Files\MicBridgeAPO\Inspect-ApoEndpoint.ps1                                                                                                     16508  2026-12-03 11:18:51 PM 2026-12-04 5:22:08 AM     Archive
+C:\Program Files\MicBridgeAPO\install-manifest.json                                                                                                       4322   2026-12-03 11:18:52 PM 2026-12-04 5:22:10 AM     Archive
+C:\Program Files\MicBridgeAPO\install-manifest.p7s                                                                                                        5934   2026-12-03 11:18:52 PM 2026-12-04 5:22:10 AM     Archive
+C:\Program Files\MicBridgeAPO\INSTALL-TRUST-AR.md                                                                                                         8958   2026-12-03 11:18:51 PM 2026-12-04 5:20:22 AM     Archive
+C:\Program Files\MicBridgeAPO\install.bat                                                                                                                 198    2026-12-03 11:18:51 PM 2026-12-04 5:20:22 AM     Archive
+C:\Program Files\MicBridgeAPO\install.ps1                                                                                                                 195574 2026-12-03 11:18:51 PM 2026-12-04 5:22:08 AM     Archive
+C:\Program Files\MicBridgeAPO\MicBridge.ini                                                                                                               1242   2026-12-03 11:18:51 PM 2026-12-04 5:20:22 AM     Archive
+C:\Program Files\MicBridgeAPO\MicBridgeAPO-Release.cer                                                                                                    1058   2026-12-03 11:18:51 PM 2026-12-04 5:22:08 AM     Archive
+C:\Program Files\MicBridgeAPO\MicBridgeAPO.dll                                                                                                            244224 2026-11-28 11:07:37 AM 2026-12-04 5:21:00 AM     Archive
+C:\Program Files\MicBridgeAPO\MicBridgeDeviceManager.bat                                                                                                  130    2026-12-03 11:18:51 PM 2026-12-04 5:20:22 AM     Archive
+C:\Program Files\MicBridgeAPO\MicBridgeDeviceManager.ps1                                                                                                  269748 2026-12-03 11:18:51 PM 2026-12-04 5:22:10 AM     Archive
+C:\Program Files\MicBridgeAPO\MicBridgeUI.bat                                                                                                             119    2026-11-28 11:07:37 AM 2026-12-04 5:20:22 AM     Archive
+C:\Program Files\MicBridgeAPO\MicBridgeUI.ps1                                                                                                             6288   2026-11-28 11:07:37 AM 2026-12-04 5:22:10 AM     Archive
+C:\Program Files\MicBridgeAPO\README.md                                                                                                                   23117  2026-12-03 11:18:52 PM 2026-12-04 5:20:22 AM     Archive
+C:\Program Files\MicBridgeAPO\setup-ui.bat                                                                                                                253    2026-12-03 11:18:52 PM 2026-12-04 5:20:22 AM     Archive
+C:\Program Files\MicBridgeAPO\Test-ApoRuntime.ps1                                                                                                         28322  2026-12-03 11:18:52 PM 2026-12-04 5:22:10 AM     Archive
+C:\Program Files\MicBridgeAPO\uninstall.bat                                                                                                               88     2026-11-28 11:07:37 AM 2026-12-04 5:20:22 AM     Archive
+C:\Program Files\MicBridgeAPO\uninstall.ps1                                                                                                               105962 2026-11-28 11:07:37 AM 2026-12-04 5:22:10 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9                                                         2026-12-04 10:23:20 AM 2026-12-04 10:23:21 AM  Directory
+C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587                                                         2026-12-04 9:17:01 AM  2026-12-04 9:17:01 AM   Directory
+C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\tools                                                   2026-12-04 10:23:20 AM 2026-12-04 10:23:21 AM  Directory
+C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\Inspect-ApoEndpoint.ps1                          16508  2026-12-04 10:23:20 AM 2026-12-04 8:20:32 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\install-manifest.json                            4322   2026-12-04 10:23:21 AM 2026-12-04 8:20:34 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\install-manifest.p7s                             5934   2026-12-04 10:23:21 AM 2026-12-04 8:20:34 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\INSTALL-TRUST-AR.md                              8958   2026-12-04 10:23:20 AM 2026-12-04 8:18:50 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\install.bat                                      198    2026-12-04 10:23:20 AM 2026-12-04 8:18:50 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\install.ps1                                      229124 2026-12-04 10:23:20 AM 2026-12-04 8:20:32 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\MicBridge.ini                                    1242   2026-12-04 10:23:20 AM 2026-12-04 8:18:50 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\MicBridgeAPO-Release.cer                         1058   2026-12-04 10:23:20 AM 2026-12-04 8:20:32 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\MicBridgeAPO.dll                                 244224 2026-12-04 10:23:20 AM 2026-12-04 8:19:20 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\MicBridgeDeviceManager.bat                       130    2026-12-04 10:23:20 AM 2026-12-04 8:18:50 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\MicBridgeDeviceManager.ps1                       270844 2026-12-04 10:23:20 AM 2026-12-04 8:20:34 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\MicBridgeUI.bat                                  119    2026-12-04 10:23:20 AM 2026-12-04 8:18:50 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\MicBridgeUI.ps1                                  6288   2026-12-04 10:23:20 AM 2026-12-04 8:20:34 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\README.md                                        23117  2026-12-04 10:23:20 AM 2026-12-04 8:18:50 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\setup-ui.bat                                     253    2026-12-04 10:23:20 AM 2026-12-04 8:18:50 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\Test-ApoRuntime.ps1                              28322  2026-12-04 10:23:20 AM 2026-12-04 8:20:34 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\uninstall.bat                                    88     2026-12-04 10:23:21 AM 2026-12-04 8:18:50 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\uninstall.ps1                                    105962 2026-12-04 10:23:21 AM 2026-12-04 8:20:34 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\tools\Inspect-MBLegacyInstallation.ps1           12528  2026-12-04 10:23:20 AM 2026-12-04 8:20:34 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\tools\MicBridge.ComRegistrationRollback.psm1     30182  2026-12-04 10:23:20 AM 2026-12-04 8:20:34 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\tools\MicBridge.EndpointRegistryRollback.psm1    20690  2026-12-04 10:23:20 AM 2026-12-04 8:20:34 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\tools\MicBridge.FullInstallRollbackExecutor.psm1 32094  2026-12-04 10:23:20 AM 2026-12-04 8:20:34 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\tools\MicBridge.InstallerFileLifecycle.psm1      22876  2026-12-04 10:23:20 AM 2026-12-04 8:20:34 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\tools\MicBridge.InstallFileExecutor.psm1         14158  2026-12-04 10:23:20 AM 2026-12-04 8:20:34 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\tools\MicBridge.InstallFileRollback.psm1         20822  2026-12-04 10:23:21 AM 2026-12-04 8:20:34 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\tools\MicBridge.InstallMetadataRollback.psm1     40158  2026-12-04 10:23:21 AM 2026-12-04 8:20:34 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\tools\MicBridge.InstallPackageFileLease.psm1     37984  2026-12-04 10:23:21 AM 2026-12-04 8:20:34 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\tools\MicBridge.InstallProvenanceManifest.psm1   40848  2026-12-04 10:23:21 AM 2026-12-04 8:20:34 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\tools\MicBridge.InstallRollbackActions.psm1      27364  2026-12-04 10:23:21 AM 2026-12-04 8:20:34 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\tools\MicBridge.InstallRollbackValidation.psm1   51128  2026-12-04 10:23:21 AM 2026-12-04 8:20:34 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\tools\MicBridge.InstallTransactionReceipt.psm1   39112  2026-12-04 10:23:21 AM 2026-12-04 8:20:34 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\tools\MicBridge.LegacyInstallAudit.psm1          62326  2026-12-04 10:23:21 AM 2026-12-04 8:20:34 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\tools\MicBridge.MetadataExecutor.psm1            14534  2026-12-04 10:23:21 AM 2026-12-04 8:20:34 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\tools\MicBridge.RecoveryJournal.psm1             49256  2026-12-04 10:23:21 AM 2026-12-04 8:20:34 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\4b464849abcb45fd8172097cab380e44-75eb9f291efd45399afddf69a5c52ed9\tools\MicBridge.RegistryAclRollback.psm1         11998  2026-12-04 10:23:21 AM 2026-12-04 8:20:34 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\tools                                                   2026-12-04 9:17:01 AM  2026-12-04 9:17:01 AM   Directory
+C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\Inspect-ApoEndpoint.ps1                          16508  2026-12-04 9:17:01 AM  2026-12-04 7:14:48 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\install-manifest.json                            4322   2026-12-04 9:17:01 AM  2026-12-04 7:14:50 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\install-manifest.p7s                             5934   2026-12-04 9:17:01 AM  2026-12-04 7:14:50 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\INSTALL-TRUST-AR.md                              8958   2026-12-04 9:17:01 AM  2026-12-04 7:13:08 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\install.bat                                      198    2026-12-04 9:17:01 AM  2026-12-04 7:13:08 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\install.ps1                                      221170 2026-12-04 9:17:01 AM  2026-12-04 7:14:48 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\MicBridge.ini                                    1242   2026-12-04 9:17:01 AM  2026-12-04 7:13:08 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\MicBridgeAPO-Release.cer                         1058   2026-12-04 9:17:01 AM  2026-12-04 7:14:48 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\MicBridgeAPO.dll                                 244224 2026-12-04 9:17:01 AM  2026-12-04 7:13:32 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\MicBridgeDeviceManager.bat                       130    2026-12-04 9:17:01 AM  2026-12-04 7:13:08 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\MicBridgeDeviceManager.ps1                       269748 2026-12-04 9:17:01 AM  2026-12-04 7:14:48 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\MicBridgeUI.bat                                  119    2026-12-04 9:17:01 AM  2026-12-04 7:13:08 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\MicBridgeUI.ps1                                  6288   2026-12-04 9:17:01 AM  2026-12-04 7:14:48 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\README.md                                        23117  2026-12-04 9:17:01 AM  2026-12-04 7:13:08 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\setup-ui.bat                                     253    2026-12-04 9:17:01 AM  2026-12-04 7:13:08 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\Test-ApoRuntime.ps1                              28322  2026-12-04 9:17:01 AM  2026-12-04 7:14:48 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\uninstall.bat                                    88     2026-12-04 9:17:01 AM  2026-12-04 7:13:08 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\uninstall.ps1                                    105962 2026-12-04 9:17:01 AM  2026-12-04 7:14:50 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\tools\Inspect-MBLegacyInstallation.ps1           12528  2026-12-04 9:17:01 AM  2026-12-04 7:14:48 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\tools\MicBridge.ComRegistrationRollback.psm1     30182  2026-12-04 9:17:01 AM  2026-12-04 7:14:50 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\tools\MicBridge.EndpointRegistryRollback.psm1    20690  2026-12-04 9:17:01 AM  2026-12-04 7:14:50 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\tools\MicBridge.FullInstallRollbackExecutor.psm1 32094  2026-12-04 9:17:01 AM  2026-12-04 7:14:50 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\tools\MicBridge.InstallerFileLifecycle.psm1      22876  2026-12-04 9:17:01 AM  2026-12-04 7:14:50 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\tools\MicBridge.InstallFileExecutor.psm1         14158  2026-12-04 9:17:01 AM  2026-12-04 7:14:50 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\tools\MicBridge.InstallFileRollback.psm1         20822  2026-12-04 9:17:01 AM  2026-12-04 7:14:50 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\tools\MicBridge.InstallMetadataRollback.psm1     40158  2026-12-04 9:17:01 AM  2026-12-04 7:14:50 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\tools\MicBridge.InstallPackageFileLease.psm1     37984  2026-12-04 9:17:01 AM  2026-12-04 7:14:50 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\tools\MicBridge.InstallProvenanceManifest.psm1   40848  2026-12-04 9:17:01 AM  2026-12-04 7:14:50 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\tools\MicBridge.InstallRollbackActions.psm1      27364  2026-12-04 9:17:01 AM  2026-12-04 7:14:50 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\tools\MicBridge.InstallRollbackValidation.psm1   51128  2026-12-04 9:17:01 AM  2026-12-04 7:14:50 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\tools\MicBridge.InstallTransactionReceipt.psm1   39112  2026-12-04 9:17:01 AM  2026-12-04 7:14:50 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\tools\MicBridge.LegacyInstallAudit.psm1          62326  2026-12-04 9:17:01 AM  2026-12-04 7:14:50 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\tools\MicBridge.MetadataExecutor.psm1            14534  2026-12-04 9:17:01 AM  2026-12-04 7:14:50 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\tools\MicBridge.RecoveryJournal.psm1             49256  2026-12-04 9:17:01 AM  2026-12-04 7:14:50 AM     Archive
+C:\Program Files\MicBridgeAPO\packages\cbddd815ae544dd893c65beb37bd2e7f-1a3bc290c4c44cd8833f6872955f2587\tools\MicBridge.RegistryAclRollback.psm1         11998  2026-12-04 9:17:01 AM  2026-12-04 7:14:50 AM     Archive
+C:\Program Files\MicBridgeAPO\tools\Inspect-MBLegacyInstallation.ps1                                                                                      12528  2026-12-03 11:18:52 PM 2026-12-04 5:22:10 AM     Archive
+C:\Program Files\MicBridgeAPO\tools\MicBridge.ComRegistrationRollback.psm1                                                                                30182  2026-12-03 11:18:52 PM 2026-12-04 5:22:10 AM     Archive
+C:\Program Files\MicBridgeAPO\tools\MicBridge.EndpointRegistryRollback.psm1                                                                               20690  2026-12-03 11:18:52 PM 2026-12-04 5:22:10 AM     Archive
+C:\Program Files\MicBridgeAPO\tools\MicBridge.FullInstallRollbackExecutor.psm1                                                                            32094  2026-12-03 11:18:52 PM 2026-12-04 5:22:10 AM     Archive
+C:\Program Files\MicBridgeAPO\tools\MicBridge.InstallerFileLifecycle.psm1                                                                                 22876  2026-12-03 11:18:52 PM 2026-12-04 5:22:10 AM     Archive
+C:\Program Files\MicBridgeAPO\tools\MicBridge.InstallFileExecutor.psm1                                                                                    14158  2026-12-03 11:18:52 PM 2026-12-04 5:22:10 AM     Archive
+C:\Program Files\MicBridgeAPO\tools\MicBridge.InstallFileRollback.psm1                                                                                    20822  2026-12-03 11:18:52 PM 2026-12-04 5:22:10 AM     Archive
+C:\Program Files\MicBridgeAPO\tools\MicBridge.InstallMetadataRollback.psm1                                                                                40158  2026-12-03 11:18:52 PM 2026-12-04 5:22:10 AM     Archive
+C:\Program Files\MicBridgeAPO\tools\MicBridge.InstallPackageFileLease.psm1                                                                                37984  2026-12-03 11:18:52 PM 2026-12-04 5:22:10 AM     Archive
+C:\Program Files\MicBridgeAPO\tools\MicBridge.InstallProvenanceManifest.psm1                                                                              40848  2026-12-03 11:18:52 PM 2026-12-04 5:22:10 AM     Archive
+C:\Program Files\MicBridgeAPO\tools\MicBridge.InstallRollbackActions.psm1                                                                                 27364  2026-12-03 11:18:52 PM 2026-12-04 5:22:10 AM     Archive
+C:\Program Files\MicBridgeAPO\tools\MicBridge.InstallRollbackValidation.psm1                                                                              51128  2026-12-03 11:18:52 PM 2026-12-04 5:22:10 AM     Archive
+C:\Program Files\MicBridgeAPO\tools\MicBridge.InstallTransactionReceipt.psm1                                                                              39112  2026-12-03 11:18:52 PM 2026-12-04 5:22:10 AM     Archive
+C:\Program Files\MicBridgeAPO\tools\MicBridge.LegacyInstallAudit.psm1                                                                                     62326  2026-12-03 11:18:52 PM 2026-12-04 5:22:10 AM     Archive
+C:\Program Files\MicBridgeAPO\tools\MicBridge.MetadataExecutor.psm1                                                                                       14534  2026-12-03 11:18:52 PM 2026-12-04 5:22:10 AM     Archive
+C:\Program Files\MicBridgeAPO\tools\MicBridge.RecoveryJournal.psm1                                                                                        49256  2026-12-03 11:18:52 PM 2026-12-04 5:22:10 AM     Archive
+C:\Program Files\MicBridgeAPO\tools\MicBridge.RegistryAclRollback.psm1                                                                                    11998  2026-12-03 11:18:52 PM 2026-12-04 5:22:10 AM     Archive
+
+
+
+FOLDER: C:\Program Files (x86)\MicBridgeAPO
+NOT FOUND
+FOLDER: C:\ProgramData\MicBridgeAPO
+
+FullName                                                                                                                    Length CreationTime           LastWriteTime                            Attributes
+--------                                                                                                                    ------ ------------           -------------                            ----------
+C:\ProgramData\MicBridgeAPO\dll-backups                                                                                            2026-11-28 1:20:59 PM  2026-12-04 12:14:22 AM Directory, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\install-com-registration-baseline-v2                                                                   2026-11-28 7:56:07 AM  2026-11-28 7:56:07 AM  Directory, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\Quarantine                                                                                             2026-11-28 8:30:04 PM  2026-12-04 12:15:43 AM Directory, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-132058-908                                                                    2026-11-28 1:20:58 PM  2026-11-28 4:45:05 PM  Directory, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-170011-219                                                                    2026-11-28 5:00:11 PM  2026-11-28 5:00:11 PM  Directory, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-182751-157                                                                    2026-11-28 6:27:51 PM  2026-11-28 6:27:52 PM  Directory, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261129-045120-611                                                                    2026-11-29 4:51:20 AM  2026-11-29 4:51:21 AM  Directory, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261130-055407-084                                                                    2026-11-30 5:54:07 AM  2026-11-30 10:52:57 AM Directory, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\ApplicationSetup.log                                                                            797    2026-12-07 5:50:36 AM  2026-12-07 5:50:36 AM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\control.ini                                                                                     26     2026-11-28 11:07:37 AM 2026-12-04 3:54:11 AM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\desktop-shortcut.sha256                                                                         64     2026-11-28 11:07:39 AM 2026-11-28 11:07:39 AM   Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\install-baseline-v2.json                                                                        2446   2026-11-28 11:07:35 AM 2026-11-28 11:07:35 AM   Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\install-composite-baseline-v2.json                                                              152    2026-11-28 8:32:14 AM  2026-11-28 8:32:14 AM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\install-transaction-04ff1fcd90e44861b01eea04348275b3.receipt                                    1430   2026-12-02 3:16:25 PM  2026-12-02 3:16:25 PM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\install-transaction-28ec2e1ef3d245ae964bacd77ff8f2eb.receipt                                    1334   2026-12-01 1:25:49 AM  2026-12-01 1:25:49 AM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\install-transaction-4a3afa80f010451bacbd3e03d2f02d52.receipt                                    1334   2026-11-28 11:48:46 PM 2026-11-28 11:48:46 PM   Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\install-transaction-5495aa7ad5c640ae935f1d30292bfe45.receipt                                    1334   2026-11-28 11:07:40 AM 2026-11-28 11:07:40 AM   Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\install-transaction-717897fe9d604674833beeadf3dce71f.receipt                                    1334   2026-11-28 8:56:38 PM  2026-11-28 8:56:38 PM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\install-transaction-8a5ff3e5354049f5a355d5fced95b5f9.receipt                                    1334   2026-11-28 11:52:57 PM 2026-11-28 11:52:57 PM   Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\install-transaction-948ef8c83e2c4561bf21ededef48eea4.receipt                                    1334   2026-11-30 5:54:09 AM  2026-11-30 5:54:09 AM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\install-transaction-de65af9d3590406a969d910c3f8f2ac2.receipt                                    1334   2026-12-02 3:22:08 AM  2026-12-02 3:22:08 AM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\install-transaction-e4c05ad603374a849db31dc35cb02945.receipt                                    1430   2026-12-03 10:59:48 PM 2026-12-03 10:59:48 PM   Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\install-transaction-f72edc49c56d45d9b4e31527643e2f9e.receipt                                    1334   2026-11-30 12:14:28 PM 2026-11-30 12:14:28 PM   Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\Install.log                                                                                     116297 2026-11-28 7:18:51 AM  2026-12-04 10:24:12 AM   Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\MicBridge-UI.log                                                                                42005  2026-12-02 3:26:38 AM  2026-12-04 9:33:40 AM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\MicBridge.ini                                                                                   1242   2026-11-28 11:07:37 AM 2026-11-28 7:45:40 AM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\MicBridge.log                                                                                   34781  2026-11-28 11:09:38 AM 2026-12-01 1:30:22 AM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\New Text Document.txt                                                                           0      2026-11-29 6:06:51 AM  2026-11-29 6:06:51 AM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\operation.operation.lock                                                                        42     2026-11-28 7:18:51 AM  2026-12-04 10:24:11 AM   Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\pending-file-cleanup.json                                                                       157    2026-11-30 5:54:07 AM  2026-12-04 10:24:11 AM   Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\Recovery.log                                                                                    3414   2026-11-28 7:18:51 AM  2026-11-30 10:52:57 AM   Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\RuntimeTest-20261129-000208.txt                                                                 721    2026-11-29 12:02:09 AM 2026-11-29 12:02:09 AM   Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\RuntimeTest-20261129-000756.txt                                                                 1567   2026-11-29 12:07:57 AM 2026-11-29 12:09:01 AM   Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\RuntimeTest-20261129-082137.txt                                                                 1514   2026-11-29 8:21:38 AM  2026-11-29 8:24:39 AM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\RuntimeTest-20261129-221117.txt                                                                 9667   2026-11-29 10:11:18 PM 2026-11-29 10:12:27 PM   Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\status.txt                                                                                      70     2026-12-04 12:25:22 AM 2026-12-04 12:25:22 AM   Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\Upgrade.log                                                                                     256158 2026-11-28 7:18:51 AM  2026-12-04 7:26:12 AM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\dll-backups\MicBridgeAPO-20261128-132059-170.dll                                                221696 2026-11-28 1:20:59 PM  2026-11-28 7:46:02 AM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\dll-backups\MicBridgeAPO-20261128-182751-388.dll                                                221696 2026-11-28 6:27:51 PM  2026-11-28 7:46:02 AM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\dll-backups\MicBridgeAPO-20261128-205633-586.dll                                                221696 2026-11-28 8:56:33 PM  2026-11-28 7:46:02 AM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\dll-backups\MicBridgeAPO-20261128-234845-047.dll                                                222208 2026-11-28 11:48:45 PM 2026-11-28 3:59:48 PM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\dll-backups\MicBridgeAPO-20261128-235254-948.dll                                                222208 2026-11-28 11:52:54 PM 2026-11-28 3:59:48 PM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\dll-backups\MicBridgeAPO-20261129-045120-770.dll                                                222720 2026-11-29 4:51:20 AM  2026-11-28 7:30:46 PM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\dll-backups\MicBridgeAPO-20261130-055407-238.dll                                                222720 2026-11-30 5:54:07 AM  2026-11-28 7:30:46 PM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\dll-backups\MicBridgeAPO-20261130-121425-617.dll                                                222720 2026-11-30 12:14:25 PM 2026-11-28 7:30:46 PM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\dll-backups\MicBridgeAPO-20261201-012546-730.dll                                                229376 2026-12-01 1:25:46 AM  2026-11-30 10:11:06 AM   Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\dll-backups\MicBridgeAPO-20261202-032206-127.dll                                                70656  2026-12-02 3:22:06 AM  2026-11-30 9:33:36 PM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\dll-backups\MicBridgeAPO-20261202-151622-631.dll                                                241664 2026-12-02 3:16:22 PM  2026-12-02 12:49:20 AM   Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\dll-backups\MicBridgeAPO-20261203-225945-490.dll                                                242176 2026-12-03 10:59:45 PM 2026-12-02 12:42:40 PM   Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\dll-backups\MicBridgeAPO-rollback-3de2fe72bc994c64b042bd8637d42dae.dll                          223744 2026-12-04 12:14:22 AM 2026-11-30 2:46:30 AM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\Quarantine\20261128-203004                                                                             2026-11-28 8:30:04 PM  2026-11-28 8:33:54 PM  Directory, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\Quarantine\Pre-rc11-Manifest-Repair                                                                    2026-12-04 12:15:43 AM 2026-12-04 12:15:43 AM Directory, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\Quarantine\20261128-203004\.MicBridgeAPO.publish.f320a8df60554b2b903c7905f25dfeb1.bak           221696 2026-11-28 8:30:04 PM  2026-11-28 7:46:02 AM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\Quarantine\20261128-203004\Original-e24dabcd91e94db9afafc928af377d99.bak                        221696 2026-11-28 11:07:37 AM 2026-11-28 7:46:02 AM                       Archive
+C:\ProgramData\MicBridgeAPO\Quarantine\Pre-rc11-Manifest-Repair\.MicBridgeAPO.publish.de8c964be8ab48f39a5a1f8137cc6657.bak  222720 2026-11-28 11:07:37 AM 2026-11-28 7:30:46 PM                       Archive
+C:\ProgramData\MicBridgeAPO\Quarantine\Pre-rc11-Manifest-Repair\.MicBridgeAPO.rollback.3de2fe72bc994c64b042bd8637d42dae.bak 223744 2026-11-28 11:07:37 AM 2026-11-30 2:46:30 AM                       Archive
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-132058-908\install-files                                                      2026-11-28 1:20:59 PM  2026-11-28 1:20:59 PM  Directory, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-132058-908\audioengine-apo.reg                                         1162   2026-11-28 1:20:59 PM  2026-11-28 1:20:59 PM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-132058-908\clsid.reg                                                   654    2026-11-28 1:20:59 PM  2026-11-28 1:20:59 PM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-132058-908\MicBridge.lnk                                               1415   2026-11-28 1:20:59 PM  2026-11-28 11:07:39 AM   Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-132058-908\rollback-recovery.json                                      1006   2026-11-28 1:20:59 PM  2026-11-28 4:45:05 PM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-132058-908\rollback-recovery.json.lock                                 0      2026-11-28 1:20:59 PM  2026-11-28 1:20:59 PM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-132058-908\rollback-recovery.json.previous                             1004   2026-11-28 1:20:59 PM  2026-11-28 4:45:04 PM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-132058-908\rollback-recovery.json.write.lock                           0      2026-11-28 1:20:59 PM  2026-11-28 1:20:59 PM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-132058-908\state.json                                                  6716   2026-11-28 1:20:59 PM  2026-11-28 1:20:59 PM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-132058-908\install-files\MicBridgeUI.bat                               119    2026-11-28 1:20:59 PM  2026-11-28 7:45:40 AM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-132058-908\install-files\MicBridgeUI.ps1                               20452  2026-11-28 1:20:59 PM  2026-11-28 7:47:12 AM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-132058-908\install-files\uninstall.bat                                 88     2026-11-28 1:20:59 PM  2026-11-28 7:45:40 AM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-132058-908\install-files\uninstall.ps1                                 48851  2026-11-28 1:20:59 PM  2026-11-28 7:47:14 AM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-170011-219\install-files                                                      2026-11-28 5:00:11 PM  2026-11-28 5:00:11 PM  Directory, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-170011-219\audioengine-apo.reg                                         1162   2026-11-28 5:00:11 PM  2026-11-28 5:00:11 PM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-170011-219\clsid.reg                                                   654    2026-11-28 5:00:11 PM  2026-11-28 5:00:11 PM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-170011-219\MicBridge.lnk                                               1415   2026-11-28 5:00:11 PM  2026-11-28 11:07:39 AM   Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-170011-219\state.json                                                  6776   2026-11-28 5:00:11 PM  2026-11-28 5:00:11 PM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-170011-219\install-files\MicBridgeUI.bat                               119    2026-11-28 5:00:11 PM  2026-11-28 7:45:40 AM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-170011-219\install-files\MicBridgeUI.ps1                               20452  2026-11-28 5:00:11 PM  2026-11-28 7:47:12 AM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-170011-219\install-files\uninstall.bat                                 88     2026-11-28 5:00:11 PM  2026-11-28 7:45:40 AM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-170011-219\install-files\uninstall.ps1                                 48851  2026-11-28 5:00:11 PM  2026-11-28 7:47:14 AM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-182751-157\install-files                                                      2026-11-28 6:27:51 PM  2026-11-28 6:27:51 PM  Directory, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-182751-157\audioengine-apo.reg                                         1162   2026-11-28 6:27:51 PM  2026-11-28 6:27:51 PM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-182751-157\clsid.reg                                                   654    2026-11-28 6:27:51 PM  2026-11-28 6:27:51 PM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-182751-157\MicBridge.lnk                                               1415   2026-11-28 6:27:51 PM  2026-11-28 11:07:39 AM   Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-182751-157\rollback-recovery.json                                      1006   2026-11-28 6:27:51 PM  2026-11-28 6:27:52 PM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-182751-157\rollback-recovery.json.lock                                 0      2026-11-28 6:27:51 PM  2026-11-28 6:27:51 PM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-182751-157\rollback-recovery.json.previous                             1004   2026-11-28 6:27:51 PM  2026-11-28 6:27:52 PM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-182751-157\rollback-recovery.json.write.lock                           0      2026-11-28 6:27:51 PM  2026-11-28 6:27:51 PM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-182751-157\state.json                                                  6915   2026-11-28 6:27:51 PM  2026-11-28 6:27:51 PM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-182751-157\install-files\MicBridgeUI.bat                               119    2026-11-28 6:27:51 PM  2026-11-28 7:45:40 AM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-182751-157\install-files\MicBridgeUI.ps1                               20452  2026-11-28 6:27:51 PM  2026-11-28 7:47:12 AM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-182751-157\install-files\uninstall.bat                                 88     2026-11-28 6:27:51 PM  2026-11-28 7:45:40 AM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261128-182751-157\install-files\uninstall.ps1                                 48851  2026-11-28 6:27:51 PM  2026-11-28 7:47:14 AM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261129-045120-611\install-files                                                      2026-11-29 4:51:20 AM  2026-11-29 4:51:20 AM  Directory, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261129-045120-611\audioengine-apo.reg                                         1162   2026-11-29 4:51:20 AM  2026-11-29 4:51:20 AM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261129-045120-611\clsid.reg                                                   654    2026-11-29 4:51:20 AM  2026-11-29 4:51:20 AM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261129-045120-611\MicBridge.lnk                                               1415   2026-11-29 4:51:20 AM  2026-11-28 11:07:39 AM   Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261129-045120-611\rollback-recovery.json                                      1006   2026-11-29 4:51:20 AM  2026-11-29 4:51:21 AM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261129-045120-611\rollback-recovery.json.lock                                 0      2026-11-29 4:51:21 AM  2026-11-29 4:51:21 AM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261129-045120-611\rollback-recovery.json.previous                             1004   2026-11-29 4:51:20 AM  2026-11-29 4:51:21 AM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261129-045120-611\rollback-recovery.json.write.lock                           0      2026-11-29 4:51:20 AM  2026-11-29 4:51:20 AM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261129-045120-611\state.json                                                  6915   2026-11-29 4:51:20 AM  2026-11-29 4:51:20 AM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261129-045120-611\install-files\MicBridgeUI.bat                               119    2026-11-29 4:51:20 AM  2026-11-28 7:30:28 PM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261129-045120-611\install-files\MicBridgeUI.ps1                               20448  2026-11-29 4:51:20 AM  2026-11-28 7:31:32 PM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261129-045120-611\install-files\uninstall.bat                                 88     2026-11-29 4:51:20 AM  2026-11-28 7:30:28 PM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261129-045120-611\install-files\uninstall.ps1                                 48851  2026-11-29 4:51:20 AM  2026-11-28 7:31:32 PM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261130-055407-084\install-files                                                      2026-11-30 5:54:07 AM  2026-11-30 5:54:07 AM  Directory, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261130-055407-084\audioengine-apo.reg                                         1162   2026-11-30 5:54:07 AM  2026-11-30 5:54:07 AM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261130-055407-084\clsid.reg                                                   654    2026-11-30 5:54:07 AM  2026-11-30 5:54:07 AM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261130-055407-084\MicBridge.lnk                                               1415   2026-11-30 5:54:07 AM  2026-11-28 11:07:39 AM   Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261130-055407-084\rollback-recovery.json                                      1006   2026-11-30 5:54:07 AM  2026-11-30 10:52:57 AM   Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261130-055407-084\rollback-recovery.json.lock                                 0      2026-11-30 10:52:57 AM 2026-11-30 10:52:57 AM   Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261130-055407-084\rollback-recovery.json.previous                             1004   2026-11-30 5:54:07 AM  2026-11-30 10:52:57 AM   Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261130-055407-084\rollback-recovery.json.write.lock                           0      2026-11-30 5:54:07 AM  2026-11-30 5:54:07 AM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261130-055407-084\state.json                                                  7140   2026-11-30 5:54:07 AM  2026-11-30 5:54:07 AM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261130-055407-084\install-files\MicBridgeUI.bat                               119    2026-11-30 5:54:07 AM  2026-11-28 7:30:28 PM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261130-055407-084\install-files\MicBridgeUI.ps1                               20448  2026-11-30 5:54:07 AM  2026-11-28 7:31:32 PM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261130-055407-084\install-files\uninstall.bat                                 88     2026-11-30 5:54:07 AM  2026-11-28 7:30:28 PM    Archive, NotContentIndexed
+C:\ProgramData\MicBridgeAPO\transactions-v2-20261130-055407-084\install-files\uninstall.ps1                                 48851  2026-11-30 5:54:07 AM  2026-11-28 7:31:32 PM    Archive, NotContentIndexed
+
+
+
+
+========== AUDIT COMPLETE ==========
+Output folder: C:\Users\BODY10\Desktop\MicBridge-Safety-Before-Install\PreRemoval-Audit-20261215-071613
+Original Safety folder was excluded from the C: file scan and was not modified.
