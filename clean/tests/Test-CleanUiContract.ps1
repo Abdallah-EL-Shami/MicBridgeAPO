@@ -1,0 +1,77 @@
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+$uiPath = Join-Path $PSScriptRoot '..\ui\MicBridgeDeviceManager.ps1'
+$uiPath = (Resolve-Path -LiteralPath $uiPath).Path
+$source = [IO.File]::ReadAllText($uiPath, [Text.Encoding]::UTF8)
+
+$tokens = $null
+$errors = $null
+[System.Management.Automation.Language.Parser]::ParseFile($uiPath, [ref]$tokens, [ref]$errors) | Out-Null
+if ($errors.Count -gt 0) {
+    throw ("Clean UI PowerShell syntax error at line {0}: {1}" -f $errors[0].Extent.StartLineNumber, $errors[0].Message)
+}
+
+$required = @(
+    '$form.Size = New-Object Drawing.Size(690, $initialHeight)',
+    '$form.MinimumSize = New-Object Drawing.Size(690, 600)',
+    '$form.FormBorderStyle = ''None''',
+    '$tabs = New-Object Windows.Forms.TabControl',
+    '$deviceTab.Text = ''اختيار الأجهزة''',
+    '$statusTab.Text = ''الحالة''',
+    '$tabs.Add_DrawItem',
+    'MicBridge.NativeTheme',
+    '$refresh.Add_Click({ Refresh-Devices })',
+    '$verificationTimer.Interval = 100',
+    '$script:verificationTimeoutSeconds = 30',
+    '[MicBridge.EndpointVerification]::Begin',
+    '[MicBridge.EndpointVerification]::TryTakeResult',
+    '$timer.Interval = 1000',
+    '$deviceWatchTimer.Interval = 2500',
+    '$form.Add_Shown({ Refresh-Devices })',
+    '$form.Add_FormClosed',
+    '$apply.Visible = $false',
+    'function Update-ApplyButtonState',
+    '$btn.Add_Click',
+    'function Refresh-Ui',
+    'function Update-AudioDgCpu',
+    'function Refresh-Devices',
+    'function Update-VerificationCard',
+    'function Get-MBDeviceSnapshotSignature',
+    'DeviceDisconnected',
+    'DeviceReconnected',
+    'MicBridgeAPO\Logs'
+)
+foreach ($marker in $required) {
+    if (-not $source.Contains($marker)) { throw "Legacy UI behavior/visual marker is missing: $marker" }
+}
+
+$excluded = @(
+    'install.ps1',
+    'Get-AuthenticodeSignature',
+    'PublisherSignatureVerified',
+    'AllSigned',
+    'install-manifest.json',
+    'ApplicationReceipts',
+    'Provenance',
+    'Bootstrap'
+)
+foreach ($marker in $excluded) {
+    if ($source.Contains($marker)) { throw "Excluded installer/security/receipt mechanism remains in clean UI: $marker" }
+}
+
+$forbiddenRegistryWriters = @('Set-ItemProperty','New-ItemProperty','Remove-ItemProperty','reg.exe')
+foreach ($writer in $forbiddenRegistryWriters) {
+    if ($source.Contains($writer)) { throw "UI must call the clean operation service, not write Registry directly: $writer" }
+}
+
+if ($source -notmatch '\$dir\s*=\s*Join-Path\s+\$env:ProgramData\s+''MicBridgeAPO''' -or
+    $source -notmatch '\$statusFile\s*=\s*Join-Path\s+\$dir\s+''status[.]txt''' -or
+    $source -notmatch '\$ctrlFile\s*=\s*Join-Path\s+\$dir\s+''control[.]ini''') {
+    throw 'Legacy APO status/control IPC file paths must remain compatible.'
+}
+if ($source.Contains('Initialize-StatusFile') -or $source.Contains('Status.Bootstrap')) {
+    throw 'UI must not create or bootstrap the APO-owned status IPC file.'
+}
+
+Write-Host 'PASS: legacy WinForms visual shell, controls, refresh/verification timers, status functions, hot-plug, and security-free UI contract.'
