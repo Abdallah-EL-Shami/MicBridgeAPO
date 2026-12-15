@@ -49,6 +49,18 @@ public:
     }
 };
 
+class FakeEndpointValidator final : public IEndpointValidator {
+public:
+    bool active = true;
+    std::wstring last_endpoint;
+    int checks = 0;
+    bool IsActiveCaptureEndpoint(const std::wstring& endpoint_id) override {
+        ++checks;
+        last_endpoint = endpoint_id;
+        return active;
+    }
+};
+
 class FakeBaselineStore final : public IEndpointBaselineStore {
 public:
     std::map<std::wstring, EndpointBaseline> records;
@@ -92,7 +104,8 @@ void TestAttachPreservesVendorEntriesAndTypes() {
     registry.values[kCompositeFxValue] =
         MultiValue({L"{VENDOR-A}", L"{VENDOR-B}"});
 
-    EndpointBindingManager manager(registry, baselines);
+    FakeEndpointValidator validator;
+    EndpointBindingManager manager(registry, baselines, validator);
     CHECK(manager.Attach(L"{DEVICE-1}") == BindingResult::Success);
     CHECK(registry.values[kFxAssociationValue].kind == RegistryValueKind::String);
     CHECK(registry.values[kFxAssociationValue].string_value == L"{VENDOR-ASSOCIATION}");
@@ -191,6 +204,19 @@ void TestAttachRestoresAssociationWhenCompositeWriteFails() {
 }
 } // namespace
 
+void TestAttachRejectsInactiveEndpointBeforeRegistryWrites() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    FakeEndpointValidator validator;
+    validator.active = false;
+    EndpointBindingManager manager(registry, baselines, validator);
+    CHECK(manager.Attach(L"{DEVICE-INACTIVE}") == BindingResult::InvalidArgument);
+    CHECK(validator.checks == 1);
+    CHECK(validator.last_endpoint == L"{DEVICE-INACTIVE}");
+    CHECK(registry.values.empty());
+    CHECK(baselines.records.empty());
+}
+
 void TestDetachLeavesLegacyEndpointEffectUntouchedWithoutCompositeProperty() {
     FakeRegistry registry;
     FakeBaselineStore baselines;
@@ -211,6 +237,7 @@ int main() {
     TestDetachRemovesOnlyMicBridgeAndEmptyCreatedKey();
     TestMalformedCompositeTypeIsRejected();
     TestAttachRestoresAssociationWhenCompositeWriteFails();
+    TestAttachRejectsInactiveEndpointBeforeRegistryWrites();
     TestDetachLeavesLegacyEndpointEffectUntouchedWithoutCompositeProperty();
     std::printf("endpoint_binding_tests: %s (%d failures)\n",
                 failures == 0 ? "PASS" : "FAIL", failures);
