@@ -169,7 +169,7 @@ int main() {
     TestRepeatedAttachDoesNotDuplicateMicBridgeOrReplaceBaseline();
     TestDetachRestoresAssociationAndPreservesLaterVendorEntry();
     TestDetachRemovesOnlyMicBridgeAndEmptyCreatedKey();
-    TestMalformedCompositeTypeIsRejected();
+    TestMalformedCompositeTypeIsRejected();\n    TestDetachLeavesLegacyEndpointEffectUntouchedWithoutCompositeProperty();
     std::printf("endpoint_binding_tests: %s (%d failures)\n",
                 failures == 0 ? "PASS" : "FAIL", failures);
     return failures == 0 ? 0 : 1;
