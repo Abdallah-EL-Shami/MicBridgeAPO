@@ -17,8 +17,12 @@ add_library(micbridge_core STATIC
 target_include_directories(micbridge_core PUBLIC src)
 
 if(WIN32)
-    target_sources(micbridge_core PRIVATE src/device/capture_endpoint_enumerator.cpp)
-    target_link_libraries(micbridge_core PUBLIC ole32 propsys uuid)
+    target_sources(micbridge_core PRIVATE
+        src/device/capture_endpoint_enumerator.cpp
+        src/platform/windows/windows_endpoint_registry.cpp
+        src/platform/windows/endpoint_baseline_store.cpp
+    )
+    target_link_libraries(micbridge_core PUBLIC ole32 propsys uuid advapi32)
 endif()
 
 if(MSVC)
