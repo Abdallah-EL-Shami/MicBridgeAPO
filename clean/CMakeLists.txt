@@ -12,6 +12,7 @@ option(MICBRIDGE_BUILD_TESTS "Build clean-core tests" ON)
 
 add_library(micbridge_core STATIC
     src/app/application_identity.cpp
+    src/device/endpoint_binding_manager.cpp
 )
 target_include_directories(micbridge_core PUBLIC src)
 
@@ -38,6 +39,11 @@ if(MICBRIDGE_BUILD_TESTS)
     target_include_directories(micbridge_clean_core_tests PRIVATE src)
     target_link_libraries(micbridge_clean_core_tests PRIVATE micbridge_core)
     add_test(NAME micbridge_clean_core_tests COMMAND micbridge_clean_core_tests)
+
+    add_executable(micbridge_endpoint_binding_tests tests/endpoint_binding_tests.cpp)
+    target_include_directories(micbridge_endpoint_binding_tests PRIVATE src)
+    target_link_libraries(micbridge_endpoint_binding_tests PRIVATE micbridge_core)
+    add_test(NAME micbridge_endpoint_binding_tests COMMAND micbridge_endpoint_binding_tests)
 
     if(WIN32)
         add_executable(micbridge_windows_audio_format_smoke
