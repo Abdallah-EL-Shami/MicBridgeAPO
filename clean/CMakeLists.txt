@@ -33,4 +33,13 @@ if(MICBRIDGE_BUILD_TESTS)
     target_include_directories(micbridge_clean_core_tests PRIVATE src)
     target_link_libraries(micbridge_clean_core_tests PRIVATE micbridge_core)
     add_test(NAME micbridge_clean_core_tests COMMAND micbridge_clean_core_tests)
+
+    if(WIN32)
+        add_executable(micbridge_windows_audio_format_smoke
+            tests/windows_audio_format_smoke.cpp
+        )
+        target_include_directories(micbridge_windows_audio_format_smoke PRIVATE src)
+        add_test(NAME micbridge_windows_audio_format_smoke
+            COMMAND micbridge_windows_audio_format_smoke)
+    endif()
 endif()
