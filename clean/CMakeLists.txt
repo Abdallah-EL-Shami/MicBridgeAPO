@@ -30,6 +30,7 @@ endif()
 
 if(MICBRIDGE_BUILD_TESTS)
     add_executable(micbridge_clean_core_tests tests/core_tests.cpp)
+    target_include_directories(micbridge_clean_core_tests PRIVATE src)
     target_link_libraries(micbridge_clean_core_tests PRIVATE micbridge_core)
     add_test(NAME micbridge_clean_core_tests COMMAND micbridge_clean_core_tests)
 endif()
