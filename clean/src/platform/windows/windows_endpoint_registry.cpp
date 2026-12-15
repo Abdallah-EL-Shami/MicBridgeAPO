@@ -1,5 +1,8 @@
 #include "platform/windows/windows_endpoint_registry.h"
 
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <windows.h>
 #include <objbase.h>
 
@@ -64,7 +67,7 @@ bool WindowsEndpointRegistry::ReadValue(const std::wstring& endpoint_id,
     if (status != ERROR_SUCCESS || bytes > 1024 * 1024 || bytes % sizeof(wchar_t) != 0) {
         RegCloseKey(key); return false;
     }
-    std::vector<wchar_t> buffer(bytes / sizeof(wchar_t) + 2, L'\\0');
+    std::vector<wchar_t> buffer(bytes / sizeof(wchar_t) + 2, L'\0');
     status = RegQueryValueExW(key, value_name.c_str(), nullptr, &type,
         reinterpret_cast<BYTE*>(buffer.data()), &bytes);
     RegCloseKey(key);
@@ -73,14 +76,14 @@ bool WindowsEndpointRegistry::ReadValue(const std::wstring& endpoint_id,
     const size_t length = bytes / sizeof(wchar_t);
     if (type == REG_SZ) {
         result.kind = device::RegistryValueKind::String;
-        const size_t chars = length && buffer[length - 1] == L'\\0' ? length - 1 : length;
+        const size_t chars = length && buffer[length - 1] == L'\0' ? length - 1 : length;
         result.string_value.assign(buffer.data(), chars);
     } else if (type == REG_MULTI_SZ) {
         result.kind = device::RegistryValueKind::MultiString;
         size_t pos = 0;
-        while (pos < length && buffer[pos] != L'\\0') {
+        while (pos < length && buffer[pos] != L'\0') {
             size_t start = pos;
-            while (pos < length && buffer[pos] != L'\\0') ++pos;
+            while (pos < length && buffer[pos] != L'\0') ++pos;
             result.multi_string_value.emplace_back(buffer.data() + start, pos - start);
             if (pos < length) ++pos;
         }
@@ -102,7 +105,7 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
     LONG status = ERROR_INVALID_DATA;
     if (value.kind == device::RegistryValueKind::String) {
         size_t count = value.string_value.size() + 1;
-        if (count <= std::numeric_limits<DWORD>::max() / sizeof(wchar_t))
+        if (count <= (std::numeric_limits<DWORD>::max)() / sizeof(wchar_t))
             status = RegSetValueExW(key, value_name.c_str(), 0, REG_SZ,
                 reinterpret_cast<const BYTE*>(value.string_value.c_str()),
                 static_cast<DWORD>(count * sizeof(wchar_t)));
@@ -110,11 +113,11 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
         std::vector<wchar_t> data;
         for (const auto& item : value.multi_string_value) {
             data.insert(data.end(), item.begin(), item.end());
-            data.push_back(L'\\0');
+            data.push_back(L'\0');
         }
-        data.push_back(L'\\0');
-        if (data.size() == 1) data.push_back(L'\\0');
-        if (data.size() <= std::numeric_limits<DWORD>::max() / sizeof(wchar_t))
+        data.push_back(L'\0');
+        if (data.size() == 1) data.push_back(L'\0');
+        if (data.size() <= (std::numeric_limits<DWORD>::max)() / sizeof(wchar_t))
             status = RegSetValueExW(key, value_name.c_str(), 0, REG_MULTI_SZ,
                 reinterpret_cast<const BYTE*>(data.data()),
                 static_cast<DWORD>(data.size() * sizeof(wchar_t)));
@@ -147,7 +150,7 @@ bool WindowsEndpointRegistry::RemoveFxKeyIfEmpty(const std::wstring& endpoint_id
         nullptr, &values, nullptr, nullptr, nullptr, nullptr);
     RegCloseKey(key);
     if (status != ERROR_SUCCESS || subkeys || values) return status == ERROR_SUCCESS;
-    const size_t slash = path.find_last_of(L'\\\\');
+    const size_t slash = path.find_last_of(L'\\');
     if (slash == std::wstring::npos) return false;
     HKEY parent = nullptr;
     if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, path.substr(0, slash).c_str(), 0,
