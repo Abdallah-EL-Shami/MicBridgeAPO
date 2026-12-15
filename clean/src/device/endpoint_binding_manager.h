@@ -66,10 +66,18 @@ enum class BindingResult {
     UnexpectedRegistryType
 };
 
+class IEndpointValidator {
+public:
+    virtual ~IEndpointValidator() = default;
+    // Must re-query the live endpoint state immediately before any registry write.
+    virtual bool IsActiveCaptureEndpoint(const std::wstring& endpoint_id) = 0;
+};
+
 class EndpointBindingManager final {
 public:
     EndpointBindingManager(IEndpointRegistry& registry,
-                           IEndpointBaselineStore& baselines) noexcept;
+                           IEndpointBaselineStore& baselines,
+                           IEndpointValidator& validator) noexcept;
 
     BindingResult Attach(const std::wstring& device_id);
     BindingResult Detach(const std::wstring& device_id);
@@ -77,6 +85,7 @@ public:
 private:
     IEndpointRegistry& registry_;
     IEndpointBaselineStore& baselines_;
+    IEndpointValidator& validator_;
 };
 
 } // namespace micbridge::device
