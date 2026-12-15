@@ -32,6 +32,10 @@ jobs:
         shell: powershell
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File clean/tests/Test-CleanEndpointRegistryRollback.ps1
+      - name: Run APO detach journal previous-file recovery tests
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File clean/tests/Test-CleanEndpointDetachJournalFallback.ps1
       - name: Validate APO detach executor PowerShell syntax
         shell: powershell
         run: |
