@@ -90,6 +90,10 @@ foreach ($marker in @(
     if (-not $uiText.Contains($marker)) { throw "Legacy Apply-button state behavior was lost: $marker" }
 }
 if (-not $uiText.Contains('MicBridgeClean.exe')) { throw 'The temporarily retained clean Apply backend is missing.' }
+$applyStart = $uiText.IndexOf('$apply.Add_Click({',[StringComparison]::Ordinal)
+$applyEnd = $uiText.IndexOf('$form.Add_Shown',$applyStart,[StringComparison]::Ordinal)
+if ($applyStart -lt 0 -or $applyEnd -le $applyStart) { throw 'Could not isolate the Apply action handler.' }
+$applyBody = $uiText.Substring($applyStart,$applyEnd-$applyStart)
 foreach ($marker in @(
     '$cleanBackend = Join-Path $PSScriptRoot ''MicBridgeClean.exe''',
     '$argumentList = ''attach --endpoint-id "{0}"'' -f $requestedId',
