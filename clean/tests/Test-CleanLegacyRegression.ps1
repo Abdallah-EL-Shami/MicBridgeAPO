@@ -1,0 +1,125 @@
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+$uiPath = Join-Path $PSScriptRoot '..\ui\MicBridgeDeviceManager.ps1'
+$uiPath = (Resolve-Path -LiteralPath $uiPath).Path
+$strictUtf8 = New-Object System.Text.UTF8Encoding($false,$true)
+$bytes = [IO.File]::ReadAllBytes($uiPath)
+$uiText = $strictUtf8.GetString($bytes)
+if ($uiText.Length -gt 0 -and $uiText[0] -eq [char]0xFEFF) { $uiText = $uiText.Substring(1) }
+if ($uiText -notmatch '[\u0600-\u06FF]') { throw 'Legacy UI Arabic text was not preserved.' }
+
+# Port of the legacy endpoint-ID regression test. Only the pure resolver is
+# extracted; no installer, registry mutation, receipt, or security code runs.
+$functionMatch = [regex]::Match($uiText,'(?ms)^function ConvertTo-MBMMDeviceCaptureRegistryId \{.*?^\}')
+if (-not $functionMatch.Success) { throw 'Clean UI is missing the legacy capture EndpointId resolver.' }
+. ([scriptblock]::Create($functionMatch.Value))
+
+$valid = '{0.0.1.00000000}.{cf9ccd95-754b-4c27-a433-54265883928a}'
+$expected = '{cf9ccd95-754b-4c27-a433-54265883928a}'
+$actual = ConvertTo-MBMMDeviceCaptureRegistryId -EndpointId $valid
+if ($actual -ne $expected) { throw "Valid capture EndpointId resolved incorrectly: $actual" }
+foreach ($invalid in @(
+    '',
+    'not-an-endpoint',
+    '{0.0.0.00000000}.{cf9ccd95-754b-4c27-a433-54265883928a}',
+    '{0.0.1.00000000}.cf9ccd95-754b-4c27-a433-54265883928a',
+    '{0.0.1.00000000}.{not-a-guid}',
+    '{0.0.1.00000000}.{cf9ccd95-754b-4c27-a433-54265883928a}#extra'
+)) {
+    $rejected = $false
+    try { ConvertTo-MBMMDeviceCaptureRegistryId -EndpointId $invalid | Out-Null } catch { $rejected = $true }
+    if (-not $rejected) { throw "Malformed or non-capture EndpointId was accepted: '$invalid'" }
+}
+
+# Ported regression coverage for the old WinForms manager's user-visible
+# behaviors: manual refresh, single selection, verification, hot-plug polling,
+# status refresh/control, and a selected-device-only Apply action.
+$required = @(
+    '$refresh.Add_Click({ Refresh-Devices })',
+    'function Refresh-Devices',
+    'function Start-EndpointVerification',
+    '[MicBridge.EndpointVerification]::Begin',
+    '[MicBridge.EndpointVerification]::TryTakeResult',
+    'function Get-MBDeviceSnapshotSignature',
+    '$deviceWatchTimer.Interval = 2500',
+    '$timer.Interval = 1000',
+    'function Refresh-Ui',
+    '$btn.Add_Click({',
+    'function Get-Enabled',
+    'function Set-Enabled',
+    'function Update-ApplyButtonState',
+    '$apply.Visible = $false',
+    'DeviceSelection.AutoDeselect',
+    'SELECTION_ONLY',
+    'function Test-AppliedEndpointBinding',
+    'function Get-MBEndpointMicBridgePresence',
+    'function Read-Status'
+)
+foreach ($marker in $required) {
+    if (-not $uiText.Contains($marker)) { throw "Legacy UI behavior was lost during port: $marker" }
+}
+
+# Switching the selected microphone must remain a selection-only operation.
+$autoStart = $uiText.IndexOf("Write-UiLog -Stage 'DeviceSelection.AutoDeselect'",[StringComparison]::Ordinal)
+$autoEnd = $uiText.IndexOf('[void]$script:selectedIds.Add',[Math]::Max(0,$autoStart),[StringComparison]::Ordinal)
+if ($autoStart -lt 0 -or $autoEnd -le $autoStart) { throw 'Could not isolate single-selection transition.' }
+$autoBody = $uiText.Substring($autoStart,$autoEnd-$autoStart)
+if ($autoBody -notmatch "Outcome 'SELECTION_ONLY'" -or
+    $autoBody -notmatch '(?s)CheckBox\.Checked\s*=\s*\$false.*?\$script:suppressSelectionEvents\s*=\s*\$false') {
+    throw 'Changing microphone selection no longer suppresses the previous checkbox event / detach path.'
+}
+
+# Check the actual Apply handler targets only the currently selected endpoint
+# and performs a fresh endpoint enumeration immediately before dispatch.
+$applyStart = $uiText.IndexOf('$apply.Add_Click({',[StringComparison]::Ordinal)
+$applyEnd = $uiText.IndexOf('$form.Add_Shown',$applyStart,[StringComparison]::Ordinal)
+if ($applyStart -lt 0 -or $applyEnd -le $applyStart) { throw 'Could not isolate the Apply action handler.' }
+$applyBody = $uiText.Substring($applyStart,$applyEnd-$applyStart)
+foreach ($marker in @('$script:selectedIds.Count -eq 1','GetCaptureEndpoints(0xF)','$requestedId','Apply.Preflight')) {
+    if (-not $applyBody.Contains($marker)) { throw "Apply no longer enforces selected-device preflight: $marker" }
+}
+
+# Strict encoding-aware parsing, adapted from the legacy all-PowerShell syntax test.
+$sourceRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$extensions = @('.ps1','.psm1','.psd1')
+$files = @(Get-ChildItem -LiteralPath $sourceRoot -File -Recurse -Force |
+    Where-Object { $extensions -contains $_.Extension.ToLowerInvariant() } |
+    Sort-Object FullName)
+if ($files.Count -lt 1) { throw 'No clean PowerShell source files were discovered.' }
+$utf8 = New-Object System.Text.UTF8Encoding($false,$true)
+$utf16le = New-Object System.Text.UnicodeEncoding($false,$true,$true)
+$utf16be = New-Object System.Text.UnicodeEncoding($true,$true,$true)
+$failures = New-Object 'System.Collections.Generic.List[string]'
+foreach ($file in $files) {
+    try {
+        $fileBytes = [IO.File]::ReadAllBytes($file.FullName)
+        if ($fileBytes.Length -ge 2 -and $fileBytes[0] -eq 0xFF -and $fileBytes[1] -eq 0xFE) {
+            if ((($fileBytes.Length - 2) % 2) -ne 0) { throw 'Malformed UTF-16LE byte count.' }
+            $sourceText = $utf16le.GetString($fileBytes,2,$fileBytes.Length-2)
+        } elseif ($fileBytes.Length -ge 2 -and $fileBytes[0] -eq 0xFE -and $fileBytes[1] -eq 0xFF) {
+            if ((($fileBytes.Length - 2) % 2) -ne 0) { throw 'Malformed UTF-16BE byte count.' }
+            $sourceText = $utf16be.GetString($fileBytes,2,$fileBytes.Length-2)
+        } else {
+            $offset = 0
+            if ($fileBytes.Length -ge 3 -and $fileBytes[0] -eq 0xEF -and $fileBytes[1] -eq 0xBB -and $fileBytes[2] -eq 0xBF) { $offset = 3 }
+            $sourceText = $utf8.GetString($fileBytes,$offset,$fileBytes.Length-$offset)
+        }
+        $tokens = $null
+        $parseErrors = $null
+        [void][System.Management.Automation.Language.Parser]::ParseInput($sourceText,$file.FullName,[ref]$tokens,[ref]$parseErrors)
+        foreach ($parseError in @($parseErrors)) {
+            $failures.Add(('{0}:{1}:{2}: {3}' -f $file.FullName,$parseError.Extent.StartLineNumber,$parseError.Extent.StartColumnNumber,$parseError.Message))
+        }
+    } catch {
+        $failures.Add(('{0}: {1}' -f $file.FullName,$_.Exception.Message))
+    }
+}
+if ($failures.Count -gt 0) {
+    foreach ($failure in $failures) { Write-Host $failure -ForegroundColor Red }
+    throw ("Clean PowerShell syntax validation failed: {0} error(s) across {1} file(s)." -f $failures.Count,$files.Count)
+}
+
+Write-Host 'PASS: ported legacy EndpointId resolver regression cases.'
+Write-Host 'PASS: legacy UI refresh, single-selection, verification, hot-plug, status/control, and selected-device Apply contracts.'
+Write-Host ("PASS: strict encoding-aware PowerShell syntax validation for all {0} clean script files." -f $files.Count)
