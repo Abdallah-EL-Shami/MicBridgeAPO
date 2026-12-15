@@ -1,5 +1,9 @@
 #pragma once
 // Allocation-free PCM/IEEE-float conversion for the APO real-time path.
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
 #include <mmreg.h>
 #include <cmath>
 #include <cstdint>
