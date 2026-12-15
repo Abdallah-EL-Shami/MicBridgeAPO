@@ -1,0 +1,154 @@
+﻿{
+    "OriginalBackup":  {
+                           "DeviceId":  "{cf9ccd95-754b-4c27-a433-54265883928a}",
+                           "PrevDisableProtectedAudioDG":  null,
+                           "PrevEndpointEffect":  null,
+                           "DevKeySddl":  "O:BAG:SYD:(A;OICI;KA;;;BA)(A;ID;CCDCLCSWRPWPSDRC;;;S-1-5-80-2676549577-1911656217-2625096541-4178041876-1366760775)(A;CIIOID;SDGXGWGR;;;S-1-5-80-2676549577-1911656217-2625096541-4178041876-1366760775)(A;ID;KA;;;S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464)(A;CIIOID;GA;;;S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464)(A;ID;CCDCLCSWRPWPSDRC;;;S-1-5-80-1580948945-3239616721-2529237571-3761093093-1214243633)(A;CIIOID;SDGXGWGR;;;S-1-5-80-1580948945-3239616721-2529237571-3761093093-1214243633)(A;CIID;CCDCSWRPRC;;;BA)(A;ID;CCSWRPWPRC;;;BU)(A;CIIOID;GXGR;;;BU)(A;ID;KR;;;AC)(A;CIIOID;GR;;;AC)(A;ID;KR;;;S-1-15-3-1024-1692970155-4054893335-185714091-3362601943-3526593181-1159816984-2199008581-497492991)(A;CIIOID;GR;;;S-1-15-3-1024-1692970155-4054893335-185714091-3362601943-3526593181-1159816984-2199008581-497492991)",
+                           "FxKeySddl":  null,
+                           "CreatedFx":  true
+                       },
+    "Device":  {
+                   "Exists":  true,
+                   "Values":  [
+                                  {
+                                      "Name":  "DeviceState",
+                                      "Type":  "DWord",
+                                      "Data":  "1"
+                                  },
+                                  {
+                                      "Name":  "Level:0",
+                                      "Type":  "QWord",
+                                      "Data":  "115"
+                                  },
+                                  {
+                                      "Name":  "Level:1",
+                                      "Type":  "QWord",
+                                      "Data":  "115"
+                                  }
+                              ],
+                   "SubKeys":  [
+                                   "FxProperties",
+                                   "Properties"
+                               ]
+               },
+    "FxProperties":  {
+                         "Exists":  true,
+                         "Values":  [
+                                        {
+                                            "Name":  "{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},5",
+                                            "Type":  "DWord",
+                                            "Data":  "0"
+                                        },
+                                        {
+                                            "Name":  "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},0",
+                                            "Type":  "String",
+                                            "Data":  "{00000000-0000-0000-0000-000000000000}"
+                                        },
+                                        {
+                                            "Name":  "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},7",
+                                            "Type":  "String",
+                                            "Data":  "{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}"
+                                        },
+                                        {
+                                            "Name":  "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},15",
+                                            "Type":  "MultiString",
+                                            "Data":  "{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}"
+                                        }
+                                    ],
+                         "SubKeys":  [
+
+                                     ]
+                     },
+    "DeviceAcl":  {
+                      "Status":  "READ_OK",
+                      "Owner":  "BUILTIN\\Administrators",
+                      "Group":  "NT AUTHORITY\\SYSTEM",
+                      "Sddl":  "O:BAG:SYD:AI(A;CI;KA;;;BA)(A;ID;CCDCLCSWRPWPSDRC;;;S-1-5-80-2676549577-1911656217-2625096541-4178041876-1366760775)(A;CIIOID;SDGXGWGR;;;S-1-5-80-2676549577-1911656217-2625096541-4178041876-1366760775)(A;ID;KA;;;S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464)(A;CIIOID;GA;;;S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464)(A;ID;CCDCLCSWRPWPSDRC;;;S-1-5-80-1580948945-3239616721-2529237571-3761093093-1214243633)(A;CIIOID;SDGXGWGR;;;S-1-5-80-1580948945-3239616721-2529237571-3761093093-1214243633)(A;CIID;CCDCSWRPRC;;;BA)(A;ID;CCSWRPWPRC;;;BU)(A;CIIOID;GXGR;;;BU)(A;ID;KR;;;AC)(A;CIIOID;GR;;;AC)(A;ID;KR;;;S-1-15-3-1024-1692970155-4054893335-185714091-3362601943-3526593181-1159816984-2199008581-497492991)(A;CIIOID;GR;;;S-1-15-3-1024-1692970155-4054893335-185714091-3362601943-3526593181-1159816984-2199008581-497492991)",
+                      "Error":  null
+                  },
+    "FxAcl":  {
+                  "Status":  "READ_OK",
+                  "Owner":  "BUILTIN\\Administrators",
+                  "Group":  "DESKTOP-3GU10AR\\None",
+                  "Sddl":  "O:BAG:S-1-5-21-783898589-1760010096-3153717593-513D:AI(A;CI;KA;;;BA)(A;CIID;KA;;;BA)(A;ID;CCDCLCSWRPWPSDRC;;;S-1-5-80-2676549577-1911656217-2625096541-4178041876-1366760775)(A;CIIOID;SDGXGWGR;;;S-1-5-80-2676549577-1911656217-2625096541-4178041876-1366760775)(A;ID;KA;;;S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464)(A;CIIOID;GA;;;S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464)(A;ID;CCDCLCSWRPWPSDRC;;;S-1-5-80-1580948945-3239616721-2529237571-3761093093-1214243633)(A;CIIOID;SDGXGWGR;;;S-1-5-80-1580948945-3239616721-2529237571-3761093093-1214243633)(A;ID;CCSWRPWPRC;;;BU)(A;CIIOID;GXGR;;;BU)(A;ID;KR;;;AC)(A;CIIOID;GR;;;AC)(A;ID;KR;;;S-1-15-3-1024-1692970155-4054893335-185714091-3362601943-3526593181-1159816984-2199008581-497492991)(A;CIIOID;GR;;;S-1-15-3-1024-1692970155-4054893335-185714091-3362601943-3526593181-1159816984-2199008581-497492991)",
+                  "Error":  null
+              },
+    "ComRegistration":  [
+                            {
+                                "Path":  "SOFTWARE\\Classes\\CLSID\\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}\\InprocServer32",
+                                "Snapshot":  {
+                                                 "Exists":  true,
+                                                 "Values":  [
+                                                                {
+                                                                    "Name":  "(Default)",
+                                                                    "Type":  "String",
+                                                                    "Data":  "C:\\Program Files\\MicBridgeAPO\\MicBridgeAPO.dll"
+                                                                },
+                                                                {
+                                                                    "Name":  "ThreadingModel",
+                                                                    "Type":  "String",
+                                                                    "Data":  "Both"
+                                                                }
+                                                            ],
+                                                 "SubKeys":  [
+
+                                                             ]
+                                             }
+                            },
+                            {
+                                "Path":  "SOFTWARE\\WOW6432Node\\Classes\\CLSID\\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}\\InprocServer32",
+                                "Snapshot":  {
+                                                 "Exists":  false,
+                                                 "Values":  [
+
+                                                            ],
+                                                 "SubKeys":  [
+
+                                                             ]
+                                             }
+                            }
+                        ],
+    "DisableProtectedAudioDG":  [
+                                    {
+                                        "Path":  "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Audio",
+                                        "Exists":  true,
+                                        "Value":  [
+
+                                                  ]
+                                    },
+                                    {
+                                        "Path":  "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Audio",
+                                        "Exists":  true,
+                                        "Value":  [
+                                                      {
+                                                          "Name":  "DisableProtectedAudioDG",
+                                                          "Type":  "DWord",
+                                                          "Data":  "1"
+                                                      }
+                                                  ]
+                                    }
+                                ],
+    "CaptureEnumeration":  [
+                               {
+                                   "DeviceId":  "{cf9ccd95-754b-4c27-a433-54265883928a}",
+                                   "Exists":  true,
+                                   "Values":  [
+                                                  {
+                                                      "Name":  "DeviceState",
+                                                      "Type":  "DWord",
+                                                      "Data":  "1"
+                                                  },
+                                                  {
+                                                      "Name":  "Level:0",
+                                                      "Type":  "QWord",
+                                                      "Data":  "115"
+                                                  },
+                                                  {
+                                                      "Name":  "Level:1",
+                                                      "Type":  "QWord",
+                                                      "Data":  "115"
+                                                  }
+                                              ]
+                               }
+                           ]
+}
