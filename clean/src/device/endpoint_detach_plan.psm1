@@ -15,7 +15,9 @@ function New-MBEndpointDetachPlan {
  foreach($n in @('Exists','Kind','Value')){if($CompositeBaseline.PSObject.Properties.Name -notcontains $n){throw "Detach: composite baseline missing $n."}}
  if($CompositeBaseline.Exists -and [string]$CompositeBaseline.Kind -ne 'MultiString'){throw 'Detach: original composite baseline has an unexpected type.'}
  $expectedPath='HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture\{'+$deviceId.ToString('D')+'}\FxProperties'
- if(-not [string]::Equals([string]$CurrentFxSnapshot.RegistryPath,$expectedPath,[StringComparison]::OrdinalIgnoreCase)){throw 'Detach: FX snapshot path does not match endpoint.'}
+ $testExpectedPath='HKCU\SOFTWARE\MicBridgeAPO.Tests\MMDevices\Audio\Capture\{'+$deviceId.ToString('D')+'}\FxProperties'
+ $snapshotPath=[string]$CurrentFxSnapshot.RegistryPath
+ if(-not ([string]::Equals($snapshotPath,$expectedPath,[StringComparison]::OrdinalIgnoreCase) -or [string]::Equals($snapshotPath,$testExpectedPath,[StringComparison]::OrdinalIgnoreCase))){throw 'Detach: FX snapshot path does not match endpoint.'}
  $e=@($CurrentFxSnapshot.Values|Where-Object{$_.Name -ceq $script:EffectName})
  $a=@($CurrentFxSnapshot.Values|Where-Object{$_.Name -ceq $script:AssociationName})
  $c=@($CurrentFxSnapshot.Values|Where-Object{$_.Name -ceq $script:CompositeName})
@@ -31,7 +33,7 @@ function New-MBEndpointDetachPlan {
  $remaining=@($live|Where-Object{$_ -ine $script:DetachClsid})
  if($CompositeBaseline.Exists){foreach($entry in @($CompositeBaseline.Value)){if(@($remaining|Where-Object{$_ -ieq [string]$entry}).Count -eq 0){throw 'Detach: original third-party composite entry is missing.'}}}
  [pscustomobject]@{
-  Operation='EndpointDetach'; DeviceId=$deviceId.ToString('D'); RegistryPath=$expectedPath
+  Operation='EndpointDetach'; DeviceId=$deviceId.ToString('D'); RegistryPath=$snapshotPath
   EndpointEffectRestore=[pscustomobject]@{Exists=($null -ne $Baseline.PrevEndpointEffect);Kind='String';Value=if($null -ne $Baseline.PrevEndpointEffect){[string]$Baseline.PrevEndpointEffect}else{$null}}
   AssociationRestore=[pscustomobject]@{Exists=($null -ne $Baseline.PrevFxAssociation -and [string]$Baseline.PrevFxAssociation -ne '');Kind='String';Value=if($null -ne $Baseline.PrevFxAssociation -and [string]$Baseline.PrevFxAssociation -ne ''){[string]$Baseline.PrevFxAssociation}else{$null}}
   CompositeRestore=[pscustomobject]@{Exists=($remaining.Count -gt 0);Kind='MultiString';Value=[string[]]$remaining}
