@@ -1,0 +1,35 @@
+cmake_minimum_required(VERSION 3.24)
+project(MicBridgeAPO_Clean LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+include(CTest)
+
+option(MICBRIDGE_BUILD_WINDOWS_APO "Build the Windows Audio Processing Object" OFF)
+option(MICBRIDGE_BUILD_TESTS "Build clean-core tests" ON)
+
+add_library(micbridge_core STATIC
+    src/app/application_identity.cpp
+)
+target_include_directories(micbridge_core PUBLIC src)
+
+if(MSVC)
+    target_compile_options(micbridge_core PRIVATE /W4 /permissive- /EHsc)
+else()
+    target_compile_options(micbridge_core PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+if(MICBRIDGE_BUILD_WINDOWS_APO)
+    if(NOT WIN32 OR NOT MSVC)
+        message(FATAL_ERROR "The APO target requires Windows and MSVC.")
+    endif()
+    message(FATAL_ERROR "APO sources are intentionally not ported yet. Enable this only after the WDK dependency and deployment contract are implemented.")
+endif()
+
+if(MICBRIDGE_BUILD_TESTS)
+    add_executable(micbridge_clean_core_tests tests/core_tests.cpp)
+    target_link_libraries(micbridge_clean_core_tests PRIVATE micbridge_core)
+    add_test(NAME micbridge_clean_core_tests COMMAND micbridge_clean_core_tests)
+endif()
