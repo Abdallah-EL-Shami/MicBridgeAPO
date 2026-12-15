@@ -151,6 +151,11 @@ BindingResult EndpointBindingManager::Attach(const std::wstring& device_id) {
     if (!registry_.ReadValue(device_id, kFxAssociationValue, &previous_association))
         return BindingResult::RegistryFailure;
 
+    // Baseline/file I/O and registry reads may take time. Re-query Core Audio
+    // immediately before the first endpoint registry mutation.
+    if (!validator_.IsActiveCaptureEndpoint(device_id))
+        return BindingResult::InvalidArgument;
+
     if (!registry_.WriteValue(device_id, kFxAssociationValue, association))
         return BindingResult::RegistryFailure;
 
