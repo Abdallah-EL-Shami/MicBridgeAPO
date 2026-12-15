@@ -15,6 +15,11 @@ add_library(micbridge_core STATIC
 )
 target_include_directories(micbridge_core PUBLIC src)
 
+if(WIN32)
+    target_sources(micbridge_core PRIVATE src/device/capture_endpoint_enumerator.cpp)
+    target_link_libraries(micbridge_core PUBLIC ole32 propsys uuid)
+endif()
+
 if(MSVC)
     target_compile_options(micbridge_core PRIVATE /W4 /permissive- /EHsc)
 else()
@@ -41,5 +46,13 @@ if(MICBRIDGE_BUILD_TESTS)
         target_include_directories(micbridge_windows_audio_format_smoke PRIVATE src)
         add_test(NAME micbridge_windows_audio_format_smoke
             COMMAND micbridge_windows_audio_format_smoke)
+
+        add_executable(micbridge_windows_capture_endpoint_smoke
+            tests/windows_capture_endpoint_smoke.cpp
+        )
+        target_include_directories(micbridge_windows_capture_endpoint_smoke PRIVATE src)
+        target_link_libraries(micbridge_windows_capture_endpoint_smoke PRIVATE micbridge_core)
+        add_test(NAME micbridge_windows_capture_endpoint_smoke
+            COMMAND micbridge_windows_capture_endpoint_smoke)
     endif()
 endif()
