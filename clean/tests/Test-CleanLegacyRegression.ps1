@@ -9,6 +9,22 @@ $uiText = $strictUtf8.GetString($bytes)
 if ($uiText.Length -gt 0 -and $uiText[0] -eq [char]0xFEFF) { $uiText = $uiText.Substring(1) }
 if ($uiText -notmatch '[\u0600-\u06FF]') { throw 'Legacy UI Arabic text was not preserved.' }
 
+# Compile the UI's embedded C# interop source without launching the form or
+# touching any device/Registry state. This ports the meaningful Add-Type check
+# from the legacy UI encoding test into the clean UI source.
+$sourceMarker = '$source = @' + [char]39
+$sourceStart = $uiText.IndexOf($sourceMarker,[StringComparison]::Ordinal)
+if ($sourceStart -lt 0) { throw 'Embedded Core Audio/verification C# source declaration is missing.' }
+$sourceContentStart = $sourceStart + $sourceMarker.Length
+$sourceEnd = $uiText.IndexOf(([char]39 + '@'),$sourceContentStart,[StringComparison]::Ordinal)
+if ($sourceEnd -lt 0) { throw 'Embedded C# source here-string is not terminated.' }
+if ($uiText.IndexOf($sourceMarker,$sourceContentStart,[StringComparison]::Ordinal) -ge 0) {
+    throw 'Unexpected duplicate embedded C# source declaration.'
+}
+$embeddedCSharp = $uiText.Substring($sourceContentStart,$sourceEnd-$sourceContentStart).Trim()
+if ([string]::IsNullOrWhiteSpace($embeddedCSharp)) { throw 'Embedded C# source is empty.' }
+Add-Type -TypeDefinition $embeddedCSharp -Language CSharp -ErrorAction Stop
+
 # Port of the legacy endpoint-ID regression test. Only the pure resolver is
 # extracted; no installer, registry mutation, receipt, or security code runs.
 $functionMatch = [regex]::Match($uiText,'(?ms)^function ConvertTo-MBMMDeviceCaptureRegistryId \{.*?^\}')
