@@ -14,6 +14,7 @@ public:
     bool fx_key_exists = false;
     std::map<std::wstring, RegistryValue> values;
     bool key_removed = false;
+    std::wstring fail_write_name;
 
     bool FxKeyExists(const std::wstring&, bool* exists) override {
         if (!exists) return false;
@@ -30,6 +31,7 @@ public:
     }
     bool WriteValue(const std::wstring&, const std::wstring& name,
                     const RegistryValue& value) override {
+        if (!fail_write_name.empty() && name == fail_write_name) return false;
         values[name] = value;
         fx_key_exists = true;
         return true;
@@ -174,6 +176,19 @@ void TestRepeatedAttachKeepsExistingMicBridgePosition() {
     CHECK(chain[1] == kMicBridgeClsid);
     CHECK(chain[2] == L"{VENDOR-B}");
 }
+void TestAttachRestoresAssociationWhenCompositeWriteFails() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    registry.fx_key_exists = true;
+    registry.values[kFxAssociationValue] = StringValue(L"{ORIGINAL-ASSOCIATION}");
+    registry.values[kCompositeFxValue] = MultiValue({L"{VENDOR-A}"});
+    registry.fail_write_name = kCompositeFxValue;
+    EndpointBindingManager manager(registry, baselines);
+    CHECK(manager.Attach(L"{DEVICE-WRITE-FAIL}") == BindingResult::RegistryFailure);
+    CHECK(registry.values[kFxAssociationValue].string_value == L"{ORIGINAL-ASSOCIATION}");
+    CHECK(registry.values[kCompositeFxValue].multi_string_value.size() == 1);
+    CHECK(registry.values[kCompositeFxValue].multi_string_value[0] == L"{VENDOR-A}");
+}
 } // namespace
 
 void TestDetachLeavesLegacyEndpointEffectUntouchedWithoutCompositeProperty() {
@@ -195,6 +210,7 @@ int main() {
     TestDetachRestoresAssociationAndPreservesLaterVendorEntry();
     TestDetachRemovesOnlyMicBridgeAndEmptyCreatedKey();
     TestMalformedCompositeTypeIsRejected();
+    TestAttachRestoresAssociationWhenCompositeWriteFails();
     TestDetachLeavesLegacyEndpointEffectUntouchedWithoutCompositeProperty();
     std::printf("endpoint_binding_tests: %s (%d failures)\n",
                 failures == 0 ? "PASS" : "FAIL", failures);
