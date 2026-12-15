@@ -1,4 +1,5 @@
 #include "device/capture_endpoint_enumerator.h"
+#include "platform/windows/windows_endpoint_validator.h"
 #include <mmdeviceapi.h>
 #include <objbase.h>
 
@@ -18,9 +19,8 @@ int main() {
         DEVICE_STATE_NOTPRESENT | DEVICE_STATE_UNPLUGGED,
         &endpoints);
 
-    CoUninitialize();
-
     if (FAILED(hr)) {
+        CoUninitialize();
         std::cerr << "Capture endpoint enumeration failed: " << std::hex << hr << "\n";
         return 2;
     }
