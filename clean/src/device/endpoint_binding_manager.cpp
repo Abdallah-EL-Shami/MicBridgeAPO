@@ -162,9 +162,20 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
         }
     }
 
+    // Detach starts from the current CompositeFX value. The legacy
+    // EndpointEffect value is intentionally left untouched and must not be
+    // copied into a new CompositeFX property during removal.
     std::vector<std::wstring> current_composite;
-    if (!ReadLiveComposite(registry_, device_id, *saved, &current_composite))
-        return BindingResult::UnexpectedRegistryType;
+    std::optional<RegistryValue> live_composite;
+    if (!registry_.ReadValue(device_id, kCompositeFxValue, &live_composite))
+        return BindingResult::RegistryFailure;
+    if (live_composite) {
+        if (live_composite->kind != RegistryValueKind::MultiString)
+            return BindingResult::UnexpectedRegistryType;
+        current_composite = live_composite->multi_string_value;
+    } else if (saved->composite_fx) {
+        current_composite = saved->composite_fx->multi_string_value;
+    }
 
     const bool original_had_micbridge = saved->composite_fx &&
         ContainsClsid(saved->composite_fx->multi_string_value);
