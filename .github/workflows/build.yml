@@ -2,7 +2,13 @@ name: build-dll
 on:
   workflow_dispatch:
   push:
+    paths:
+      - "MicBridgeAPO/**"
+      - ".github/workflows/build.yml"
   pull_request:
+    paths:
+      - "MicBridgeAPO/**"
+      - ".github/workflows/build.yml"
 jobs:
   build:
     runs-on: windows-latest
