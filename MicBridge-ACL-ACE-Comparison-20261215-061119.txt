@@ -1,0 +1,115 @@
+﻿
+=====================================================================================
+1. ORIGINAL BACKUP VALIDATION
+=====================================================================================
+Backup: C:\Users\BODY10\Desktop\MicBridge-Safety-Before-Install\backup.json
+DeviceId: {cf9ccd95-754b-4c27-a433-54265883928a}
+Original SDDL length: 850
+Original Owner: S-1-5-32-544
+Original Group: S-1-5-18
+Original ControlFlags: DiscretionaryAclPresent, SelfRelative
+Original DACL ACE count: 14
+
+=====================================================================================
+2. CURRENT DEVICE ACL
+=====================================================================================
+Current SDDL length: 850
+Current Owner: S-1-5-32-544
+Current Group: S-1-5-18
+Current ControlFlags: DiscretionaryAclPresent, DiscretionaryAclAutoInherited, SelfRelative
+Current DACL ACE count: 14
+
+=====================================================================================
+3. SECURITY DESCRIPTOR FLAGS COMPARISON
+=====================================================================================
+OwnerDefaulted | Original=False | Current=False | Match=True
+GroupDefaulted | Original=False | Current=False | Match=True
+DaclPresent | Original=False | Current=False | Match=True
+DaclDefaulted | Original=False | Current=False | Match=True
+DaclAutoInheritRequired | Original=False | Current=False | Match=True
+DaclAutoInherited | Original=False | Current=False | Match=True
+DaclProtected | Original=False | Current=False | Match=True
+SaclPresent | Original=False | Current=False | Match=True
+SaclDefaulted | Original=False | Current=False | Match=True
+SaclAutoInheritRequired | Original=False | Current=False | Match=True
+SaclAutoInherited | Original=False | Current=False | Match=True
+SaclProtected | Original=False | Current=False | Match=True
+
+=====================================================================================
+4. OWNER AND GROUP COMPARISON
+=====================================================================================
+Owner match: True
+Original owner: S-1-5-32-544
+Current owner: S-1-5-32-544
+Group match: True
+Original group: S-1-5-18
+Current group: S-1-5-18
+
+=====================================================================================
+5. ACE-BY-ACE COMPARISON
+=====================================================================================
+Original ACE count: 14
+Current ACE count: 14
+Missing original ACEs: 1
+Additional current ACEs: 1
+
+--- ORIGINAL ACE DETAILS ---
+Index=0 | Type=AccessAllowed | SID=S-1-5-32-544 | Mask=0x000F003F | Flags=ObjectInherit, ContainerInherit | Inheritance=ObjectInherit, ContainerInherit
+Index=1 | Type=AccessAllowed | SID=S-1-5-80-2676549577-1911656217-2625096541-4178041876-1366760775 | Mask=0x0003003F | Flags=Inherited | Inheritance=Inherited
+Index=2 | Type=AccessAllowed | SID=S-1-5-80-2676549577-1911656217-2625096541-4178041876-1366760775 | Mask=0xE0010000 | Flags=ContainerInherit, InheritOnly, Inherited | Inheritance=ContainerInherit, InheritOnly, Inherited
+Index=3 | Type=AccessAllowed | SID=S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464 | Mask=0x000F003F | Flags=Inherited | Inheritance=Inherited
+Index=4 | Type=AccessAllowed | SID=S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464 | Mask=0x10000000 | Flags=ContainerInherit, InheritOnly, Inherited | Inheritance=ContainerInherit, InheritOnly, Inherited
+Index=5 | Type=AccessAllowed | SID=S-1-5-80-1580948945-3239616721-2529237571-3761093093-1214243633 | Mask=0x0003003F | Flags=Inherited | Inheritance=Inherited
+Index=6 | Type=AccessAllowed | SID=S-1-5-80-1580948945-3239616721-2529237571-3761093093-1214243633 | Mask=0xE0010000 | Flags=ContainerInherit, InheritOnly, Inherited | Inheritance=ContainerInherit, InheritOnly, Inherited
+Index=7 | Type=AccessAllowed | SID=S-1-5-32-544 | Mask=0x0002001B | Flags=ContainerInherit, Inherited | Inheritance=ContainerInherit, Inherited
+Index=8 | Type=AccessAllowed | SID=S-1-5-32-545 | Mask=0x00020039 | Flags=Inherited | Inheritance=Inherited
+Index=9 | Type=AccessAllowed | SID=S-1-5-32-545 | Mask=0xA0000000 | Flags=ContainerInherit, InheritOnly, Inherited | Inheritance=ContainerInherit, InheritOnly, Inherited
+Index=10 | Type=AccessAllowed | SID=S-1-15-2-1 | Mask=0x00020019 | Flags=Inherited | Inheritance=Inherited
+Index=11 | Type=AccessAllowed | SID=S-1-15-2-1 | Mask=0x80000000 | Flags=ContainerInherit, InheritOnly, Inherited | Inheritance=ContainerInherit, InheritOnly, Inherited
+Index=12 | Type=AccessAllowed | SID=S-1-15-3-1024-1692970155-4054893335-185714091-3362601943-3526593181-1159816984-2199008581-497492991 | Mask=0x00020019 | Flags=Inherited | Inheritance=Inherited
+Index=13 | Type=AccessAllowed | SID=S-1-15-3-1024-1692970155-4054893335-185714091-3362601943-3526593181-1159816984-2199008581-497492991 | Mask=0x80000000 | Flags=ContainerInherit, InheritOnly, Inherited | Inheritance=ContainerInherit, InheritOnly, Inherited
+
+--- CURRENT ACE DETAILS ---
+Index=0 | Type=AccessAllowed | SID=S-1-5-32-544 | Mask=0x000F003F | Flags=ContainerInherit | Inheritance=ContainerInherit
+Index=1 | Type=AccessAllowed | SID=S-1-5-80-2676549577-1911656217-2625096541-4178041876-1366760775 | Mask=0x0003003F | Flags=Inherited | Inheritance=Inherited
+Index=2 | Type=AccessAllowed | SID=S-1-5-80-2676549577-1911656217-2625096541-4178041876-1366760775 | Mask=0xE0010000 | Flags=ContainerInherit, InheritOnly, Inherited | Inheritance=ContainerInherit, InheritOnly, Inherited
+Index=3 | Type=AccessAllowed | SID=S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464 | Mask=0x000F003F | Flags=Inherited | Inheritance=Inherited
+Index=4 | Type=AccessAllowed | SID=S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464 | Mask=0x10000000 | Flags=ContainerInherit, InheritOnly, Inherited | Inheritance=ContainerInherit, InheritOnly, Inherited
+Index=5 | Type=AccessAllowed | SID=S-1-5-80-1580948945-3239616721-2529237571-3761093093-1214243633 | Mask=0x0003003F | Flags=Inherited | Inheritance=Inherited
+Index=6 | Type=AccessAllowed | SID=S-1-5-80-1580948945-3239616721-2529237571-3761093093-1214243633 | Mask=0xE0010000 | Flags=ContainerInherit, InheritOnly, Inherited | Inheritance=ContainerInherit, InheritOnly, Inherited
+Index=7 | Type=AccessAllowed | SID=S-1-5-32-544 | Mask=0x0002001B | Flags=ContainerInherit, Inherited | Inheritance=ContainerInherit, Inherited
+Index=8 | Type=AccessAllowed | SID=S-1-5-32-545 | Mask=0x00020039 | Flags=Inherited | Inheritance=Inherited
+Index=9 | Type=AccessAllowed | SID=S-1-5-32-545 | Mask=0xA0000000 | Flags=ContainerInherit, InheritOnly, Inherited | Inheritance=ContainerInherit, InheritOnly, Inherited
+Index=10 | Type=AccessAllowed | SID=S-1-15-2-1 | Mask=0x00020019 | Flags=Inherited | Inheritance=Inherited
+Index=11 | Type=AccessAllowed | SID=S-1-15-2-1 | Mask=0x80000000 | Flags=ContainerInherit, InheritOnly, Inherited | Inheritance=ContainerInherit, InheritOnly, Inherited
+Index=12 | Type=AccessAllowed | SID=S-1-15-3-1024-1692970155-4054893335-185714091-3362601943-3526593181-1159816984-2199008581-497492991 | Mask=0x00020019 | Flags=Inherited | Inheritance=Inherited
+Index=13 | Type=AccessAllowed | SID=S-1-15-3-1024-1692970155-4054893335-185714091-3362601943-3526593181-1159816984-2199008581-497492991 | Mask=0x80000000 | Flags=ContainerInherit, InheritOnly, Inherited | Inheritance=ContainerInherit, InheritOnly, Inherited
+
+--- ORIGINAL ACEs MISSING CURRENTLY ---
+Type=AccessAllowed | SID=S-1-5-32-544 | Mask=0x000F003F | Flags=ObjectInherit, ContainerInherit | Inheritance=ObjectInherit, ContainerInherit
+
+--- CURRENT ACEs NOT IN ORIGINAL BACKUP ---
+Type=AccessAllowed | SID=S-1-5-32-544 | Mask=0x000F003F | Flags=ContainerInherit | Inheritance=ContainerInherit | Inherited=False
+
+=====================================================================================
+6. RESTORATION IMPACT ASSESSMENT
+=====================================================================================
+Additional explicit current ACEs: True
+Additional inherited current ACEs: False
+Original SACL present: False
+Current SACL present: False
+WARNING: Replacing current DACL with original DACL would remove ACEs absent from the original backup.
+Some additional ACEs are explicit. Their origin cannot be determined from ACL comparison alone.
+
+=====================================================================================
+7. FINAL COMPARISON RESULT
+=====================================================================================
+Owner match: True
+Group match: True
+DACL ACEs and multiplicity match: False
+DACL control flags match: True
+Exact DACL match: False
+
+RESTORATION EXECUTED: NO
+REGISTRY MODIFIED: NO
+ACL MODIFIED: NO
