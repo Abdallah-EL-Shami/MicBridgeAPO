@@ -164,12 +164,25 @@ void TestMalformedCompositeTypeIsRejected() {
 }
 } // namespace
 
+void TestDetachLeavesLegacyEndpointEffectUntouchedWithoutCompositeProperty() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    registry.fx_key_exists = true;
+    registry.values[kFxEndpointEffectValue] = StringValue(L"{LEGACY-APO}");
+    EndpointBindingManager manager(registry, baselines);
+    CHECK(manager.Attach(L"{DEVICE-LEGACY}") == BindingResult::Success);
+    CHECK(registry.values.find(kCompositeFxValue) != registry.values.end());
+    CHECK(manager.Detach(L"{DEVICE-LEGACY}") == BindingResult::Success);
+    CHECK(registry.values[kFxEndpointEffectValue].string_value == L"{LEGACY-APO}");
+    CHECK(registry.values.find(kCompositeFxValue) == registry.values.end());
+}
 int main() {
     TestAttachPreservesVendorEntriesAndTypes();
     TestRepeatedAttachDoesNotDuplicateMicBridgeOrReplaceBaseline();
     TestDetachRestoresAssociationAndPreservesLaterVendorEntry();
     TestDetachRemovesOnlyMicBridgeAndEmptyCreatedKey();
-    TestMalformedCompositeTypeIsRejected();\n    TestDetachLeavesLegacyEndpointEffectUntouchedWithoutCompositeProperty();
+    TestMalformedCompositeTypeIsRejected();
+    TestDetachLeavesLegacyEndpointEffectUntouchedWithoutCompositeProperty();
     std::printf("endpoint_binding_tests: %s (%d failures)\n",
                 failures == 0 ? "PASS" : "FAIL", failures);
     return failures == 0 ? 0 : 1;
