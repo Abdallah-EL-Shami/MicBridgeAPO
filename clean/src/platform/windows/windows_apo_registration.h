@@ -4,6 +4,9 @@
 #endif
 #include <windows.h>
 #include <string>
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+namespace micbridge::platform::windows { void ConfigureApoRegistrationTestFailures(int fail_write_number, bool fail_restore_once); }
+#endif
 
 namespace micbridge::platform::windows {
 
