@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Stop'
 # UI/discovery diagnostics are deliberately outside the audio real-time callback.
 # Preserve the existing UI diagnostic events under the shared ProgramData state tree;
 # TEMP remains an explicit fallback.
-$script:uiLogPrimaryPath = Join-Path (Join-Path $env:ProgramData 'MicBridgeAPO\Logs') 'MicBridge-UI.log'
+$script:uiLogPrimaryPath = Join-Path (Join-Path $env:ProgramData 'MicBridgeAPO') 'MicBridge-UI.log'
 $script:uiLogFallbackPath = Join-Path $env:TEMP 'MicBridgeAPO-MicBridge-UI.log'
 $script:uiLogPath = $null
 function Test-UiLogPath {
@@ -1915,7 +1915,8 @@ $apply.Add_Click({
         }
 
         # Detach removes only this endpoint binding; shared COM registration remains registered.
-        Write-UiLog -Stage ($operationTitle + '.Operation') -Outcome 'START' -Detail ('operationId="{0}" endpointId="{1}" command="{2}"' -f $applyOperationId,$requestedId,$operation)
+        $operationStage = if ($operation -eq 'detach') { 'Detach.Operation' } else { 'Apply.Operation' }
+        Write-UiLog -Stage $operationStage -Outcome 'START' -Detail ('operationId="{0}" endpointId="{1}" command="{2}"' -f $applyOperationId,$requestedId,$operation)
         $confirmationMessage = if ($operation -eq 'detach') {
             ("سيتم إزالة MicBridge APO من الميكروفون المحدد واستعادة قيم FX المحفوظة لهذا الجهاز:" + [Environment]::NewLine +
              [string]$script:lastVerificationResult.Name + [Environment]::NewLine + [Environment]::NewLine +
@@ -1947,14 +1948,15 @@ $apply.Add_Click({
         $notice.Text = if ($operation -eq 'detach') { 'جارٍ إزالة APO واستعادة قيم FX الأصلية…' } else { 'جارٍ تطبيق المعالجة على الميكروفون المحدد…' }
         $progress.Visible = $true
 
-        Write-UiLog -Stage ($operationTitle + '.CleanBackend') -Outcome 'ENTER' -Detail ('operationId="{0}" endpointId="{1}" backend="{2}" command="{3}"' -f $applyOperationId,$requestedId,$cleanBackend,$operation)
+        Write-UiLog -Stage $(if ($operation -eq 'detach') { 'Detach.CleanBackend' } else { 'Apply.CleanBackend' }) -Outcome 'ENTER' -Detail ('operationId="{0}" endpointId="{1}" backend="{2}" command="{3}"' -f $applyOperationId,$requestedId,$cleanBackend,$operation)
         $argumentList = '{0} --endpoint-id "{1}"' -f $operation,$requestedId
         $process = Start-Process -FilePath $cleanBackend -Verb RunAs -ArgumentList $argumentList -Wait -PassThru -ErrorAction Stop
         if ($process.ExitCode -ne 0) {
-            Write-UiLog -Stage ($operationTitle + '.CleanBackend') -Outcome 'FAIL' -Detail ('operationId="{0}" endpointId="{1}" command="{2}" exitCode={3}' -f $applyOperationId,$requestedId,$operation,$process.ExitCode)
+            Write-UiLog -Stage $(if ($operation -eq 'detach') { 'Detach.CleanBackend' } else { 'Apply.CleanBackend' }) -Outcome 'FAIL' -Detail ('operationId="{0}" endpointId="{1}" command="{2}" exitCode={3}' -f $applyOperationId,$requestedId,$operation,$process.ExitCode)
             throw ("Backend operation failed with exit code {0}." -f $process.ExitCode)
         }
 
+        Write-UiLog -Stage $operationStage -Outcome 'BACKEND_SUCCESS' -Detail ('operationId="{0}" endpointId="{1}" command="{2}" exitCode=0' -f $applyOperationId,$requestedId,$operation)
         if ($operation -eq 'attach') {
             $bindingCheck = Test-AppliedEndpointBinding -EndpointId $requestedId
             if (-not $bindingCheck.Success) {
