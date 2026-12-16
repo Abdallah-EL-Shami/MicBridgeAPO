@@ -16,13 +16,42 @@ function Get-MBRegistryLocation {
 }
 
 function ConvertTo-MBRegistryComparableValue {
-    param([string]$Kind,$Value)
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Kind,[AllowNull()]$Value)
     switch ($Kind) {
-        'MultiString' { return ,([string[]]@($Value)) }
-        'Binary' { return ,([byte[]]@($Value)) }
-        'DWord' { return [int]$Value }
-        'QWord' { return [long]$Value }
-        default { return $Value }
+        'String' {
+            if ($Value -isnot [string]) { throw 'REG_SZ snapshot data must be a string.' }
+            return [string]$Value
+        }
+        'ExpandString' {
+            if ($Value -isnot [string]) { throw 'REG_EXPAND_SZ snapshot data must be a string.' }
+            return [string]$Value
+        }
+        'MultiString' {
+            if ($Value -isnot [string[]] -or @($Value | Where-Object { $null -eq $_ }).Count -gt 0) {
+                throw 'REG_MULTI_SZ snapshot data must be a string array without null entries.'
+            }
+            return ,([string[]]$Value)
+        }
+        'Binary' {
+            if ($Value -isnot [byte[]]) { throw 'REG_BINARY snapshot data must be a byte array.' }
+            return ,([byte[]]$Value)
+        }
+        'DWord' {
+            if ($Value -isnot [byte] -and $Value -isnot [int16] -and $Value -isnot [uint16] -and $Value -isnot [int32] -and $Value -isnot [uint32]) {
+                throw 'REG_DWORD snapshot data must be a 32-bit integer.'
+            }
+            $number=[long]$Value
+            if ($number -lt 0 -or $number -gt [uint32]::MaxValue) { throw 'REG_DWORD snapshot data is out of range.' }
+            return [int]([uint32]$number)
+        }
+        'QWord' {
+            if ($Value -isnot [byte] -and $Value -isnot [int16] -and $Value -isnot [uint16] -and $Value -isnot [int32] -and $Value -isnot [uint32] -and $Value -isnot [int64] -and $Value -isnot [uint64]) {
+                throw 'REG_QWORD snapshot data must be a 64-bit integer.'
+            }
+            return [long]$Value
+        }
+        default { throw "Unsupported registry value kind in snapshot: $Kind" }
     }
 }
 
@@ -90,15 +119,21 @@ function Restore-MBEndpointRegistrySnapshot {
     if (-not $names -or @($names | Select-Object -Unique).Count -ne $names.Count) {
         throw 'Endpoint registry snapshot contains missing or duplicate value names.'
     }
+    $preparedEntries = @()
     foreach ($entry in $Snapshot.Values) {
         if ([string]::IsNullOrWhiteSpace([string]$entry.Name) -or [string]$entry.Name -match '[\\/]' -or $entry.Exists -isnot [bool]) {
             throw 'Endpoint registry snapshot contains an invalid value entry.'
         }
+        $prepared = [pscustomobject]@{ Name=[string]$entry.Name; Exists=[bool]$entry.Exists; Kind=$null; Value=$null }
         if ($entry.Exists) {
             try { $parsedKind = [Microsoft.Win32.RegistryValueKind]([Enum]::Parse([Microsoft.Win32.RegistryValueKind],[string]$entry.Kind,$true)) }
             catch { throw "Unsupported registry value kind in snapshot: $($entry.Kind)" }
             if ($parsedKind -eq [Microsoft.Win32.RegistryValueKind]::Unknown) { throw "Unsupported registry value kind in snapshot: $($entry.Kind)" }
+            $prepared.Kind = $parsedKind
+            # Convert and validate every value before opening the key for write access.
+            $prepared.Value = ConvertTo-MBRegistryComparableValue -Kind ([string]$entry.Kind) -Value $entry.Value
         }
+        $preparedEntries += $prepared
     }
 
     # Recovery may already have restored the exact snapshot before the journal
@@ -113,11 +148,9 @@ function Restore-MBEndpointRegistrySnapshot {
         if (-not $key) { $key = $location.Hive.CreateSubKey($location.SubKey) }
         if (-not $key) { throw "Could not create or open endpoint registry key: $($location.Path)" }
         try {
-            foreach ($entry in $Snapshot.Values) {
+            foreach ($entry in $preparedEntries) {
                 if ($entry.Exists) {
-                    $kind = [Microsoft.Win32.RegistryValueKind]([Enum]::Parse([Microsoft.Win32.RegistryValueKind],[string]$entry.Kind,$true))
-                    $value = ConvertTo-MBRegistryComparableValue -Kind ([string]$entry.Kind) -Value $entry.Value
-                    $key.SetValue([string]$entry.Name,$value,$kind)
+                    $key.SetValue([string]$entry.Name,$entry.Value,$entry.Kind)
                 } else {
                     $key.DeleteValue([string]$entry.Name,$false)
                 }
