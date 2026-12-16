@@ -3,9 +3,9 @@
 $ErrorActionPreference = 'Stop'
 
 # UI/discovery diagnostics are deliberately outside the audio real-time callback.
-# Preserve the existing UI diagnostic events under the current user's LocalAppData;
+# Preserve the existing UI diagnostic events under the shared ProgramData state tree;
 # TEMP remains an explicit fallback.
-$script:uiLogPrimaryPath = Join-Path (Join-Path $env:LOCALAPPDATA 'MicBridgeAPO\Logs') 'MicBridge-UI.log'
+$script:uiLogPrimaryPath = Join-Path (Join-Path $env:ProgramData 'MicBridgeAPO\Logs') 'MicBridge-UI.log'
 $script:uiLogFallbackPath = Join-Path $env:TEMP 'MicBridgeAPO-MicBridge-UI.log'
 $script:uiLogPath = $null
 function Test-UiLogPath {
@@ -1731,31 +1731,40 @@ function ConvertTo-MBMMDeviceCaptureRegistryId {
 }
 
 function Test-AppliedEndpointBinding([string]$EndpointId) {
-    try {
-        $registryDeviceId = ConvertTo-MBMMDeviceCaptureRegistryId -EndpointId $EndpointId
-    } catch {
-        return [pscustomobject]@{ Success=$false; Detail=$_.Exception.Message; RegistryDeviceId='' }
+    $process = $null
+    $backend = Join-Path $PSScriptRoot 'MicBridgeClean.exe'
+    if (-not (Test-Path -LiteralPath $backend -PathType Leaf)) {
+        return [pscustomobject]@{ Success=$false; Status='Inconsistent'; Detail=('Verification backend is missing: ' + $backend); RegistryDeviceId='' }
     }
-    $captureKey = Join-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture' $registryDeviceId
-    $fxKey = Join-Path $captureKey 'FxProperties'
-    $compositeValueName = '{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},15'
-    $comClsid = '{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}'
     try {
-        $device = Get-ItemProperty -LiteralPath $captureKey -Name DeviceState -ErrorAction Stop
-        if ([uint32]$device.DeviceState -ne 1) {
-            return [pscustomobject]@{ Success=$false; Detail=('Selected endpoint is no longer active (DeviceState={0}).' -f $device.DeviceState); RegistryDeviceId=$registryDeviceId }
+        $startInfo = New-Object Diagnostics.ProcessStartInfo
+        $startInfo.FileName = $backend
+        $startInfo.Arguments = 'verify --endpoint-id "' + $EndpointId + '"'
+        $startInfo.UseShellExecute = $false
+        $startInfo.CreateNoWindow = $true
+        $startInfo.RedirectStandardOutput = $true
+        $startInfo.RedirectStandardError = $true
+        $process = New-Object Diagnostics.Process
+        $process.StartInfo = $startInfo
+        if (-not $process.Start()) { throw 'Could not start MicBridgeClean verification process.' }
+        $stdout = $process.StandardOutput.ReadToEnd()
+        $stderr = $process.StandardError.ReadToEnd()
+        $process.WaitForExit()
+        $result = $stdout | ConvertFrom-Json -ErrorAction Stop
+        $status = [string]$result.status
+        $success = ($process.ExitCode -eq 0 -and $status -eq 'Verified')
+        $detail = [string]$result.detail
+        if (-not [string]::IsNullOrWhiteSpace($stderr)) { $detail += ' ' + $stderr.Trim() }
+        return [pscustomobject]@{
+            Success=[bool]$success
+            Status=$status
+            Detail=$detail
+            RegistryDeviceId=''
         }
-        $fx = Get-ItemProperty -LiteralPath $fxKey -Name $compositeValueName -ErrorAction Stop
-        $fxProperty = $fx.PSObject.Properties[$compositeValueName]
-        $chain = @()
-        if ($null -ne $fxProperty) { $chain = @($fxProperty.Value | ForEach-Object { [string]$_ }) }
-        $count = @($chain | Where-Object { [string]::Equals($_,$comClsid,[StringComparison]::OrdinalIgnoreCase) }).Count
-        if ($count -ne 1) {
-            return [pscustomobject]@{ Success=$false; Detail=('MicBridge CLSID must occur exactly once in the selected endpoint CompositeFX chain; found={0}.' -f $count); RegistryDeviceId=$registryDeviceId }
-        }
-        return [pscustomobject]@{ Success=$true; Detail='The selected active endpoint CompositeFX chain contains exactly one MicBridge CLSID.'; RegistryDeviceId=$registryDeviceId }
     } catch {
-        return [pscustomobject]@{ Success=$false; Detail=('Endpoint binding read-back failed: ' + $_.Exception.Message); RegistryDeviceId=$registryDeviceId }
+        return [pscustomobject]@{ Success=$false; Status='Inconsistent'; Detail=('Backend verification failed: ' + $_.Exception.Message); RegistryDeviceId='' }
+    } finally {
+        if ($null -ne $process) { $process.Dispose() }
     }
 }
 
