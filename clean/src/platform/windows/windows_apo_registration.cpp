@@ -306,6 +306,12 @@ ApoRegistrationResult WindowsApoRegistration::IsRegisteredFor(
     if (!FullPath(existing, &existingFull)) return ApoRegistrationResult::Conflict;
     if (!EqualPath(existingFull, full)) return ApoRegistrationResult::Success;
 
+    std::wstring clsid_name;
+    bool clsid_name_exists = false;
+    if (ReadDefaultString(root_, kClsidPath, &clsid_name, &clsid_name_exists) != ERROR_SUCCESS ||
+        !clsid_name_exists || clsid_name != L"MicBridge APO")
+        return ApoRegistrationResult::RegistryFailure;
+
     // A matching InprocServer32 path alone is not a usable APO registration.
     // Validate every operational metadata value written by Register().
     HKEY inproc = nullptr, apo = nullptr;
