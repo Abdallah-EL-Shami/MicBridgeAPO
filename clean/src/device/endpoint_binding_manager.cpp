@@ -359,8 +359,23 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
 
     if (!saved->fx_key_existed &&
         !registry_.RemoveFxKeyIfEmpty(device_id)) {
+        // The key cleanup is the final detach mutation. If it fails, restore
+        // the live values captured before detach so a reported failure does
+        // not leave the endpoint half-detached.
+        bool rollback_ok = true;
+        if (restore_association) {
+            rollback_ok = RestoreValue(registry_, device_id,
+                                       kFxAssociationValue, current_association) &&
+                          rollback_ok;
+        }
+        if (composite_changed) {
+            rollback_ok = RestoreValue(registry_, device_id,
+                                       kCompositeFxValue, live_composite) &&
+                          rollback_ok;
+        }
 #ifdef _WIN32
         diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.EmptyFxKey.Remove", L"FAIL", device_id);
+        diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.EmptyFxKey.Rollback", rollback_ok ? L"SUCCESS" : L"FAIL", device_id);
 #endif
         return BindingResult::RegistryFailure;
     }
