@@ -9,6 +9,7 @@
 
 #include "app/apo_command_service.h"
 #include "app/apo_verification_service.h"
+#include "diagnostics/diagnostic_log.h"
 #include "platform/windows/endpoint_baseline_store.h"
 #include "platform/windows/windows_apo_registration.h"
 #include "platform/windows/windows_endpoint_registry.h"
@@ -156,6 +157,7 @@ int ExitFor(app::ApoCommandResult result) {
 }
 
 int wmain(int argc, wchar_t* argv[]) {
+    diagnostics::InitializeDiagnosticLog();
     if (argc != 4 ||
         (std::wstring(argv[1]) != L"attach" && std::wstring(argv[1]) != L"detach" &&
          std::wstring(argv[1]) != L"verify") ||
@@ -167,6 +169,7 @@ int wmain(int argc, wchar_t* argv[]) {
 
     const std::wstring operation(argv[1]);
     const std::wstring endpoint_id(argv[3]);
+    diagnostics::WriteDiagnosticLog(L"CLI", L"Command.Start", L"ENTER", operation + L" endpointId=" + endpoint_id);
     if (operation == L"verify") {
         // Read-only verification uses the same independently testable service
         // as the portable regression suite; no elevation or state writes.
@@ -249,5 +252,6 @@ int wmain(int argc, wchar_t* argv[]) {
         std::wcerr << L"MicBridge operation failed (code "
                    << static_cast<int>(result) << L").\n";
     }
+    diagnostics::WriteDiagnosticLog(L"CLI", L"Command.Complete", result == app::ApoCommandResult::Success ? L"SUCCESS" : L"FAIL", operation + L" endpointId=" + endpoint_id + L" result=" + std::to_wstring(static_cast<int>(result)));
     return ExitFor(result);
 }
