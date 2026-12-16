@@ -14,6 +14,7 @@ public:
     bool fx_key_exists = false;
     std::map<std::wstring, RegistryValue> values;
     bool key_removed = false;
+    bool fail_remove_key = false;
     std::wstring fail_write_name;
 
     bool FxKeyExists(const std::wstring&, bool* exists) override {
@@ -41,6 +42,7 @@ public:
         return true;
     }
     bool RemoveFxKeyIfEmpty(const std::wstring&) override {
+        if (fail_remove_key) return false;
         if (values.empty()) {
             fx_key_exists = false;
             key_removed = true;
@@ -343,6 +345,28 @@ void TestDetachRejectsMalformedLiveCompositeWithoutChangingAssociation() {
 }
 
 
+void TestDetachRollsBackWhenEmptyFxKeyRemovalFails() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    FakeEndpointValidator validator;
+    EndpointBindingManager manager(registry, baselines, validator);
+
+    CHECK(manager.Attach(L"{DEVICE-KEY-CLEANUP-FAIL}") == BindingResult::Success);
+    const auto attached_association = registry.values[kFxAssociationValue];
+    const auto attached_composite = registry.values[kCompositeFxValue];
+    CHECK(registry.fx_key_exists);
+
+    registry.fail_remove_key = true;
+    CHECK(manager.Detach(L"{DEVICE-KEY-CLEANUP-FAIL}") == BindingResult::RegistryFailure);
+    CHECK(registry.fx_key_exists);
+    CHECK(registry.values.find(kFxAssociationValue) != registry.values.end());
+    CHECK(registry.values[kFxAssociationValue].string_value ==
+          attached_association.string_value);
+    CHECK(registry.values.find(kCompositeFxValue) != registry.values.end());
+    CHECK(registry.values[kCompositeFxValue].multi_string_value ==
+          attached_composite.multi_string_value);
+}
+
 void TestDetachRestoresCompositeWhenAssociationRestoreFails() {
     FakeRegistry registry;
     FakeBaselineStore baselines;
@@ -375,6 +399,7 @@ int main() {
     TestDetachDoesNotRemoveFxKeyContainingUnrelatedValues();
     TestDetachRejectsMalformedLiveCompositeWithoutChangingAssociation();
     TestDetachRestoresCompositeWhenAssociationRestoreFails();
+    TestDetachRollsBackWhenEmptyFxKeyRemovalFails();
     std::printf("endpoint_binding_tests: %s (%d failures)\n",
                 failures == 0 ? "PASS" : "FAIL", failures);
     return failures == 0 ? 0 : 1;
