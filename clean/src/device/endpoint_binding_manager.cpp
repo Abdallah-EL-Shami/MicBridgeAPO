@@ -104,20 +104,46 @@ BindingResult EndpointBindingManager::Attach(const std::wstring& device_id) {
     diagnostics::WriteDiagnosticLog(L"Endpoint", L"Attach.Start", L"ENTER", device_id);
 #endif
     if (device_id.empty()) return BindingResult::InvalidArgument;
-    if (!validator_.IsActiveCaptureEndpoint(device_id))
+    if (!validator_.IsActiveCaptureEndpoint(device_id)) {
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Endpoint", L"Attach.Validate", L"BLOCKED", L"Endpoint is not an active capture device: " + device_id);
+#endif
         return BindingResult::InvalidArgument;
+    }
 
     std::optional<EndpointBaseline> saved;
-    if (!baselines_.Load(device_id, &saved)) return BindingResult::BaselineFailure;
+    if (!baselines_.Load(device_id, &saved)) {
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Baseline", L"Attach.Load", L"FAIL", device_id);
+#endif
+        return BindingResult::BaselineFailure;
+    }
+#ifdef _WIN32
+    diagnostics::WriteDiagnosticLog(L"Baseline", L"Attach.Load", saved ? L"EXISTING" : L"MISSING", device_id);
+#endif
 
     if (!saved) {
         EndpointBaseline captured;
-        if (!ReadBaseline(registry_, device_id, &captured))
+        if (!ReadBaseline(registry_, device_id, &captured)) {
+#ifdef _WIN32
+            diagnostics::WriteDiagnosticLog(L"Baseline", L"Attach.Capture", L"FAIL", device_id);
+#endif
             return BindingResult::RegistryFailure;
+        }
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Baseline", L"Attach.Capture", L"SUCCESS", device_id);
+#endif
         if (!ValidateBaselineTypes(captured))
             return BindingResult::UnexpectedRegistryType;
-        if (!baselines_.SaveIfAbsent(device_id, captured))
+        if (!baselines_.SaveIfAbsent(device_id, captured)) {
+#ifdef _WIN32
+            diagnostics::WriteDiagnosticLog(L"Baseline", L"Attach.Save", L"FAIL", device_id);
+#endif
             return BindingResult::BaselineFailure;
+        }
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Baseline", L"Attach.Save", L"SUCCESS", device_id);
+#endif
         // Re-read so a concurrent first attach cannot cause us to use a stale
         // in-memory baseline if the store reports an already-existing record.
         if (!baselines_.Load(device_id, &saved) || !saved)
@@ -162,14 +188,25 @@ BindingResult EndpointBindingManager::Attach(const std::wstring& device_id) {
     if (!validator_.IsActiveCaptureEndpoint(device_id))
         return BindingResult::InvalidArgument;
 
-    if (!registry_.WriteValue(device_id, kFxAssociationValue, association))
+    if (!registry_.WriteValue(device_id, kFxAssociationValue, association)) {
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Registry", L"Attach.Association.Write", L"FAIL", device_id);
+#endif
         return BindingResult::RegistryFailure;
+    }
+#ifdef _WIN32
+    diagnostics::WriteDiagnosticLog(L"Registry", L"Attach.Association.Write", L"SUCCESS", device_id);
+#endif
 
     RegistryValue composite_value;
     composite_value.kind = RegistryValueKind::MultiString;
     composite_value.multi_string_value = std::move(composite);
     if (!registry_.WriteValue(device_id, kCompositeFxValue, composite_value)) {
-        RestoreValue(registry_, device_id, kFxAssociationValue, previous_association);
+        const bool rollback_ok = RestoreValue(registry_, device_id, kFxAssociationValue, previous_association);
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Registry", L"Attach.CompositeFX.Write", L"FAIL", device_id);
+        diagnostics::WriteDiagnosticLog(L"Registry", L"Attach.Association.Rollback", rollback_ok ? L"SUCCESS" : L"FAIL", device_id);
+#endif
         return BindingResult::RegistryFailure;
     }
 
@@ -186,8 +223,15 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
     if (device_id.empty()) return BindingResult::InvalidArgument;
 
     std::optional<EndpointBaseline> saved;
-    if (!baselines_.Load(device_id, &saved) || !saved)
+    if (!baselines_.Load(device_id, &saved) || !saved) {
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Baseline", L"Detach.Load", L"FAIL", device_id);
+#endif
         return BindingResult::BaselineFailure;
+    }
+#ifdef _WIN32
+    diagnostics::WriteDiagnosticLog(L"Baseline", L"Detach.Load", L"SUCCESS", device_id);
+#endif
     if (!ValidateBaselineTypes(*saved))
         return BindingResult::UnexpectedRegistryType;
 
@@ -200,8 +244,12 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
         !registry_.ReadValue(device_id, kCompositeFxValue, &live_composite))
         return BindingResult::RegistryFailure;
     if (live_composite &&
-        live_composite->kind != RegistryValueKind::MultiString)
+        live_composite->kind != RegistryValueKind::MultiString) {
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.CompositeFX.Validate", L"FAIL", device_id + L" unexpected registry type");
+#endif
         return BindingResult::UnexpectedRegistryType;
+    }
 
     const std::wstring installed_association =
         saved->association ? saved->association->string_value : kKsNodeTypeAny;
@@ -273,13 +321,27 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
             live_composite->multi_string_value !=
                 desired_composite->multi_string_value) {
             if (!registry_.WriteValue(device_id, kCompositeFxValue,
-                                      *desired_composite))
+                                      *desired_composite)) {
+#ifdef _WIN32
+                diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.CompositeFX.Restore", L"FAIL", device_id);
+#endif
                 return BindingResult::RegistryFailure;
+            }
+#ifdef _WIN32
+            diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.CompositeFX.Restore", L"SUCCESS", device_id);
+#endif
             composite_changed = true;
         }
     } else if (live_composite) {
-        if (!registry_.DeleteValue(device_id, kCompositeFxValue))
+        if (!registry_.DeleteValue(device_id, kCompositeFxValue)) {
+#ifdef _WIN32
+            diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.CompositeFX.Delete", L"FAIL", device_id);
+#endif
             return BindingResult::RegistryFailure;
+        }
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.CompositeFX.Delete", L"SUCCESS", device_id);
+#endif
         composite_changed = true;
     }
 
@@ -289,20 +351,31 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
                                    *saved->association)
             : registry_.DeleteValue(device_id, kFxAssociationValue);
         if (!association_ok) {
+            bool rollback_ok = true;
             if (composite_changed) {
                 if (live_composite)
-                    registry_.WriteValue(device_id, kCompositeFxValue,
-                                         *live_composite);
+                    rollback_ok = registry_.WriteValue(device_id, kCompositeFxValue, *live_composite);
                 else
-                    registry_.DeleteValue(device_id, kCompositeFxValue);
+                    rollback_ok = registry_.DeleteValue(device_id, kCompositeFxValue);
             }
+#ifdef _WIN32
+            diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.Association.Restore", L"FAIL", device_id);
+            if (composite_changed) diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.CompositeFX.Rollback", rollback_ok ? L"SUCCESS" : L"FAIL", device_id);
+#endif
             return BindingResult::RegistryFailure;
         }
     }
 
     if (!saved->fx_key_existed &&
-        !registry_.RemoveFxKeyIfEmpty(device_id))
+        !registry_.RemoveFxKeyIfEmpty(device_id)) {
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.EmptyFxKey.Remove", L"FAIL", device_id);
+#endif
         return BindingResult::RegistryFailure;
+    }
+#ifdef _WIN32
+    if (!saved->fx_key_existed) diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.EmptyFxKey.Remove", L"SUCCESS", device_id);
+#endif
 
 #ifdef _WIN32
     diagnostics::WriteDiagnosticLog(L"Endpoint", L"Detach.RegistryRestore", L"SUCCESS", device_id);
