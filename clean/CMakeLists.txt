@@ -91,6 +91,17 @@ if(MICBRIDGE_BUILD_WINDOWS_APO)
         ${MICBRIDGE_AUDIOMEDIATYPECRT_LIBRARY}
         ${MICBRIDGE_AUDIOENG_LIBRARY}
         oleaut32 advapi32 user32 uuid)
+    if(MICBRIDGE_BUILD_TESTS)
+        add_executable(micbridge_windows_apo_com_smoke
+            tests/windows_apo_com_smoke.cpp)
+        target_include_directories(micbridge_windows_apo_com_smoke PRIVATE src/apo)
+        target_compile_definitions(micbridge_windows_apo_com_smoke PRIVATE
+            UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+        target_compile_options(micbridge_windows_apo_com_smoke PRIVATE /W4 /permissive- /EHsc)
+        target_link_libraries(micbridge_windows_apo_com_smoke PRIVATE ole32)
+        add_test(NAME micbridge_windows_apo_com_smoke
+            COMMAND micbridge_windows_apo_com_smoke $<TARGET_FILE:MicBridgeAPO>)
+    endif()
 endif()
 
 
