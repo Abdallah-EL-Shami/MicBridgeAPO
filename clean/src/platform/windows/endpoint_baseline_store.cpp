@@ -7,6 +7,11 @@
 #include <vector>
 namespace micbridge::platform::windows {
 namespace {
+bool IsHexDigit(wchar_t value) {
+    return (value >= L'0' && value <= L'9') ||
+           (value >= L'a' && value <= L'f') ||
+           (value >= L'A' && value <= L'F');
+}
 constexpr BYTE kMagic[] = {'M','B','E','P','B','0','0','1'};
 constexpr DWORD kMaxBytes = 1024 * 1024;
 void Put32(std::vector<BYTE>& b, uint32_t v) {
@@ -45,7 +50,7 @@ bool FileFor(const std::wstring& endpoint,std::wstring* path,const std::wstring&
  if(!path||endpoint.size()!=55||endpoint.compare(0,7,L"{0.0.1.")!=0||endpoint[15]!=L'}'||endpoint[16]!=L'.'||endpoint[17]!=L'{')return false;
  // The endpoint instance component and the container GUID together identify
  // the capture endpoint. The GUID alone is shared by multiple endpoints.
- for(size_t i=7;i<15;++i) if(endpoint[i]<L'0'||endpoint[i]>L'9') return false;
+ for(size_t i=7;i<15;++i) if(!IsHexDigit(endpoint[i])) return false;
  GUID id{};if(FAILED(CLSIDFromString(endpoint.substr(17).c_str(),&id)))return false;
  wchar_t guid[40]{};if(!StringFromGUID2(id,guid,40))return false;
  const std::wstring instance=endpoint.substr(7,8);
