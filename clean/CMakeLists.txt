@@ -38,9 +38,8 @@ if(MICBRIDGE_BUILD_WINDOWS_APO)
         message(FATAL_ERROR "The Windows APO target requires Windows and MSVC.")
     endif()
 
-    # Keep the existing clean-core build portable; the APO is opt-in and uses
-    # the Windows SDK/WDK CBaseAudioProcessingObject implementation.
-    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    # Keep the portable core unchanged. Windows APOs use the dynamic
+    # Universal CRT: /MD for Release and /MDd for Debug.
 
     set(_mb_kit_roots "$ENV{WindowsSdkDir}" "$ENV{WDKContentRoot}")
     get_filename_component(_mb_program_files_x86
@@ -79,6 +78,10 @@ if(MICBRIDGE_BUILD_WINDOWS_APO)
         src/apo/micbridge_apo.cpp
         src/apo/MicBridgeAPO.def
     )
+    set_property(TARGET MicBridgeAPO PROPERTY
+        MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
+    # APO binaries must not contain an embedded application manifest.
+    target_link_options(MicBridgeAPO PRIVATE /MANIFEST:NO)
     target_include_directories(MicBridgeAPO PRIVATE
         src/apo ${MICBRIDGE_BASEAPO_INCLUDE_DIR})
     target_compile_definitions(MicBridgeAPO PRIVATE
