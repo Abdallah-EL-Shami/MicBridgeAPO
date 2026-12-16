@@ -73,8 +73,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Configure clean Windows APO with WDK
         run: cmake -S clean -B build-clean-apo -A x64 -DMICBRIDGE_BUILD_WINDOWS_APO=ON -DMICBRIDGE_BUILD_TESTS=ON
-      - name: Build clean Windows APO DLL
-        run: cmake --build build-clean-apo --config Release --target MicBridgeAPO micbridge_windows_apo_com_smoke
+      - name: Build clean Windows APO and all registered test executables
+        run: cmake --build build-clean-apo --config Release
       - name: Run clean Windows APO COM and core tests
         run: ctest --test-dir build-clean-apo -C Release --output-on-failure
       - name: Upload clean Windows APO DLL
