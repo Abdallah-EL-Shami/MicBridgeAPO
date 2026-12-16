@@ -1,7 +1,7 @@
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'endpoint_detach_plan.psm1') -Force -ErrorAction Stop
 Import-Module (Join-Path $PSScriptRoot 'endpoint_detach_journal.psm1') -Force -ErrorAction Stop
-Import-Module (Join-Path $PSScriptRoot 'endpoint_registry_rollback.psm1') -Force -ErrorAction Stop
+$script:RegistryRollbackModule = Import-Module (Join-Path $PSScriptRoot 'endpoint_registry_rollback.psm1') -Force -PassThru -ErrorAction Stop
 
 function Invoke-MBEndpointDetach {
  [CmdletBinding()]
@@ -40,8 +40,14 @@ function Invoke-MBEndpointDetach {
   $context=[pscustomobject]@{Snapshot=$snapshot;Plan=$plan}
   New-MBEndpointDetachJournal -Path $JournalPath -DeviceId $DeviceId -StepIds $stepIds -Context $context|Out-Null
  }
- $action={Restore-MBEndpointRegistrySnapshot -Snapshot $snapshot|Out-Null}.GetNewClosure()
- $verify={Test-MBEndpointRegistrySnapshot -Snapshot $snapshot}.GetNewClosure()
+ $registryModule=$script:RegistryRollbackModule
+ $action={
+  $null=$registryModule.Invoke({param($saved) Restore-MBEndpointRegistrySnapshot -Snapshot $saved},@($snapshot))
+ }.GetNewClosure()
+ $verify={
+  $result=$registryModule.Invoke({param($saved) Test-MBEndpointRegistrySnapshot -Snapshot $saved},@($snapshot))
+  return [bool]$result[-1]
+ }.GetNewClosure()
  Invoke-MBEndpointDetachStep -Path $JournalPath -StepId $StepId -ExpectedDeviceId $DeviceId -ExpectedStepIds $stepIds -Action $action -Verify $verify
  $final=Read-MBEndpointDetachJournal -Path $JournalPath -ExpectedDeviceId $DeviceId -ExpectedStepIds $stepIds
  [pscustomobject]@{Operation='EndpointDetach';DeviceId=$DeviceId.ToString('D');JournalPath=$JournalPath;Plan=$final.Context.Plan;Journal=$final}
