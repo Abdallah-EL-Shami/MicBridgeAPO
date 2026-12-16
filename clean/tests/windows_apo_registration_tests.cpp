@@ -151,6 +151,61 @@ int wmain() {
     if (ok) ok &= Check(registration.UnregisterIfMatches(dllPath) == ApoRegistrationResult::Success,
                         "subsequent unregister again restores the original baseline");
 
+
+    // Deterministic failure after the first registry write must roll back to
+    // the original snapshot. The DLL path is still the test executable.
+    if (ok) {
+        micbridge::platform::windows::ConfigureApoRegistrationTestFailures(3, false);
+        ok &= Check(registration.Register(dllPath) == ApoRegistrationResult::RegistryFailure,
+                    "injected mid-registration write failure is reported");
+        micbridge::platform::windows::ConfigureApoRegistrationTestFailures(0, false);
+        ok &= Check(ReadString(testRoot, kClsidPath, nullptr, L"Vendor's prior COM name"),
+                    "mid-registration failure restores original CLSID value");
+        ok &= Check(ReadString(testRoot, kApoPath, L"FriendlyName", L"Prior APO Name"),
+                    "mid-registration failure restores original APO value");
+        registered = true;
+        ok &= Check(registration.IsRegisteredFor(dllPath, &registered) ==
+                    ApoRegistrationResult::Success && !registered,
+                    "mid-registration failure leaves no MicBridge DLL binding");
+    }
+
+    // If rollback itself fails, retain the baseline and allow explicit
+    // UnregisterIfMatches to retry restoration even if no InprocServer32
+    // default value was written.
+    if (ok) {
+        micbridge::platform::windows::ConfigureApoRegistrationTestFailures(3, true);
+        ok &= Check(registration.Register(dllPath) == ApoRegistrationResult::RegistryFailure,
+                    "rollback failure during partial registration is reported");
+        micbridge::platform::windows::ConfigureApoRegistrationTestFailures(0, false);
+        ok &= Check(registration.UnregisterIfMatches(dllPath) == ApoRegistrationResult::Success,
+                    "explicit unregister retries a failed partial-registration rollback");
+        ok &= Check(ReadString(testRoot, kClsidPath, nullptr, L"Vendor's prior COM name"),
+                    "retry after rollback failure restores original CLSID data");
+        ok &= Check(ReadString(testRoot, kApoPath, L"FriendlyName", L"Prior APO Name"),
+                    "retry after rollback failure restores original APO data");
+    }
+
+    // An isolated root with no committed baseline must not be destructively
+    // unregistered, even if an unrelated CLSID key exists.
+    if (ok) {
+        HKEY noBaselineRoot = nullptr;
+        ok &= Check(CreateKey(HKEY_CURRENT_USER,
+            L"Software\\MicBridgeAPO.Tests.NoBaseline", &noBaselineRoot),
+            "create no-baseline isolated hive");
+        if (noBaselineRoot) {
+            ok &= Check(SetString(noBaselineRoot, kClsidPath, nullptr, L"Do not erase"),
+                        "seed no-baseline CLSID value");
+            WindowsApoRegistration noBaselineRegistration(noBaselineRoot);
+            ok &= Check(noBaselineRegistration.UnregisterIfMatches(dllPath) ==
+                        ApoRegistrationResult::Success,
+                        "unregister with no MicBridge binding is a no-op");
+            ok &= Check(ReadString(noBaselineRoot, kClsidPath, nullptr, L"Do not erase"),
+                        "no-baseline unregister preserves unrelated Registry data");
+            RegCloseKey(noBaselineRoot);
+            RegDeleteTreeW(HKEY_CURRENT_USER, L"Software\\MicBridgeAPO.Tests.NoBaseline");
+        } else ok = false;
+    }
+
     // A conflicting COM server must not be overwritten or removed.
     const wchar_t conflictPath[] = L"SOFTWARE\\Classes\\CLSID\\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}\\InprocServer32";
     ok &= Check(SetString(testRoot, conflictPath, nullptr, L"C:\\Windows\\System32\\notepad.exe"),
