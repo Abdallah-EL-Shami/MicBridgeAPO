@@ -5,6 +5,30 @@
 #include <vector>
 
 namespace micbridge::platform::windows {
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+namespace {
+int g_fail_write_number = 0;
+int g_write_count = 0;
+bool g_fail_restore_once = false;
+}
+void ConfigureApoRegistrationTestFailures(int fail_write_number, bool fail_restore_once) {
+    g_fail_write_number = fail_write_number;
+    g_write_count = 0;
+    g_fail_restore_once = fail_restore_once;
+}
+static bool ShouldFailApoTestWrite() {
+    ++g_write_count;
+    return g_fail_write_number > 0 && g_write_count == g_fail_write_number;
+}
+static bool ShouldFailApoTestRestore() {
+    if (!g_fail_restore_once) return false;
+    g_fail_restore_once = false;
+    return true;
+}
+#else
+static bool ShouldFailApoTestWrite() { return false; }
+static bool ShouldFailApoTestRestore() { return false; }
+#endif
 namespace {
 constexpr wchar_t kApoInterface[] = L"{FD7F2B29-24D0-4B5C-B177-592C39F9CA10}";
 constexpr wchar_t kClsidPath[] = L"SOFTWARE\\Classes\\CLSID\\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}";
@@ -55,6 +79,7 @@ LONG ReadDefaultString(HKEY root, const wchar_t* path, std::wstring* value, bool
 }
 
 LONG SetString(HKEY root, const wchar_t* path, const wchar_t* name, const std::wstring& value) {
+    if (ShouldFailApoTestWrite()) return ERROR_ACCESS_DENIED;
     HKEY key = nullptr;
     DWORD disposition = 0;
     LONG status = RegCreateKeyExW(root, path, 0, nullptr, 0, KEY_SET_VALUE, nullptr, &key, &disposition);
@@ -67,6 +92,7 @@ LONG SetString(HKEY root, const wchar_t* path, const wchar_t* name, const std::w
 }
 
 LONG SetDword(HKEY root, const wchar_t* path, const wchar_t* name, DWORD value) {
+    if (ShouldFailApoTestWrite()) return ERROR_ACCESS_DENIED;
     HKEY key = nullptr;
     DWORD disposition = 0;
     LONG status = RegCreateKeyExW(root, path, 0, nullptr, 0, KEY_SET_VALUE, nullptr, &key, &disposition);
@@ -182,6 +208,7 @@ LONG RestoreOne(HKEY root, HKEY baseline, const wchar_t* targetPath,
 }
 
 LONG RestoreBaseline(HKEY root) {
+    if (ShouldFailApoTestRestore()) return ERROR_ACCESS_DENIED;
     HKEY baseline = nullptr;
     LONG status = RegOpenKeyExW(root, kBaselinePath, 0, KEY_READ, &baseline);
     if (status != ERROR_SUCCESS) return status;
