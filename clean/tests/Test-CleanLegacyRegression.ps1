@@ -31,17 +31,17 @@ $functionMatch = [regex]::Match($uiText,'(?ms)^function ConvertTo-MBMMDeviceCapt
 if (-not $functionMatch.Success) { throw 'Clean UI is missing the legacy capture EndpointId resolver.' }
 . ([scriptblock]::Create($functionMatch.Value))
 
-$valid = '{0.0.1.00000000}.{cf9ccd95-754b-4c27-a433-54265883928a}'
-$expected = '{cf9ccd95-754b-4c27-a433-54265883928a}'
+$valid = '{0.0.1.00000000}.{11111111-2222-4333-8444-555555555555}'
+$expected = '{11111111-2222-4333-8444-555555555555}'
 $actual = ConvertTo-MBMMDeviceCaptureRegistryId -EndpointId $valid
 if ($actual -ne $expected) { throw "Valid capture EndpointId resolved incorrectly: $actual" }
 foreach ($invalid in @(
     '',
     'not-an-endpoint',
-    '{0.0.0.00000000}.{cf9ccd95-754b-4c27-a433-54265883928a}',
-    '{0.0.1.00000000}.cf9ccd95-754b-4c27-a433-54265883928a',
+    '{0.0.0.00000000}.{11111111-2222-4333-8444-555555555555}',
+    '{0.0.1.00000000}.11111111-2222-4333-8444-555555555555',
     '{0.0.1.00000000}.{not-a-guid}',
-    '{0.0.1.00000000}.{cf9ccd95-754b-4c27-a433-54265883928a}#extra'
+    '{0.0.1.00000000}.{11111111-2222-4333-8444-555555555555}#extra'
 )) {
     $rejected = $false
     try { ConvertTo-MBMMDeviceCaptureRegistryId -EndpointId $invalid | Out-Null } catch { $rejected = $true }
@@ -82,7 +82,11 @@ foreach ($marker in @(
     'function Test-AppliedEndpointBinding',
     'if ($binding.Success)',
     "Status='Applied'",
-    'if ($presence.State -eq ''Absent'')',
+    'if ($binding.Success)',
+    'if ($binding.Status -eq ''NotApplied'')',
+    'startInfo.Arguments = ''verify --endpoint-id "'' + $EndpointId + ''"''',
+    '$process.ExitCode -eq 0 -and $status -eq ''Verified''',
+    'READY_TO_DETACH',
     'READY_TO_APPLY',
     'BLOCKED_UNCERTAIN',
     'ApplyButton.State'
