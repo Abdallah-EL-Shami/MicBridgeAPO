@@ -19,34 +19,31 @@ jobs:
       - name: Validate ported legacy WinForms UI contract
         shell: powershell
         run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File clean/tests/Test-CleanUiContract.ps1
+          powershell -NoProfile -File clean/tests/Test-CleanUiContract.ps1
       - name: Run ported legacy UI and endpoint regression tests
         shell: powershell
         run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File clean/tests/Test-CleanLegacyRegression.ps1
+          powershell -NoProfile -File clean/tests/Test-CleanLegacyRegression.ps1
       - name: Run ported APO detach and recovery journal regression tests
         shell: powershell
         run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File clean/tests/Test-CleanEndpointDetach.ps1
+          powershell -NoProfile -File clean/tests/Test-CleanEndpointDetach.ps1
       - name: Run ported APO registry rollback and interrupted recovery tests
         shell: powershell
         run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File clean/tests/Test-CleanEndpointRegistryRollback.ps1
+          powershell -NoProfile -File clean/tests/Test-CleanEndpointRegistryRollback.ps1
       - name: Run APO detach journal previous-file recovery tests
         shell: powershell
         run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File clean/tests/Test-CleanEndpointDetachJournalFallback.ps1
+          powershell -NoProfile -File clean/tests/Test-CleanEndpointDetachJournalFallback.ps1
       - name: Run APO detach real process-crash recovery test
         shell: powershell
         run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File clean/tests/Test-CleanEndpointDetachCrashRecovery.ps1
-        shell: powershell
-        run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File clean/tests/Test-CleanEndpointDetachJournalFallback.ps1
+          powershell -NoProfile -File clean/tests/Test-CleanEndpointDetachCrashRecovery.ps1
       - name: Run integrated APO detach executor and Registry transaction test
         shell: powershell
         run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File clean/tests/Test-CleanEndpointDetachExecutor.ps1
+          powershell -NoProfile -File clean/tests/Test-CleanEndpointDetachExecutor.ps1
       - name: Validate APO detach executor PowerShell syntax
         shell: powershell
         run: |
