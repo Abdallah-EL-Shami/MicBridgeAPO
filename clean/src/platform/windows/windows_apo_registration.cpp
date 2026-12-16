@@ -276,7 +276,18 @@ ApoRegistrationResult WindowsApoRegistration::UnregisterIfMatches(
     bool exists = false;
     if (ReadDefaultString(root_, kInprocPath, &existing, &exists) != ERROR_SUCCESS)
         return ApoRegistrationResult::RegistryFailure;
-    if (!exists) return ApoRegistrationResult::Success;
+    if (!exists) {
+        // A prior registration attempt may have failed before writing the
+        // InprocServer32 binding and its rollback may also have failed.
+        HKEY baseline = nullptr;
+        LONG baselineStatus = RegOpenKeyExW(root_, kBaselinePath, 0, KEY_READ, &baseline);
+        if (baselineStatus == ERROR_FILE_NOT_FOUND || baselineStatus == ERROR_PATH_NOT_FOUND)
+            return ApoRegistrationResult::Success;
+        if (baselineStatus != ERROR_SUCCESS) return ApoRegistrationResult::RegistryFailure;
+        RegCloseKey(baseline);
+        return RestoreBaseline(root_) == ERROR_SUCCESS
+            ? ApoRegistrationResult::Success : ApoRegistrationResult::RegistryFailure;
+    }
     std::wstring existingFull;
     if (!FullPath(existing, &existingFull) || !EqualPath(existingFull, full))
         return ApoRegistrationResult::Conflict;
