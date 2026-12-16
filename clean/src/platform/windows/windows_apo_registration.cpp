@@ -6,7 +6,6 @@
 
 namespace micbridge::platform::windows {
 namespace {
-constexpr wchar_t kClsid[] = L"{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}";
 constexpr wchar_t kApoInterface[] = L"{FD7F2B29-24D0-4B5C-B177-592C39F9CA10}";
 constexpr wchar_t kClsidPath[] = L"SOFTWARE\\Classes\\CLSID\\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}";
 constexpr wchar_t kInprocPath[] = L"SOFTWARE\\Classes\\CLSID\\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}\\InprocServer32";
@@ -78,7 +77,7 @@ LONG SetDword(HKEY root, const wchar_t* path, const wchar_t* name, DWORD value) 
     return status;
 }
 
-LONG ReadDword(HKEY root, HKEY key, const wchar_t* name, DWORD* value) {
+LONG ReadDword(HKEY key, const wchar_t* name, DWORD* value) {
     if (!value) return ERROR_INVALID_PARAMETER;
     DWORD type = 0, bytes = sizeof(*value);
     LONG status = RegQueryValueExW(key, name, nullptr, &type,
@@ -103,25 +102,13 @@ LONG DeleteTree(HKEY root, const wchar_t* path) {
     return status == ERROR_FILE_NOT_FOUND || status == ERROR_PATH_NOT_FOUND ? ERROR_SUCCESS : status;
 }
 
-LONG CopyKey(HKEY root, const wchar_t* sourcePath, const wchar_t* destinationPath) {
-    HKEY source = nullptr, destination = nullptr;
-    LONG status = RegOpenKeyExW(root, sourcePath, 0, KEY_READ, &source);
-    if (status != ERROR_SUCCESS) return status;
-    DWORD disposition = 0;
-    status = RegCreateKeyExW(root, destinationPath, 0, nullptr, 0, KEY_ALL_ACCESS,
-        nullptr, &destination, &disposition);
-    if (status == ERROR_SUCCESS) status = RegCopyTreeW(source, nullptr, destination);
-    if (destination) RegCloseKey(destination);
-    RegCloseKey(source);
-    return status;
-}
 
 LONG SaveBaseline(HKEY root) {
     HKEY existing = nullptr;
     LONG status = RegOpenKeyExW(root, kBaselinePath, 0, KEY_QUERY_VALUE, &existing);
     if (status == ERROR_SUCCESS) {
         DWORD version = 0;
-        status = ReadDword(root, existing, L"Version", &version);
+        status = ReadDword(existing, L"Version", &version);
         RegCloseKey(existing);
         // An existing but incomplete baseline is never overwritten: doing so
         // could destroy the only copy of the pre-install Registry state.
@@ -178,7 +165,7 @@ LONG SaveBaseline(HKEY root) {
 LONG RestoreOne(HKEY root, HKEY baseline, const wchar_t* targetPath,
                 const wchar_t* baselineChild, const wchar_t* existedName) {
     DWORD existed = 0;
-    LONG status = ReadDword(root, baseline, existedName, &existed);
+    LONG status = ReadDword(baseline, existedName, &existed);
     if (status != ERROR_SUCCESS || existed > 1) return ERROR_INVALID_DATA;
     status = DeleteTree(root, targetPath);
     if (status != ERROR_SUCCESS || !existed) return status;
@@ -199,7 +186,7 @@ LONG RestoreBaseline(HKEY root) {
     LONG status = RegOpenKeyExW(root, kBaselinePath, 0, KEY_READ, &baseline);
     if (status != ERROR_SUCCESS) return status;
     DWORD version = 0;
-    status = ReadDword(root, baseline, L"Version", &version);
+    status = ReadDword(baseline, L"Version", &version);
     if (status == ERROR_SUCCESS && version == kBaselineVersion)
         status = RestoreOne(root, baseline, kClsidPath, L"Clsid", L"ClsidExisted");
     if (status == ERROR_SUCCESS)
