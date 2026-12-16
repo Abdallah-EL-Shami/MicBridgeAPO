@@ -47,12 +47,13 @@ class FakeRegistration final : public app::IApoRegistration {
 public:
     app::RegistrationOperationResult result = app::RegistrationOperationResult::Success;
     bool registered = true;
+    std::wstring expected_path = L"C:\\MicBridgeAPO.dll";
     int reads = 0;
     int writes = 0;
-    app::RegistrationOperationResult IsRegisteredFor(const std::wstring&, bool* value) override {
+    app::RegistrationOperationResult IsRegisteredFor(const std::wstring& path, bool* value) override {
         ++reads;
         if (!value) return app::RegistrationOperationResult::Failure;
-        *value = registered;
+        *value = registered && path == expected_path;
         return result;
     }
     app::RegistrationOperationResult Register(const std::wstring&) override {
@@ -86,8 +87,8 @@ int main() {
 
     registration.registered = true;
     result = service.Verify(L"endpoint", L"C:\\Wrong.dll", true);
-    ok &= Check(result.status == app::ApoVerificationStatus::Verified,
-                "the injected registration adapter determines whether the exact path matches");
+    ok &= Check(result.status == app::ApoVerificationStatus::Inconsistent,
+                "a COM registration for a different DLL path is inconsistent");
 
     result = service.Verify(L"endpoint", L"C:\\MicBridgeAPO.dll", false);
     ok &= Check(result.status == app::ApoVerificationStatus::Inconsistent &&
