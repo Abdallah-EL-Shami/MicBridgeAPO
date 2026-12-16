@@ -9,6 +9,7 @@
 #endif
 #include <windows.h>
 
+#include <iterator>
 #include <mutex>
 #include <string>
 #include <vector>
