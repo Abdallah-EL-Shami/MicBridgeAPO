@@ -103,6 +103,19 @@ LONG SetDword(HKEY root, const wchar_t* path, const wchar_t* name, DWORD value) 
     return status;
 }
 
+LONG ReadNamedString(HKEY key, const wchar_t* name, std::wstring* value) {
+    if (!key || !name || !value) return ERROR_INVALID_PARAMETER;
+    DWORD type = 0, bytes = 0;
+    LONG status = RegQueryValueExW(key, name, nullptr, &type, nullptr, &bytes);
+    if (status != ERROR_SUCCESS || type != REG_SZ || bytes < sizeof(wchar_t) || bytes > 65536)
+        return status == ERROR_SUCCESS ? ERROR_INVALID_DATA : status;
+    std::vector<wchar_t> buffer(bytes / sizeof(wchar_t) + 1, L'\\0');
+    status = RegQueryValueExW(key, name, nullptr, &type,
+        reinterpret_cast<BYTE*>(buffer.data()), &bytes);
+    if (status == ERROR_SUCCESS) value->assign(buffer.data());
+    return status;
+}
+
 LONG ReadDword(HKEY key, const wchar_t* name, DWORD* value) {
     if (!value) return ERROR_INVALID_PARAMETER;
     DWORD type = 0, bytes = sizeof(*value);
@@ -291,7 +304,49 @@ ApoRegistrationResult WindowsApoRegistration::IsRegisteredFor(
     if (!exists) return ApoRegistrationResult::Success;
     std::wstring existingFull;
     if (!FullPath(existing, &existingFull)) return ApoRegistrationResult::Conflict;
-    *registered = EqualPath(existingFull, full);
+    if (!EqualPath(existingFull, full)) return ApoRegistrationResult::Success;
+
+    // A matching InprocServer32 path alone is not a usable APO registration.
+    // Validate every operational metadata value written by Register().
+    HKEY inproc = nullptr, apo = nullptr;
+    LONG status = RegOpenKeyExW(root_, kInprocPath, 0, KEY_QUERY_VALUE, &inproc);
+    if (status != ERROR_SUCCESS) return ApoRegistrationResult::RegistryFailure;
+    std::wstring threading_model;
+    status = ReadNamedString(inproc, L"ThreadingModel", &threading_model);
+    RegCloseKey(inproc);
+    if (status != ERROR_SUCCESS || threading_model != L"Both")
+        return ApoRegistrationResult::RegistryFailure;
+
+    status = RegOpenKeyExW(root_, kApoPath, 0, KEY_QUERY_VALUE, &apo);
+    if (status != ERROR_SUCCESS) return ApoRegistrationResult::RegistryFailure;
+    const struct { const wchar_t* name; DWORD value; } expected_dwords[] = {
+        {L"MajorVersion", 1}, {L"MinorVersion", 0},
+        {L"MinInputConnections", 1}, {L"MaxInputConnections", 1},
+        {L"MinOutputConnections", 1}, {L"MaxOutputConnections", 1},
+        {L"NumAPOInterfaces", 1}, {L"Flags", 15}, {L"MaxInstances", MAXDWORD}
+    };
+    bool metadata_matches = true;
+    for (const auto& item : expected_dwords) {
+        DWORD value = 0;
+        if (ReadDword(apo, item.name, &value) != ERROR_SUCCESS || value != item.value) {
+            metadata_matches = false;
+            break;
+        }
+    }
+    std::wstring friendly_name, copyright, interface_id;
+    if (metadata_matches)
+        metadata_matches = ReadNamedString(apo, L"FriendlyName", &friendly_name) == ERROR_SUCCESS &&
+            friendly_name == L"MicBridge APO";
+    if (metadata_matches)
+        metadata_matches = ReadNamedString(apo, L"Copyright", &copyright) == ERROR_SUCCESS &&
+            copyright == L"MicBridge APO";
+    if (metadata_matches)
+        metadata_matches = ReadNamedString(apo, L"APOInterface0", &interface_id) == ERROR_SUCCESS &&
+            _wcsicmp(interface_id.c_str(), kApoInterface) == 0;
+    RegCloseKey(apo);
+    if (!metadata_matches) return ApoRegistrationResult::RegistryFailure;
+
+    *registered = true;
     return ApoRegistrationResult::Success;
 }
 
