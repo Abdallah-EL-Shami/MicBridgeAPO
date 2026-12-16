@@ -195,6 +195,11 @@ int wmain(int argc, wchar_t* argv[]) {
             endpoint_registry, endpoint_validator, registration);
         const app::ApoVerificationResult result =
             verification.Verify(endpoint_id, dll_path, dll_exists);
+        const wchar_t* diagnostic_outcome =
+            result.status == app::ApoVerificationStatus::Verified ? L"VERIFIED" :
+            (result.status == app::ApoVerificationStatus::NotApplied ? L"NOT_APPLIED" : L"INCONSISTENT");
+        diagnostics::WriteDiagnosticLog(L"CLI", L"Verify.Complete", diagnostic_outcome,
+            endpoint_id + L" detail=" + result.detail);
         const wchar_t* status = L"Inconsistent";
         int exit_code = 11;
         if (result.status == app::ApoVerificationStatus::Verified) {
