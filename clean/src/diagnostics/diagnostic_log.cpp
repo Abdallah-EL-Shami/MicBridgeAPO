@@ -156,10 +156,10 @@ void WriteDiagnosticLog(const wchar_t* component,
             OutputDebugStringW(line.c_str());
         } else if (g_using_temp_fallback && !g_fallback_event_written) {
             g_fallback_event_written = true;
-            const std::wstring fallback_line = L"component=\\\"Logging\\\" stage=\\\"Logging.Failover\\\" outcome=\\\"FALLBACK\\\" detail=\\\"ProgramData backend log unavailable; switched to TEMP\\\"\\r\\n";
+            const std::wstring fallback_line = L"component=\"Logging\" stage=\"Logging.Failover\" outcome=\"FALLBACK\" detail=\"ProgramData backend log unavailable; switched to TEMP\"\r\n";
             const int fallback_bytes = WideCharToMultiByte(CP_UTF8, 0, fallback_line.c_str(), static_cast<int>(fallback_line.size()), nullptr, 0, nullptr, nullptr);
             if (fallback_bytes > 0) {
-                std::string fallback_utf8(static_cast<size_t>(fallback_bytes), '\\0');
+                std::string fallback_utf8(static_cast<size_t>(fallback_bytes), '\0');
                 WideCharToMultiByte(CP_UTF8, 0, fallback_line.c_str(), static_cast<int>(fallback_line.size()), fallback_utf8.data(), fallback_bytes, nullptr, nullptr);
                 if (!AppendLine(fallback_utf8)) OutputDebugStringW(fallback_line.c_str());
             }
