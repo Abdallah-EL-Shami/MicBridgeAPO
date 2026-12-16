@@ -46,12 +46,11 @@ bool EnsureDirectory(const std::wstring& path) {
 bool SelectLogPath() {
     wchar_t program_data[32768] = {};
     const DWORD length = GetEnvironmentVariableW(
-        L"ProgramData", program_data, static_cast<DWORD>(std::size(program_data)));
-    if (length && length < std::size(program_data)) {
+        L"ProgramData", program_data, static_cast<DWORD>(_countof(program_data)));
+    if (length && length < _countof(program_data)) {
         const std::wstring root = std::wstring(program_data, length) + L"\\MicBridgeAPO";
         const std::wstring logs = root + L"\\Logs";
-        if ((EnsureDirectory(root) || GetFileAttributesW(root.c_str()) != INVALID_FILE_ATTRIBUTES) &&
-            (EnsureDirectory(logs) || GetFileAttributesW(logs.c_str()) != INVALID_FILE_ATTRIBUTES)) {
+        if (EnsureDirectory(root) && EnsureDirectory(logs)) {
             g_log_path = logs + L"\\MicBridge-Backend.log";
             g_using_temp_fallback = false;
             return true;
