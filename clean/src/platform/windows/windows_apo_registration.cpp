@@ -211,12 +211,22 @@ LONG RestoreOne(HKEY root, HKEY baseline, const wchar_t* targetPath,
     DWORD existed = 0;
     LONG status = ReadDword(baseline, existedName, &existed);
     if (status != ERROR_SUCCESS || existed > 1) return ERROR_INVALID_DATA;
+    HKEY source = nullptr, destination = nullptr;
+    // Validate/open the complete saved subtree before touching the live tree.
+    // A missing or corrupt baseline must never cause deletion of live COM data.
+    if (existed) {
+        status = RegOpenKeyExW(baseline, baselineChild, 0, KEY_READ, &source);
+        if (status != ERROR_SUCCESS) {
+            diagnostics::WriteDiagnosticLog(L"Registry", L"COM.Baseline.Validate", L"FAIL", baselineChild);
+            return status;
+        }
+    }
     status = DeleteTree(root, targetPath);
     diagnostics::WriteDiagnosticLog(L"Registry", L"COM.Baseline.RestoreTree", status == ERROR_SUCCESS ? L"DELETE_SUCCESS" : L"DELETE_FAIL", targetPath);
-    if (status != ERROR_SUCCESS || !existed) return status;
-    HKEY source = nullptr, destination = nullptr;
-    status = RegOpenKeyExW(baseline, baselineChild, 0, KEY_READ, &source);
-    if (status != ERROR_SUCCESS) return status;
+    if (status != ERROR_SUCCESS || !existed) {
+        if (source) RegCloseKey(source);
+        return status;
+    }
     DWORD disposition = 0;
     status = RegCreateKeyExW(root, targetPath, 0, nullptr, 0, KEY_ALL_ACCESS,
         nullptr, &destination, &disposition);
