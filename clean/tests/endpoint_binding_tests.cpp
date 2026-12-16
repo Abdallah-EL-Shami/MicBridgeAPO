@@ -15,6 +15,7 @@ public:
     std::map<std::wstring, RegistryValue> values;
     bool key_removed = false;
     bool fail_remove_key = false;
+    bool fail_composite_write = false;
     std::wstring fail_write_name;
 
     bool FxKeyExists(const std::wstring&, bool* exists) override {
@@ -32,7 +33,8 @@ public:
     }
     bool WriteValue(const std::wstring&, const std::wstring& name,
                     const RegistryValue& value) override {
-        if (!fail_write_name.empty() && name == fail_write_name) return false;
+        if ((!fail_write_name.empty() && name == fail_write_name) ||
+            (fail_composite_write && name == kCompositeFxValue)) return false;
         values[name] = value;
         fx_key_exists = true;
         return true;
@@ -367,6 +369,35 @@ void TestDetachRollsBackWhenEmptyFxKeyRemovalFails() {
           attached_composite.multi_string_value);
 }
 
+void TestDetachCanBeRetriedAfterRollbackAlsoFails() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    FakeEndpointValidator validator;
+    EndpointBindingManager manager(registry, baselines, validator);
+
+    registry.fx_key_exists = true;
+    registry.values[kFxAssociationValue] = StringValue(L"{ORIGINAL-ASSOCIATION}");
+    registry.values[kCompositeFxValue] = MultiValue({L"{VENDOR-APO-A}", L"{VENDOR-APO-B}"});
+    CHECK(manager.Attach(L"{DEVICE-ROLLBACK-RETRY}") == BindingResult::Success);
+
+    // Force the association restore to fail and independently force the
+    // CompositeFX rollback write to fail. Detach must report failure.
+    registry.fail_write_name = kFxAssociationValue;
+    registry.fail_composite_write = true;
+    CHECK(manager.Detach(L"{DEVICE-ROLLBACK-RETRY}") == BindingResult::RegistryFailure);
+
+    // The failed rollback leaves a retryable partial state. Once Registry
+    // access recovers, another detach must finish restoring the baseline and
+    // preserve both third-party APO entries.
+    registry.fail_write_name.clear();
+    registry.fail_composite_write = false;
+    CHECK(manager.Detach(L"{DEVICE-ROLLBACK-RETRY}") == BindingResult::Success);
+    CHECK(registry.values[kFxAssociationValue].string_value == L"{ORIGINAL-ASSOCIATION}");
+    CHECK(registry.values[kCompositeFxValue].multi_string_value.size() == 2);
+    CHECK(registry.values[kCompositeFxValue].multi_string_value[0] == L"{VENDOR-APO-A}");
+    CHECK(registry.values[kCompositeFxValue].multi_string_value[1] == L"{VENDOR-APO-B}");
+}
+
 void TestDetachRestoresCompositeWhenAssociationRestoreFails() {
     FakeRegistry registry;
     FakeBaselineStore baselines;
@@ -399,6 +430,7 @@ int main() {
     TestDetachDoesNotRemoveFxKeyContainingUnrelatedValues();
     TestDetachRejectsMalformedLiveCompositeWithoutChangingAssociation();
     TestDetachRestoresCompositeWhenAssociationRestoreFails();
+    TestDetachCanBeRetriedAfterRollbackAlsoFails();
     TestDetachRollsBackWhenEmptyFxKeyRemovalFails();
     std::printf("endpoint_binding_tests: %s (%d failures)\n",
                 failures == 0 ? "PASS" : "FAIL", failures);
