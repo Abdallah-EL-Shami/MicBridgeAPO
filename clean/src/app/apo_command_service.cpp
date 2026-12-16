@@ -1,4 +1,7 @@
 #include "app/apo_command_service.h"
+#ifdef _WIN32
+#include "diagnostics/diagnostic_log.h"
+#endif
 
 namespace micbridge::app {
 
@@ -8,39 +11,96 @@ ApoCommandService::ApoCommandService(IApoRegistration& registration,
 
 ApoCommandResult ApoCommandService::Attach(
     const std::wstring& endpoint_id, const std::wstring& dll_path) {
-    if (endpoint_id.empty() || dll_path.empty())
+    if (endpoint_id.empty() || dll_path.empty()) {
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Command", L"Attach.Validate", L"BLOCKED", L"Endpoint ID or DLL path is empty.");
+#endif
         return ApoCommandResult::InvalidArgument;
+    }
+#ifdef _WIN32
+    diagnostics::WriteDiagnosticLog(L"Command", L"Attach.Start", L"ENTER", L"Starting endpoint attach and shared COM registration check.");
+#endif
 
     bool already_registered = false;
     const auto query = registration_.IsRegisteredFor(dll_path, &already_registered);
-    if (query != RegistrationOperationResult::Success)
+    if (query != RegistrationOperationResult::Success) {
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"COM", L"Attach.RegistrationQuery", L"FAIL", L"Could not inspect current COM registration.");
+#endif
         return ApoCommandResult::RegistrationFailure;
+    }
+#ifdef _WIN32
+    diagnostics::WriteDiagnosticLog(L"COM", L"Attach.RegistrationQuery", already_registered ? L"EXISTING" : L"MISSING", dll_path);
+#endif
 
     const bool registered_here = !already_registered;
-    if (registered_here &&
-        registration_.Register(dll_path) != RegistrationOperationResult::Success)
-        return ApoCommandResult::RegistrationFailure;
+    if (registered_here) {
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"COM", L"Attach.Register", L"START", dll_path);
+#endif
+        if (registration_.Register(dll_path) != RegistrationOperationResult::Success) {
+#ifdef _WIN32
+            diagnostics::WriteDiagnosticLog(L"COM", L"Attach.Register", L"FAIL", dll_path);
+#endif
+            return ApoCommandResult::RegistrationFailure;
+        }
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"COM", L"Attach.Register", L"SUCCESS", dll_path);
+#endif
+    }
 
     const auto binding_result = binding_.Attach(endpoint_id);
-    if (binding_result == device::BindingResult::Success)
+    if (binding_result == device::BindingResult::Success) {
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Endpoint", L"Attach.Binding", L"SUCCESS", endpoint_id);
+        diagnostics::WriteDiagnosticLog(L"Command", L"Attach.Complete", L"SUCCESS", endpoint_id);
+#endif
         return ApoCommandResult::Success;
+    }
+#ifdef _WIN32
+    diagnostics::WriteDiagnosticLog(L"Endpoint", L"Attach.Binding", L"FAIL", endpoint_id + L" result=" + std::to_wstring(static_cast<int>(binding_result)));
+#endif
 
     // If this invocation created the machine-wide registration, undo only that
     // registration. A pre-existing matching registration belongs to the
     // existing installation and must remain available to other endpoints.
-    if (registered_here &&
-        registration_.UnregisterIfMatches(dll_path) !=
-            RegistrationOperationResult::Success)
-        return ApoCommandResult::RollbackFailure;
-
+    if (registered_here) {
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"COM", L"Attach.RollbackRegistration", L"START", dll_path);
+#endif
+        if (registration_.UnregisterIfMatches(dll_path) != RegistrationOperationResult::Success) {
+#ifdef _WIN32
+            diagnostics::WriteDiagnosticLog(L"COM", L"Attach.RollbackRegistration", L"FAIL", dll_path);
+#endif
+            return ApoCommandResult::RollbackFailure;
+        }
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"COM", L"Attach.RollbackRegistration", L"SUCCESS", dll_path);
+#endif
+    }
+#ifdef _WIN32
+    diagnostics::WriteDiagnosticLog(L"Command", L"Attach.Complete", L"FAIL", endpoint_id);
+#endif
     return ApoCommandResult::BindingFailure;
 }
 
 ApoCommandResult ApoCommandService::Detach(const std::wstring& endpoint_id) {
-    if (endpoint_id.empty()) return ApoCommandResult::InvalidArgument;
-    return binding_.Detach(endpoint_id) == device::BindingResult::Success
-        ? ApoCommandResult::Success
-        : ApoCommandResult::BindingFailure;
+    if (endpoint_id.empty()) {
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Command", L"Detach.Validate", L"BLOCKED", L"Endpoint ID is empty.");
+#endif
+        return ApoCommandResult::InvalidArgument;
+    }
+#ifdef _WIN32
+    diagnostics::WriteDiagnosticLog(L"Command", L"Detach.Start", L"ENTER", endpoint_id);
+#endif
+    const auto result = binding_.Detach(endpoint_id);
+#ifdef _WIN32
+    diagnostics::WriteDiagnosticLog(L"Endpoint", L"Detach.Binding", result == device::BindingResult::Success ? L"SUCCESS" : L"FAIL", endpoint_id + L" result=" + std::to_wstring(static_cast<int>(result)));
+    diagnostics::WriteDiagnosticLog(L"Command", L"Detach.Complete", result == device::BindingResult::Success ? L"SUCCESS" : L"FAIL", endpoint_id);
+#endif
+    return result == device::BindingResult::Success
+        ? ApoCommandResult::Success : ApoCommandResult::BindingFailure;
 }
 
 } // namespace micbridge::app
