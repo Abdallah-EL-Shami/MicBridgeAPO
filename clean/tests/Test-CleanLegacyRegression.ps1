@@ -96,10 +96,13 @@ if ($applyStart -lt 0 -or $applyEnd -le $applyStart) { throw 'Could not isolate 
 $applyBody = $uiText.Substring($applyStart,$applyEnd-$applyStart)
 foreach ($marker in @(
     '$cleanBackend = Join-Path $PSScriptRoot ''MicBridgeClean.exe''',
-    '$argumentList = ''attach --endpoint-id "{0}"'' -f $requestedId',
-    'Start-Process -FilePath $cleanBackend -Verb RunAs -ArgumentList $argumentList'
+    '$argumentList = ''{0} --endpoint-id "{1}"'' -f $operation,$requestedId',
+    'Start-Process -FilePath $cleanBackend -Verb RunAs -ArgumentList $argumentList',
+    "if ($existingBinding.Success)",
+    "$operation = 'detach'",
+    "$operation = 'attach'"
 )) {
-    if (-not $applyBody.Contains($marker)) { throw "The Apply handler no longer dispatches the approved attach backend: $marker" }
+    if (-not $applyBody.Contains($marker)) { throw "The Apply handler no longer dispatches the selected attach/detach backend operation: $marker" }
 }
 if ($uiText.Contains('Get-AuthenticodeSignature') -or $uiText.Contains('expectedThumbprint')) {
     throw 'Legacy publisher/signature ceremony must not be reintroduced into the clean UI.'
