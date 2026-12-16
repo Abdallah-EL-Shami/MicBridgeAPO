@@ -1,4 +1,5 @@
 #include "platform/windows/windows_apo_registration.h"
+#include "diagnostics/diagnostic_log.h"
 
 #include <objbase.h>
 #include <cwctype>
@@ -239,6 +240,7 @@ LONG RestoreBaseline(HKEY root) {
 WindowsApoRegistration::WindowsApoRegistration(HKEY root) noexcept : root_(root) {}
 
 ApoRegistrationResult WindowsApoRegistration::Register(const std::wstring& dll_path) {
+    diagnostics::WriteDiagnosticLog(L"COM", L"Register.Start", L"ENTER", dll_path);
     std::wstring full;
     if (!root_ || !FullPath(dll_path, &full) ||
         GetFileAttributesW(full.c_str()) == INVALID_FILE_ATTRIBUTES)
@@ -254,8 +256,11 @@ ApoRegistrationResult WindowsApoRegistration::Register(const std::wstring& dll_p
             return ApoRegistrationResult::Conflict;
     }
 
-    if (SaveBaseline(root_) != ERROR_SUCCESS)
+    if (SaveBaseline(root_) != ERROR_SUCCESS) {
+        diagnostics::WriteDiagnosticLog(L"Registry", L"COM.Baseline.Save", L"FAIL", dll_path);
         return ApoRegistrationResult::RegistryFailure;
+    }
+    diagnostics::WriteDiagnosticLog(L"Registry", L"COM.Baseline.Save", L"SUCCESS", dll_path);
 
     const bool written =
         SetString(root_, kClsidPath, nullptr, L"MicBridge APO") == ERROR_SUCCESS &&
@@ -278,7 +283,9 @@ ApoRegistrationResult WindowsApoRegistration::Register(const std::wstring& dll_p
         // A failed write must not leave a half-registered APO. Surface a
         // rollback failure as RegistryFailure as well; the saved baseline is
         // retained so a later recovery attempt can restore it.
-        RestoreBaseline(root_);
+        const LONG rollback_status = RestoreBaseline(root_);
+        diagnostics::WriteDiagnosticLog(L"Registry", L"COM.Register.Rollback", rollback_status == ERROR_SUCCESS ? L"SUCCESS" : L"FAIL", dll_path + L" error=" + std::to_wstring(rollback_status));
+        diagnostics::WriteDiagnosticLog(L"COM", L"Register.Complete", L"FAIL", dll_path);
         return ApoRegistrationResult::RegistryFailure;
     }
 
@@ -288,6 +295,7 @@ ApoRegistrationResult WindowsApoRegistration::Register(const std::wstring& dll_p
         RestoreBaseline(root_);
         return ApoRegistrationResult::RegistryFailure;
     }
+    diagnostics::WriteDiagnosticLog(L"COM", L"Register.Complete", L"SUCCESS", dll_path);
     return ApoRegistrationResult::Success;
 }
 
@@ -358,6 +366,7 @@ ApoRegistrationResult WindowsApoRegistration::IsRegisteredFor(
 
 ApoRegistrationResult WindowsApoRegistration::UnregisterIfMatches(
     const std::wstring& dll_path) {
+    diagnostics::WriteDiagnosticLog(L"COM", L"Unregister.Start", L"ENTER", dll_path);
     std::wstring full;
     if (!root_ || !FullPath(dll_path, &full)) return ApoRegistrationResult::InvalidArgument;
     std::wstring existing;
@@ -383,7 +392,10 @@ ApoRegistrationResult WindowsApoRegistration::UnregisterIfMatches(
     // Never delete the COM/APO trees. Restore exactly what was present before
     // the first MicBridge registration; without a committed baseline, fail
     // closed rather than erase unknown Registry data.
-    return RestoreBaseline(root_) == ERROR_SUCCESS
+    const LONG restore_status = RestoreBaseline(root_);
+    diagnostics::WriteDiagnosticLog(L"Registry", L"COM.Baseline.Restore", restore_status == ERROR_SUCCESS ? L"SUCCESS" : L"FAIL", dll_path + L" error=" + std::to_wstring(restore_status));
+    diagnostics::WriteDiagnosticLog(L"COM", L"Unregister.Complete", restore_status == ERROR_SUCCESS ? L"SUCCESS" : L"FAIL", dll_path);
+    return restore_status == ERROR_SUCCESS
         ? ApoRegistrationResult::Success : ApoRegistrationResult::RegistryFailure;
 }
 
