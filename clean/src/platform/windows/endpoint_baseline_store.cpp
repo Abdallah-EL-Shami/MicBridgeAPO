@@ -51,6 +51,17 @@ bool FileFor(const std::wstring& endpoint,std::wstring* path,const std::wstring&
  // The endpoint instance component and the container GUID together identify
  // the capture endpoint. The GUID alone is shared by multiple endpoints.
  for(size_t i=7;i<15;++i) if(!IsHexDigit(endpoint[i])) return false;
+ // Keep baseline identity validation identical to the FxProperties resolver:
+ // reject non-canonical GUID punctuation before deriving a state-file path.
+ for(size_t i=18;i<endpoint.size();++i) {
+  if(i==26||i==31||i==36||i==41) {
+   if(endpoint[i]!=L'-') return false;
+  } else if(i==54) {
+   if(endpoint[i]!=L'}') return false;
+  } else if(!IsHexDigit(endpoint[i])) {
+   return false;
+  }
+ }
  GUID id{};if(FAILED(CLSIDFromString(endpoint.substr(17).c_str(),&id)))return false;
  wchar_t guid[40]{};if(!StringFromGUID2(id,guid,40))return false;
  const std::wstring instance=endpoint.substr(7,8);
