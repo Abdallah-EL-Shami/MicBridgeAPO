@@ -11,6 +11,8 @@ constexpr wchar_t kApoInterface[] = L"{FD7F2B29-24D0-4B5C-B177-592C39F9CA10}";
 constexpr wchar_t kClsidPath[] = L"SOFTWARE\\Classes\\CLSID\\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}";
 constexpr wchar_t kInprocPath[] = L"SOFTWARE\\Classes\\CLSID\\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}\\InprocServer32";
 constexpr wchar_t kApoPath[] = L"SOFTWARE\\Classes\\AudioEngine\\AudioProcessingObjects\\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}";
+constexpr wchar_t kBaselinePath[] = L"SOFTWARE\\MicBridgeAPO\\RegistrationBaseline\\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}";
+constexpr DWORD kBaselineVersion = 1;
 
 bool FullPath(const std::wstring& input, std::wstring* output) {
     if (!output || input.empty()) return false;
@@ -43,7 +45,7 @@ LONG ReadDefaultString(HKEY root, const wchar_t* path, std::wstring* value, bool
     if (status != ERROR_SUCCESS || type != REG_SZ || bytes < sizeof(wchar_t) || bytes > 65536) {
         RegCloseKey(key); return ERROR_INVALID_DATA;
     }
-    std::vector<wchar_t> buffer(bytes / sizeof(wchar_t) + 1, L'\\0');
+    std::vector<wchar_t> buffer(bytes / sizeof(wchar_t) + 1, L'\0');
     status = RegQueryValueExW(key, nullptr, nullptr, &type,
         reinterpret_cast<BYTE*>(buffer.data()), &bytes);
     RegCloseKey(key);
@@ -75,6 +77,136 @@ LONG SetDword(HKEY root, const wchar_t* path, const wchar_t* name, DWORD value) 
     RegCloseKey(key);
     return status;
 }
+
+LONG ReadDword(HKEY root, HKEY key, const wchar_t* name, DWORD* value) {
+    if (!value) return ERROR_INVALID_PARAMETER;
+    DWORD type = 0, bytes = sizeof(*value);
+    LONG status = RegQueryValueExW(key, name, nullptr, &type,
+        reinterpret_cast<BYTE*>(value), &bytes);
+    return status == ERROR_SUCCESS && type == REG_DWORD && bytes == sizeof(*value)
+        ? ERROR_SUCCESS : ERROR_INVALID_DATA;
+}
+
+LONG DeleteTree(HKEY root, const wchar_t* path) {
+    std::wstring full(path);
+    const size_t slash = full.find_last_of(L'\\');
+    if (slash == std::wstring::npos) return ERROR_INVALID_PARAMETER;
+    HKEY parent = nullptr;
+    LONG status = RegOpenKeyExW(root, full.substr(0, slash).c_str(), 0, KEY_ALL_ACCESS, &parent);
+    if (status == ERROR_FILE_NOT_FOUND || status == ERROR_PATH_NOT_FOUND) return ERROR_SUCCESS;
+    if (status != ERROR_SUCCESS) return status;
+    const wchar_t* leaf = full.c_str() + slash + 1;
+    status = RegDeleteTreeW(parent, leaf);
+    if (status == ERROR_SUCCESS || status == ERROR_FILE_NOT_FOUND || status == ERROR_PATH_NOT_FOUND)
+        status = RegDeleteKeyW(parent, leaf);
+    RegCloseKey(parent);
+    return status == ERROR_FILE_NOT_FOUND || status == ERROR_PATH_NOT_FOUND ? ERROR_SUCCESS : status;
+}
+
+LONG CopyKey(HKEY root, const wchar_t* sourcePath, const wchar_t* destinationPath) {
+    HKEY source = nullptr, destination = nullptr;
+    LONG status = RegOpenKeyExW(root, sourcePath, 0, KEY_READ, &source);
+    if (status != ERROR_SUCCESS) return status;
+    DWORD disposition = 0;
+    status = RegCreateKeyExW(root, destinationPath, 0, nullptr, 0, KEY_ALL_ACCESS,
+        nullptr, &destination, &disposition);
+    if (status == ERROR_SUCCESS) status = RegCopyTreeW(source, nullptr, destination);
+    if (destination) RegCloseKey(destination);
+    RegCloseKey(source);
+    return status;
+}
+
+LONG SaveBaseline(HKEY root) {
+    HKEY existing = nullptr;
+    LONG status = RegOpenKeyExW(root, kBaselinePath, 0, KEY_QUERY_VALUE, &existing);
+    if (status == ERROR_SUCCESS) {
+        DWORD version = 0;
+        status = ReadDword(root, existing, L"Version", &version);
+        RegCloseKey(existing);
+        // An existing but incomplete baseline is never overwritten: doing so
+        // could destroy the only copy of the pre-install Registry state.
+        return status == ERROR_SUCCESS && version == kBaselineVersion
+            ? ERROR_SUCCESS : ERROR_INVALID_DATA;
+    }
+    if (status != ERROR_FILE_NOT_FOUND && status != ERROR_PATH_NOT_FOUND) return status;
+
+    HKEY baseline = nullptr;
+    DWORD disposition = 0;
+    status = RegCreateKeyExW(root, kBaselinePath, 0, nullptr, 0, KEY_ALL_ACCESS,
+        nullptr, &baseline, &disposition);
+    if (status != ERROR_SUCCESS) return status;
+    if (disposition != REG_CREATED_NEW_KEY) { RegCloseKey(baseline); return ERROR_ALREADY_EXISTS; }
+
+    const wchar_t* targets[] = { kClsidPath, kApoPath };
+    const wchar_t* names[] = { L"Clsid", L"Apo" };
+    bool ok = true;
+    for (size_t i = 0; i < 2 && ok; ++i) {
+        HKEY source = nullptr;
+        LONG openStatus = RegOpenKeyExW(root, targets[i], 0, KEY_READ, &source);
+        const bool existed = openStatus == ERROR_SUCCESS;
+        if (openStatus != ERROR_SUCCESS && openStatus != ERROR_FILE_NOT_FOUND &&
+            openStatus != ERROR_PATH_NOT_FOUND) { ok = false; break; }
+        DWORD flag = existed ? 1u : 0u;
+        ok = RegSetValueExW(baseline, i == 0 ? L"ClsidExisted" : L"ApoExisted", 0,
+            REG_DWORD, reinterpret_cast<const BYTE*>(&flag), sizeof(flag)) == ERROR_SUCCESS;
+        if (existed) {
+            HKEY copy = nullptr;
+            DWORD copyDisposition = 0;
+            LONG createStatus = RegCreateKeyExW(baseline, names[i], 0, nullptr, 0,
+                KEY_ALL_ACCESS, nullptr, &copy, &copyDisposition);
+            if (createStatus == ERROR_SUCCESS)
+                createStatus = RegCopyTreeW(source, nullptr, copy);
+            if (copy) RegCloseKey(copy);
+            if (createStatus != ERROR_SUCCESS) ok = false;
+            RegCloseKey(source);
+        }
+    }
+    // Version is the commit marker and is written only after both snapshots.
+    if (ok) {
+        DWORD version = kBaselineVersion;
+        ok = RegSetValueExW(baseline, L"Version", 0, REG_DWORD,
+            reinterpret_cast<const BYTE*>(&version), sizeof(version)) == ERROR_SUCCESS;
+    }
+    RegCloseKey(baseline);
+    if (!ok) {
+        DeleteTree(root, kBaselinePath);
+        return ERROR_WRITE_FAULT;
+    }
+    return ERROR_SUCCESS;
+}
+
+LONG RestoreOne(HKEY root, HKEY baseline, const wchar_t* targetPath,
+                const wchar_t* baselineChild, const wchar_t* existedName) {
+    DWORD existed = 0;
+    LONG status = ReadDword(root, baseline, existedName, &existed);
+    if (status != ERROR_SUCCESS || existed > 1) return ERROR_INVALID_DATA;
+    status = DeleteTree(root, targetPath);
+    if (status != ERROR_SUCCESS || !existed) return status;
+    HKEY source = nullptr, destination = nullptr;
+    status = RegOpenKeyExW(baseline, baselineChild, 0, KEY_READ, &source);
+    if (status != ERROR_SUCCESS) return status;
+    DWORD disposition = 0;
+    status = RegCreateKeyExW(root, targetPath, 0, nullptr, 0, KEY_ALL_ACCESS,
+        nullptr, &destination, &disposition);
+    if (status == ERROR_SUCCESS) status = RegCopyTreeW(source, nullptr, destination);
+    if (destination) RegCloseKey(destination);
+    RegCloseKey(source);
+    return status;
+}
+
+LONG RestoreBaseline(HKEY root) {
+    HKEY baseline = nullptr;
+    LONG status = RegOpenKeyExW(root, kBaselinePath, 0, KEY_READ, &baseline);
+    if (status != ERROR_SUCCESS) return status;
+    DWORD version = 0;
+    status = ReadDword(root, baseline, L"Version", &version);
+    if (status == ERROR_SUCCESS && version == kBaselineVersion)
+        status = RestoreOne(root, baseline, kClsidPath, L"Clsid", L"ClsidExisted");
+    if (status == ERROR_SUCCESS)
+        status = RestoreOne(root, baseline, kApoPath, L"Apo", L"ApoExisted");
+    RegCloseKey(baseline);
+    return status;
+}
 } // namespace
 
 WindowsApoRegistration::WindowsApoRegistration(HKEY root) noexcept : root_(root) {}
@@ -95,27 +227,41 @@ ApoRegistrationResult WindowsApoRegistration::Register(const std::wstring& dll_p
             return ApoRegistrationResult::Conflict;
     }
 
-    if (SetString(root_, kClsidPath, nullptr, L"MicBridge APO") != ERROR_SUCCESS ||
-        SetString(root_, kInprocPath, nullptr, full) != ERROR_SUCCESS ||
-        SetString(root_, kInprocPath, L"ThreadingModel", L"Both") != ERROR_SUCCESS ||
-        SetString(root_, kApoPath, L"FriendlyName", L"MicBridge APO") != ERROR_SUCCESS ||
-        SetString(root_, kApoPath, L"Copyright", L"MicBridge APO") != ERROR_SUCCESS ||
-        SetDword(root_, kApoPath, L"MajorVersion", 1) != ERROR_SUCCESS ||
-        SetDword(root_, kApoPath, L"MinorVersion", 0) != ERROR_SUCCESS ||
-        SetDword(root_, kApoPath, L"MinInputConnections", 1) != ERROR_SUCCESS ||
-        SetDword(root_, kApoPath, L"MaxInputConnections", 1) != ERROR_SUCCESS ||
-        SetDword(root_, kApoPath, L"MinOutputConnections", 1) != ERROR_SUCCESS ||
-        SetDword(root_, kApoPath, L"MaxOutputConnections", 1) != ERROR_SUCCESS ||
-        SetDword(root_, kApoPath, L"NumAPOInterfaces", 1) != ERROR_SUCCESS ||
-        SetDword(root_, kApoPath, L"Flags", 15) != ERROR_SUCCESS ||
-        SetDword(root_, kApoPath, L"MaxInstances", MAXDWORD) != ERROR_SUCCESS ||
-        SetString(root_, kApoPath, L"APOInterface0", kApoInterface) != ERROR_SUCCESS)
+    if (SaveBaseline(root_) != ERROR_SUCCESS)
         return ApoRegistrationResult::RegistryFailure;
+
+    const bool written =
+        SetString(root_, kClsidPath, nullptr, L"MicBridge APO") == ERROR_SUCCESS &&
+        SetString(root_, kInprocPath, nullptr, full) == ERROR_SUCCESS &&
+        SetString(root_, kInprocPath, L"ThreadingModel", L"Both") == ERROR_SUCCESS &&
+        SetString(root_, kApoPath, L"FriendlyName", L"MicBridge APO") == ERROR_SUCCESS &&
+        SetString(root_, kApoPath, L"Copyright", L"MicBridge APO") == ERROR_SUCCESS &&
+        SetDword(root_, kApoPath, L"MajorVersion", 1) == ERROR_SUCCESS &&
+        SetDword(root_, kApoPath, L"MinorVersion", 0) == ERROR_SUCCESS &&
+        SetDword(root_, kApoPath, L"MinInputConnections", 1) == ERROR_SUCCESS &&
+        SetDword(root_, kApoPath, L"MaxInputConnections", 1) == ERROR_SUCCESS &&
+        SetDword(root_, kApoPath, L"MinOutputConnections", 1) == ERROR_SUCCESS &&
+        SetDword(root_, kApoPath, L"MaxOutputConnections", 1) == ERROR_SUCCESS &&
+        SetDword(root_, kApoPath, L"NumAPOInterfaces", 1) == ERROR_SUCCESS &&
+        SetDword(root_, kApoPath, L"Flags", 15) == ERROR_SUCCESS &&
+        SetDword(root_, kApoPath, L"MaxInstances", MAXDWORD) == ERROR_SUCCESS &&
+        SetString(root_, kApoPath, L"APOInterface0", kApoInterface) == ERROR_SUCCESS;
+
+    if (!written) {
+        // A failed write must not leave a half-registered APO. Surface a
+        // rollback failure as RegistryFailure as well; the saved baseline is
+        // retained so a later recovery attempt can restore it.
+        RestoreBaseline(root_);
+        return ApoRegistrationResult::RegistryFailure;
+    }
 
     bool verified = false;
     const auto result = IsRegisteredFor(full, &verified);
-    return result == ApoRegistrationResult::Success && verified
-        ? ApoRegistrationResult::Success : ApoRegistrationResult::RegistryFailure;
+    if (result != ApoRegistrationResult::Success || !verified) {
+        RestoreBaseline(root_);
+        return ApoRegistrationResult::RegistryFailure;
+    }
+    return ApoRegistrationResult::Success;
 }
 
 ApoRegistrationResult WindowsApoRegistration::IsRegisteredFor(
@@ -147,11 +293,11 @@ ApoRegistrationResult WindowsApoRegistration::UnregisterIfMatches(
     std::wstring existingFull;
     if (!FullPath(existing, &existingFull) || !EqualPath(existingFull, full))
         return ApoRegistrationResult::Conflict;
-    LONG status = RegDeleteTreeW(root_, kApoPath);
-    if (status != ERROR_SUCCESS && status != ERROR_FILE_NOT_FOUND && status != ERROR_PATH_NOT_FOUND)
-        return ApoRegistrationResult::RegistryFailure;
-    status = RegDeleteTreeW(root_, kClsidPath);
-    return status == ERROR_SUCCESS || status == ERROR_FILE_NOT_FOUND || status == ERROR_PATH_NOT_FOUND
+
+    // Never delete the COM/APO trees. Restore exactly what was present before
+    // the first MicBridge registration; without a committed baseline, fail
+    // closed rather than erase unknown Registry data.
+    return RestoreBaseline(root_) == ERROR_SUCCESS
         ? ApoRegistrationResult::Success : ApoRegistrationResult::RegistryFailure;
 }
 
