@@ -1811,12 +1811,12 @@ function Update-ApplyButtonState {
             RegistryDeviceId=$binding.RegistryDeviceId
             Detail=$binding.Detail
         }
-        $apply.Text = '✓  APO مطبق على هذا الميكروفون'
-        $apply.BackColor = [Drawing.Color]::FromArgb(24,116,86)
-        $apply.ForeColor = [Drawing.Color]::FromArgb(235,255,246)
+        $apply.Text = '↶  إزالة APO من هذا الميكروفون'
+        $apply.BackColor = [Drawing.Color]::FromArgb(139,67,61)
+        $apply.ForeColor = [Drawing.Color]::FromArgb(255,239,235)
         $apply.Visible = $true
-        $apply.Enabled = $false
-        Write-UiLog -Stage 'ApplyButton.State' -Outcome 'ALREADY_APPLIED' -Detail ('endpointId="{0}" registryDeviceId="{1}"' -f ($endpointId -replace '"','\\"'),$binding.RegistryDeviceId)
+        $apply.Enabled = $true
+        Write-UiLog -Stage 'ApplyButton.State' -Outcome 'READY_TO_DETACH' -Detail ('endpointId="{0}" registryDeviceId="{1}"' -f ($endpointId -replace '"','\\"'),$binding.RegistryDeviceId)
         return
     }
 
@@ -1856,7 +1856,7 @@ $apply.Add_Click({
         return
     }
 
-    Write-UiLog -Stage 'Apply.Operation' -Outcome 'START' -Detail ('operationId="{0}" endpointId="{1}"' -f $applyOperationId,$requestedId)
+    Write-UiLog -Stage ($operationTitle + '.Operation') -Outcome 'START' -Detail ('operationId="{0}" endpointId="{1}" command="{2}"' -f $applyOperationId,$requestedId,$operation)
     try {
         # Re-enumerate immediately before the operation; cached inventory is not trusted.
         $applyDevices = @([MicBridge.DeviceDiscovery]::GetCaptureEndpoints(0xF))
@@ -1891,13 +1891,38 @@ $apply.Add_Click({
             throw "ملف عمليات MicBridgeClean.exe غير موجود: $cleanBackend"
         }
 
-        $confirmation = [Windows.Forms.MessageBox]::Show(
+        $existingBinding = Test-AppliedEndpointBinding -EndpointId $requestedId
+        $operation = 'attach'
+        $operationTitle = 'تطبيق المعالجة'
+        if ($existingBinding.Success) {
+            $operation = 'detach'
+            $operationTitle = 'إزالة المعالجة'
+        } else {
+            $presence = Get-MBEndpointMicBridgePresence -EndpointId $requestedId
+            if ($presence.State -ne 'Absent') {
+                Write-UiLog -Stage 'Detach.Preflight' -Outcome 'BLOCKED' -Detail ('operationId="{0}" endpointId="{1}" presence={2} detail="{3}"' -f $applyOperationId,$requestedId,$presence.State,($presence.Detail -replace '[\r\n\t]+',' ' -replace '"','\\"'))
+                Show-TransientNotice ('حالة APO غير مؤكدة؛ لم يتم إجراء أي تغيير. ' + $presence.Detail)
+                Update-ApplyButtonState
+                return
+            }
+        }
+
+        $confirmationMessage = if ($operation -eq 'detach') {
+            ("سيتم إزالة MicBridge APO من الميكروفون المحدد واستعادة قيم FX المحفوظة لهذا الجهاز:" + [Environment]::NewLine +
+             [string]$script:lastVerificationResult.Name + [Environment]::NewLine + [Environment]::NewLine +
+             "Endpoint ID:" + [Environment]::NewLine + $requestedId +
+             [Environment]::NewLine + [Environment]::NewLine +
+             "سيظل تسجيل APO العام موجوداً للأجهزة الأخرى. هل تريد المتابعة؟")
+        } else {
             ("سيتم تطبيق MicBridge APO على الميكروفون المحدد:" + [Environment]::NewLine +
              [string]$script:lastVerificationResult.Name + [Environment]::NewLine + [Environment]::NewLine +
              "Endpoint ID:" + [Environment]::NewLine + $requestedId +
              [Environment]::NewLine + [Environment]::NewLine +
-             "هل تريد المتابعة؟"),
-            'تطبيق المعالجة',
+             "هل تريد المتابعة؟")
+        }
+        $confirmation = [Windows.Forms.MessageBox]::Show(
+            $confirmationMessage,
+            $operationTitle,
             [Windows.Forms.MessageBoxButtons]::YesNo,
             [Windows.Forms.MessageBoxIcon]::Question)
         if ($confirmation -ne [Windows.Forms.DialogResult]::Yes) {
@@ -1913,31 +1938,41 @@ $apply.Add_Click({
         $notice.Text = 'جارٍ تطبيق المعالجة على الميكروفون المحدد…'
         $progress.Visible = $true
 
-        Write-UiLog -Stage 'Apply.CleanBackend' -Outcome 'ENTER' -Detail ('operationId="{0}" endpointId="{1}" backend="{2}"' -f $applyOperationId,$requestedId,$cleanBackend)
-        $argumentList = 'attach --endpoint-id "{0}"' -f $requestedId
+        Write-UiLog -Stage ($operationTitle + '.CleanBackend') -Outcome 'ENTER' -Detail ('operationId="{0}" endpointId="{1}" backend="{2}" command="{3}"' -f $applyOperationId,$requestedId,$cleanBackend,$operation)
+        $argumentList = '{0} --endpoint-id "{1}"' -f $operation,$requestedId
         $process = Start-Process -FilePath $cleanBackend -Verb RunAs -ArgumentList $argumentList -Wait -PassThru -ErrorAction Stop
         if ($process.ExitCode -ne 0) {
-            Write-UiLog -Stage 'Apply.CleanBackend' -Outcome 'FAIL' -Detail ('operationId="{0}" endpointId="{1}" exitCode={2}' -f $applyOperationId,$requestedId,$process.ExitCode)
+            Write-UiLog -Stage ($operationTitle + '.CleanBackend') -Outcome 'FAIL' -Detail ('operationId="{0}" endpointId="{1}" command="{2}" exitCode={3}' -f $applyOperationId,$requestedId,$operation,$process.ExitCode)
             throw "فشلت عملية الربط الجديدة برمز خروج $($process.ExitCode)."
         }
 
-        $bindingCheck = Test-AppliedEndpointBinding -EndpointId $requestedId
-        if (-not $bindingCheck.Success) {
-            Write-UiLog -Stage 'Apply.PostAttachVerification' -Outcome 'FAIL' -Detail ('operationId="{0}" endpointId="{1}" detail="{2}"' -f $applyOperationId,$requestedId,($bindingCheck.Detail -replace '"','\"'))
-            throw ('انتهت عملية الربط، لكن قراءة حالة الربط لم تؤكد نجاحها: ' + $bindingCheck.Detail)
-        }
-
-        $script:lastApplyResult = [pscustomobject]@{
-            Status='Applied'
-            EndpointId=$requestedId
-            RegistryDeviceId=$bindingCheck.RegistryDeviceId
-            Detail=$bindingCheck.Detail
+        if ($operation -eq 'attach') {
+            $bindingCheck = Test-AppliedEndpointBinding -EndpointId $requestedId
+            if (-not $bindingCheck.Success) {
+                Write-UiLog -Stage 'Apply.PostAttachVerification' -Outcome 'FAIL' -Detail ('operationId="{0}" endpointId="{1}" detail="{2}"' -f $applyOperationId,$requestedId,($bindingCheck.Detail -replace '"','\\"'))
+                throw ('انتهت عملية الربط، لكن قراءة حالة الربط لم تؤكد نجاحها: ' + $bindingCheck.Detail)
+            }
+            $script:lastApplyResult = [pscustomobject]@{
+                Status='Applied'
+                EndpointId=$requestedId
+                RegistryDeviceId=$bindingCheck.RegistryDeviceId
+                Detail=$bindingCheck.Detail
+            }
+            Write-UiLog -Stage 'Apply.PostAttachVerification' -Outcome 'VERIFIED' -Detail ('operationId="{0}" endpointId="{1}" registryDeviceId="{2}" detail="{3}"' -f $applyOperationId,$requestedId,$bindingCheck.RegistryDeviceId,($bindingCheck.Detail -replace '"','\\"'))
+            Show-TransientNotice 'تم التحقق من ربط APO بالميكروفون المحدد. راقب تبويب الحالة للتأكد من عمل مسار الصوت.'
+        } else {
+            $detachPresence = Get-MBEndpointMicBridgePresence -EndpointId $requestedId
+            if ($detachPresence.State -ne 'Absent') {
+                Write-UiLog -Stage 'Detach.PostVerification' -Outcome 'FAIL' -Detail ('operationId="{0}" endpointId="{1}" presence={2} detail="{3}"' -f $applyOperationId,$requestedId,$detachPresence.State,($detachPresence.Detail -replace '"','\\"'))
+                throw ('انتهى أمر الإزالة، لكن لم يمكن تأكيد اختفاء ربط MicBridge: ' + $detachPresence.Detail)
+            }
+            $script:lastApplyResult = $null
+            Write-UiLog -Stage 'Detach.PostVerification' -Outcome 'VERIFIED' -Detail ('operationId="{0}" endpointId="{1}" detail="{2}"' -f $applyOperationId,$requestedId,($detachPresence.Detail -replace '"','\\"'))
+            Show-TransientNotice 'تمت إزالة APO من هذا الميكروفون واستعادة قيم FX الأصلية. يظل تسجيل COM العام محفوظاً.'
         }
         Update-ApplyButtonState
         Update-VerificationCard
-        Write-UiLog -Stage 'Apply.PostAttachVerification' -Outcome 'VERIFIED' -Detail ('operationId="{0}" endpointId="{1}" registryDeviceId="{2}" detail="{3}"' -f $applyOperationId,$requestedId,$bindingCheck.RegistryDeviceId,($bindingCheck.Detail -replace '"','\"'))
         Update-StatusWindow
-        Show-TransientNotice 'تم التحقق من ربط APO بالميكروفون المحدد. راقب تبويب الحالة للتأكد من عمل مسار الصوت.'
     } catch {
         Write-UiLog -Stage 'Apply.Exception' -Outcome 'FAIL' -Detail ('operationId="{0}" endpointId="{1}" HRESULT=0x{2:X8} message="{3}"' -f $applyOperationId,$requestedId,$_.Exception.HResult,($_.Exception.Message -replace '"','\"'))
         Show-TransientNotice ('تعذر تطبيق المعالجة: ' + $_.Exception.Message)
