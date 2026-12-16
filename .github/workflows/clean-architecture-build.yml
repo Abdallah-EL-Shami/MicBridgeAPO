@@ -36,6 +36,13 @@ jobs:
         shell: powershell
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File clean/tests/Test-CleanEndpointDetachJournalFallback.ps1
+      - name: Run APO detach real process-crash recovery test
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File clean/tests/Test-CleanEndpointDetachCrashRecovery.ps1
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File clean/tests/Test-CleanEndpointDetachJournalFallback.ps1
       - name: Run integrated APO detach executor and Registry transaction test
         shell: powershell
         run: |
