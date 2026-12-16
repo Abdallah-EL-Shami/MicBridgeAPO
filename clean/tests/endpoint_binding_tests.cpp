@@ -253,7 +253,9 @@ void TestDetachLeavesLegacyEndpointEffectUntouchedWithoutCompositeProperty() {
     CHECK(registry.values.find(kCompositeFxValue) != registry.values.end());
     CHECK(manager.Detach(L"{DEVICE-LEGACY}") == BindingResult::Success);
     CHECK(registry.values[kFxEndpointEffectValue].string_value == L"{LEGACY-APO}");
-    CHECK(registry.values.find(kCompositeFxValue) == registry.values.end());
+    CHECK(registry.values.find(kCompositeFxValue) != registry.values.end());
+    CHECK(registry.values[kCompositeFxValue].multi_string_value.size() == 1);
+    CHECK(registry.values[kCompositeFxValue].multi_string_value[0] == L"{LEGACY-APO}");
 }
 
 void TestDetachPreservesLegacyThirdPartyApoInCompositeChain() {
