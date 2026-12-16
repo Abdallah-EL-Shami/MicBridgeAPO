@@ -1829,31 +1829,28 @@ function Update-ApplyButtonState {
         return
     }
 
-    $presence = Get-MBEndpointMicBridgePresence -EndpointId $endpointId
-    if ($presence.State -eq 'Absent') {
+    if ($binding.Status -eq 'NotApplied') {
         if ($null -ne $script:lastApplyResult -and
             [string]::Equals([string]$script:lastApplyResult.EndpointId,$endpointId,[StringComparison]::OrdinalIgnoreCase)) {
             $script:lastApplyResult = $null
         }
         $apply.Visible = $true
         $apply.Enabled = $true
-        Write-UiLog -Stage 'ApplyButton.State' -Outcome 'READY_TO_APPLY' -Detail ('endpointId="{0}" reason="fresh endpoint check found no MicBridge CLSID"' -f ($endpointId -replace '"','\\"'))
+        Write-UiLog -Stage 'ApplyButton.State' -Outcome 'READY_TO_APPLY' -Detail ('endpointId="{0}" reason="read-only backend confirmed no endpoint APO binding"' -f ($endpointId -replace '"','\\"'))
         return
     }
 
-    # A failed fresh read-back invalidates any cached "Applied" claim for this endpoint.
+    # Inconsistent/unreadable state is never overridden by a direct Registry fallback.
     if ($null -ne $script:lastApplyResult -and
         [string]::Equals([string]$script:lastApplyResult.EndpointId,$endpointId,[StringComparison]::OrdinalIgnoreCase)) {
         $script:lastApplyResult = $null
     }
-
-    # Present-but-inconsistent or unreadable state must not invite a second install.
     $apply.Text = 'حالة APO غير مؤكدة — تم إيقاف التطبيق'
     $apply.BackColor = [Drawing.Color]::FromArgb(91,65,34)
     $apply.ForeColor = [Drawing.Color]::FromArgb(255,220,170)
     $apply.Visible = $true
     $apply.Enabled = $false
-    Write-UiLog -Stage 'ApplyButton.State' -Outcome 'BLOCKED_UNCERTAIN' -Detail ('endpointId="{0}" presence={1} bindingDetail="{2}" presenceDetail="{3}"' -f ($endpointId -replace '"','\\"'),$presence.State,($binding.Detail -replace '"','\\"'),($presence.Detail -replace '"','\\"'))
+    Write-UiLog -Stage 'ApplyButton.State' -Outcome 'BLOCKED_UNCERTAIN' -Detail ('endpointId="{0}" status={1} bindingDetail="{2}"' -f ($endpointId -replace '"','\\"'),$binding.Status,($binding.Detail -replace '"','\\"'))
 }
 
 $apply.Add_Click({
@@ -1907,14 +1904,14 @@ $apply.Add_Click({
         if ($existingBinding.Success) {
             $operation = 'detach'
             $operationTitle = 'إزالة المعالجة'
+        } elseif ($existingBinding.Status -eq 'NotApplied') {
+            $operation = 'attach'
+            $operationTitle = 'تطبيق المعالجة'
         } else {
-            $presence = Get-MBEndpointMicBridgePresence -EndpointId $requestedId
-            if ($presence.State -ne 'Absent') {
-                Write-UiLog -Stage 'Detach.Preflight' -Outcome 'BLOCKED' -Detail ('operationId="{0}" endpointId="{1}" presence={2} detail="{3}"' -f $applyOperationId,$requestedId,$presence.State,($presence.Detail -replace '[\r\n\t]+',' ' -replace '"','\\"'))
-                Show-TransientNotice ('حالة APO غير مؤكدة؛ لم يتم إجراء أي تغيير. ' + $presence.Detail)
-                Update-ApplyButtonState
-                return
-            }
+            Write-UiLog -Stage 'Apply.Preflight.Verification' -Outcome 'BLOCKED' -Detail ('operationId="{0}" endpointId="{1}" status={2} detail="{3}"' -f $applyOperationId,$requestedId,$existingBinding.Status,($existingBinding.Detail -replace '[\r\n\t]+',' ' -replace '"','\\"'))
+            Show-TransientNotice ('حالة APO غير مؤكدة؛ لم يتم إجراء أي تغيير. ' + $existingBinding.Detail)
+            Update-ApplyButtonState
+            return
         }
 
         # Detach removes only this endpoint binding; shared COM registration remains registered.
