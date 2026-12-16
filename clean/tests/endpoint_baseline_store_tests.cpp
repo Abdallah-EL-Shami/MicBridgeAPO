@@ -119,6 +119,7 @@ int wmain() {
     }
 
     DeleteFileW((directory + L"\\00000001_{11111111-2222-3333-4444-555555555555}.mbbase").c_str());
+    DeleteFileW((directory + L"\\ABCDEF01_{11111111-2222-3333-4444-555555555555}.mbbase").c_str());
     RemoveDirectoryW(directory.c_str());
     if (!ok) return 1;
     std::cout << "PASS: per-endpoint baseline persistence, exact value/type round-trip, non-overwrite, endpoint isolation and identity validation.\n";
