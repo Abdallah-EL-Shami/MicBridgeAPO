@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Stop'
 # UI/discovery diagnostics are deliberately outside the audio real-time callback.
 # Preserve the existing UI diagnostic events under the shared ProgramData state tree;
 # TEMP remains an explicit fallback.
-$script:uiLogPrimaryPath = Join-Path (Join-Path $env:ProgramData 'MicBridgeAPO') 'MicBridge-UI.log'
+$script:uiLogPrimaryPath = Join-Path (Join-Path $env:ProgramData 'MicBridgeAPO\Logs') 'MicBridge-UI.log'
 $script:uiLogFallbackPath = Join-Path $env:TEMP 'MicBridgeAPO-MicBridge-UI.log'
 $script:uiLogPath = $null
 function Test-UiLogPath {
@@ -1880,6 +1880,8 @@ $apply.Add_Click({
     })
     if ($applyMatches.Count -ne 1 -or [uint32]$applyMatches[0].State -ne 1) {
         $reason = if ($applyMatches.Count -ne 1) { 'endpoint missing or ambiguous' } else { 'endpoint is no longer active' }
+        Write-UiLog -Stage 'Apply.Preflight.EndpointResolution' -Outcome 'BLOCKED' -Detail ('operationId="{0}" endpointId="{1}" matches={2}' -f $applyOperationId,$requestedId,$applyMatches.Count)
+        Write-UiLog -Stage 'Apply.Preflight.EndpointState' -Outcome 'BLOCKED' -Detail ('operationId="{0}" endpointId="{1}" reason="{2}"' -f $applyOperationId,$requestedId,$reason)
         Write-UiLog -Stage 'Apply.Preflight.Endpoint' -Outcome 'BLOCKED' -Detail ('operationId="{0}" endpointId="{1}" reason="{2}" matches={3}' -f $applyOperationId,$requestedId,$reason,$applyMatches.Count)
         $script:lastVerificationResult = $null
         Update-ApplyButtonState
@@ -1909,12 +1911,18 @@ $apply.Add_Click({
             $operationTitle = 'تطبيق المعالجة'
         } else {
             Write-UiLog -Stage 'Apply.Preflight.Verification' -Outcome 'BLOCKED' -Detail ('operationId="{0}" endpointId="{1}" status={2} detail="{3}"' -f $applyOperationId,$requestedId,$existingBinding.Status,($existingBinding.Detail -replace '[\r\n\t]+',' ' -replace '"','\\"'))
+            Write-UiLog -Stage 'Detach.Refusal' -Outcome 'BLOCKED' -Detail ('operationId="{0}" endpointId="{1}" status={2} detail="{3}"' -f $applyOperationId,$requestedId,$existingBinding.Status,($existingBinding.Detail -replace '[\r\n\t]+',' ' -replace '"','\\"'))
             Show-TransientNotice ('حالة APO غير مؤكدة؛ لم يتم إجراء أي تغيير. ' + $existingBinding.Detail)
             Update-ApplyButtonState
             return
         }
 
         # Detach removes only this endpoint binding; shared COM registration remains registered.
+        if ($operation -eq 'detach') {
+            Write-UiLog -Stage 'Detach.Request' -Outcome 'RECEIVED' -Detail ('operationId="{0}" endpointId="{1}" phase="presence-preflight"' -f $applyOperationId,$requestedId)
+            Write-UiLog -Stage 'Detach.Request' -Outcome 'ENTER' -Detail ('operationId="{0}" endpointId="{1}" presence={2} detail="{3}"' -f $applyOperationId,$requestedId,$existingBinding.Status,($existingBinding.Detail -replace '"','\\"'))
+        }
+        Write-UiLog -Stage 'Apply.Preflight' -Outcome 'ENTER' -Detail ('operationId="{0}" endpointId="{1}" command="{2}"' -f $applyOperationId,$requestedId,$operation)
         $operationStage = if ($operation -eq 'detach') { 'Detach.Operation' } else { 'Apply.Operation' }
         Write-UiLog -Stage $operationStage -Outcome 'START' -Detail ('operationId="{0}" endpointId="{1}" command="{2}"' -f $applyOperationId,$requestedId,$operation)
         $confirmationMessage = if ($operation -eq 'detach') {
