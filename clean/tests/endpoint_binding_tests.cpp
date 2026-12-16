@@ -256,6 +256,28 @@ void TestDetachLeavesLegacyEndpointEffectUntouchedWithoutCompositeProperty() {
     CHECK(registry.values.find(kCompositeFxValue) == registry.values.end());
 }
 
+void TestDetachPreservesLegacyThirdPartyApoInCompositeChain() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    registry.fx_key_exists = true;
+    registry.values[kFxEndpointEffectValue] = StringValue(L"{LEGACY-VENDOR-APO}");
+    FakeEndpointValidator validator;
+    EndpointBindingManager manager(registry, baselines, validator);
+
+    CHECK(manager.Attach(L"{DEVICE-LEGACY-VENDOR-APO}") == BindingResult::Success);
+    const auto attached = registry.values[kCompositeFxValue].multi_string_value;
+    CHECK(attached.size() == 2);
+    CHECK(attached[0] == L"{LEGACY-VENDOR-APO}");
+    CHECK(attached[1] == kMicBridgeClsid);
+
+    CHECK(manager.Detach(L"{DEVICE-LEGACY-VENDOR-APO}") == BindingResult::Success);
+    CHECK(registry.values[kFxEndpointEffectValue].string_value == L"{LEGACY-VENDOR-APO}");
+    CHECK(registry.values.find(kCompositeFxValue) != registry.values.end());
+    const auto& restored = registry.values[kCompositeFxValue].multi_string_value;
+    CHECK(restored.size() == 1);
+    CHECK(restored[0] == L"{LEGACY-VENDOR-APO}");
+}
+
 void TestDetachPreservesMicBridgeThatWasAlreadyInOriginalVendorChain() {
     FakeRegistry registry;
     FakeBaselineStore baselines;
@@ -345,6 +367,7 @@ int main() {
     TestAttachRejectsInactiveEndpointBeforeRegistryWrites();
     TestAttachRevalidatesEndpointImmediatelyBeforeRegistryWrites();
     TestDetachLeavesLegacyEndpointEffectUntouchedWithoutCompositeProperty();
+    TestDetachPreservesLegacyThirdPartyApoInCompositeChain();
     TestDetachPreservesMicBridgeThatWasAlreadyInOriginalVendorChain();
     TestDetachDoesNotOverwriteAssociationChangedByAnotherComponent();
     TestDetachDoesNotRemoveFxKeyContainingUnrelatedValues();
