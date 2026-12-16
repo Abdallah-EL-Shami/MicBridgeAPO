@@ -26,8 +26,10 @@ foreach ($event in $requiredLegacyOperationalEvents) {
     if ($event -notin $legacyEvents) { throw "Legacy reference does not contain expected event: $event" }
     if ($event -notin $cleanEvents) { throw "Operational UI diagnostic event was lost: $event" }
 }
-if (-not $cleanUi.Contains("$operationStage = if ($operation -eq 'detach') { 'Detach.Operation' } else { 'Apply.Operation' }") -or
-    -not $cleanUi.Contains("Write-UiLog -Stage $operationStage -Outcome 'START'")) {
+$expectedOperationStage = '$operationStage = if ($operation -eq ''detach'') { ''Detach.Operation'' } else { ''Apply.Operation'' }'
+$expectedOperationStart = 'Write-UiLog -Stage $operationStage -Outcome ''START'''
+if (-not $cleanUi.Contains($expectedOperationStage) -or
+    -not $cleanUi.Contains($expectedOperationStart)) {
     throw 'Apply.Operation / Detach.Operation lifecycle event mapping is missing.'
 }
 foreach ($retired in @('Apply.LaunchInstaller','Apply.Installer','Apply.PublisherConsent','Status.Bootstrap')) {
