@@ -51,6 +51,10 @@ jobs:
           $errors = $null
           [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'clean/src/device/endpoint_detach_executor.psm1'),[ref]$tokens,[ref]$errors) | Out-Null
           if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_ }; exit 1 }
+      - name: Validate ported legacy APO real-time contract
+        shell: powershell
+        run: |
+          powershell -NoProfile -File clean/tests/Test-CleanApoRealtimeContract.ps1
       - name: Configure clean project
         run: cmake -S clean -B build-clean -A x64 -DMICBRIDGE_BUILD_TESTS=ON
       - name: Build clean project
