@@ -32,7 +32,7 @@ foreach ($retired in @('Apply.LaunchInstaller','Apply.Installer','Apply.Publishe
 foreach ($replacement in @('Apply.CleanBackend','Apply.PostAttachVerification','Detach.CleanBackend','Detach.PostVerification')) {
     if (-not $cleanUi.Contains($replacement)) { throw "New backend lifecycle diagnostic event is missing: $replacement" }
 }
-if ($cleanUi -notmatch "\$script:uiLogPrimaryPath\s*=\s*Join-Path\s+\(Join-Path\s+\$env:ProgramData\s+'MicBridgeAPO'\)\s+'MicBridge-UI[.]log'") {
+if ($cleanUi -notmatch '\$script:uiLogPrimaryPath\s*=\s*Join-Path\s+\(Join-Path\s+\$env:ProgramData\s+''MicBridgeAPO''\)\s+''MicBridge-UI[.]log''') {
     throw 'Legacy UI log file path is not preserved under ProgramData\MicBridgeAPO.'
 }
 
@@ -73,7 +73,7 @@ foreach ($pair in @(
     @{ Text=$main; Markers=@('InitializeDiagnosticLog','Command.Start','Verify.Complete','Command.Complete') }
 )) {
     foreach ($marker in $pair.Markers) {
-        if (-not $pair.Text.Contains($marker)) { throw "Backend lifecycle diagnostic stage missing: $marker" }
+        if (-not ($pair.Text.Contains($marker))) { throw "Backend lifecycle diagnostic stage missing: $marker" }
     }
 }
 Write-Host 'PASS: legacy operational UI event parity, unchanged APO diagnostics, backend attach/detach/verify/COM/Registry/rollback logging, and fallback logger contract.'
