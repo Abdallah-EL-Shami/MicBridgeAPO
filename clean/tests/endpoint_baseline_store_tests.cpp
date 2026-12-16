@@ -1,0 +1,114 @@
+#include "platform/windows/endpoint_baseline_store.h"
+
+#include <windows.h>
+#include <objbase.h>
+
+#include <cstdlib>
+#include <iostream>
+#include <string>
+
+using micbridge::device::EndpointBaseline;
+using micbridge::device::RegistryValue;
+using micbridge::device::RegistryValueKind;
+using micbridge::platform::windows::FileEndpointBaselineStore;
+
+namespace {
+bool Check(bool condition, const char* message) {
+    if (!condition) std::cerr << "FAIL: " << message << "\n";
+    return condition;
+}
+
+std::wstring MakeTempDirectory() {
+    wchar_t temp[MAX_PATH]{};
+    if (!GetTempPathW(MAX_PATH, temp)) return {};
+    GUID id{};
+    if (FAILED(CoCreateGuid(&id))) return {};
+    wchar_t guid[40]{};
+    if (!StringFromGUID2(id, guid, 40)) return {};
+    std::wstring path = std::wstring(temp) + L"MicBridgeBaseline-" + guid;
+    if (!CreateDirectoryW(path.c_str(), nullptr)) return {};
+    return path;
+}
+
+bool Same(const EndpointBaseline& a, const EndpointBaseline& b) {
+    if (a.fx_key_existed != b.fx_key_existed ||
+        a.endpoint_effect.has_value() != b.endpoint_effect.has_value() ||
+        a.association.has_value() != b.association.has_value() ||
+        a.composite_fx.has_value() != b.composite_fx.has_value()) return false;
+    if (a.endpoint_effect &&
+        (a.endpoint_effect->kind != b.endpoint_effect->kind ||
+         a.endpoint_effect->string_value != b.endpoint_effect->string_value)) return false;
+    if (a.association &&
+        (a.association->kind != b.association->kind ||
+         a.association->string_value != b.association->string_value)) return false;
+    if (a.composite_fx &&
+        (a.composite_fx->kind != b.composite_fx->kind ||
+         a.composite_fx->multi_string_value != b.composite_fx->multi_string_value)) return false;
+    return true;
+}
+}
+
+int wmain() {
+    const std::wstring directory = MakeTempDirectory();
+    if (!Check(!directory.empty(), "temporary state directory creation")) return 1;
+
+    const std::wstring endpoint =
+        L"{0.0.1.00000001}.{11111111-2222-3333-4444-555555555555}";
+    const std::wstring missingEndpoint =
+        L"{0.0.1.00000002}.{11111111-2222-3333-4444-555555555555}";
+
+    EndpointBaseline original;
+    original.fx_key_existed = true;
+    RegistryValue effect;
+    effect.kind = RegistryValueKind::String;
+    effect.string_value = L"{AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA}";
+    original.endpoint_effect = effect;
+
+    RegistryValue association;
+    association.kind = RegistryValueKind::String;
+    association.string_value = L"{00000000-0000-0000-0000-000000000000}";
+    original.association = association;
+
+    RegistryValue composite;
+    composite.kind = RegistryValueKind::MultiString;
+    composite.multi_string_value = {
+        L"{11111111-1111-1111-1111-111111111111}",
+        L"{22222222-2222-2222-2222-222222222222}"
+    };
+    original.composite_fx = composite;
+
+    bool ok = true;
+    {
+        FileEndpointBaselineStore store(directory);
+        std::optional<EndpointBaseline> loaded;
+        ok &= Check(store.Load(endpoint, &loaded) && !loaded,
+                    "missing baseline is reported as absent");
+        ok &= Check(store.SaveIfAbsent(endpoint, original),
+                    "first baseline save");
+        ok &= Check(store.Load(endpoint, &loaded) && loaded.has_value(),
+                    "saved baseline loads");
+        if (loaded) ok &= Check(Same(original, *loaded),
+                                "all baseline fields round-trip exactly");
+
+        EndpointBaseline replacement;
+        replacement.fx_key_existed = false;
+        ok &= Check(store.SaveIfAbsent(endpoint, replacement),
+                    "existing baseline save is non-destructive");
+        loaded.reset();
+        ok &= Check(store.Load(endpoint, &loaded) && loaded.has_value(),
+                    "baseline remains loadable after duplicate save");
+        if (loaded) ok &= Check(Same(original, *loaded),
+                                "duplicate save did not overwrite original baseline");
+
+        ok &= Check(store.Load(missingEndpoint, &loaded) && !loaded,
+                    "different endpoint has an independent baseline slot");
+        ok &= Check(!store.SaveIfAbsent(L"not-an-endpoint-id", original),
+                    "malformed endpoint identity is rejected");
+    }
+
+    DeleteFileW((directory + L"\\{11111111-2222-3333-4444-555555555555}.mbbase").c_str());
+    RemoveDirectoryW(directory.c_str());
+    if (!ok) return 1;
+    std::cout << "PASS: per-endpoint baseline persistence, exact value/type round-trip, non-overwrite, endpoint isolation and identity validation.\n";
+    return 0;
+}
