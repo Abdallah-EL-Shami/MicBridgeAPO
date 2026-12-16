@@ -286,17 +286,8 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
         current_composite = std::move(normalized);
     } else {
         current_composite = WithoutMicBridge(current_composite);
-        if (saved->endpoint_effect &&
-            !EqualOrdinalIgnoreCase(saved->endpoint_effect->string_value,
-                                    kMicBridgeClsid)) {
-            const auto legacy = std::find_if(current_composite.begin(),
-                current_composite.end(), [&](const std::wstring& entry) {
-                    return EqualOrdinalIgnoreCase(
-                        entry, saved->endpoint_effect->string_value);
-                });
-            if (legacy != current_composite.end())
-                current_composite.erase(legacy);
-        }
+        // Remove only MicBridge's own CLSID. A legacy EndpointEffect value
+        // may identify a third-party APO and must remain in CompositeFX.
     }
 
     std::optional<RegistryValue> desired_composite;
