@@ -57,7 +57,7 @@ $required = @(
     'function Get-MBDeviceSnapshotSignature',
     'DeviceDisconnected',
     'DeviceReconnected',
-    'MicBridgeAPO\Logs'
+    'MicBridge-UI.log'
 )
 foreach ($marker in $required) {
     if (-not $source.Contains($marker)) { throw "Legacy UI behavior/visual marker is missing: $marker" }
