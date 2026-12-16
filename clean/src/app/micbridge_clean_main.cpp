@@ -214,7 +214,7 @@ int wmain(int argc, wchar_t* argv[]) {
             std::wcout << L"{\"status\":\"Inconsistent\",\"detail\":\"CompositeFxReadFailed\"}\\n";
             return 11;
         }
-        bool binding_present = false;
+        bool binding_present = false;\n        unsigned int binding_count = 0;
         if (composite) {
             if (composite->kind != device::RegistryValueKind::MultiString) {
                 std::wcout << L"{\"status\":\"Inconsistent\",\"detail\":\"CompositeFxTypeMismatch\"}\\n";
@@ -222,14 +222,14 @@ int wmain(int argc, wchar_t* argv[]) {
             }
             for (const auto& item : composite->multi_string_value) {
                 if (_wcsicmp(item.c_str(), L"{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}") == 0)
-                    binding_present = true;
+                    binding_present = true;\n                    ++binding_count;
             }
         }
         if (!binding_present) {
             std::wcout << L"{\"status\":\"NotApplied\",\"detail\":\"EndpointBindingAbsent\"}\\n";
             return 10;
         }
-        const DWORD dll_attributes = GetFileAttributesW(dll_path.c_str());
+        if (binding_count != 1) {\n            std::wcout << L"{\\\"status\\\":\\\"Inconsistent\\\",\\\"detail\\\":\\\"DuplicateEndpointBinding\\\"}\\n";\n            return 11;\n        }\n        const DWORD dll_attributes = GetFileAttributesW(dll_path.c_str());
         if (dll_attributes == INVALID_FILE_ATTRIBUTES ||
             (dll_attributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
             std::wcout << L"{\"status\":\"Inconsistent\",\"detail\":\"ExpectedDllMissing\"}\\n";
