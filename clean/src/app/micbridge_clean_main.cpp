@@ -232,7 +232,7 @@ int wmain(int argc, wchar_t* argv[]) {
             return 10;
         }
         if (binding_count != 1) {
-            std::wcout << L"{\\"status\\":\\"Inconsistent\\",\\"detail\\":\\"DuplicateEndpointBinding\\"}\\n";
+            std::wcout << L"{\"status\":\"Inconsistent\",\"detail\":\"DuplicateEndpointBinding\"}\n";
             return 11;
         }
         const DWORD dll_attributes = GetFileAttributesW(dll_path.c_str());
