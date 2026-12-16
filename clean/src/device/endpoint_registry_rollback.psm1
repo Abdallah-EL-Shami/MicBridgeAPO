@@ -28,8 +28,15 @@ function ConvertTo-MBRegistryComparableValue {
             return [string]$Value
         }
         'MultiString' {
-            if ($Value -isnot [string[]] -or @($Value | Where-Object { $null -eq $_ }).Count -gt 0) {
-                throw 'REG_MULTI_SZ snapshot data must be a string array without null entries.'
+            # ConvertFrom-Json may materialize REG_MULTI_SZ as object[] rather
+            # than string[]. Accept arrays containing only strings, then normalize.
+            if ($Value -isnot [System.Array]) {
+                throw 'REG_MULTI_SZ snapshot data must be an array of strings.'
+            }
+            foreach ($item in $Value) {
+                if ($item -isnot [string]) {
+                    throw 'REG_MULTI_SZ snapshot data must contain strings only.'
+                }
             }
             return ,([string[]]$Value)
         }
