@@ -105,6 +105,27 @@ bool GetExecutableDirectory(std::wstring* directory) {
     return true;
 }
 
+bool EnsureDirectoryTree(const std::wstring& path) {
+    if (path.empty()) return false;
+    const DWORD existing = GetFileAttributesW(path.c_str());
+    if (existing != INVALID_FILE_ATTRIBUTES)
+        return (existing & FILE_ATTRIBUTE_DIRECTORY) != 0;
+
+    const size_t slash = path.find_last_of(L"\\/");
+    if (slash != std::wstring::npos) {
+        const std::wstring parent = path.substr(0, slash);
+        if (!parent.empty() && parent.back() != L':') {
+            if (!EnsureDirectoryTree(parent)) return false;
+        }
+    }
+    if (CreateDirectoryW(path.c_str(), nullptr)) return true;
+    const DWORD error = GetLastError();
+    if (error != ERROR_ALREADY_EXISTS) return false;
+    const DWORD attributes = GetFileAttributesW(path.c_str());
+    return attributes != INVALID_FILE_ATTRIBUTES &&
+           (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+}
+
 bool GetStateDirectory(std::wstring* directory) {
     if (!directory) return false;
     DWORD needed = GetEnvironmentVariableW(L"LOCALAPPDATA", nullptr, 0);
@@ -114,7 +135,7 @@ bool GetStateDirectory(std::wstring* directory) {
         buffer.data(), static_cast<DWORD>(buffer.size()));
     if (!length || length >= buffer.size()) return false;
     *directory = std::wstring(buffer.data(), length) + L"\\MicBridgeAPO\\State";
-    return true;
+    return EnsureDirectoryTree(*directory);
 }
 
 void PrintUsage() {
