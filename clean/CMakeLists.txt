@@ -11,6 +11,7 @@ option(MICBRIDGE_BUILD_WINDOWS_APO "Build the Windows Audio Processing Object" O
 option(MICBRIDGE_BUILD_TESTS "Build clean-core tests" ON)
 
 add_library(micbridge_core STATIC
+    src/diagnostics/diagnostic_log.cpp
     src/app/application_identity.cpp
     src/app/apo_command_service.cpp
     src/app/apo_verification_service.cpp
