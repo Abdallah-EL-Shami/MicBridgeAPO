@@ -4,15 +4,47 @@
 #include <objbase.h>
 #include <iostream>
 #include <string>
+#include <vector>
 
 using micbridge::platform::windows::ApoRegistrationResult;
 using micbridge::platform::windows::WindowsApoRegistration;
 
 namespace {
+constexpr wchar_t kClsidPath[] = L"SOFTWARE\\Classes\\CLSID\\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}";
+constexpr wchar_t kInprocPath[] = L"SOFTWARE\\Classes\\CLSID\\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}\\InprocServer32";
+constexpr wchar_t kApoPath[] = L"SOFTWARE\\Classes\\AudioEngine\\AudioProcessingObjects\\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}";
+constexpr wchar_t kBaselinePath[] = L"SOFTWARE\\MicBridgeAPO\\RegistrationBaseline\\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}";
+
 bool Check(bool value, const char* message) {
     if (!value) std::cerr << "FAIL: " << message << "\n";
     return value;
 }
+
+bool CreateKey(HKEY root, const wchar_t* path, HKEY* key) {
+    DWORD disposition = 0;
+    return RegCreateKeyExW(root, path, 0, nullptr, 0, KEY_ALL_ACCESS,
+        nullptr, key, &disposition) == ERROR_SUCCESS;
+}
+
+bool SetString(HKEY root, const wchar_t* path, const wchar_t* name, const wchar_t* value) {
+    HKEY key = nullptr;
+    if (!CreateKey(root, path, &key)) return false;
+    const DWORD bytes = static_cast<DWORD>((wcslen(value) + 1) * sizeof(wchar_t));
+    const LONG status = RegSetValueExW(key, name, 0, REG_SZ,
+        reinterpret_cast<const BYTE*>(value), bytes);
+    RegCloseKey(key);
+    return status == ERROR_SUCCESS;
+}
+
+bool SetDword(HKEY root, const wchar_t* path, const wchar_t* name, DWORD value) {
+    HKEY key = nullptr;
+    if (!CreateKey(root, path, &key)) return false;
+    const LONG status = RegSetValueExW(key, name, 0, REG_DWORD,
+        reinterpret_cast<const BYTE*>(&value), sizeof(value));
+    RegCloseKey(key);
+    return status == ERROR_SUCCESS;
+}
+
 bool ReadDword(HKEY root, const wchar_t* path, const wchar_t* name, DWORD expected) {
     HKEY key = nullptr;
     if (RegOpenKeyExW(root, path, 0, KEY_QUERY_VALUE, &key) != ERROR_SUCCESS) return false;
@@ -23,6 +55,30 @@ bool ReadDword(HKEY root, const wchar_t* path, const wchar_t* name, DWORD expect
     return status == ERROR_SUCCESS && type == REG_DWORD &&
         bytes == sizeof(value) && value == expected;
 }
+
+bool ReadString(HKEY root, const wchar_t* path, const wchar_t* name, const wchar_t* expected) {
+    HKEY key = nullptr;
+    if (RegOpenKeyExW(root, path, 0, KEY_QUERY_VALUE, &key) != ERROR_SUCCESS) return false;
+    DWORD type = 0, bytes = 0;
+    LONG status = RegQueryValueExW(key, name, nullptr, &type, nullptr, &bytes);
+    std::vector<BYTE> data(bytes);
+    if (status == ERROR_SUCCESS)
+        status = RegQueryValueExW(key, name, nullptr, &type, data.data(), &bytes);
+    RegCloseKey(key);
+    if (status != ERROR_SUCCESS || type != REG_SZ || bytes < sizeof(wchar_t)) return false;
+    return std::wstring(reinterpret_cast<const wchar_t*>(data.data())) == expected;
+}
+
+bool KeyExists(HKEY root, const wchar_t* path) {
+    HKEY key = nullptr;
+    const LONG status = RegOpenKeyExW(root, path, 0, KEY_READ, &key);
+    if (key) RegCloseKey(key);
+    return status == ERROR_SUCCESS;
+}
+
+void DeleteTestRoot(HKEY root) {
+    RegDeleteTreeW(root, L"SOFTWARE");
+}
 }
 
 int wmain() {
@@ -32,8 +88,7 @@ int wmain() {
     std::wstring rootPath = L"Software\\MicBridgeAPO.Tests\\";
     rootPath += id;
     HKEY testRoot = nullptr;
-    if (RegCreateKeyExW(HKEY_CURRENT_USER, rootPath.c_str(), 0, nullptr, 0,
-        KEY_ALL_ACCESS, nullptr, &testRoot, nullptr) != ERROR_SUCCESS) return 1;
+    if (!CreateKey(HKEY_CURRENT_USER, rootPath.c_str(), &testRoot)) return 1;
 
     wchar_t module[MAX_PATH]{};
     const DWORD length = GetModuleFileNameW(nullptr, module, MAX_PATH);
@@ -41,46 +96,76 @@ int wmain() {
     const std::wstring dllPath(module);
     WindowsApoRegistration registration(testRoot);
 
+    // Pre-existing data must survive register/unregister byte-for-byte in
+    // content and type, including nested keys and unrelated metadata.
+    ok &= Check(SetString(testRoot, kClsidPath, nullptr, L"Vendor's prior COM name"),
+                "seed pre-existing CLSID default value");
+    ok &= Check(SetString(testRoot, kClsidPath, L"VendorNote", L"keep-this"),
+                "seed unrelated CLSID value");
+    ok &= Check(SetDword(testRoot, kClsidPath, L"VendorNumber", 0x12345678),
+                "seed typed CLSID value");
+    ok &= Check(SetString(testRoot,
+        L"SOFTWARE\\Classes\\CLSID\\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}\\VendorChild",
+        L"Nested", L"nested-preserved"), "seed nested CLSID key");
+    ok &= Check(SetString(testRoot, kApoPath, L"FriendlyName", L"Prior APO Name"),
+                "seed prior APO FriendlyName");
+    ok &= Check(SetDword(testRoot, kApoPath, L"VendorFlags", 0x87654321),
+                "seed unrelated APO value");
+
     if (ok) ok &= Check(registration.Register(dllPath) == ApoRegistrationResult::Success,
                         "registration succeeds in isolated HKCU test hive");
     bool registered = false;
     if (ok) ok &= Check(registration.IsRegisteredFor(dllPath, &registered) ==
                         ApoRegistrationResult::Success && registered,
                         "registered DLL path is read back");
-
-    const wchar_t apoPath[] = L"SOFTWARE\\Classes\\AudioEngine\\AudioProcessingObjects\\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}";
-    if (ok) ok &= Check(ReadDword(testRoot, apoPath, L"Flags", 15),
+    if (ok) ok &= Check(ReadDword(testRoot, kApoPath, L"Flags", 15),
                         "legacy APO Flags metadata is written");
-    if (ok) ok &= Check(ReadDword(testRoot, apoPath, L"MaxInstances", MAXDWORD),
+    if (ok) ok &= Check(ReadDword(testRoot, kApoPath, L"MaxInstances", MAXDWORD),
                         "legacy APO MaxInstances metadata is written");
+    if (ok) ok &= Check(KeyExists(testRoot, kBaselinePath),
+                        "first registration creates a persistent baseline");
 
-    if (ok) ok &= Check(registration.UnregisterIfMatches(dllPath) ==
-                        ApoRegistrationResult::Success,
-                        "matching registration can be removed");
+    if (ok) ok &= Check(registration.UnregisterIfMatches(dllPath) == ApoRegistrationResult::Success,
+                        "matching registration restores the saved baseline");
+    if (ok) ok &= Check(ReadString(testRoot, kClsidPath, nullptr, L"Vendor's prior COM name"),
+                        "original CLSID default value is restored");
+    if (ok) ok &= Check(ReadString(testRoot, kClsidPath, L"VendorNote", L"keep-this"),
+                        "unrelated CLSID value is restored");
+    if (ok) ok &= Check(ReadDword(testRoot, kClsidPath, L"VendorNumber", 0x12345678),
+                        "original CLSID value type and data are restored");
+    if (ok) ok &= Check(ReadString(testRoot,
+        L"SOFTWARE\\Classes\\CLSID\\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}\\VendorChild",
+        L"Nested", L"nested-preserved"), "nested CLSID subtree is restored");
+    if (ok) ok &= Check(ReadString(testRoot, kApoPath, L"FriendlyName", L"Prior APO Name"),
+                        "original APO FriendlyName is restored");
+    if (ok) ok &= Check(ReadDword(testRoot, kApoPath, L"VendorFlags", 0x87654321),
+                        "unrelated APO metadata is restored");
     registered = true;
     if (ok) ok &= Check(registration.IsRegisteredFor(dllPath, &registered) ==
                         ApoRegistrationResult::Success && !registered,
-                        "unregistration removes matching registration");
+                        "unregistration removes MicBridge binding");
 
-    const wchar_t inprocPath[] = L"SOFTWARE\\Classes\\CLSID\\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}\\InprocServer32";
-    HKEY conflictKey = nullptr;
-    DWORD disposition = 0;
-    if (RegCreateKeyExW(testRoot, inprocPath, 0, nullptr, 0, KEY_SET_VALUE,
-        nullptr, &conflictKey, &disposition) != ERROR_SUCCESS) ok = false;
-    if (conflictKey) {
-        const wchar_t other[] = L"C:\\Windows\\System32\\notepad.exe";
-        RegSetValueExW(conflictKey, nullptr, 0, REG_SZ,
-            reinterpret_cast<const BYTE*>(other), sizeof(other));
-        RegCloseKey(conflictKey);
-    }
+    // The saved first-install baseline is immutable across subsequent installs.
+    if (ok) ok &= Check(registration.Register(dllPath) == ApoRegistrationResult::Success,
+                        "a subsequent registration reuses the original baseline");
+    if (ok) ok &= Check(registration.UnregisterIfMatches(dllPath) == ApoRegistrationResult::Success,
+                        "subsequent unregister again restores the original baseline");
+
+    // A conflicting COM server must not be overwritten or removed.
+    const wchar_t conflictPath[] = L"SOFTWARE\\Classes\\CLSID\\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}\\InprocServer32";
+    ok &= Check(SetString(testRoot, conflictPath, nullptr, L"C:\\Windows\\System32\\notepad.exe"),
+                "seed conflicting COM server");
     if (ok) ok &= Check(registration.Register(dllPath) == ApoRegistrationResult::Conflict,
                         "different existing COM server is not overwritten");
     if (ok) ok &= Check(registration.UnregisterIfMatches(dllPath) == ApoRegistrationResult::Conflict,
                         "unregister refuses a different COM server");
+    if (ok) ok &= Check(ReadString(testRoot, conflictPath, nullptr,
+                        L"C:\\Windows\\System32\\notepad.exe"),
+                        "conflicting COM server remains untouched");
 
     RegCloseKey(testRoot);
     RegDeleteTreeW(HKEY_CURRENT_USER, rootPath.c_str());
     if (!ok) return 1;
-    std::cout << "PASS: isolated COM/APO registration, exact DLL binding, metadata, safe unregister and conflict preservation.\n";
+    std::cout << "PASS: HKCU COM/APO registration, immutable first-install baseline, recursive pre-existing registry restoration, metadata, and conflict preservation.\n";
     return 0;
 }
