@@ -44,7 +44,7 @@ $required = @(
     'READY_TO_DETACH',
     "DeviceSelection.Uncheck' -Outcome 'SELECTION_ONLY",
     "'{0} --endpoint-id",
-    "Get-MBEndpointMicBridgePresence -EndpointId $requestedId",
+    'Get-MBEndpointMicBridgePresence -EndpointId $requestedId',
     "global COM registration retained",
     '$btn.Add_Click',
     'function Refresh-Ui',
