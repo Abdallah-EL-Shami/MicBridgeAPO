@@ -1,0 +1,79 @@
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+function Read-RepoText([string]$relativePath) {
+    $path = Join-Path $repoRoot $relativePath
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Required diagnostic source is missing: $relativePath" }
+    return [IO.File]::ReadAllText($path,[Text.Encoding]::UTF8)
+}
+
+$legacyUi = Read-RepoText 'MicBridgeAPO\MicBridgeAPO\MicBridgeDeviceManager.ps1'
+$cleanUi = Read-RepoText 'clean\ui\MicBridgeDeviceManager.ps1'
+$legacyEvents = @([regex]::Matches($legacyUi,"Write-UiLog\s+-Stage\s+'([^']+)'") | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
+$cleanEvents = @([regex]::Matches($cleanUi,"Write-UiLog\s+-Stage\s+'([^']+)'") | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
+$requiredLegacyOperationalEvents = @(
+    'UI.Startup','UI.Tabs.NativeTheme','DeviceDiscovery.Refresh','DeviceDiscovery.GetCaptureEndpoints',
+    'DeviceDiscovery.Endpoint','DeviceDisconnected','DeviceReconnected','DeviceDiscovery.Selection',
+    'DeviceDiscovery.Verification','Detach.Request','Detach.Refusal','DeviceSelection.AutoDeselect',
+    'DeviceSelection.Change','EndpointVerification.Timeout','DeviceVerification.Result',
+    'DeviceVerification.Request','ApplyButton.State','Apply.Preflight','Apply.Operation',
+    'Apply.Preflight.Refresh','Apply.Preflight.EndpointResolution','Apply.Preflight.EndpointState',
+    'Apply.Preflight.VerificationBinding','Apply.UserConsent','Apply.Exception',
+    'DeviceWatch.Baseline','DeviceWatch.InventoryChanged','DeviceWatch.Enumeration'
+)
+foreach ($event in $requiredLegacyOperationalEvents) {
+    if ($event -notin $legacyEvents) { throw "Legacy reference does not contain expected event: $event" }
+    if ($event -notin $cleanEvents) { throw "Operational UI diagnostic event was lost: $event" }
+}
+foreach ($retired in @('Apply.LaunchInstaller','Apply.Installer','Apply.PublisherConsent','Status.Bootstrap')) {
+    if ($retired -in $cleanEvents) { throw "Retired installer/security/bootstrap event was unexpectedly restored: $retired" }
+}
+foreach ($replacement in @('Apply.CleanBackend','Apply.PostAttachVerification','Detach.CleanBackend','Detach.PostVerification')) {
+    if (-not $cleanUi.Contains($replacement)) { throw "New backend lifecycle diagnostic event is missing: $replacement" }
+}
+if ($cleanUi -notmatch "\$script:uiLogPrimaryPath\s*=\s*Join-Path\s+\(Join-Path\s+\$env:ProgramData\s+'MicBridgeAPO'\)\s+'MicBridge-UI[.]log'") {
+    throw 'Legacy UI log file path is not preserved under ProgramData\MicBridgeAPO.'
+}
+
+$legacyApo = Read-RepoText 'MicBridgeAPO\MicBridgeAPO\src\MicBridgeAPO.cpp'
+$cleanApo = Read-RepoText 'clean\src\apo\micbridge_apo.cpp'
+if (-not [string]::Equals($legacyApo,$cleanApo,[StringComparison]::Ordinal)) {
+    throw 'Clean APO source diverged from the previously working legacy APO logging/runtime implementation.'
+}
+$apoEvents = @('MicBridge.log','APO object CONSTRUCT','APO object DESTRUCT','Initialize ENTER',
+    'IsInputFormatSupported','IsOutputFormatSupported','GetEffectsList','LockForProcess ENTER',
+    'UnlockForProcess ENTER','APOProcess summary','Started:','Stopped:','send:','recv:',
+    'DllGetClassObject','DLL_CAN_UNLOAD_NOW','WriteStatus')
+foreach ($event in $apoEvents) {
+    if (-not $cleanApo.Contains($event)) { throw "Legacy APO diagnostic event is missing: $event" }
+}
+
+$logger = Read-RepoText 'clean\src\diagnostics\diagnostic_log.cpp'
+$header = Read-RepoText 'clean\src\diagnostics\diagnostic_log.h'
+foreach ($marker in @('MicBridge-Backend.log','ProgramData','GetTempPathW','Logging.Failover',
+    'FILE_APPEND_DATA','FlushFileBuffers','GetLocalTime','GetCurrentProcessId','GetCurrentThreadId',
+    'g_log_mutex','g_sequence','MOVEFILE_REPLACE_EXISTING','WideCharToMultiByte(CP_UTF8')) {
+    if (-not $logger.Contains($marker)) { throw "Backend logger capability missing: $marker" }
+}
+foreach ($api in @('InitializeDiagnosticLog','WriteDiagnosticLog')) {
+    if (-not $header.Contains($api) -or -not $logger.Contains($api)) { throw "Backend diagnostic API missing: $api" }
+}
+
+$command = Read-RepoText 'clean\src\app\apo_command_service.cpp'
+$verification = Read-RepoText 'clean\src\app\apo_verification_service.cpp'
+$registration = Read-RepoText 'clean\src\platform\windows\windows_apo_registration.cpp'
+$binding = Read-RepoText 'clean\src\device\endpoint_binding_manager.cpp'
+$main = Read-RepoText 'clean\src\app\micbridge_clean_main.cpp'
+foreach ($pair in @(
+    @{ Text=$command; Markers=@('Attach.Start','Attach.RegistrationQuery','Attach.Register','Attach.Binding','Attach.RollbackRegistration','Detach.Start','Detach.Binding','Detach.Complete') },
+    @{ Text=$verification; Markers=@('Verify','CompositeFX.Read','COM.Metadata','Complete') },
+    @{ Text=$registration; Markers=@('Register.Start','COM.Baseline.Save','COM.Value.Write','COM.Register.Rollback','Unregister.Start','COM.Baseline.Restore','COM.Baseline.RestoreTree') },
+    @{ Text=$binding; Markers=@('Attach.Start','Attach.Capture','Attach.Save','Attach.Association.Write','Attach.CompositeFX.Write','Attach.Association.Rollback','Detach.Start','Detach.Load','Detach.CompositeFX.Restore','Detach.Association.Restore','Detach.CompositeFX.Rollback','Detach.RegistryRestore') },
+    @{ Text=$main; Markers=@('InitializeDiagnosticLog','Command.Start','Verify.Complete','Command.Complete') }
+)) {
+    foreach ($marker in $pair.Markers) {
+        if (-not $pair.Text.Contains($marker)) { throw "Backend lifecycle diagnostic stage missing: $marker" }
+    }
+}
+Write-Host 'PASS: legacy operational UI event parity, unchanged APO diagnostics, backend attach/detach/verify/COM/Registry/rollback logging, and fallback logger contract.'
