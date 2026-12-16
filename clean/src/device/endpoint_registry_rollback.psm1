@@ -34,8 +34,10 @@ function ConvertTo-MBRegistryComparableValue {
                 throw 'REG_MULTI_SZ snapshot data must be an array of strings.'
             }
             foreach ($item in $Value) {
-                if ($item -isnot [string]) {
-                    throw 'REG_MULTI_SZ snapshot data must contain strings only.'
+                # REG_MULTI_SZ consists of non-empty strings terminated by the
+                # registry API; an empty element is not a valid payload entry.
+                if ($item -isnot [string] -or $item.Length -eq 0) {
+                    throw 'REG_MULTI_SZ snapshot data must contain non-empty strings only.'
                 }
             }
             return ,([string[]]$Value)
