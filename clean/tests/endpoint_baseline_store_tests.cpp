@@ -56,6 +56,8 @@ int wmain() {
         L"{0.0.1.00000001}.{11111111-2222-3333-4444-555555555555}";
     const std::wstring missingEndpoint =
         L"{0.0.1.00000002}.{11111111-2222-3333-4444-555555555555}";
+    const std::wstring hexadecimalEndpoint =
+        L"{0.0.1.ABCDEF01}.{11111111-2222-3333-4444-555555555555}";
 
     EndpointBaseline original;
     original.fx_key_existed = true;
@@ -104,6 +106,16 @@ int wmain() {
                     "different endpoint has an independent baseline slot");
         ok &= Check(!store.SaveIfAbsent(L"not-an-endpoint-id", original),
                     "malformed endpoint identity is rejected");
+
+        // The Windows FxProperties resolver accepts a hexadecimal instance
+        // component. The baseline store must accept the same endpoint ID.
+        ok &= Check(store.SaveIfAbsent(hexadecimalEndpoint, original),
+                    "hexadecimal endpoint instance ID is accepted");
+        loaded.reset();
+        ok &= Check(store.Load(hexadecimalEndpoint, &loaded) && loaded.has_value(),
+                    "hexadecimal endpoint baseline loads");
+        if (loaded) ok &= Check(Same(original, *loaded),
+                                "hexadecimal endpoint baseline round-trips exactly");
     }
 
     DeleteFileW((directory + L"\\00000001_{11111111-2222-3333-4444-555555555555}.mbbase").c_str());
