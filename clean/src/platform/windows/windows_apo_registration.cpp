@@ -89,6 +89,8 @@ LONG SetString(HKEY root, const wchar_t* path, const wchar_t* name, const std::w
     status = RegSetValueExW(key, name, 0, REG_SZ,
         reinterpret_cast<const BYTE*>(value.c_str()), bytes);
     RegCloseKey(key);
+    diagnostics::WriteDiagnosticLog(L"Registry", L"COM.Value.Write", status == ERROR_SUCCESS ? L"SUCCESS" : L"FAIL",
+        std::wstring(path) + L" value=" + (name ? name : L"(Default)") + L" type=REG_SZ error=" + std::to_wstring(status));
     return status;
 }
 
@@ -101,6 +103,8 @@ LONG SetDword(HKEY root, const wchar_t* path, const wchar_t* name, DWORD value) 
     status = RegSetValueExW(key, name, 0, REG_DWORD,
         reinterpret_cast<const BYTE*>(&value), sizeof(value));
     RegCloseKey(key);
+    diagnostics::WriteDiagnosticLog(L"Registry", L"COM.Value.Write", status == ERROR_SUCCESS ? L"SUCCESS" : L"FAIL",
+        std::wstring(path) + L" value=" + (name ? name : L"(Default)") + L" type=REG_DWORD data=" + std::to_wstring(value) + L" error=" + std::to_wstring(status));
     return status;
 }
 
@@ -208,6 +212,7 @@ LONG RestoreOne(HKEY root, HKEY baseline, const wchar_t* targetPath,
     LONG status = ReadDword(baseline, existedName, &existed);
     if (status != ERROR_SUCCESS || existed > 1) return ERROR_INVALID_DATA;
     status = DeleteTree(root, targetPath);
+    diagnostics::WriteDiagnosticLog(L"Registry", L"COM.Baseline.RestoreTree", status == ERROR_SUCCESS ? L"DELETE_SUCCESS" : L"DELETE_FAIL", targetPath);
     if (status != ERROR_SUCCESS || !existed) return status;
     HKEY source = nullptr, destination = nullptr;
     status = RegOpenKeyExW(baseline, baselineChild, 0, KEY_READ, &source);
@@ -218,6 +223,7 @@ LONG RestoreOne(HKEY root, HKEY baseline, const wchar_t* targetPath,
     if (status == ERROR_SUCCESS) status = RegCopyTreeW(source, nullptr, destination);
     if (destination) RegCloseKey(destination);
     RegCloseKey(source);
+    diagnostics::WriteDiagnosticLog(L"Registry", L"COM.Baseline.RestoreTree", status == ERROR_SUCCESS ? L"RESTORE_SUCCESS" : L"RESTORE_FAIL", targetPath);
     return status;
 }
 
