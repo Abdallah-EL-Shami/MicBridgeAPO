@@ -41,7 +41,7 @@ Invoke-MBEndpointDetachStep -Path $Journal -StepId 'RestoreEndpointValues' -Expe
 '@
  [IO.File]::WriteAllText($child,$childText,(New-Object Text.UTF8Encoding($false)))
  $powershell=(Get-Process -Id $PID).Path
- $process=Start-Process -FilePath $powershell -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',$child,$registryModule,$journalModule,$journal,$snapshotPath,$device.ToString('D')) -Wait -PassThru
+ $process=Start-Process -FilePath $powershell -ArgumentList @('-NoProfile','-File',$child,$registryModule,$journalModule,$journal,$snapshotPath,$device.ToString('D')) -Wait -PassThru
  if($process.ExitCode -eq 0){throw 'Crash-injection child exited successfully.'}
  $interrupted=Read-MBEndpointDetachJournal -Path $journal -ExpectedDeviceId $device -ExpectedStepIds $steps
  if($interrupted.Steps[0].State -ne 'Running' -or -not(Test-MBEndpointRegistrySnapshot -Snapshot $snapshot)){throw 'Crash did not leave a Running journal with the registry side effect applied.'}
