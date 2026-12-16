@@ -1,4 +1,7 @@
 #include "device/endpoint_binding_manager.h"
+#ifdef _WIN32
+#include "diagnostics/diagnostic_log.h"
+#endif
 
 #include <algorithm>
 
@@ -97,6 +100,9 @@ EndpointBindingManager::EndpointBindingManager(
     : registry_(registry), baselines_(baselines), validator_(validator) {}
 
 BindingResult EndpointBindingManager::Attach(const std::wstring& device_id) {
+#ifdef _WIN32
+    diagnostics::WriteDiagnosticLog(L"Endpoint", L"Attach.Start", L"ENTER", device_id);
+#endif
     if (device_id.empty()) return BindingResult::InvalidArgument;
     if (!validator_.IsActiveCaptureEndpoint(device_id))
         return BindingResult::InvalidArgument;
@@ -167,10 +173,16 @@ BindingResult EndpointBindingManager::Attach(const std::wstring& device_id) {
         return BindingResult::RegistryFailure;
     }
 
+#ifdef _WIN32
+    diagnostics::WriteDiagnosticLog(L"Endpoint", L"Attach.RegistryWrites", L"SUCCESS", device_id);
+#endif
     return BindingResult::Success;
 }
 
 BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
+#ifdef _WIN32
+    diagnostics::WriteDiagnosticLog(L"Endpoint", L"Detach.Start", L"ENTER", device_id);
+#endif
     if (device_id.empty()) return BindingResult::InvalidArgument;
 
     std::optional<EndpointBaseline> saved;
@@ -292,6 +304,9 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
         !registry_.RemoveFxKeyIfEmpty(device_id))
         return BindingResult::RegistryFailure;
 
+#ifdef _WIN32
+    diagnostics::WriteDiagnosticLog(L"Endpoint", L"Detach.RegistryRestore", L"SUCCESS", device_id);
+#endif
     return BindingResult::Success;
 }
 
