@@ -35,10 +35,64 @@ endif()
 
 if(MICBRIDGE_BUILD_WINDOWS_APO)
     if(NOT WIN32 OR NOT MSVC)
-        message(FATAL_ERROR "The APO target requires Windows and MSVC.")
+        message(FATAL_ERROR "The Windows APO target requires Windows and MSVC.")
     endif()
-    message(FATAL_ERROR "APO sources are intentionally not ported yet. Enable this only after the WDK dependency and deployment contract are implemented.")
+
+    # Keep the existing clean-core build portable; the APO is opt-in and uses
+    # the Windows SDK/WDK CBaseAudioProcessingObject implementation.
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
+    set(_mb_kit_roots "$ENV{WindowsSdkDir}" "$ENV{WDKContentRoot}")
+    get_filename_component(_mb_program_files_x86
+        "$ENV{ProgramFiles}/../Program Files (x86)/Windows Kits/10" ABSOLUTE)
+    list(APPEND _mb_kit_roots "${_mb_program_files_x86}")
+    set(_mb_baseapo_include_dirs)
+    set(_mb_baseapo_library_dirs)
+    foreach(_root IN LISTS _mb_kit_roots)
+        if(_root AND EXISTS "${_root}")
+            file(GLOB _include_versions LIST_DIRECTORIES TRUE "${_root}/Include/*")
+            foreach(_version_dir IN LISTS _include_versions)
+                list(APPEND _mb_baseapo_include_dirs "${_version_dir}/um")
+            endforeach()
+            file(GLOB _library_versions LIST_DIRECTORIES TRUE "${_root}/Lib/*")
+            foreach(_version_dir IN LISTS _library_versions)
+                list(APPEND _mb_baseapo_library_dirs "${_version_dir}/um/x64")
+            endforeach()
+        endif()
+    endforeach()
+    find_path(MICBRIDGE_BASEAPO_INCLUDE_DIR NAMES baseaudioprocessingobject.h
+        PATHS ${_mb_baseapo_include_dirs} NO_DEFAULT_PATH)
+    find_library(MICBRIDGE_BASEAPO_LIBRARY NAMES AudioBaseProcessingObjectV140
+        PATHS ${_mb_baseapo_library_dirs} NO_DEFAULT_PATH)
+    find_library(MICBRIDGE_AUDIOMEDIATYPECRT_LIBRARY NAMES audiomediatypecrt
+        PATHS ${_mb_baseapo_library_dirs} NO_DEFAULT_PATH)
+    find_library(MICBRIDGE_AUDIOENG_LIBRARY NAMES AudioEng
+        PATHS ${_mb_baseapo_library_dirs} NO_DEFAULT_PATH)
+
+    if(NOT MICBRIDGE_BASEAPO_INCLUDE_DIR OR NOT MICBRIDGE_BASEAPO_LIBRARY
+       OR NOT MICBRIDGE_AUDIOMEDIATYPECRT_LIBRARY OR NOT MICBRIDGE_AUDIOENG_LIBRARY)
+        message(FATAL_ERROR
+            "The Windows APO requires the WDK baseaudioprocessingobject.h, AudioBaseProcessingObjectV140, audiomediatypecrt, and AudioEng libraries.")
+    endif()
+
+    add_library(MicBridgeAPO SHARED
+        src/apo/micbridge_apo.cpp
+        src/apo/MicBridgeAPO.def
+    )
+    target_include_directories(MicBridgeAPO PRIVATE
+        src/apo ${MICBRIDGE_BASEAPO_INCLUDE_DIR})
+    target_compile_definitions(MicBridgeAPO PRIVATE
+        UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX
+        _WINSOCK_DEPRECATED_NO_WARNINGS)
+    target_compile_options(MicBridgeAPO PRIVATE /W4 /permissive- /EHsc)
+    target_link_libraries(MicBridgeAPO PRIVATE
+        ws2_32 ole32 iphlpapi
+        ${MICBRIDGE_BASEAPO_LIBRARY}
+        ${MICBRIDGE_AUDIOMEDIATYPECRT_LIBRARY}
+        ${MICBRIDGE_AUDIOENG_LIBRARY}
+        oleaut32 advapi32 user32 uuid)
 endif()
+
 
 if(MICBRIDGE_BUILD_TESTS)
     add_executable(micbridge_clean_core_tests tests/core_tests.cpp)
