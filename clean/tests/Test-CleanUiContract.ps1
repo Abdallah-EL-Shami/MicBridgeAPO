@@ -45,7 +45,7 @@ $required = @(
     "DeviceSelection.Uncheck' -Outcome 'SELECTION_ONLY",
     "'{0} --endpoint-id",
     'Get-MBEndpointMicBridgePresence -EndpointId $requestedId',
-    'سيظل تسجيل APO العام موجوداً للأجهزة الأخرى.',
+    'shared COM registration remains registered',
     '$btn.Add_Click',
     'function Refresh-Ui',
     'function Update-AudioDgCpu',

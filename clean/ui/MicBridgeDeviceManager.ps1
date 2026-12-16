@@ -1850,13 +1850,14 @@ function Update-ApplyButtonState {
 $apply.Add_Click({
     $requestedId = if ($script:selectedIds.Count -eq 1) { [string]@($script:selectedIds)[0] } else { 'UNAVAILABLE' }
     $applyOperationId = [guid]::NewGuid().ToString('N')
+    $operation = 'attach'
+    $operationTitle = 'تطبيق المعالجة'
     if ($null -eq $script:lastVerificationResult -or [string]$script:lastVerificationResult.Status -ne 'Verified' -or $script:selectedIds.Count -ne 1) {
         Write-UiLog -Stage 'Apply.Preflight' -Outcome 'BLOCKED' -Detail ('operationId="{0}" endpointId="{1}" reason="exactly one freshly verified endpoint is required"' -f $applyOperationId,$requestedId)
         [Windows.Forms.MessageBox]::Show('يجب إكمال التحقق بنجاح قبل تطبيق المعالجة.','MicBridge') | Out-Null
         return
     }
 
-    Write-UiLog -Stage ($operationTitle + '.Operation') -Outcome 'START' -Detail ('operationId="{0}" endpointId="{1}" command="{2}"' -f $applyOperationId,$requestedId,$operation)
     try {
         # Re-enumerate immediately before the operation; cached inventory is not trusted.
         $applyDevices = @([MicBridge.DeviceDiscovery]::GetCaptureEndpoints(0xF))
@@ -1907,6 +1908,8 @@ $apply.Add_Click({
             }
         }
 
+        # Detach removes only this endpoint binding; shared COM registration remains registered.
+        Write-UiLog -Stage ($operationTitle + '.Operation') -Outcome 'START' -Detail ('operationId="{0}" endpointId="{1}" command="{2}"' -f $applyOperationId,$requestedId,$operation)
         $confirmationMessage = if ($operation -eq 'detach') {
             ("سيتم إزالة MicBridge APO من الميكروفون المحدد واستعادة قيم FX المحفوظة لهذا الجهاز:" + [Environment]::NewLine +
              [string]$script:lastVerificationResult.Name + [Environment]::NewLine + [Environment]::NewLine +
@@ -1935,7 +1938,7 @@ $apply.Add_Click({
         $apply.Enabled = $false
         $refresh.Enabled = $false
         foreach ($card in $script:deviceCards) { $card.CheckBox.Enabled = $false }
-        $notice.Text = 'جارٍ تطبيق المعالجة على الميكروفون المحدد…'
+        $notice.Text = if ($operation -eq 'detach') { 'جارٍ إزالة APO واستعادة قيم FX الأصلية…' } else { 'جارٍ تطبيق المعالجة على الميكروفون المحدد…' }
         $progress.Visible = $true
 
         Write-UiLog -Stage ($operationTitle + '.CleanBackend') -Outcome 'ENTER' -Detail ('operationId="{0}" endpointId="{1}" backend="{2}" command="{3}"' -f $applyOperationId,$requestedId,$cleanBackend,$operation)
@@ -1943,7 +1946,7 @@ $apply.Add_Click({
         $process = Start-Process -FilePath $cleanBackend -Verb RunAs -ArgumentList $argumentList -Wait -PassThru -ErrorAction Stop
         if ($process.ExitCode -ne 0) {
             Write-UiLog -Stage ($operationTitle + '.CleanBackend') -Outcome 'FAIL' -Detail ('operationId="{0}" endpointId="{1}" command="{2}" exitCode={3}' -f $applyOperationId,$requestedId,$operation,$process.ExitCode)
-            throw "فشلت عملية الربط الجديدة برمز خروج $($process.ExitCode)."
+            throw ("Backend operation failed with exit code {0}." -f $process.ExitCode)
         }
 
         if ($operation -eq 'attach') {
