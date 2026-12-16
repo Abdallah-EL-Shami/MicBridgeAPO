@@ -146,5 +146,13 @@ if(MICBRIDGE_BUILD_TESTS)
         target_link_libraries(micbridge_windows_capture_endpoint_smoke PRIVATE micbridge_core)
         add_test(NAME micbridge_windows_capture_endpoint_smoke
             COMMAND micbridge_windows_capture_endpoint_smoke)
+
+        add_executable(micbridge_endpoint_baseline_store_tests
+            tests/endpoint_baseline_store_tests.cpp
+        )
+        target_include_directories(micbridge_endpoint_baseline_store_tests PRIVATE src)
+        target_link_libraries(micbridge_endpoint_baseline_store_tests PRIVATE micbridge_core)
+        add_test(NAME micbridge_endpoint_baseline_store_tests
+            COMMAND micbridge_endpoint_baseline_store_tests)
     endif()
 endif()
