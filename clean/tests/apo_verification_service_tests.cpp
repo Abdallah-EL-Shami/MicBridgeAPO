@@ -85,6 +85,14 @@ int main() {
     ok &= Check(result.status == app::ApoVerificationStatus::Inconsistent,
                 "endpoint binding without COM registration is inconsistent");
 
+    registry.composite->multi_string_value.push_back(
+        L"{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}");
+    result = service.Verify(L"endpoint", L"C:\\MicBridgeAPO.dll", true);
+    ok &= Check(result.status == app::ApoVerificationStatus::Inconsistent &&
+                result.detail == std::wstring(L"DuplicateEndpointBinding"),
+                "duplicate endpoint CLSID entries are inconsistent");
+    registry.composite = Binding();
+
     registration.registered = true;
     result = service.Verify(L"endpoint", L"C:\\Wrong.dll", true);
     ok &= Check(result.status == app::ApoVerificationStatus::Inconsistent,
