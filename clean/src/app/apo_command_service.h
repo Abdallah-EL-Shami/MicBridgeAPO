@@ -1,0 +1,57 @@
+#pragma once
+
+#include "device/endpoint_binding_manager.h"
+
+#include <string>
+
+namespace micbridge::app {
+
+enum class RegistrationOperationResult {
+    Success,
+    Conflict,
+    Failure
+};
+
+class IApoRegistration {
+public:
+    virtual ~IApoRegistration() = default;
+    virtual RegistrationOperationResult IsRegisteredFor(
+        const std::wstring& dll_path, bool* registered) = 0;
+    virtual RegistrationOperationResult Register(
+        const std::wstring& dll_path) = 0;
+    virtual RegistrationOperationResult UnregisterIfMatches(
+        const std::wstring& dll_path) = 0;
+};
+
+class IEndpointBinding {
+public:
+    virtual ~IEndpointBinding() = default;
+    virtual device::BindingResult Attach(const std::wstring& endpoint_id) = 0;
+    virtual device::BindingResult Detach(const std::wstring& endpoint_id) = 0;
+};
+
+enum class ApoCommandResult {
+    Success,
+    InvalidArgument,
+    RegistrationFailure,
+    BindingFailure,
+    RollbackFailure
+};
+
+// Coordinates the two independently tested Windows operations. Device detach
+// deliberately does not unregister the machine-wide COM/APO class.
+class ApoCommandService final {
+public:
+    ApoCommandService(IApoRegistration& registration,
+                      IEndpointBinding& binding) noexcept;
+
+    ApoCommandResult Attach(const std::wstring& endpoint_id,
+                            const std::wstring& dll_path);
+    ApoCommandResult Detach(const std::wstring& endpoint_id);
+
+private:
+    IApoRegistration& registration_;
+    IEndpointBinding& binding_;
+};
+
+} // namespace micbridge::app

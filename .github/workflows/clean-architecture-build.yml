@@ -81,6 +81,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: MicBridgeAPO-clean-DLL
-          path: build-clean-apo/Release/MicBridgeAPO.dll
+          path: |
+            build-clean-apo/Release/MicBridgeAPO.dll
+            build-clean-apo/Release/MicBridgeClean.exe
           if-no-files-found: error
           retention-days: 90

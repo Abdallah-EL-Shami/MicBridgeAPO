@@ -12,6 +12,7 @@ option(MICBRIDGE_BUILD_TESTS "Build clean-core tests" ON)
 
 add_library(micbridge_core STATIC
     src/app/application_identity.cpp
+    src/app/apo_command_service.cpp
     src/device/endpoint_binding_manager.cpp
     src/device/device_selection_state.cpp
 )
@@ -26,6 +27,12 @@ if(WIN32)
         src/platform/windows/windows_apo_registration.cpp
     )
     target_link_libraries(micbridge_core PUBLIC ole32 propsys uuid advapi32)
+
+    add_executable(MicBridgeClean src/app/micbridge_clean_main.cpp)
+    target_include_directories(MicBridgeClean PRIVATE src)
+    target_compile_definitions(MicBridgeClean PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+    target_compile_options(MicBridgeClean PRIVATE /W4 /permissive- /EHsc)
+    target_link_libraries(MicBridgeClean PRIVATE micbridge_core ole32 advapi32)
     target_compile_definitions(micbridge_core PUBLIC
         $<$<BOOL:${MICBRIDGE_BUILD_TESTS}>:MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS>
     )
@@ -113,6 +120,11 @@ endif()
 
 
 if(MICBRIDGE_BUILD_TESTS)
+    add_executable(micbridge_apo_command_service_tests tests/apo_command_service_tests.cpp)
+    target_include_directories(micbridge_apo_command_service_tests PRIVATE src)
+    target_link_libraries(micbridge_apo_command_service_tests PRIVATE micbridge_core)
+    add_test(NAME micbridge_apo_command_service_tests COMMAND micbridge_apo_command_service_tests)
+
     add_executable(micbridge_clean_core_tests tests/core_tests.cpp)
     target_include_directories(micbridge_clean_core_tests PRIVATE src)
     target_link_libraries(micbridge_clean_core_tests PRIVATE micbridge_core)

@@ -1,0 +1,190 @@
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <objbase.h>
+
+#include "app/apo_command_service.h"
+#include "platform/windows/endpoint_baseline_store.h"
+#include "platform/windows/windows_apo_registration.h"
+#include "platform/windows/windows_endpoint_registry.h"
+#include "platform/windows/windows_endpoint_validator.h"
+
+#include <iostream>
+#include <string>
+#include <vector>
+
+using namespace micbridge;
+
+namespace {
+constexpr int kExitSuccess = 0;
+constexpr int kExitUsage = 2;
+constexpr int kExitNotElevated = 3;
+constexpr int kExitComInitialization = 4;
+constexpr int kExitRegistration = 5;
+constexpr int kExitBinding = 6;
+constexpr int kExitRollback = 7;
+constexpr int kExitRuntime = 8;
+
+class ComApartment final {
+public:
+    ComApartment() : result_(CoInitializeEx(nullptr, COINIT_MULTITHREADED)) {}
+    ~ComApartment() { if (SUCCEEDED(result_)) CoUninitialize(); }
+    HRESULT Result() const noexcept { return result_; }
+private:
+    HRESULT result_;
+};
+
+class WindowsRegistrationAdapter final : public app::IApoRegistration {
+public:
+    app::RegistrationOperationResult IsRegisteredFor(
+        const std::wstring& path, bool* registered) override {
+        const auto result = registration_.IsRegisteredFor(path, registered);
+        return Map(result);
+    }
+    app::RegistrationOperationResult Register(const std::wstring& path) override {
+        return Map(registration_.Register(path));
+    }
+    app::RegistrationOperationResult UnregisterIfMatches(
+        const std::wstring& path) override {
+        return Map(registration_.UnregisterIfMatches(path));
+    }
+private:
+    static app::RegistrationOperationResult Map(
+        platform::windows::ApoRegistrationResult result) {
+        using Source = platform::windows::ApoRegistrationResult;
+        if (result == Source::Success) return app::RegistrationOperationResult::Success;
+        if (result == Source::Conflict) return app::RegistrationOperationResult::Conflict;
+        return app::RegistrationOperationResult::Failure;
+    }
+    platform::windows::WindowsApoRegistration registration_;
+};
+
+class WindowsBindingAdapter final : public app::IEndpointBinding {
+public:
+    explicit WindowsBindingAdapter(const std::wstring& state_directory)
+        : baselines_(state_directory) {}
+
+    device::BindingResult Attach(const std::wstring& endpoint_id) override {
+        return manager_.Attach(endpoint_id);
+    }
+    device::BindingResult Detach(const std::wstring& endpoint_id) override {
+        return manager_.Detach(endpoint_id);
+    }
+private:
+    platform::windows::WindowsEndpointRegistry registry_;
+    platform::windows::FileEndpointBaselineStore baselines_;
+    platform::windows::WindowsEndpointValidator validator_;
+    device::EndpointBindingManager manager_{registry_, baselines_, validator_};
+};
+
+bool IsElevated() {
+    HANDLE token = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return false;
+    TOKEN_ELEVATION elevation{};
+    DWORD size = 0;
+    const BOOL ok = GetTokenInformation(token, TokenElevation, &elevation,
+                                        sizeof(elevation), &size);
+    CloseHandle(token);
+    return ok && elevation.TokenIsElevated != 0;
+}
+
+bool GetExecutableDirectory(std::wstring* directory) {
+    if (!directory) return false;
+    std::vector<wchar_t> buffer(32768, L'\0');
+    const DWORD length = GetModuleFileNameW(nullptr, buffer.data(),
+                                             static_cast<DWORD>(buffer.size()));
+    if (!length || length >= buffer.size()) return false;
+    std::wstring path(buffer.data(), length);
+    const size_t slash = path.find_last_of(L"\\/");
+    if (slash == std::wstring::npos) return false;
+    *directory = path.substr(0, slash);
+    return true;
+}
+
+bool GetStateDirectory(std::wstring* directory) {
+    if (!directory) return false;
+    DWORD needed = GetEnvironmentVariableW(L"LOCALAPPDATA", nullptr, 0);
+    if (!needed || needed > 32767) return false;
+    std::vector<wchar_t> buffer(needed, L'\0');
+    const DWORD length = GetEnvironmentVariableW(L"LOCALAPPDATA",
+        buffer.data(), static_cast<DWORD>(buffer.size()));
+    if (!length || length >= buffer.size()) return false;
+    *directory = std::wstring(buffer.data(), length) + L"\\MicBridgeAPO\\State";
+    return true;
+}
+
+void PrintUsage() {
+    std::wcerr << L"Usage: MicBridgeClean.exe <attach|detach> --endpoint-id <capture-endpoint-id>\n";
+}
+
+int ExitFor(app::ApoCommandResult result) {
+    switch (result) {
+    case app::ApoCommandResult::Success: return kExitSuccess;
+    case app::ApoCommandResult::InvalidArgument: return kExitUsage;
+    case app::ApoCommandResult::RegistrationFailure: return kExitRegistration;
+    case app::ApoCommandResult::BindingFailure: return kExitBinding;
+    case app::ApoCommandResult::RollbackFailure: return kExitRollback;
+    }
+    return kExitRuntime;
+}
+}
+
+int wmain(int argc, wchar_t* argv[]) {
+    if (argc != 4 ||
+        (std::wstring(argv[1]) != L"attach" && std::wstring(argv[1]) != L"detach") ||
+        std::wstring(argv[2]) != L"--endpoint-id" ||
+        std::wstring(argv[3]).empty()) {
+        PrintUsage();
+        return kExitUsage;
+    }
+
+    if (!IsElevated()) {
+        std::wcerr << L"MicBridgeClean requires an elevated administrator token.\n";
+        return kExitNotElevated;
+    }
+
+    ComApartment apartment;
+    if (FAILED(apartment.Result())) {
+        std::wcerr << L"COM initialization failed: 0x" << std::hex
+                   << static_cast<unsigned long>(apartment.Result()) << L"\n";
+        return kExitComInitialization;
+    }
+
+    std::wstring executable_directory, state_directory;
+    if (!GetExecutableDirectory(&executable_directory) ||
+        !GetStateDirectory(&state_directory)) {
+        std::wcerr << L"Could not resolve the application or LocalAppData state directory.\n";
+        return kExitRuntime;
+    }
+
+    const std::wstring dll_path = executable_directory + L"\\MicBridgeAPO.dll";
+    const DWORD dll_attributes = GetFileAttributesW(dll_path.c_str());
+    if (dll_attributes == INVALID_FILE_ATTRIBUTES ||
+        (dll_attributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+        std::wcerr << L"MicBridgeAPO.dll was not found beside MicBridgeClean.exe.\n";
+        return kExitRuntime;
+    }
+
+    WindowsRegistrationAdapter registration;
+    WindowsBindingAdapter binding(state_directory);
+    app::ApoCommandService commands(registration, binding);
+
+    const std::wstring endpoint_id(argv[3]);
+    const app::ApoCommandResult result = std::wstring(argv[1]) == L"attach"
+        ? commands.Attach(endpoint_id, dll_path)
+        : commands.Detach(endpoint_id);
+
+    if (result == app::ApoCommandResult::Success) {
+        std::wcout << (std::wstring(argv[1]) == L"attach"
+            ? L"MicBridge APO registered and attached to the selected endpoint.\n"
+            : L"MicBridge APO detached from the selected endpoint; global COM registration retained.\n");
+    } else {
+        std::wcerr << L"MicBridge operation failed (code "
+                   << static_cast<int>(result) << L").\n";
+    }
+    return ExitFor(result);
+}
