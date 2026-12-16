@@ -14,6 +14,8 @@ constexpr wchar_t kClsidPath[] = L"SOFTWARE\\Classes\\CLSID\\{A3F6C1D2-7B84-4E19
 constexpr wchar_t kInprocPath[] = L"SOFTWARE\\Classes\\CLSID\\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}\\InprocServer32";
 constexpr wchar_t kApoPath[] = L"SOFTWARE\\Classes\\AudioEngine\\AudioProcessingObjects\\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}";
 constexpr wchar_t kBaselinePath[] = L"SOFTWARE\\MicBridgeAPO\\RegistrationBaseline\\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}";
+constexpr wchar_t kOtherClsidPath[] = L"SOFTWARE\\Classes\\CLSID\\{11111111-2222-3333-4444-555555555555}";
+constexpr wchar_t kOtherApoPath[] = L"SOFTWARE\\Classes\\AudioEngine\\AudioProcessingObjects\\{11111111-2222-3333-4444-555555555555}";
 
 bool Check(bool value, const char* message) {
     if (!value) std::cerr << "FAIL: " << message << "\n";
@@ -76,9 +78,8 @@ bool KeyExists(HKEY root, const wchar_t* path) {
     return status == ERROR_SUCCESS;
 }
 
-void DeleteTestRoot(HKEY root) {
-    RegDeleteTreeW(root, L"SOFTWARE");
-}
+// The fixture is isolated under HKCU. Production-like cleanup remains scoped
+// to MicBridge's own CLSID and APO GUID; unrelated COM registrations are not swept.
 }
 
 int wmain() {
@@ -111,6 +112,10 @@ int wmain() {
                 "seed prior APO FriendlyName");
     ok &= Check(SetDword(testRoot, kApoPath, L"VendorFlags", 0x87654321),
                 "seed unrelated APO value");
+    ok &= Check(SetString(testRoot, kOtherClsidPath, nullptr, L"Other COM component"),
+                "seed a different CLSID outside MicBridge scope");
+    ok &= Check(SetString(testRoot, kOtherApoPath, L"FriendlyName", L"Other APO component"),
+                "seed a different APO GUID outside MicBridge scope");
 
     if (ok) ok &= Check(registration.Register(dllPath) == ApoRegistrationResult::Success,
                         "registration succeeds in isolated HKCU test hive");
@@ -169,6 +174,10 @@ int wmain() {
                         "original APO FriendlyName is restored");
     if (ok) ok &= Check(ReadDword(testRoot, kApoPath, L"VendorFlags", 0x87654321),
                         "unrelated APO metadata is restored");
+    if (ok) ok &= Check(ReadString(testRoot, kOtherClsidPath, nullptr, L"Other COM component"),
+                        "different CLSID remains untouched");
+    if (ok) ok &= Check(ReadString(testRoot, kOtherApoPath, L"FriendlyName", L"Other APO component"),
+                        "different APO GUID remains untouched");
     registered = true;
     if (ok) ok &= Check(registration.IsRegisteredFor(dllPath, &registered) ==
                         ApoRegistrationResult::Success && !registered,
@@ -248,6 +257,8 @@ int wmain() {
                         "conflicting COM server remains untouched");
 
     RegCloseKey(testRoot);
+    // Remove only this test's isolated hive. The production Registry code
+    // itself is always addressed by the MicBridge CLSID constants above.
     RegDeleteTreeW(HKEY_CURRENT_USER, rootPath.c_str());
     if (!ok) return 1;
     std::cout << "PASS: HKCU COM/APO registration, immutable first-install baseline, recursive pre-existing registry restoration, metadata, and conflict preservation.\n";
