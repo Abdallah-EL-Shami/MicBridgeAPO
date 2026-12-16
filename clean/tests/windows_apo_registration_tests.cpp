@@ -122,6 +122,35 @@ int wmain() {
                         "legacy APO Flags metadata is written");
     if (ok) ok &= Check(ReadDword(testRoot, kApoPath, L"MaxInstances", MAXDWORD),
                         "legacy APO MaxInstances metadata is written");
+
+    // IsRegisteredFor is a read-only operational verifier: a different DLL
+    // path or any missing required metadata must never be reported as ready.
+    if (ok) {
+        bool wrong_path_registered = true;
+        const std::wstring wrongPath = dllPath + L".wrong";
+        ok &= Check(registration.IsRegisteredFor(wrongPath, &wrong_path_registered) ==
+                    ApoRegistrationResult::Success && !wrong_path_registered,
+                    "wrong COM DLL path is not accepted as registered");
+    }
+    if (ok) {
+        HKEY apo = nullptr;
+        ok &= Check(RegOpenKeyExW(testRoot, kApoPath, 0, KEY_SET_VALUE, &apo) == ERROR_SUCCESS,
+                    "open APO metadata for missing-value verification test");
+        if (apo) {
+            RegDeleteValueW(apo, L"Flags");
+            RegCloseKey(apo);
+        }
+        bool incomplete_registered = true;
+        ok &= Check(registration.IsRegisteredFor(dllPath, &incomplete_registered) ==
+                    ApoRegistrationResult::RegistryFailure && !incomplete_registered,
+                    "missing APO metadata is reported as inconsistent");
+        ok &= Check(SetDword(testRoot, kApoPath, L"Flags", 15),
+                    "restore APO metadata after missing-value test");
+        incomplete_registered = false;
+        ok &= Check(registration.IsRegisteredFor(dllPath, &incomplete_registered) ==
+                    ApoRegistrationResult::Success && incomplete_registered,
+                    "complete APO metadata verifies after restoration");
+    }
     if (ok) ok &= Check(KeyExists(testRoot, kBaselinePath),
                         "first registration creates a persistent baseline");
 
