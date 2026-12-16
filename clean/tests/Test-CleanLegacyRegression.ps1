@@ -98,9 +98,9 @@ foreach ($marker in @(
     '$cleanBackend = Join-Path $PSScriptRoot ''MicBridgeClean.exe''',
     '$argumentList = ''{0} --endpoint-id "{1}"'' -f $operation,$requestedId',
     'Start-Process -FilePath $cleanBackend -Verb RunAs -ArgumentList $argumentList',
-    "if ($existingBinding.Success)",
-    "$operation = 'detach'",
-    "$operation = 'attach'"
+    'if ($existingBinding.Success)',
+    '$operation = ''detach''',
+    '$operation = ''attach'''
 )) {
     if (-not $applyBody.Contains($marker)) { throw "The Apply handler no longer dispatches the selected attach/detach backend operation: $marker" }
 }
