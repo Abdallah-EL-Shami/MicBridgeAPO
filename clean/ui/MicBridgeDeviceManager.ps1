@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Stop'
 # UI/discovery diagnostics are deliberately outside the audio real-time callback.
 # Preserve the existing UI diagnostic events under the shared ProgramData state tree;
 # TEMP remains an explicit fallback.
-$script:uiLogPrimaryPath = Join-Path (Join-Path $env:ProgramData 'MicBridgeAPO\Logs') 'MicBridge-UI.log'
+$script:uiLogPrimaryPath = Join-Path (Join-Path $env:ProgramData 'MicBridgeAPO') 'MicBridge-UI.log'
 $script:uiLogFallbackPath = Join-Path $env:TEMP 'MicBridgeAPO-MicBridge-UI.log'
 $script:uiLogPath = $null
 function Test-UiLogPath {
