@@ -114,7 +114,7 @@ LONG ReadNamedString(HKEY key, const wchar_t* name, std::wstring* value) {
     LONG status = RegQueryValueExW(key, name, nullptr, &type, nullptr, &bytes);
     if (status != ERROR_SUCCESS || type != REG_SZ || bytes < sizeof(wchar_t) || bytes > 65536)
         return status == ERROR_SUCCESS ? ERROR_INVALID_DATA : status;
-    std::vector<wchar_t> buffer(bytes / sizeof(wchar_t) + 1, L'\\0');
+    std::vector<wchar_t> buffer(bytes / sizeof(wchar_t) + 1, L'\0');
     status = RegQueryValueExW(key, name, nullptr, &type,
         reinterpret_cast<BYTE*>(buffer.data()), &bytes);
     if (status == ERROR_SUCCESS) value->assign(buffer.data());
