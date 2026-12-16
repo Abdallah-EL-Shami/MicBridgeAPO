@@ -2,6 +2,10 @@ name: clean-architecture-build
 
 on:
   push:
+    branches:
+      - "rebuild/clean-architecture-20261215"
+    tags:
+      - "v*"
     paths:
       - "clean/**"
       - ".github/workflows/clean-architecture-build.yml"
@@ -61,3 +65,22 @@ jobs:
         run: cmake --build build-clean --config Release
       - name: Run clean core tests
         run: ctest --test-dir build-clean -C Release --output-on-failure
+
+  windows-apo-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure clean Windows APO with WDK
+        run: cmake -S clean -B build-clean-apo -A x64 -DMICBRIDGE_BUILD_WINDOWS_APO=ON -DMICBRIDGE_BUILD_TESTS=ON
+      - name: Build clean Windows APO DLL
+        run: cmake --build build-clean-apo --config Release --target MicBridgeAPO micbridge_windows_apo_com_smoke
+      - name: Run clean Windows APO COM and core tests
+        run: ctest --test-dir build-clean-apo -C Release --output-on-failure
+      - name: Upload clean Windows APO DLL
+        uses: actions/upload-artifact@v4
+        with:
+          name: MicBridgeAPO-clean-DLL
+          path: build-clean-apo/Release/MicBridgeAPO.dll
+          if-no-files-found: error
+          retention-days: 90
