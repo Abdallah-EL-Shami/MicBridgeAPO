@@ -26,6 +26,9 @@ if(WIN32)
         src/platform/windows/windows_apo_registration.cpp
     )
     target_link_libraries(micbridge_core PUBLIC ole32 propsys uuid advapi32)
+    target_compile_definitions(micbridge_core PUBLIC
+        $<$<BOOL:${MICBRIDGE_BUILD_TESTS}>:MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS>
+    )
 endif()
 
 if(MSVC)
