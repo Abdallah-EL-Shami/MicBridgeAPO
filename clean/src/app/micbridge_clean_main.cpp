@@ -128,10 +128,10 @@ bool EnsureDirectoryTree(const std::wstring& path) {
 
 bool GetStateDirectory(std::wstring* directory) {
     if (!directory) return false;
-    DWORD needed = GetEnvironmentVariableW(L"LOCALAPPDATA", nullptr, 0);
+    DWORD needed = GetEnvironmentVariableW(L"ProgramData", nullptr, 0);
     if (!needed || needed > 32767) return false;
     std::vector<wchar_t> buffer(needed, L'\0');
-    const DWORD length = GetEnvironmentVariableW(L"LOCALAPPDATA",
+    const DWORD length = GetEnvironmentVariableW(L"ProgramData",
         buffer.data(), static_cast<DWORD>(buffer.size()));
     if (!length || length >= buffer.size()) return false;
     *directory = std::wstring(buffer.data(), length) + L"\\MicBridgeAPO\\State";
@@ -156,11 +156,94 @@ int ExitFor(app::ApoCommandResult result) {
 
 int wmain(int argc, wchar_t* argv[]) {
     if (argc != 4 ||
-        (std::wstring(argv[1]) != L"attach" && std::wstring(argv[1]) != L"detach") ||
+        (std::wstring(argv[1]) != L"attach" && std::wstring(argv[1]) != L"detach" &&
+         std::wstring(argv[1]) != L"verify") ||
         std::wstring(argv[2]) != L"--endpoint-id" ||
         std::wstring(argv[3]).empty()) {
         PrintUsage();
         return kExitUsage;
+    }
+
+    const std::wstring operation(argv[1]);
+    const std::wstring endpoint_id(argv[3]);
+    if (operation == L"verify") {
+        std::wstring executable_directory;
+        if (!GetExecutableDirectory(&executable_directory)) {
+            std::wcout << L"{\"status\":\"Inconsistent\",\"detail\":\"ExecutablePathUnavailable\"}\\n";
+            return 11;
+        }
+        const std::wstring dll_path = executable_directory + L"\\MicBridgeAPO.dll";
+        std::wstring guid_text;
+        if (endpoint_id.size() != 55 || endpoint_id.compare(0, 7, L"{0.0.1.") != 0 ||
+            endpoint_id[15] != L'}' || endpoint_id[16] != L'.' ||
+            endpoint_id[17] != L'{') {
+            std::wcout << L"{\"status\":\"Inconsistent\",\"detail\":\"InvalidEndpointId\"}\\n";
+            return 11;
+        }
+        GUID endpoint_guid{};
+        if (FAILED(CLSIDFromString(endpoint_id.substr(17).c_str(), &endpoint_guid))) {
+            std::wcout << L"{\"status\":\"Inconsistent\",\"detail\":\"InvalidEndpointId\"}\\n";
+            return 11;
+        }
+        wchar_t guid_buffer[40]{};
+        if (!StringFromGUID2(endpoint_guid, guid_buffer, 40)) {
+            std::wcout << L"{\"status\":\"Inconsistent\",\"detail\":\"InvalidEndpointId\"}\\n";
+            return 11;
+        }
+        const std::wstring capture_key =
+            L"SOFTWARE\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\MMDevices\\\\Audio\\\\Capture\\" + std::wstring(guid_buffer);
+        HKEY device_key = nullptr;
+        LONG status = RegOpenKeyExW(HKEY_LOCAL_MACHINE, capture_key.c_str(), 0, KEY_QUERY_VALUE, &device_key);
+        if (status != ERROR_SUCCESS) {
+            std::wcout << L"{\"status\":\"Inconsistent\",\"detail\":\"EndpointRegistryReadFailed\"}\\n";
+            return 11;
+        }
+        DWORD device_state = 0, type = 0, bytes = sizeof(device_state);
+        status = RegQueryValueExW(device_key, L"DeviceState", nullptr, &type,
+            reinterpret_cast<BYTE*>(&device_state), &bytes);
+        RegCloseKey(device_key);
+        if (status != ERROR_SUCCESS || type != REG_DWORD || bytes != sizeof(device_state) || device_state != 1) {
+            std::wcout << L"{\"status\":\"Inconsistent\",\"detail\":\"EndpointNotActiveOrUnreadable\"}\\n";
+            return 11;
+        }
+
+        platform::windows::WindowsEndpointRegistry endpoint_registry;
+        std::optional<device::RegistryValue> composite;
+        const std::wstring composite_name = L"{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},15";
+        if (!endpoint_registry.ReadValue(endpoint_id, composite_name, &composite)) {
+            std::wcout << L"{\"status\":\"Inconsistent\",\"detail\":\"CompositeFxReadFailed\"}\\n";
+            return 11;
+        }
+        bool binding_present = false;
+        if (composite) {
+            if (composite->kind != device::RegistryValueKind::MultiString) {
+                std::wcout << L"{\"status\":\"Inconsistent\",\"detail\":\"CompositeFxTypeMismatch\"}\\n";
+                return 11;
+            }
+            for (const auto& item : composite->multi_string_value) {
+                if (_wcsicmp(item.c_str(), L"{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}") == 0)
+                    binding_present = true;
+            }
+        }
+        if (!binding_present) {
+            std::wcout << L"{\"status\":\"NotApplied\",\"detail\":\"EndpointBindingAbsent\"}\\n";
+            return 10;
+        }
+        const DWORD dll_attributes = GetFileAttributesW(dll_path.c_str());
+        if (dll_attributes == INVALID_FILE_ATTRIBUTES ||
+            (dll_attributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+            std::wcout << L"{\"status\":\"Inconsistent\",\"detail\":\"ExpectedDllMissing\"}\\n";
+            return 11;
+        }
+        platform::windows::WindowsApoRegistration registration;
+        bool registered = false;
+        const auto registration_result = registration.IsRegisteredFor(dll_path, &registered);
+        if (registration_result != platform::windows::ApoRegistrationResult::Success || !registered) {
+            std::wcout << L"{\"status\":\"Inconsistent\",\"detail\":\"ComOrApoMetadataMismatch\"}\\n";
+            return 11;
+        }
+        std::wcout << L"{\"status\":\"Verified\",\"detail\":\"EndpointComApoAndDllMatch\"}\\n";
+        return 0;
     }
 
     if (!IsElevated()) {
@@ -194,13 +277,12 @@ int wmain(int argc, wchar_t* argv[]) {
     WindowsBindingAdapter binding(state_directory);
     app::ApoCommandService commands(registration, binding);
 
-    const std::wstring endpoint_id(argv[3]);
-    const app::ApoCommandResult result = std::wstring(argv[1]) == L"attach"
+    const app::ApoCommandResult result = operation == L"attach"
         ? commands.Attach(endpoint_id, dll_path)
         : commands.Detach(endpoint_id);
 
     if (result == app::ApoCommandResult::Success) {
-        std::wcout << (std::wstring(argv[1]) == L"attach"
+        std::wcout << (operation == L"attach"
             ? L"MicBridge APO registered and attached to the selected endpoint.\n"
             : L"MicBridge APO detached from the selected endpoint; global COM registration retained.\n");
     } else {
