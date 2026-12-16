@@ -43,9 +43,13 @@ private: const std::vector<BYTE>& b_;size_t p_=0;
 };
 bool FileFor(const std::wstring& endpoint,std::wstring* path,const std::wstring& dir){
  if(!path||endpoint.size()!=55||endpoint.compare(0,7,L"{0.0.1.")!=0||endpoint[15]!=L'}'||endpoint[16]!=L'.'||endpoint[17]!=L'{')return false;
+ // The endpoint instance component and the container GUID together identify
+ // the capture endpoint. The GUID alone is shared by multiple endpoints.
+ for(size_t i=7;i<15;++i) if(endpoint[i]<L'0'||endpoint[i]>L'9') return false;
  GUID id{};if(FAILED(CLSIDFromString(endpoint.substr(17).c_str(),&id)))return false;
- wchar_t name[40]{};if(!StringFromGUID2(id,name,40))return false;
- *path=dir+L"\\"+name+L".mbbase";return true;
+ wchar_t guid[40]{};if(!StringFromGUID2(id,guid,40))return false;
+ const std::wstring instance=endpoint.substr(7,8);
+ *path=dir+L"\\"+instance+L"_"+guid+L".mbbase";return true;
 }
 bool Decode(const std::vector<BYTE>& b,device::EndpointBaseline* out){
  if(!out||b.size()<sizeof(kMagic)||memcmp(b.data(),kMagic,sizeof(kMagic)))return false;
