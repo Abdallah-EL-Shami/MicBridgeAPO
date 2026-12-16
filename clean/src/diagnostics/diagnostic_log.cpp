@@ -19,6 +19,8 @@ namespace {
 std::mutex g_log_mutex;
 std::wstring g_log_path;
 unsigned long long g_sequence = 0;
+bool g_using_temp_fallback = false;
+bool g_fallback_event_written = false;
 
 std::wstring Clean(const std::wstring& value) {
     std::wstring result = value;
@@ -51,6 +53,7 @@ bool SelectLogPath() {
         if ((EnsureDirectory(root) || GetFileAttributesW(root.c_str()) != INVALID_FILE_ATTRIBUTES) &&
             (EnsureDirectory(logs) || GetFileAttributesW(logs.c_str()) != INVALID_FILE_ATTRIBUTES)) {
             g_log_path = logs + L"\\MicBridge-Backend.log";
+            g_using_temp_fallback = false;
             return true;
         }
     }
@@ -60,6 +63,7 @@ bool SelectLogPath() {
     if (!temp_length || temp_length >= MAX_PATH) return false;
     const std::wstring fallback = std::wstring(temp) + L"MicBridgeAPO-MicBridge-Backend.log";
     g_log_path = fallback;
+    g_using_temp_fallback = true;
     return true;
 }
 
@@ -75,6 +79,7 @@ bool AppendLine(const std::string& utf8) {
             const DWORD length = GetTempPathW(MAX_PATH, temp);
             if (length && length < MAX_PATH) {
                 g_log_path = std::wstring(temp) + L"MicBridgeAPO-MicBridge-Backend.log";
+                g_using_temp_fallback = true;
                 file = CreateFileW(g_log_path.c_str(), FILE_APPEND_DATA,
                     FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
                     OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -148,7 +153,18 @@ void WriteDiagnosticLog(const wchar_t* component,
         std::string utf8(static_cast<size_t>(bytes), '\0');
         WideCharToMultiByte(CP_UTF8, 0, line.c_str(),
             static_cast<int>(line.size()), utf8.data(), bytes, nullptr, nullptr);
-        if (!AppendLine(utf8)) OutputDebugStringW(line.c_str());
+        if (!AppendLine(utf8)) {
+            OutputDebugStringW(line.c_str());
+        } else if (g_using_temp_fallback && !g_fallback_event_written) {
+            g_fallback_event_written = true;
+            const std::wstring fallback_line = L"component=\\\"Logging\\\" stage=\\\"Logging.Failover\\\" outcome=\\\"FALLBACK\\\" detail=\\\"ProgramData backend log unavailable; switched to TEMP\\\"\\r\\n";
+            const int fallback_bytes = WideCharToMultiByte(CP_UTF8, 0, fallback_line.c_str(), static_cast<int>(fallback_line.size()), nullptr, 0, nullptr, nullptr);
+            if (fallback_bytes > 0) {
+                std::string fallback_utf8(static_cast<size_t>(fallback_bytes), '\\0');
+                WideCharToMultiByte(CP_UTF8, 0, fallback_line.c_str(), static_cast<int>(fallback_line.size()), fallback_utf8.data(), fallback_bytes, nullptr, nullptr);
+                if (!AppendLine(fallback_utf8)) OutputDebugStringW(fallback_line.c_str());
+            }
+        }
     } catch (...) {
         OutputDebugStringW(L"[MicBridge] Exception while writing backend diagnostic log.\n");
     }
