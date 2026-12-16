@@ -32,7 +32,37 @@ try {
  Restore-MBEndpointRegistrySnapshot -Snapshot $emptySnapshot|Out-Null
  $temp=$root.OpenSubKey($absent,$false)
  if($temp){$temp.Close();throw 'A transaction-created empty key was not removed.'}
- Write-Host 'PASS: registry snapshot JSON round-trip, value/type restoration, missing-value cleanup and empty-key removal.'
+
+ # A failed Association restore must be surfaced and must not overwrite the live value.
+ $associationFailure=[pscustomobject]@{
+  RegistryPath=$path;KeyExists=$true
+  Values=@([pscustomobject]@{Name='Association';Exists=$true;Kind='String';Value=[byte[]]@(0x41,0x42)})
+ }
+ $associationFailed=$false
+ try { Restore-MBEndpointRegistrySnapshot -Snapshot $associationFailure|Out-Null }
+ catch { $associationFailed=$true }
+ if(-not $associationFailed){throw 'An invalid Association restore payload was accepted.'}
+ $key=$root.OpenSubKey($sub,$false)
+ try {
+  if($key.GetValue('Association') -cne '{00000000-0000-0000-0000-000000000002}'){throw 'Failed Association restoration changed the live value.'}
+ } finally {$key.Close();$key=$null}
+
+ # A failed CompositeFX restore must be surfaced and must leave the existing REG_MULTI_SZ intact.
+ $compositeFailure=[pscustomobject]@{
+  RegistryPath=$path;KeyExists=$true
+  Values=@([pscustomobject]@{Name='Composite';Exists=$true;Kind='MultiString';Value=[string[]]@('Vendor.Entry',$null)})
+ }
+ $compositeFailed=$false
+ try { Restore-MBEndpointRegistrySnapshot -Snapshot $compositeFailure|Out-Null }
+ catch { $compositeFailed=$true }
+ if(-not $compositeFailed){throw 'An invalid CompositeFX restore payload was accepted.'}
+ $key=$root.OpenSubKey($sub,$false)
+ try {
+  $actualComposite=[string[]]$key.GetValue('Composite',$null,[Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+  if($actualComposite.Count -ne 1 -or $actualComposite[0] -cne '{00000000-0000-0000-0000-000000000003}'){throw 'Failed CompositeFX restoration changed the live value.'}
+ } finally {$key.Close();$key=$null}
+ Write-Host 'PASS: registry snapshot round-trip, exact restoration, missing-value cleanup, empty-key removal, and surfaced Association/CompositeFX restore failures.'
+
 } finally {
  if($key){$key.Close()}
  $root.DeleteSubKeyTree($sub,$false)
