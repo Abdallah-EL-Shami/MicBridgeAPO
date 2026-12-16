@@ -8,6 +8,7 @@
 #include <objbase.h>
 
 #include "app/apo_command_service.h"
+#include "app/apo_verification_service.h"
 #include "platform/windows/endpoint_baseline_store.h"
 #include "platform/windows/windows_apo_registration.h"
 #include "platform/windows/windows_endpoint_registry.h"
@@ -167,44 +168,13 @@ int wmain(int argc, wchar_t* argv[]) {
     const std::wstring operation(argv[1]);
     const std::wstring endpoint_id(argv[3]);
     if (operation == L"verify") {
-        // Verification is read-only and intentionally does not require elevation.
+        // Read-only verification uses the same independently testable service
+        // as the portable regression suite; no elevation or state writes.
         ComApartment verify_apartment;
         if (FAILED(verify_apartment.Result())) {
             std::wcout << L"{\"status\":\"Inconsistent\",\"detail\":\"ComInitializationFailed\"}\n";
             return 11;
         }
-        platform::windows::WindowsEndpointValidator validator;
-        if (!validator.IsActiveCaptureEndpoint(endpoint_id)) {
-            std::wcout << L"{\"status\":\"Inconsistent\",\"detail\":\"EndpointInactiveOrUnreadable\"}\n";
-            return 11;
-        }
-
-        platform::windows::WindowsEndpointRegistry endpoint_registry;
-        std::optional<device::RegistryValue> composite;
-        if (!endpoint_registry.ReadValue(endpoint_id, device::kCompositeFxValue, &composite)) {
-            std::wcout << L"{\"status\":\"Inconsistent\",\"detail\":\"CompositeFxReadFailed\"}\n";
-            return 11;
-        }
-        unsigned int binding_count = 0;
-        if (composite) {
-            if (composite->kind != device::RegistryValueKind::MultiString) {
-                std::wcout << L"{\"status\":\"Inconsistent\",\"detail\":\"CompositeFxTypeMismatch\"}\n";
-                return 11;
-            }
-            for (const auto& item : composite->multi_string_value) {
-                if (_wcsicmp(item.c_str(), device::kMicBridgeClsid) == 0)
-                    ++binding_count;
-            }
-        }
-        if (binding_count == 0) {
-            std::wcout << L"{\"status\":\"NotApplied\",\"detail\":\"EndpointBindingAbsent\"}\n";
-            return 10;
-        }
-        if (binding_count != 1) {
-            std::wcout << L"{\"status\":\"Inconsistent\",\"detail\":\"DuplicateEndpointBinding\"}\n";
-            return 11;
-        }
-
         std::wstring executable_directory;
         if (!GetExecutableDirectory(&executable_directory)) {
             std::wcout << L"{\"status\":\"Inconsistent\",\"detail\":\"ExecutablePathUnavailable\"}\n";
@@ -212,21 +182,28 @@ int wmain(int argc, wchar_t* argv[]) {
         }
         const std::wstring dll_path = executable_directory + L"\\MicBridgeAPO.dll";
         const DWORD dll_attributes = GetFileAttributesW(dll_path.c_str());
-        if (dll_attributes == INVALID_FILE_ATTRIBUTES ||
-            (dll_attributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
-            std::wcout << L"{\"status\":\"Inconsistent\",\"detail\":\"ExpectedDllMissing\"}\n";
-            return 11;
-        }
+        const bool dll_exists = dll_attributes != INVALID_FILE_ATTRIBUTES &&
+            (dll_attributes & FILE_ATTRIBUTE_DIRECTORY) == 0;
 
-        platform::windows::WindowsApoRegistration registration;
-        bool registered = false;
-        const auto registration_result = registration.IsRegisteredFor(dll_path, &registered);
-        if (registration_result != platform::windows::ApoRegistrationResult::Success || !registered) {
-            std::wcout << L"{\"status\":\"Inconsistent\",\"detail\":\"ComOrApoMetadataMismatch\"}\n";
-            return 11;
+        platform::windows::WindowsEndpointRegistry endpoint_registry;
+        platform::windows::WindowsEndpointValidator endpoint_validator;
+        WindowsRegistrationAdapter registration;
+        app::ApoVerificationService verification(
+            endpoint_registry, endpoint_validator, registration);
+        const app::ApoVerificationResult result =
+            verification.Verify(endpoint_id, dll_path, dll_exists);
+        const wchar_t* status = L"Inconsistent";
+        int exit_code = 11;
+        if (result.status == app::ApoVerificationStatus::Verified) {
+            status = L"Verified";
+            exit_code = 0;
+        } else if (result.status == app::ApoVerificationStatus::NotApplied) {
+            status = L"NotApplied";
+            exit_code = 10;
         }
-        std::wcout << L"{\"status\":\"Verified\",\"detail\":\"EndpointComApoAndDllMatch\"}\n";
-        return 0;
+        std::wcout << L"{\"status\":\"" << status
+                   << L"\",\"detail\":\"" << result.detail << L"\"}\n";
+        return exit_code;
     }
 
     if (!IsElevated()) {
