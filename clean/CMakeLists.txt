@@ -23,6 +23,7 @@ if(WIN32)
         src/platform/windows/windows_endpoint_validator.cpp
         src/platform/windows/windows_endpoint_registry.cpp
         src/platform/windows/endpoint_baseline_store.cpp
+        src/platform/windows/windows_apo_registration.cpp
     )
     target_link_libraries(micbridge_core PUBLIC ole32 propsys uuid advapi32)
 endif()
@@ -154,5 +155,13 @@ if(MICBRIDGE_BUILD_TESTS)
         target_link_libraries(micbridge_endpoint_baseline_store_tests PRIVATE micbridge_core)
         add_test(NAME micbridge_endpoint_baseline_store_tests
             COMMAND micbridge_endpoint_baseline_store_tests)
+
+        add_executable(micbridge_windows_apo_registration_tests
+            tests/windows_apo_registration_tests.cpp
+        )
+        target_include_directories(micbridge_windows_apo_registration_tests PRIVATE src)
+        target_link_libraries(micbridge_windows_apo_registration_tests PRIVATE micbridge_core advapi32)
+        add_test(NAME micbridge_windows_apo_registration_tests
+            COMMAND micbridge_windows_apo_registration_tests)
     endif()
 endif()
