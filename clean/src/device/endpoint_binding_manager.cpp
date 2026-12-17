@@ -96,8 +96,10 @@ bool ReadLiveComposite(IEndpointRegistry& registry,
 EndpointBindingManager::EndpointBindingManager(
     IEndpointRegistry& registry,
     IEndpointBaselineStore& baselines,
-    IEndpointValidator& validator) noexcept
-    : registry_(registry), baselines_(baselines), validator_(validator) {}
+    IEndpointValidator& validator,
+    IEndpointOperationJournal* journal) noexcept
+    : registry_(registry), baselines_(baselines), validator_(validator),
+      journal_(journal) {}
 
 BindingResult EndpointBindingManager::Attach(const std::wstring& device_id) {
 #ifdef _WIN32
@@ -188,6 +190,9 @@ BindingResult EndpointBindingManager::Attach(const std::wstring& device_id) {
     if (!validator_.IsActiveCaptureEndpoint(device_id))
         return BindingResult::InvalidArgument;
 
+    if (journal_ && !journal_->Begin(device_id))
+        return BindingResult::BaselineFailure;
+
     if (!registry_.WriteValue(device_id, kFxAssociationValue, association)) {
 #ifdef _WIN32
         diagnostics::WriteDiagnosticLog(L"Registry", L"Attach.Association.Write", L"FAIL", device_id);
@@ -213,6 +218,8 @@ BindingResult EndpointBindingManager::Attach(const std::wstring& device_id) {
 #ifdef _WIN32
     diagnostics::WriteDiagnosticLog(L"Endpoint", L"Attach.RegistryWrites", L"SUCCESS", device_id);
 #endif
+    if (journal_ && !journal_->Complete(device_id))
+        return BindingResult::BaselineFailure;
     return BindingResult::Success;
 }
 
@@ -303,6 +310,11 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
         desired_composite = std::move(retained);
     }
 
+    // Persist intent before the first registry mutation. Startup recovery
+    // retries this idempotent detach using the immutable pre-attach baseline.
+    if (journal_ && !journal_->Begin(device_id))
+        return BindingResult::BaselineFailure;
+
     // Write CompositeFX first. If restoring the association then fails,
     // put the original live CompositeFX value back before reporting failure.
     bool composite_changed = false;
@@ -386,6 +398,8 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
 #ifdef _WIN32
     diagnostics::WriteDiagnosticLog(L"Endpoint", L"Detach.RegistryRestore", L"SUCCESS", device_id);
 #endif
+    if (journal_ && !journal_->Complete(device_id))
+        return BindingResult::BaselineFailure;
     return BindingResult::Success;
 }
 
