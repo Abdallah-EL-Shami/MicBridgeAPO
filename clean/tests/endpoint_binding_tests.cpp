@@ -68,6 +68,27 @@ public:
     }
 };
 
+class FakeOperationJournal final : public IEndpointOperationJournal {
+public:
+    std::map<std::wstring, bool> pending;
+    int begin_calls = 0;
+    int complete_calls = 0;
+    bool fail_begin = false;
+    bool fail_complete = false;
+    bool Begin(const std::wstring& id) override {
+        ++begin_calls;
+        if (fail_begin) return false;
+        pending[id] = true;
+        return true;
+    }
+    bool Complete(const std::wstring& id) override {
+        ++complete_calls;
+        if (fail_complete) return false;
+        pending.erase(id);
+        return true;
+    }
+};
+
 class FakeBaselineStore final : public IEndpointBaselineStore {
 public:
     std::map<std::wstring, EndpointBaseline> records;
@@ -101,6 +122,52 @@ RegistryValue MultiValue(std::vector<std::wstring> values) {
 
 int failures = 0;
 #define CHECK(x) do { if (!(x)) { ++failures; std::printf("FAIL line %d: %s\n", __LINE__, #x); } } while (0)
+
+void TestJournalWrapsAttachAndDetachAndRetainsFailedOperation() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    FakeEndpointValidator validator;
+    FakeOperationJournal journal;
+    registry.values[kFxAssociationValue] = StringValue(L"{ORIGINAL-ASSOCIATION}");
+    registry.values[kCompositeFxValue] = MultiValue({L"{VENDOR-A}"});
+    EndpointBindingManager manager(registry, baselines, validator, &journal);
+
+    CHECK(manager.Attach(L"{DEVICE-JOURNAL-1}") == BindingResult::Success);
+    CHECK(journal.begin_calls == 1);
+    CHECK(journal.complete_calls == 1);
+    CHECK(journal.pending.empty());
+
+    journal.fail_complete = true;
+    CHECK(manager.Detach(L"{DEVICE-JOURNAL-1}") == BindingResult::BaselineFailure);
+    CHECK(journal.begin_calls == 2);
+    CHECK(journal.complete_calls == 2);
+    CHECK(journal.pending.find(L"{DEVICE-JOURNAL-1}") != journal.pending.end());
+
+    journal.fail_complete = false;
+    CHECK(manager.Detach(L"{DEVICE-JOURNAL-1}") == BindingResult::Success);
+    CHECK(journal.begin_calls == 3);
+    CHECK(journal.complete_calls == 3);
+    CHECK(journal.pending.empty());
+    CHECK(registry.values[kFxAssociationValue].string_value == L"{ORIGINAL-ASSOCIATION}");
+    const auto& chain = registry.values[kCompositeFxValue].multi_string_value;
+    CHECK(chain.size() == 1 && chain[0] == L"{VENDOR-A}");
+}
+
+void TestJournalFailureBlocksRegistryMutation() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    FakeEndpointValidator validator;
+    FakeOperationJournal journal;
+    registry.values[kCompositeFxValue] = MultiValue({L"{VENDOR-ONLY}"});
+    journal.fail_begin = true;
+    EndpointBindingManager manager(registry, baselines, validator, &journal);
+
+    CHECK(manager.Attach(L"{DEVICE-JOURNAL-2}") == BindingResult::BaselineFailure);
+    CHECK(journal.begin_calls == 1);
+    CHECK(registry.values.find(kFxAssociationValue) == registry.values.end());
+    CHECK(registry.values[kCompositeFxValue].multi_string_value.size() == 1);
+    CHECK(registry.values[kCompositeFxValue].multi_string_value[0] == L"{VENDOR-ONLY}");
+}
 
 void TestAttachPreservesVendorEntriesAndTypes() {
     FakeRegistry registry;
@@ -484,6 +551,8 @@ void TestDetachRestoresCompositeWhenAssociationRestoreFails() {
 }
 
 int main() {
+    TestJournalWrapsAttachAndDetachAndRetainsFailedOperation();
+    TestJournalFailureBlocksRegistryMutation();
     TestAttachPreservesVendorEntriesAndTypes();
     TestRepeatedAttachDoesNotDuplicateMicBridgeOrReplaceBaseline();
     TestRepeatedAttachKeepsExistingMicBridgePosition();
