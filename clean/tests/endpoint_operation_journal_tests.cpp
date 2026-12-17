@@ -3,6 +3,8 @@
 #include <objbase.h>
 #include <cstdlib>
 #include <iostream>
+#include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
