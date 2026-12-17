@@ -38,10 +38,24 @@ ApoCommandResult ApoCommandService::Attach(
 #ifdef _WIN32
         diagnostics::WriteDiagnosticLog(L"COM", L"Attach.Register", L"START", dll_path);
 #endif
-        if (registration_.Register(dll_path) != RegistrationOperationResult::Success) {
+        const auto register_result = registration_.Register(dll_path);
+        if (register_result != RegistrationOperationResult::Success) {
 #ifdef _WIN32
             diagnostics::WriteDiagnosticLog(L"COM", L"Attach.Register", L"FAIL", dll_path);
 #endif
+            // Register() performs its own immediate rollback. If that rollback
+            // failed, retry through the same CLSID-scoped baseline restoration
+            // path. A conflicting server is never touched.
+            if (register_result != RegistrationOperationResult::Conflict) {
+                const auto recovery = registration_.UnregisterIfMatches(dll_path);
+#ifdef _WIN32
+                diagnostics::WriteDiagnosticLog(L"COM", L"Attach.RegisterRecovery",
+                    recovery == RegistrationOperationResult::Success ? L"SUCCESS" : L"FAIL",
+                    dll_path);
+#endif
+                if (recovery != RegistrationOperationResult::Success)
+                    return ApoCommandResult::RollbackFailure;
+            }
             return ApoCommandResult::RegistrationFailure;
         }
 #ifdef _WIN32
