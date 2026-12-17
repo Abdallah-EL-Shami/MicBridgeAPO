@@ -3,6 +3,7 @@
 #include "device/endpoint_binding_manager.h"
 
 #include <string>
+#include <vector>
 
 namespace micbridge::app {
 
@@ -30,6 +31,14 @@ public:
     virtual device::BindingResult Detach(const std::wstring& endpoint_id) = 0;
 };
 
+// Enumerates only endpoints whose live CompositeFX chain contains the MicBridge CLSID.
+// Implementations must fail closed if any endpoint or registry query cannot be inspected.
+class IEndpointBindingInventory {
+public:
+    virtual ~IEndpointBindingInventory() = default;
+    virtual bool FindMicBridgeEndpoints(std::vector<std::wstring>* endpoint_ids) = 0;
+};
+
 enum class ApoCommandResult {
     Success,
     InvalidArgument,
@@ -47,7 +56,7 @@ public:
 
     ApoCommandResult Attach(const std::wstring& endpoint_id,
                             const std::wstring& dll_path);
-    ApoCommandResult Detach(const std::wstring& endpoint_id);
+    ApoCommandResult Detach(const std::wstring& endpoint_id);\n    ApoCommandResult Uninstall(const std::wstring& dll_path,\n                               IEndpointBindingInventory& inventory);
 
 private:
     IApoRegistration& registration_;
