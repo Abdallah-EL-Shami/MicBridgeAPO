@@ -104,6 +104,27 @@ void TestRegistrationFailureStopsBeforeBinding() {
     CHECK(calls.size() == 2 && calls[0] == "query" && calls[1] == "register");
 }
 
+void TestPartialRegistrationFailureRetriesBaselineRestore() {
+    std::vector<std::string> calls;
+    FakeRegistration registration; registration.calls = &calls;
+    registration.register_result = RegistrationOperationResult::Failure;
+    registration.unregister_result = RegistrationOperationResult::Success;
+    FakeBinding binding; binding.calls = &calls;
+    ApoCommandService service(registration, binding);
+    CHECK(service.Attach(L"endpoint", L"MicBridgeAPO.dll") == ApoCommandResult::RegistrationFailure);
+    CHECK(calls.size() == 3 && calls[0] == "query" &&
+          calls[1] == "register" && calls[2] == "unregister");
+}
+
+void TestPartialRegistrationRecoveryFailureIsReported() {
+    FakeRegistration registration;
+    registration.register_result = RegistrationOperationResult::Failure;
+    registration.unregister_result = RegistrationOperationResult::Failure;
+    FakeBinding binding;
+    ApoCommandService service(registration, binding);
+    CHECK(service.Attach(L"endpoint", L"MicBridgeAPO.dll") == ApoCommandResult::RollbackFailure);
+}
+
 void TestDetachOnlyDetachesEndpointAndNeverUnregistersCom() {
     std::vector<std::string> calls;
     FakeRegistration registration; registration.calls = &calls;
