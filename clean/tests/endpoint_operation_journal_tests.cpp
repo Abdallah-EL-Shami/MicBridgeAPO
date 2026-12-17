@@ -84,6 +84,7 @@ std::wstring TempDirectory() {
 }
 }
 bool TestInterruptedAttachRecoveryPreservesVendorChain(const std::wstring& root_dir) {
+    bool ok = true;
     const std::wstring dir = root_dir + L"\\RecoveryCase";
     if (!CreateDirectoryW(dir.c_str(), nullptr)) {
         ok &= Check(false, "create isolated recovery test directory");
@@ -91,7 +92,6 @@ bool TestInterruptedAttachRecoveryPreservesVendorChain(const std::wstring& root_
     }
     const std::wstring endpoint =
         L"{0.0.1.00000002}.{11111111-2222-3333-4444-555555555555}";
-    bool ok = true;
     CrashRegistry registry;
     CrashBaselineStore baselines;
     ActiveEndpoint validator;
