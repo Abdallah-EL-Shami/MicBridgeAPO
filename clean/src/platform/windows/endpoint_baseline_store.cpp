@@ -90,8 +90,36 @@ bool FileEndpointBaselineStore::SaveIfAbsent(const std::wstring& id,const device
  DWORD attr=GetFileAttributesW(state_directory_.c_str());if(attr==INVALID_FILE_ATTRIBUTES||(attr&FILE_ATTRIBUTE_DIRECTORY)==0)return false;
  std::wstring path;if(!FileFor(id,&path,state_directory_))return false;
  std::vector<BYTE>b(kMagic,kMagic+sizeof(kMagic));b.push_back(x.fx_key_existed?1:0);PutValue(b,x.endpoint_effect);PutValue(b,x.association);PutValue(b,x.composite_fx);if(b.size()>kMaxBytes)return false;
- HANDLE h=CreateFileW(path.c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
- if(h==INVALID_HANDLE_VALUE){const DWORD error=GetLastError();return error==ERROR_FILE_EXISTS||error==ERROR_ALREADY_EXISTS;}
- DWORD written=0;BOOL ok=WriteFile(h,b.data(),static_cast<DWORD>(b.size()),&written,nullptr)&&written==b.size();if(ok)FlushFileBuffers(h);CloseHandle(h);if(!ok)DeleteFileW(path.c_str());return ok;
+ // Write to a unique sibling file and publish it atomically. A process or
+ // power interruption must not leave a truncated .mbbase file that blocks
+ // future Attach attempts from reading the original endpoint baseline.
+ GUID temporary_id{};
+ if (FAILED(CoCreateGuid(&temporary_id))) return false;
+ wchar_t temporary_guid[40]{};
+ if (!StringFromGUID2(temporary_id, temporary_guid, 40)) return false;
+ const std::wstring temporary_path =
+     path + L"." + temporary_guid + L".tmp";
+ HANDLE h = CreateFileW(temporary_path.c_str(), GENERIC_WRITE, 0, nullptr,
+                        CREATE_NEW, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_WRITE_THROUGH,
+                        nullptr);
+ if (h == INVALID_HANDLE_VALUE) return false;
+ DWORD written = 0;
+ BOOL ok = WriteFile(h, b.data(), static_cast<DWORD>(b.size()),
+                     &written, nullptr) && written == b.size();
+ if (ok) ok = FlushFileBuffers(h);
+ CloseHandle(h);
+ if (!ok) {
+     DeleteFileW(temporary_path.c_str());
+     return false;
+ }
+ // MOVEFILE_REPLACE_EXISTING is intentionally omitted: the first baseline
+ // wins and a concurrent Attach must never replace it.
+ if (!MoveFileExW(temporary_path.c_str(), path.c_str(),
+                  MOVEFILE_WRITE_THROUGH)) {
+     const DWORD error = GetLastError();
+     DeleteFileW(temporary_path.c_str());
+     return error == ERROR_FILE_EXISTS || error == ERROR_ALREADY_EXISTS;
+ }
+ return true;
 }
 }
