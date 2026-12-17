@@ -369,6 +369,76 @@ void TestDetachRollsBackWhenEmptyFxKeyRemovalFails() {
           attached_composite.multi_string_value);
 }
 
+void TestAttachResumesAfterProcessRestartBetweenRegistryWrites() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    FakeEndpointValidator validator;
+
+    registry.fx_key_exists = true;
+    registry.values[kFxAssociationValue] = StringValue(L"{ORIGINAL-ASSOCIATION}");
+    registry.values[kCompositeFxValue] = MultiValue({L"{VENDOR-A}", L"{VENDOR-B}"});
+
+    EndpointBindingManager first_process(registry, baselines, validator);
+    CHECK(first_process.Attach(L"{DEVICE-RESTART-ATTACH}") == BindingResult::Success);
+
+    // Simulate the durable state immediately after the first attach write:
+    // baseline exists, association is set, CompositeFX is still the old chain.
+    registry.values[kCompositeFxValue] = MultiValue({L"{VENDOR-A}", L"{VENDOR-B}"});
+
+    EndpointBindingManager restarted_process(registry, baselines, validator);
+    CHECK(restarted_process.Attach(L"{DEVICE-RESTART-ATTACH}") == BindingResult::Success);
+    const auto& chain = registry.values[kCompositeFxValue].multi_string_value;
+    CHECK(chain.size() == 3);
+    CHECK(chain[0] == L"{VENDOR-A}" && chain[1] == L"{VENDOR-B}");
+    CHECK(chain[2] == kMicBridgeClsid);
+    CHECK(baselines.records.size() == 1);
+}
+
+void TestDetachResumesAfterProcessRestartBetweenCompositeAndAssociationRestore() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    FakeEndpointValidator validator;
+    registry.fx_key_exists = true;
+    registry.values[kFxAssociationValue] = StringValue(L"{ORIGINAL-ASSOCIATION}");
+    registry.values[kCompositeFxValue] = MultiValue({L"{VENDOR-A}", L"{VENDOR-B}"});
+
+    EndpointBindingManager first_process(registry, baselines, validator);
+    CHECK(first_process.Attach(L"{DEVICE-RESTART-DETACH-A}") == BindingResult::Success);
+
+    // Simulate a crash after CompositeFX was restored, but before the
+    // Association value was restored.
+    registry.values[kCompositeFxValue] = MultiValue({L"{VENDOR-A}", L"{VENDOR-B}"});
+
+    EndpointBindingManager restarted_process(registry, baselines, validator);
+    CHECK(restarted_process.Detach(L"{DEVICE-RESTART-DETACH-A}") == BindingResult::Success);
+    CHECK(registry.values[kFxAssociationValue].string_value == L"{ORIGINAL-ASSOCIATION}");
+    const auto& chain = registry.values[kCompositeFxValue].multi_string_value;
+    CHECK(chain.size() == 2);
+    CHECK(chain[0] == L"{VENDOR-A}" && chain[1] == L"{VENDOR-B}");
+}
+
+void TestDetachResumesKeyCleanupAfterProcessRestart() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    FakeEndpointValidator validator;
+    EndpointBindingManager first_process(registry, baselines, validator);
+
+    CHECK(first_process.Attach(L"{DEVICE-RESTART-KEY-CLEANUP}") == BindingResult::Success);
+    CHECK(registry.fx_key_exists);
+
+    // Simulate a crash after the original values were restored/deleted but
+    // before the newly-created, now-empty FxProperties key was removed.
+    registry.values.clear();
+    registry.fx_key_exists = true;
+    registry.key_removed = false;
+
+    EndpointBindingManager restarted_process(registry, baselines, validator);
+    CHECK(restarted_process.Detach(L"{DEVICE-RESTART-KEY-CLEANUP}") == BindingResult::Success);
+    CHECK(registry.values.empty());
+    CHECK(!registry.fx_key_exists);
+    CHECK(registry.key_removed);
+}
+
 void TestDetachCanBeRetriedAfterRollbackAlsoFails() {
     FakeRegistry registry;
     FakeBaselineStore baselines;
@@ -431,6 +501,9 @@ int main() {
     TestDetachRejectsMalformedLiveCompositeWithoutChangingAssociation();
     TestDetachRestoresCompositeWhenAssociationRestoreFails();
     TestDetachCanBeRetriedAfterRollbackAlsoFails();
+    TestAttachResumesAfterProcessRestartBetweenRegistryWrites();
+    TestDetachResumesAfterProcessRestartBetweenCompositeAndAssociationRestore();
+    TestDetachResumesKeyCleanupAfterProcessRestart();
     TestDetachRollsBackWhenEmptyFxKeyRemovalFails();
     std::printf("endpoint_binding_tests: %s (%d failures)\n",
                 failures == 0 ? "PASS" : "FAIL", failures);
