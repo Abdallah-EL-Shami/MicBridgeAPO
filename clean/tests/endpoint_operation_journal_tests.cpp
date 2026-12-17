@@ -16,6 +16,8 @@ class CrashRegistry final : public IEndpointRegistry {
 public:
     std::map<std::wstring, RegistryValue> values;
     bool fail_composite = false;
+    int composite_write_count = 0;
+    int fail_composite_write_number = -1;
     bool fail_association_delete = false;
     bool FxKeyExists(const std::wstring&, bool* exists) override {
         if (!exists) return false;
@@ -31,7 +33,11 @@ public:
     }
     bool WriteValue(const std::wstring&, const std::wstring& name,
                     const RegistryValue& value) override {
-        if (fail_composite && name == kCompositeFxValue) return false;
+        if (name == kCompositeFxValue) {
+            ++composite_write_count;
+            if (fail_composite ||
+                composite_write_count == fail_composite_write_number) return false;
+        }
         values[name] = value;
         return true;
     }
@@ -246,12 +252,74 @@ bool TestDetachRollbackAndRetryAfterSecondRegistryWrite(const std::wstring& root
     return ok;
 }
 
+bool TestInterruptedDetachRecoveryAfterCompositeWrite(const std::wstring& root_dir) {
+    bool ok = true;
+    const std::wstring dir = root_dir + L"\\InterruptedDetachCase";
+    if (!CreateDirectoryW(dir.c_str(), nullptr)) {
+        ok &= Check(false, "create interrupted detach test directory");
+        return false;
+    }
+    const std::wstring endpoint =
+        L"{0.0.1.00000005}.{11111111-2222-3333-4444-555555555555}";
+    CrashRegistry registry;
+    CrashBaselineStore baselines;
+    ActiveEndpoint validator;
+    registry.values[kCompositeFxValue] =
+        MultiValue({L"{VENDOR-DETACH-CRASH}"});
+    {
+        FileEndpointOperationJournal journal(dir);
+        EndpointBindingManager manager(registry, baselines, validator, &journal);
+        ok &= Check(manager.Attach(endpoint) == BindingResult::Success,
+                    "attach endpoint before interrupted detach");
+        // Attach made the first CompositeFX write. During detach, let the
+        // desired removal write succeed, then fail its rollback write.
+        registry.fail_composite_write_number = registry.composite_write_count + 2;
+        registry.fail_association_delete = true;
+        ok &= Check(manager.Detach(endpoint) == BindingResult::RegistryFailure,
+                    "detach reports failure after CompositeFX write and failed rollback");
+        const auto chain = registry.values.find(kCompositeFxValue);
+        ok &= Check(chain != registry.values.end() &&
+                    chain->second.multi_string_value ==
+                        std::vector<std::wstring>{L"{VENDOR-DETACH-CRASH}"},
+                    "simulated crash leaves CompositeFX restored without MicBridge");
+        std::vector<std::wstring> pending;
+        ok &= Check(journal.LoadPending(&pending) && pending.size() == 1,
+                    "interrupted detach retains journal");
+    }
+    {
+        // A fresh process retries from the saved baseline, without assuming
+        // that the first process completed either Registry mutation.
+        registry.fail_composite_write_number = -1;
+        registry.fail_association_delete = false;
+        FileEndpointOperationJournal restarted_journal(dir);
+        EndpointBindingManager restarted(registry, baselines, validator,
+                                         &restarted_journal);
+        std::vector<std::wstring> pending;
+        ok &= Check(restarted_journal.LoadPending(&pending) && pending.size() == 1,
+                    "restart discovers interrupted detach");
+        ok &= Check(restarted.Detach(endpoint) == BindingResult::Success,
+                    "restart completes interrupted detach");
+        const auto chain = registry.values.find(kCompositeFxValue);
+        ok &= Check(chain != registry.values.end() &&
+                    chain->second.multi_string_value ==
+                        std::vector<std::wstring>{L"{VENDOR-DETACH-CRASH}"},
+                    "recovery keeps third-party APO after interrupted detach");
+        ok &= Check(registry.values.find(kFxAssociationValue) == registry.values.end(),
+                    "recovery restores original association absence");
+        ok &= Check(restarted_journal.LoadPending(&pending) && pending.empty(),
+                    "completed interrupted detach clears journal");
+    }
+    RemoveDirectoryW(dir.c_str());
+    return ok;
+}
+
 int wmain() {
     const std::wstring dir = TempDirectory();
     if (!Check(!dir.empty(), "temporary journal directory")) return 1;
     bool ok = TestInterruptedAttachRecoveryPreservesVendorChain(dir);
     ok &= TestFailedRecoveryKeepsJournalForRetry(dir);
     ok &= TestDetachRollbackAndRetryAfterSecondRegistryWrite(dir);
+    ok &= TestInterruptedDetachRecoveryAfterCompositeWrite(dir);
     const std::wstring endpoint =
         L"{0.0.1.00000001}.{11111111-2222-3333-4444-555555555555}";
     const std::wstring invalid = L"{0.0.1.00000001}.{NOT-A-GUID}";
