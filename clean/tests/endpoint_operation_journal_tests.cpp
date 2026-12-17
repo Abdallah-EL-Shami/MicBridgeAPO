@@ -83,14 +83,15 @@ std::wstring TempDirectory() {
     return CreateDirectoryW(path.c_str(), nullptr) ? path : std::wstring{};
 }
 }
-void TestInterruptedAttachRecoveryPreservesVendorChain(const std::wstring& root_dir) {
+bool TestInterruptedAttachRecoveryPreservesVendorChain(const std::wstring& root_dir) {
     const std::wstring dir = root_dir + L"\\RecoveryCase";
     if (!CreateDirectoryW(dir.c_str(), nullptr)) {
-        Check(false, "create isolated recovery test directory");
-        return;
+        ok &= Check(false, "create isolated recovery test directory");
+        return false;
     }
     const std::wstring endpoint =
         L"{0.0.1.00000002}.{11111111-2222-3333-4444-555555555555}";
+    bool ok = true;
     CrashRegistry registry;
     CrashBaselineStore baselines;
     ActiveEndpoint validator;
@@ -101,9 +102,9 @@ void TestInterruptedAttachRecoveryPreservesVendorChain(const std::wstring& root_
         registry.fail_composite = true;
         registry.fail_association_delete = true;
         const auto result = manager.Attach(endpoint);
-        Check(result == BindingResult::RegistryFailure,
+        ok &= Check(result == BindingResult::RegistryFailure,
               "attach failure after association mutation is reported");
-        Check(registry.values.find(kFxAssociationValue) != registry.values.end(),
+        ok &= Check(registry.values.find(kFxAssociationValue) != registry.values.end(),
               "failed rollback leaves a partial association for recovery test");
     }
     {
@@ -124,35 +125,35 @@ void TestInterruptedAttachRecoveryPreservesVendorChain(const std::wstring& root_
         FileEndpointOperationJournal restarted_journal(dir);
         EndpointBindingManager restarted(registry, baselines, validator, &restarted_journal);
         std::vector<std::wstring> pending;
-        Check(restarted_journal.LoadPending(&pending) && pending.size() == 1,
+        ok &= Check(restarted_journal.LoadPending(&pending) && pending.size() == 1,
               "interrupted attach is discovered at startup");
-        Check(restarted.Detach(endpoint) == BindingResult::Success,
+        ok &= Check(restarted.Detach(endpoint) == BindingResult::Success,
               "startup recovery detaches interrupted attach");
         const auto association = registry.values.find(kFxAssociationValue);
-        Check(association != registry.values.end() &&
+        ok &= Check(association != registry.values.end() &&
               association->second.kind == RegistryValueKind::String &&
               association->second.string_value == L"{99999999-8888-7777-6666-555555555555}",
               "recovery does not overwrite association changed by another component");
         const auto it = registry.values.find(kCompositeFxValue);
-        Check(it != registry.values.end() &&
+        ok &= Check(it != registry.values.end() &&
               it->second.multi_string_value ==
                   std::vector<std::wstring>{L"{VENDOR-A}", L"{VENDOR-B}", L"{VENDOR-C}"},
               "recovery preserves all current third-party APO entries");
-        Check(restarted_journal.LoadPending(&pending) && pending.empty(),
+        ok &= Check(restarted_journal.LoadPending(&pending) && pending.empty(),
               "successful recovery clears durable journal");
     }
     RemoveDirectoryW(dir.c_str());
+    return ok;
 }
 int wmain() {
     const std::wstring dir = TempDirectory();
     if (!Check(!dir.empty(), "temporary journal directory")) return 1;
-    TestInterruptedAttachRecoveryPreservesVendorChain(dir);
+    bool ok = TestInterruptedAttachRecoveryPreservesVendorChain(dir);
     const std::wstring endpoint =
         L"{0.0.1.00000001}.{11111111-2222-3333-4444-555555555555}";
     const std::wstring invalid = L"{0.0.1.00000001}.{NOT-A-GUID}";
     const std::wstring journal_path =
         dir + L"\\00000001_{11111111-2222-3333-4444-555555555555}.mbtxn";
-    bool ok = true;
     {
         FileEndpointOperationJournal journal(dir);
         std::vector<std::wstring> pending;
