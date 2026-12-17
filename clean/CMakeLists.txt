@@ -26,6 +26,7 @@ if(WIN32)
         src/platform/windows/windows_endpoint_validator.cpp
         src/platform/windows/windows_endpoint_registry.cpp
         src/platform/windows/endpoint_baseline_store.cpp
+        src/platform/windows/endpoint_operation_journal.cpp
         src/platform/windows/windows_apo_registration.cpp
     )
     target_link_libraries(micbridge_core PUBLIC ole32 propsys uuid advapi32)
