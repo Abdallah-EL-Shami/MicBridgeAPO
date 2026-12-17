@@ -83,7 +83,12 @@ std::wstring TempDirectory() {
     return CreateDirectoryW(path.c_str(), nullptr) ? path : std::wstring{};
 }
 }
-void TestInterruptedAttachRecoveryPreservesVendorChain(const std::wstring& dir) {
+void TestInterruptedAttachRecoveryPreservesVendorChain(const std::wstring& root_dir) {
+    const std::wstring dir = root_dir + L"\\RecoveryCase";
+    if (!CreateDirectoryW(dir.c_str(), nullptr)) {
+        Check(false, "create isolated recovery test directory");
+        return;
+    }
     const std::wstring endpoint =
         L"{0.0.1.00000002}.{11111111-2222-3333-4444-555555555555}";
     CrashRegistry registry;
@@ -102,6 +107,10 @@ void TestInterruptedAttachRecoveryPreservesVendorChain(const std::wstring& dir) 
               "failed rollback leaves a partial association for recovery test");
     }
     {
+        // Simulate a fresh process: transient registry faults from the
+        // failed operation are no longer active after restart.
+        registry.fail_composite = false;
+        registry.fail_association_delete = false;
         // New journal and manager objects model a fresh process after a crash.
         FileEndpointOperationJournal restarted_journal(dir);
         EndpointBindingManager restarted(registry, baselines, validator, &restarted_journal);
@@ -119,6 +128,7 @@ void TestInterruptedAttachRecoveryPreservesVendorChain(const std::wstring& dir) 
         Check(restarted_journal.LoadPending(&pending) && pending.empty(),
               "successful recovery clears durable journal");
     }
+    RemoveDirectoryW(dir.c_str());
 }
 int wmain() {
     const std::wstring dir = TempDirectory();
