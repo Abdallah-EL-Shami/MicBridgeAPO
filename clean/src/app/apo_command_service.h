@@ -56,7 +56,9 @@ public:
 
     ApoCommandResult Attach(const std::wstring& endpoint_id,
                             const std::wstring& dll_path);
-    ApoCommandResult Detach(const std::wstring& endpoint_id);\n    ApoCommandResult Uninstall(const std::wstring& dll_path,\n                               IEndpointBindingInventory& inventory);
+    ApoCommandResult Detach(const std::wstring& endpoint_id);
+    ApoCommandResult Uninstall(const std::wstring& dll_path,
+                               IEndpointBindingInventory& inventory);
 
 private:
     IApoRegistration& registration_;
