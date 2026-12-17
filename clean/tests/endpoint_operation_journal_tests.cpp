@@ -7,8 +7,65 @@
 #include <vector>
 
 using micbridge::platform::windows::FileEndpointOperationJournal;
+using namespace micbridge::device;
 
 namespace {
+class CrashRegistry final : public IEndpointRegistry {
+public:
+    std::map<std::wstring, RegistryValue> values;
+    bool fail_composite = false;
+    bool fail_association_delete = false;
+    bool FxKeyExists(const std::wstring&, bool* exists) override {
+        if (!exists) return false;
+        *exists = true;
+        return true;
+    }
+    bool ReadValue(const std::wstring&, const std::wstring& name,
+                   std::optional<RegistryValue>* value) override {
+        if (!value) return false;
+        const auto it = values.find(name);
+        if (it == values.end()) value->reset(); else *value = it->second;
+        return true;
+    }
+    bool WriteValue(const std::wstring&, const std::wstring& name,
+                    const RegistryValue& value) override {
+        if (fail_composite && name == kCompositeFxValue) return false;
+        values[name] = value;
+        return true;
+    }
+    bool DeleteValue(const std::wstring&, const std::wstring& name) override {
+        if (fail_association_delete && name == kFxAssociationValue) return false;
+        values.erase(name);
+        return true;
+    }
+    bool RemoveFxKeyIfEmpty(const std::wstring&) override { return true; }
+};
+class CrashBaselineStore final : public IEndpointBaselineStore {
+public:
+    std::map<std::wstring, EndpointBaseline> values;
+    bool Load(const std::wstring& id, std::optional<EndpointBaseline>* out) override {
+        if (!out) return false;
+        const auto it = values.find(id);
+        if (it == values.end()) out->reset(); else *out = it->second;
+        return true;
+    }
+    bool SaveIfAbsent(const std::wstring& id, const EndpointBaseline& value) override {
+        values.emplace(id, value);
+        return true;
+    }
+};
+class ActiveEndpoint final : public IEndpointValidator {
+public:
+    bool IsActiveCaptureEndpoint(const std::wstring&) override { return true; }
+};
+RegistryValue StringValue(const std::wstring& value) {
+    RegistryValue v; v.kind = RegistryValueKind::String; v.string_value = value; return v;
+}
+RegistryValue MultiValue(std::vector<std::wstring> values) {
+    RegistryValue v; v.kind = RegistryValueKind::MultiString;
+    v.multi_string_value = std::move(values); return v;
+}
+
 bool Check(bool value, const char* message) {
     if (!value) std::cerr << "FAIL: " << message << "\n";
     return value;
@@ -24,9 +81,47 @@ std::wstring TempDirectory() {
     return CreateDirectoryW(path.c_str(), nullptr) ? path : std::wstring{};
 }
 }
+void TestInterruptedAttachRecoveryPreservesVendorChain(const std::wstring& dir) {
+    const std::wstring endpoint =
+        L"{0.0.1.00000002}.{11111111-2222-3333-4444-555555555555}";
+    CrashRegistry registry;
+    CrashBaselineStore baselines;
+    ActiveEndpoint validator;
+    registry.values[kCompositeFxValue] = MultiValue({L"{VENDOR-A}", L"{VENDOR-B}"});
+    {
+        FileEndpointOperationJournal journal(dir);
+        EndpointBindingManager manager(registry, baselines, validator, &journal);
+        registry.fail_composite = true;
+        registry.fail_association_delete = true;
+        const auto result = manager.Attach(endpoint);
+        Check(result == BindingResult::RegistryFailure,
+              "attach failure after association mutation is reported");
+        Check(registry.values.find(kFxAssociationValue) != registry.values.end(),
+              "failed rollback leaves a partial association for recovery test");
+    }
+    {
+        // New journal and manager objects model a fresh process after a crash.
+        FileEndpointOperationJournal restarted_journal(dir);
+        EndpointBindingManager restarted(registry, baselines, validator, &restarted_journal);
+        std::vector<std::wstring> pending;
+        Check(restarted_journal.LoadPending(&pending) && pending.size() == 1,
+              "interrupted attach is discovered at startup");
+        Check(restarted.Detach(endpoint) == BindingResult::Success,
+              "startup recovery detaches interrupted attach");
+        Check(registry.values.find(kFxAssociationValue) == registry.values.end(),
+              "recovery restores original absence of association");
+        const auto it = registry.values.find(kCompositeFxValue);
+        Check(it != registry.values.end() &&
+              it->second.multi_string_value == std::vector<std::wstring>{L"{VENDOR-A}", L"{VENDOR-B}"},
+              "recovery preserves unrelated vendor APO chain");
+        Check(restarted_journal.LoadPending(&pending) && pending.empty(),
+              "successful recovery clears durable journal");
+    }
+}
 int wmain() {
     const std::wstring dir = TempDirectory();
     if (!Check(!dir.empty(), "temporary journal directory")) return 1;
+    TestInterruptedAttachRecoveryPreservesVendorChain(dir);
     const std::wstring endpoint =
         L"{0.0.1.00000001}.{11111111-2222-3333-4444-555555555555}";
     const std::wstring invalid = L"{0.0.1.00000001}.{NOT-A-GUID}";
