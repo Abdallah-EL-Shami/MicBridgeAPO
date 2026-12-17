@@ -145,10 +145,59 @@ bool TestInterruptedAttachRecoveryPreservesVendorChain(const std::wstring& root_
     RemoveDirectoryW(dir.c_str());
     return ok;
 }
+bool TestFailedRecoveryKeepsJournalForRetry(const std::wstring& root_dir) {
+    bool ok = true;
+    const std::wstring dir = root_dir + L"\\RetryCase";
+    if (!CreateDirectoryW(dir.c_str(), nullptr)) {
+        Check(false, "create isolated retry test directory");
+        return false;
+    }
+    const std::wstring endpoint =
+        L"{0.0.1.00000003}.{11111111-2222-3333-4444-555555555555}";
+    CrashRegistry registry;
+    CrashBaselineStore baselines;
+    ActiveEndpoint validator;
+    registry.values[kCompositeFxValue] = MultiValue({L"{VENDOR-RETRY}"});
+    {
+        FileEndpointOperationJournal journal(dir);
+        EndpointBindingManager manager(registry, baselines, validator, &journal);
+        registry.fail_composite = true;
+        registry.fail_association_delete = true;
+        ok &= Check(manager.Attach(endpoint) == BindingResult::RegistryFailure,
+                    "create interrupted attach with failed rollback");
+        registry.fail_composite = false;
+        registry.fail_association_delete = false;
+    }
+    {
+        FileEndpointOperationJournal restarted_journal(dir);
+        EndpointBindingManager restarted(registry, baselines, validator, &restarted_journal);
+        registry.fail_association_delete = true;
+        ok &= Check(restarted.Detach(endpoint) == BindingResult::RegistryFailure,
+                    "recovery reports a temporary registry restore failure");
+        std::vector<std::wstring> pending;
+        ok &= Check(restarted_journal.LoadPending(&pending) && pending.size() == 1,
+                    "failed recovery retains durable journal for retry");
+        registry.fail_association_delete = false;
+        ok &= Check(restarted.Detach(endpoint) == BindingResult::Success,
+                    "subsequent recovery retry succeeds");
+        ok &= Check(restarted_journal.LoadPending(&pending) && pending.empty(),
+                    "successful retry clears durable journal");
+        ok &= Check(registry.values.find(kFxAssociationValue) == registry.values.end(),
+                    "successful retry restores original association absence");
+        const auto chain = registry.values.find(kCompositeFxValue);
+        ok &= Check(chain != registry.values.end() &&
+                    chain->second.multi_string_value == std::vector<std::wstring>{L"{VENDOR-RETRY}"},
+                    "successful retry preserves third-party APO chain");
+    }
+    RemoveDirectoryW(dir.c_str());
+    return ok;
+}
+
 int wmain() {
     const std::wstring dir = TempDirectory();
     if (!Check(!dir.empty(), "temporary journal directory")) return 1;
     bool ok = TestInterruptedAttachRecoveryPreservesVendorChain(dir);
+    ok &= TestFailedRecoveryKeepsJournalForRetry(dir);
     const std::wstring endpoint =
         L"{0.0.1.00000001}.{11111111-2222-3333-4444-555555555555}";
     const std::wstring invalid = L"{0.0.1.00000001}.{NOT-A-GUID}";
