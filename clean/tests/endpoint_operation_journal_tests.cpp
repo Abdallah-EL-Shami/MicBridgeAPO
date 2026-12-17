@@ -111,6 +111,15 @@ void TestInterruptedAttachRecoveryPreservesVendorChain(const std::wstring& root_
         // failed operation are no longer active after restart.
         registry.fail_composite = false;
         registry.fail_association_delete = false;
+
+        // Simulate another audio component making legitimate changes while
+        // MicBridge is down. Recovery must not overwrite its association or
+        // remove newly added third-party APO entries.
+        registry.values[kFxAssociationValue] =
+            StringValue(L"{99999999-8888-7777-6666-555555555555}");
+        registry.values[kCompositeFxValue] =
+            MultiValue({L"{VENDOR-A}", L"{VENDOR-B}", L"{VENDOR-C}"});
+
         // New journal and manager objects model a fresh process after a crash.
         FileEndpointOperationJournal restarted_journal(dir);
         EndpointBindingManager restarted(registry, baselines, validator, &restarted_journal);
@@ -119,12 +128,16 @@ void TestInterruptedAttachRecoveryPreservesVendorChain(const std::wstring& root_
               "interrupted attach is discovered at startup");
         Check(restarted.Detach(endpoint) == BindingResult::Success,
               "startup recovery detaches interrupted attach");
-        Check(registry.values.find(kFxAssociationValue) == registry.values.end(),
-              "recovery restores original absence of association");
+        const auto association = registry.values.find(kFxAssociationValue);
+        Check(association != registry.values.end() &&
+              association->second.kind == RegistryValueKind::String &&
+              association->second.string_value == L"{99999999-8888-7777-6666-555555555555}",
+              "recovery does not overwrite association changed by another component");
         const auto it = registry.values.find(kCompositeFxValue);
         Check(it != registry.values.end() &&
-              it->second.multi_string_value == std::vector<std::wstring>{L"{VENDOR-A}", L"{VENDOR-B}"},
-              "recovery preserves unrelated vendor APO chain");
+              it->second.multi_string_value ==
+                  std::vector<std::wstring>{L"{VENDOR-A}", L"{VENDOR-B}", L"{VENDOR-C}"},
+              "recovery preserves all current third-party APO entries");
         Check(restarted_journal.LoadPending(&pending) && pending.empty(),
               "successful recovery clears durable journal");
     }
