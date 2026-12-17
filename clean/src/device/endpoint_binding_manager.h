@@ -66,6 +66,15 @@ enum class BindingResult {
     UnexpectedRegistryType
 };
 
+class IEndpointOperationJournal {
+public:
+    virtual ~IEndpointOperationJournal() = default;
+    // Persist intent before the first registry mutation. A pending record is
+    // recovered conservatively by restoring the endpoint baseline.
+    virtual bool Begin(const std::wstring& endpoint_id) = 0;
+    virtual bool Complete(const std::wstring& endpoint_id) = 0;
+};
+
 class IEndpointValidator {
 public:
     virtual ~IEndpointValidator() = default;
@@ -77,7 +86,8 @@ class EndpointBindingManager final {
 public:
     EndpointBindingManager(IEndpointRegistry& registry,
                            IEndpointBaselineStore& baselines,
-                           IEndpointValidator& validator) noexcept;
+                           IEndpointValidator& validator,
+                           IEndpointOperationJournal* journal = nullptr) noexcept;
 
     BindingResult Attach(const std::wstring& device_id);
     BindingResult Detach(const std::wstring& device_id);
@@ -86,6 +96,7 @@ private:
     IEndpointRegistry& registry_;
     IEndpointBaselineStore& baselines_;
     IEndpointValidator& validator_;
+    IEndpointOperationJournal* journal_;
 };
 
 } // namespace micbridge::device
