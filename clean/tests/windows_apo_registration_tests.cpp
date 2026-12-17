@@ -189,6 +189,24 @@ int wmain() {
     if (ok) ok &= Check(registration.UnregisterIfMatches(dllPath) == ApoRegistrationResult::Success,
                         "subsequent unregister again restores the original baseline");
 
+    // A failed uninstall-time baseline restore must retain the baseline so a
+    // later uninstall/recovery attempt can safely retry it.
+    if (ok) ok &= Check(registration.Register(dllPath) == ApoRegistrationResult::Success,
+                        "register before injected uninstall restoration failure");
+    if (ok) {
+        micbridge::platform::windows::ConfigureApoRegistrationTestFailures(0, true);
+        ok &= Check(registration.UnregisterIfMatches(dllPath) == ApoRegistrationResult::RegistryFailure,
+                    "uninstall reports a failed baseline restoration");
+        micbridge::platform::windows::ConfigureApoRegistrationTestFailures(0, false);
+        ok &= Check(KeyExists(testRoot, kBaselinePath),
+                    "failed uninstall keeps the original registration baseline");
+        ok &= Check(registration.UnregisterIfMatches(dllPath) == ApoRegistrationResult::Success,
+                    "uninstall retry restores baseline after transient failure");
+        ok &= Check(ReadString(testRoot, kClsidPath, nullptr, L"Vendor's prior COM name"),
+                    "uninstall retry restores pre-existing MicBridge CLSID data");
+        ok &= Check(ReadString(testRoot, kOtherClsidPath, nullptr, L"Other COM component"),
+                    "uninstall retry leaves unrelated CLSID data intact");
+    }
 
     // Deterministic failure after the first registry write must roll back to
     // the original snapshot. The DLL path is still the test executable.
