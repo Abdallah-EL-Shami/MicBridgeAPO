@@ -193,11 +193,65 @@ bool TestFailedRecoveryKeepsJournalForRetry(const std::wstring& root_dir) {
     return ok;
 }
 
+bool TestDetachRollbackAndRetryAfterSecondRegistryWrite(const std::wstring& root_dir) {
+    bool ok = true;
+    const std::wstring dir = root_dir + L"\\DetachRetryCase";
+    if (!CreateDirectoryW(dir.c_str(), nullptr)) {
+        ok &= Check(false, "create isolated detach retry directory");
+        return false;
+    }
+    const std::wstring endpoint =
+        L"{0.0.1.00000004}.{11111111-2222-3333-4444-555555555555}";
+    CrashRegistry registry;
+    CrashBaselineStore baselines;
+    ActiveEndpoint validator;
+    registry.values[kCompositeFxValue] =
+        MultiValue({L"{VENDOR-DETACH-A}", L"{VENDOR-DETACH-B}"});
+    {
+        FileEndpointOperationJournal journal(dir);
+        EndpointBindingManager manager(registry, baselines, validator, &journal);
+        ok &= Check(manager.Attach(endpoint) == BindingResult::Success,
+                    "attach endpoint before detach rollback scenario");
+        const auto attached = registry.values.find(kCompositeFxValue);
+        ok &= Check(attached != registry.values.end() &&
+                    attached->second.multi_string_value.size() == 3 &&
+                    attached->second.multi_string_value.back() == kMicBridgeClsid,
+                    "attach adds only MicBridge CLSID to vendor chain");
+        registry.fail_association_delete = true;
+        ok &= Check(manager.Detach(endpoint) == BindingResult::RegistryFailure,
+                    "detach reports failure when second registry mutation fails");
+        const auto rolled_back = registry.values.find(kCompositeFxValue);
+        ok &= Check(rolled_back != registry.values.end() &&
+                    rolled_back->second.multi_string_value.size() == 3 &&
+                    rolled_back->second.multi_string_value.back() == kMicBridgeClsid,
+                    "detach rollback restores pre-detach CompositeFX after association failure");
+        std::vector<std::wstring> pending;
+        ok &= Check(journal.LoadPending(&pending) && pending.size() == 1,
+                    "failed two-stage detach keeps durable recovery intent");
+
+        registry.fail_association_delete = false;
+        ok &= Check(manager.Detach(endpoint) == BindingResult::Success,
+                    "detach retry succeeds after transient association failure");
+        const auto detached = registry.values.find(kCompositeFxValue);
+        ok &= Check(detached != registry.values.end() &&
+                    detached->second.multi_string_value ==
+                        std::vector<std::wstring>{L"{VENDOR-DETACH-A}", L"{VENDOR-DETACH-B}"},
+                    "successful detach removes MicBridge while preserving vendor APO order");
+        ok &= Check(registry.values.find(kFxAssociationValue) == registry.values.end(),
+                    "successful detach restores original association absence");
+        ok &= Check(journal.LoadPending(&pending) && pending.empty(),
+                    "successful detach retry clears journal");
+    }
+    RemoveDirectoryW(dir.c_str());
+    return ok;
+}
+
 int wmain() {
     const std::wstring dir = TempDirectory();
     if (!Check(!dir.empty(), "temporary journal directory")) return 1;
     bool ok = TestInterruptedAttachRecoveryPreservesVendorChain(dir);
     ok &= TestFailedRecoveryKeepsJournalForRetry(dir);
+    ok &= TestDetachRollbackAndRetryAfterSecondRegistryWrite(dir);
     const std::wstring endpoint =
         L"{0.0.1.00000001}.{11111111-2222-3333-4444-555555555555}";
     const std::wstring invalid = L"{0.0.1.00000001}.{NOT-A-GUID}";
