@@ -41,6 +41,35 @@ private:
     HRESULT result_;
 };
 
+// Serialize all elevated attach/detach/recovery commands across processes.
+// The product CLSID scopes the mutex name to MicBridgeAPO only.
+class EndpointOperationMutex final {
+public:
+    EndpointOperationMutex() {
+        handle_ = CreateMutexW(nullptr, FALSE,
+            L"Global\\MicBridgeAPO-{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}");
+        if (!handle_) return;
+        const DWORD wait = WaitForSingleObject(handle_, INFINITE);
+        acquired_ = wait == WAIT_OBJECT_0 || wait == WAIT_ABANDONED;
+        if (!acquired_) {
+            CloseHandle(handle_);
+            handle_ = nullptr;
+        }
+    }
+    ~EndpointOperationMutex() {
+        if (handle_) {
+            if (acquired_) ReleaseMutex(handle_);
+            CloseHandle(handle_);
+        }
+    }
+    bool Acquired() const noexcept { return acquired_; }
+    EndpointOperationMutex(const EndpointOperationMutex&) = delete;
+    EndpointOperationMutex& operator=(const EndpointOperationMutex&) = delete;
+private:
+    HANDLE handle_ = nullptr;
+    bool acquired_ = false;
+};
+
 class WindowsRegistrationAdapter final : public app::IApoRegistration {
 public:
     app::RegistrationOperationResult IsRegisteredFor(
@@ -238,6 +267,17 @@ int wmain(int argc, wchar_t* argv[]) {
         std::wcerr << L"COM initialization failed: 0x" << std::hex
                    << static_cast<unsigned long>(apartment.Result()) << L"\n";
         return kExitComInitialization;
+    }
+
+    // Recovery and the requested mutation must share one cross-process
+    // critical section. An abandoned mutex means the previous process ended
+    // unexpectedly; startup recovery below runs before any new mutation.
+    EndpointOperationMutex operation_mutex;
+    if (!operation_mutex.Acquired()) {
+        diagnostics::WriteDiagnosticLog(L"Recovery", L"OperationMutex", L"FAIL",
+            L"Could not acquire the MicBridge endpoint-operation mutex.");
+        std::wcerr << L"Could not serialize MicBridge endpoint operations. No changes were made.\\n";
+        return kExitRuntime;
     }
 
     std::wstring executable_directory, state_directory;
