@@ -247,14 +247,6 @@ int wmain(int argc, wchar_t* argv[]) {
         return kExitRuntime;
     }
 
-    const std::wstring dll_path = executable_directory + L"\\MicBridgeAPO.dll";
-    const DWORD dll_attributes = GetFileAttributesW(dll_path.c_str());
-    if (dll_attributes == INVALID_FILE_ATTRIBUTES ||
-        (dll_attributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
-        std::wcerr << L"MicBridgeAPO.dll was not found beside MicBridgeClean.exe.\n";
-        return kExitRuntime;
-    }
-
     WindowsRegistrationAdapter registration;
     WindowsBindingAdapter binding(state_directory);
     if (!binding.RecoverPendingOperations()) {
@@ -265,6 +257,19 @@ int wmain(int argc, wchar_t* argv[]) {
     }
     diagnostics::WriteDiagnosticLog(L"Recovery", L"Startup", L"SUCCESS",
         L"No pending endpoint operations remain.");
+
+    // Detach and recovery must remain available even if an update or damaged
+    // installation has temporarily removed the APO DLL. Only Attach needs it.
+    const std::wstring dll_path = executable_directory + L"\\MicBridgeAPO.dll";
+    if (operation == L"attach") {
+        const DWORD dll_attributes = GetFileAttributesW(dll_path.c_str());
+        if (dll_attributes == INVALID_FILE_ATTRIBUTES ||
+            (dll_attributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+            std::wcerr << L"MicBridgeAPO.dll was not found beside MicBridgeClean.exe.\n";
+            return kExitRuntime;
+        }
+    }
+
     app::ApoCommandService commands(registration, binding);
 
     const app::ApoCommandResult result = operation == L"attach"
