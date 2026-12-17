@@ -11,6 +11,7 @@
 #include "app/apo_verification_service.h"
 #include "diagnostics/diagnostic_log.h"
 #include "platform/windows/endpoint_baseline_store.h"
+#include "platform/windows/endpoint_operation_journal.h"
 #include "platform/windows/windows_apo_registration.h"
 #include "platform/windows/windows_endpoint_registry.h"
 #include "platform/windows/windows_endpoint_validator.h"
@@ -68,7 +69,19 @@ private:
 class WindowsBindingAdapter final : public app::IEndpointBinding {
 public:
     explicit WindowsBindingAdapter(const std::wstring& state_directory)
-        : baselines_(state_directory) {}
+        : baselines_(state_directory), journal_(state_directory),
+          manager_(registry_, baselines_, validator_, &journal_) {}
+
+    bool RecoverPendingOperations() {
+        std::vector<std::wstring> pending;
+        if (!journal_.LoadPending(&pending)) return false;
+        for (const auto& endpoint_id : pending) {
+            const device::BindingResult result = manager_.Detach(endpoint_id);
+            if (result != device::BindingResult::Success) return false;
+            diagnostics::WriteDiagnosticLog(L"Recovery", L"Endpoint.Detach", L"SUCCESS", endpoint_id);
+        }
+        return true;
+    }
 
     device::BindingResult Attach(const std::wstring& endpoint_id) override {
         return manager_.Attach(endpoint_id);
@@ -80,7 +93,8 @@ private:
     platform::windows::WindowsEndpointRegistry registry_;
     platform::windows::FileEndpointBaselineStore baselines_;
     platform::windows::WindowsEndpointValidator validator_;
-    device::EndpointBindingManager manager_{registry_, baselines_, validator_};
+    platform::windows::FileEndpointOperationJournal journal_;
+    device::EndpointBindingManager manager_;
 };
 
 bool IsElevated() {
@@ -243,6 +257,14 @@ int wmain(int argc, wchar_t* argv[]) {
 
     WindowsRegistrationAdapter registration;
     WindowsBindingAdapter binding(state_directory);
+    if (!binding.RecoverPendingOperations()) {
+        diagnostics::WriteDiagnosticLog(L"Recovery", L"Startup", L"FAIL",
+            L"Pending endpoint operation could not be safely recovered; refusing new mutations.");
+        std::wcerr << L"An interrupted MicBridge operation needs recovery. No new changes were made.\n";
+        return kExitRuntime;
+    }
+    diagnostics::WriteDiagnosticLog(L"Recovery", L"Startup", L"SUCCESS",
+        L"No pending endpoint operations remain.");
     app::ApoCommandService commands(registration, binding);
 
     const app::ApoCommandResult result = operation == L"attach"
