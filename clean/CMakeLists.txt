@@ -179,6 +179,14 @@ if(MICBRIDGE_BUILD_TESTS)
         add_test(NAME micbridge_endpoint_baseline_store_tests
             COMMAND micbridge_endpoint_baseline_store_tests)
 
+        add_executable(micbridge_endpoint_operation_journal_tests
+            tests/endpoint_operation_journal_tests.cpp
+        )
+        target_include_directories(micbridge_endpoint_operation_journal_tests PRIVATE src)
+        target_link_libraries(micbridge_endpoint_operation_journal_tests PRIVATE micbridge_core)
+        add_test(NAME micbridge_endpoint_operation_journal_tests
+            COMMAND micbridge_endpoint_operation_journal_tests)
+
         add_executable(micbridge_windows_apo_registration_tests
             tests/windows_apo_registration_tests.cpp
         )
