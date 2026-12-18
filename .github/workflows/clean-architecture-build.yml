@@ -63,6 +63,10 @@ jobs:
         shell: powershell
         run: |
           powershell -NoProfile -File clean/tests/Test-CleanDiagnosticLogging.ps1
+      - name: Test clean in-place application update boundaries
+        shell: powershell
+        run: |
+          powershell -NoProfile -File clean/tests/Test-CleanInPlaceUpdate.ps1
       - name: Configure clean project
         run: cmake -S clean -B build-clean -A x64 -DMICBRIDGE_BUILD_TESTS=ON
       - name: Build clean project
