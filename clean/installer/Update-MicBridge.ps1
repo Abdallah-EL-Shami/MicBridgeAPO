@@ -15,13 +15,28 @@ function Test-MBPathInside([string]$Path,[string]$Root) {
     $r=(Get-MBCanonicalPath $Root)+'\'
     return $p.StartsWith($r,[StringComparison]::OrdinalIgnoreCase)
 }
-function Stop-MBInstalledProcesses([string]$Root) {
+function Test-MBInstalledProcess {
+    param([Parameter(Mandatory=$true)]$Process,[Parameter(Mandatory=$true)][string]$Root)
+    if ([string]::IsNullOrWhiteSpace([string]$Process.ExecutablePath)) { return $false }
+    $exePath=[IO.Path]::GetFullPath([string]$Process.ExecutablePath)
     $rootPath=(Get-MBCanonicalPath $Root)+'\'
+    $exeName=[IO.Path]::GetFileName($exePath)
     $knownNames=@('MicBridgeUI.exe','MicBridgeDeviceManager.exe','MicBridgeClean.exe')
+    if ($knownNames -contains $exeName) {
+        return $exePath.StartsWith($rootPath,[StringComparison]::OrdinalIgnoreCase)
+    }
+    # The legacy WinForms UI is hosted by Windows PowerShell 5.1. Match only
+    # a powershell.exe command whose -File argument is this exact installed
+    # script; never terminate unrelated PowerShell sessions.
+    if (-not [string]::Equals($exeName,'powershell.exe',[StringComparison]::OrdinalIgnoreCase)) { return $false }
+    $uiPath=Join-Path (Get-MBCanonicalPath $Root) 'MicBridgeDeviceManager.ps1'
+    $escaped=[regex]::Escape($uiPath)
+    $command=[string]$Process.CommandLine
+    return [regex]::IsMatch($command,'(?i)(?:^|\\s)-file\\s+(?:"'+$escaped+'"|'+$escaped+')(?=\\s|$)')
+}
+function Stop-MBInstalledProcesses([string]$Root) {
     $processes=@(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object {
-        $_.ExecutablePath -and
-        $knownNames -contains [IO.Path]::GetFileName([string]$_.ExecutablePath) -and
-        ([IO.Path]::GetFullPath([string]$_.ExecutablePath)).StartsWith($rootPath,[StringComparison]::OrdinalIgnoreCase)
+        Test-MBInstalledProcess -Process $_ -Root $Root
     })
     foreach($process in $processes) {
         Stop-Process -Id ([int]$process.ProcessId) -Force -ErrorAction Stop
@@ -51,10 +66,18 @@ function Invoke-MBInPlaceUpdate {
 
     $files=@(Get-ChildItem -LiteralPath $sourcePath -File -Recurse -Force -ErrorAction Stop)
     if($files.Count -eq 0) { throw 'Update package contains no files.' }
+    $allowedPackageFiles=@('MicBridgeAPO.dll','MicBridgeClean.exe','MicBridgeDeviceManager.ps1','Update-MicBridge.ps1')
     foreach($file in $files) {
         if(($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw ('Package contains a reparse point: '+$file.FullName) }
         $relative=$file.FullName.Substring($sourcePath.Length).TrimStart('\')
-        if([string]::IsNullOrWhiteSpace($relative) -or $relative.Split('\') -contains '..') { throw 'Package contains an invalid relative path.' }
+        if([string]::IsNullOrWhiteSpace($relative) -or $relative.Contains('\') -or $allowedPackageFiles -notcontains $relative) {
+            throw ('Update package contains an unexpected path or file: '+$relative)
+        }
+    }
+    foreach($requiredFile in $allowedPackageFiles) {
+        if(@($files | Where-Object { [string]::Equals($_.Name,$requiredFile,[StringComparison]::OrdinalIgnoreCase) }).Count -ne 1) {
+            throw ('Update package is incomplete or contains a duplicate: '+$requiredFile)
+        }
     }
     $directories=@(Get-ChildItem -LiteralPath $sourcePath -Directory -Recurse -Force -ErrorAction Stop)
     foreach($directory in $directories) {
