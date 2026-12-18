@@ -117,4 +117,52 @@ ApoCommandResult ApoCommandService::Detach(const std::wstring& endpoint_id) {
         ? ApoCommandResult::Success : ApoCommandResult::BindingFailure;
 }
 
+ApoCommandResult ApoCommandService::Uninstall(
+    const std::wstring& dll_path, IEndpointBindingInventory& inventory) {
+    if (dll_path.empty()) return ApoCommandResult::InvalidArgument;
+#ifdef _WIN32
+    diagnostics::WriteDiagnosticLog(L"Command", L"Uninstall.Start", L"ENTER",
+        L"Scanning capture endpoints for the MicBridge CLSID only.");
+#endif
+    std::vector<std::wstring> endpoints;
+    if (!inventory.FindMicBridgeEndpoints(&endpoints)) {
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Uninstall", L"Inventory.Scan", L"FAIL",
+            L"Endpoint inventory was incomplete; COM registration was retained.");
+#endif
+        return ApoCommandResult::BindingFailure;
+    }
+    for (const auto& endpoint_id : endpoints) {
+        const auto result = binding_.Detach(endpoint_id);
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Uninstall", L"Endpoint.Detach",
+            result == device::BindingResult::Success ? L"SUCCESS" : L"FAIL",
+            endpoint_id + L" result=" + std::to_wstring(static_cast<int>(result)));
+#endif
+        if (result != device::BindingResult::Success)
+            return ApoCommandResult::BindingFailure;
+    }
+    std::vector<std::wstring> remaining;
+    if (!inventory.FindMicBridgeEndpoints(&remaining) || !remaining.empty()) {
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Uninstall", L"Inventory.Verify", L"FAIL",
+            L"MicBridge endpoint references remain or could not be verified.");
+#endif
+        return ApoCommandResult::BindingFailure;
+    }
+    const auto restore = registration_.UnregisterIfMatches(dll_path);
+#ifdef _WIN32
+    diagnostics::WriteDiagnosticLog(L"COM", L"Uninstall.RestoreBaseline",
+        restore == RegistrationOperationResult::Success ? L"SUCCESS" : L"FAIL",
+        dll_path);
+#endif
+    if (restore != RegistrationOperationResult::Success)
+        return ApoCommandResult::RegistrationFailure;
+#ifdef _WIN32
+    diagnostics::WriteDiagnosticLog(L"Command", L"Uninstall.Complete", L"SUCCESS",
+        L"MicBridge references are absent and CLSID-scoped COM baseline restored; app files and state retained.");
+#endif
+    return ApoCommandResult::Success;
+}
+
 } // namespace micbridge::app
