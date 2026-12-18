@@ -51,7 +51,11 @@ try {
     $uiProcess=[pscustomobject]@{ ExecutablePath=$powershellExe; CommandLine=('powershell.exe -NoProfile -File "'+$uiPath+'"') }
     $otherProcess=[pscustomobject]@{ ExecutablePath=$powershellExe; CommandLine='powershell.exe -NoProfile -File C:\\Temp\\unrelated.ps1' }
     $falsePositive=[pscustomobject]@{ ExecutablePath=$powershellExe; CommandLine=('powershell.exe -Command "Write-Output '+$uiPath+'"') }
-    if(-not (Test-MBInstalledProcess -Process $uiProcess -Root $install)) { throw 'Updater did not recognize the installed UI PowerShell host.' }
+    $unquotedUiProcess=[pscustomobject]@{ ExecutablePath=$powershellExe; CommandLine=('powershell.exe -NoProfile -File '+$uiPath) }
+    $equalsUiProcess=[pscustomobject]@{ ExecutablePath=$powershellExe; CommandLine=('powershell.exe -NoProfile -File="'+$uiPath+'"') }
+    if(-not (Test-MBInstalledProcess -Process $uiProcess -Root $install)) { throw 'Updater did not recognize the quoted installed UI PowerShell host.' }
+    if(-not (Test-MBInstalledProcess -Process $unquotedUiProcess -Root $install)) { throw 'Updater did not recognize the unquoted installed UI PowerShell host.' }
+    if(-not (Test-MBInstalledProcess -Process $equalsUiProcess -Root $install)) { throw 'Updater did not recognize the equals-form installed UI PowerShell host.' }
     if(Test-MBInstalledProcess -Process $otherProcess -Root $install) { throw 'Updater matched an unrelated PowerShell script.' }
     if(Test-MBInstalledProcess -Process $falsePositive -Root $install) { throw 'Updater matched a path mentioned only in a PowerShell command string.' }
 
