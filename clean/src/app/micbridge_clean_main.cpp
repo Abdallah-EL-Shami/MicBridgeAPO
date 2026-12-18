@@ -15,6 +15,8 @@
 #include "platform/windows/windows_apo_registration.h"
 #include "platform/windows/windows_endpoint_registry.h"
 #include "platform/windows/windows_endpoint_validator.h"
+#include "device/capture_endpoint_enumerator.h"
+#include <mmdeviceapi.h>
 
 #include <iostream>
 #include <string>
@@ -95,7 +97,7 @@ private:
     platform::windows::WindowsApoRegistration registration_;
 };
 
-class WindowsBindingAdapter final : public app::IEndpointBinding {
+class WindowsBindingAdapter final : public app::IEndpointBinding, public app::IEndpointBindingInventory {
 public:
     explicit WindowsBindingAdapter(const std::wstring& state_directory)
         : baselines_(state_directory), journal_(state_directory),
@@ -108,6 +110,33 @@ public:
             const device::BindingResult result = manager_.Detach(endpoint_id);
             if (result != device::BindingResult::Success) return false;
             diagnostics::WriteDiagnosticLog(L"Recovery", L"Endpoint.Detach", L"SUCCESS", endpoint_id);
+        }
+        return true;
+    }
+
+    bool FindMicBridgeEndpoints(std::vector<std::wstring>* endpoint_ids) override {
+        if (!endpoint_ids) return false;
+        endpoint_ids->clear();
+        std::vector<device::CaptureEndpoint> endpoints;
+        const HRESULT hr = device::EnumerateCaptureEndpoints(DEVICE_STATEMASK_ALL, &endpoints);
+        if (FAILED(hr)) return false;
+        for (const auto& endpoint : endpoints) {
+            std::optional<device::RegistryValue> composite;
+            if (!registry_.ReadValue(endpoint.id, device::kCompositeFxValue, &composite)) {
+                endpoint_ids->clear();
+                return false;
+            }
+            if (!composite) continue;
+            if (composite->kind != device::RegistryValueKind::MultiString) {
+                endpoint_ids->clear();
+                return false;
+            }
+            for (const auto& clsid : composite->multi_string_value) {
+                if (_wcsicmp(clsid.c_str(), device::kMicBridgeClsid) == 0) {
+                    endpoint_ids->push_back(endpoint.id);
+                    break;
+                }
+            }
         }
         return true;
     }
@@ -201,17 +230,16 @@ int ExitFor(app::ApoCommandResult result) {
 
 int wmain(int argc, wchar_t* argv[]) {
     diagnostics::InitializeDiagnosticLog();
-    if (argc != 4 ||
-        (std::wstring(argv[1]) != L"attach" && std::wstring(argv[1]) != L"detach" &&
-         std::wstring(argv[1]) != L"verify") ||
-        std::wstring(argv[2]) != L"--endpoint-id" ||
-        std::wstring(argv[3]).empty()) {
+    const std::wstring operation = argc >= 2 ? argv[1] : L"";
+    const bool uninstall_command = operation == L"uninstall" && argc == 2;
+    const bool endpoint_command = argc == 4 &&
+        (operation == L"attach" || operation == L"detach" || operation == L"verify") &&
+        std::wstring(argv[2]) == L"--endpoint-id" && !std::wstring(argv[3]).empty();
+    if (!uninstall_command && !endpoint_command) {
         PrintUsage();
         return kExitUsage;
     }
-
-    const std::wstring operation(argv[1]);
-    const std::wstring endpoint_id(argv[3]);
+    const std::wstring endpoint_id = endpoint_command ? argv[3] : L"";
     diagnostics::WriteDiagnosticLog(L"CLI", L"Command.Start", L"ENTER", operation + L" endpointId=" + endpoint_id);
     if (operation == L"verify") {
         // Read-only verification uses the same independently testable service
@@ -312,14 +340,21 @@ int wmain(int argc, wchar_t* argv[]) {
 
     app::ApoCommandService commands(registration, binding);
 
-    const app::ApoCommandResult result = operation == L"attach"
-        ? commands.Attach(endpoint_id, dll_path)
-        : commands.Detach(endpoint_id);
+    const app::ApoCommandResult result = uninstall_command
+        ? commands.Uninstall(dll_path, binding)
+        : (operation == L"attach"
+            ? commands.Attach(endpoint_id, dll_path)
+            : commands.Detach(endpoint_id));
 
     if (result == app::ApoCommandResult::Success) {
-        std::wcout << (operation == L"attach"
-            ? L"MicBridge APO registered and attached to the selected endpoint.\n"
-            : L"MicBridge APO detached from the selected endpoint; global COM registration retained.\n");
+        if (uninstall_command) {
+            std::wcout << L"MicBridge endpoint references were removed and the CLSID-scoped COM baseline was restored.\\n"
+                       << L"Application files and ProgramData state were retained for the separate cleanup stage.\\n";
+        } else {
+            std::wcout << (operation == L"attach"
+                ? L"MicBridge APO registered and attached to the selected endpoint.\\n"
+                : L"MicBridge APO detached from the selected endpoint; global COM registration retained.\\n");
+        }
     } else {
         std::wcerr << L"MicBridge operation failed (code "
                    << static_cast<int>(result) << L").\n";
