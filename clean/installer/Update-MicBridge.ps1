@@ -65,11 +65,12 @@ function Invoke-MBInPlaceUpdate {
     $stage=Join-Path $parent ('.MicBridgeAPO-update-stage-'+[guid]::NewGuid().ToString('N'))
     $backup=Join-Path $parent ('.MicBridgeAPO-update-backup-'+[guid]::NewGuid().ToString('N'))
     $changed=New-Object 'System.Collections.Generic.List[string]'
+    $preserveBackup=$false
     try {
         New-Item -ItemType Directory -Path $stage -ErrorAction Stop | Out-Null
         New-Item -ItemType Directory -Path $backup -ErrorAction Stop | Out-Null
         foreach($file in $files) {
-            $relative=$file.FullName.Substring($sourcePath.Length).TrimStart('\')
+            $relative=$file.FullName.Substring($sourcePath.Length).TrimStart('\\')
             $staged=Join-Path $stage $relative
             $stagedParent=Split-Path -Parent $staged
             if(-not (Test-Path -LiteralPath $stagedParent -PathType Container)) { New-Item -ItemType Directory -Path $stagedParent -Force | Out-Null }
@@ -79,7 +80,7 @@ function Invoke-MBInPlaceUpdate {
         if(-not $NoProcessStop) { Stop-MBInstalledProcesses -Root $targetPath }
 
         foreach($file in $files) {
-            $relative=$file.FullName.Substring($sourcePath.Length).TrimStart('\')
+            $relative=$file.FullName.Substring($sourcePath.Length).TrimStart('\\')
             $destinationFile=Join-Path $targetPath $relative
             $stagedFile=Join-Path $stage $relative
             $destinationParent=Split-Path -Parent $destinationFile
@@ -101,21 +102,30 @@ function Invoke-MBInPlaceUpdate {
         }
         return [pscustomobject]@{ Success=$true; UpdatedFiles=$changed.Count; InstallRoot=$targetPath; ProgramDataModified=$false; ApoBindingsModified=$false; ComRegistrationModified=$false }
     } catch {
+        $rollbackComplete=$true
         for($i=$changed.Count-1;$i -ge 0;$i--) {
             $relative=$changed[$i]
             $destinationFile=Join-Path $targetPath $relative
-            if(Test-Path -LiteralPath $destinationFile -PathType Leaf) { Remove-Item -LiteralPath $destinationFile -Force -ErrorAction SilentlyContinue }
+            if(Test-Path -LiteralPath $destinationFile -PathType Leaf) {
+                try { Remove-Item -LiteralPath $destinationFile -Force -ErrorAction Stop }
+                catch { $rollbackComplete=$false; Write-Warning ('Rollback could not remove '+$relative+': '+$_.Exception.Message) }
+            }
             $backupFile=Join-Path $backup $relative
             if(Test-Path -LiteralPath $backupFile -PathType Leaf) {
                 $destinationParent=Split-Path -Parent $destinationFile
                 if(-not (Test-Path -LiteralPath $destinationParent -PathType Container)) { New-Item -ItemType Directory -Path $destinationParent -Force | Out-Null }
-                Move-Item -LiteralPath $backupFile -Destination $destinationFile -Force -ErrorAction Stop
+                try { Move-Item -LiteralPath $backupFile -Destination $destinationFile -Force -ErrorAction Stop }
+                catch { $rollbackComplete=$false; Write-Warning ('Rollback could not restore '+$relative+': '+$_.Exception.Message) }
             }
+        }
+        if(-not $rollbackComplete) {
+            $preserveBackup=$true
+            Write-Warning ('Rollback was incomplete. Original files were preserved in: '+$backup)
         }
         throw
     } finally {
         if(Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue }
-        if(Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Recurse -Force -ErrorAction SilentlyContinue }
+        if(-not $preserveBackup -and (Test-Path -LiteralPath $backup)) { Remove-Item -LiteralPath $backup -Recurse -Force -ErrorAction SilentlyContinue }
     }
 }
 if(-not [string]::IsNullOrWhiteSpace($PackageRoot)) {
