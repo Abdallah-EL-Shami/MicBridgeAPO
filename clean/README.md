@@ -2,41 +2,40 @@
 
 This directory is the clean implementation root. The legacy implementation remains beside it for reference only.
 
-## Current state
+## Current deployment state
 
-- Clean CMake project and portable core test target exist.
-- No legacy installer, uninstaller, receipt, provenance, bootstrap, or package runtime code is linked here.
-- Windows APO is deliberately not enabled until its WDK dependencies, COM contract, PE settings, and deployment requirements have been ported and verified.
-- The clean updater is a separate in-place file publisher. It does not attach/detach APOs, alter COM registration, or touch ProgramData.
-- The updater requires an existing canonical installation at `%ProgramFiles%\\MicBridgeAPO`; it does not perform first installation or final uninstall.
+- The clean CMake project, portable core, Windows APO target, and registered tests are built by GitHub Actions.
+- The CI artifact `MicBridgeAPO-clean-update-package` contains exactly four files: `MicBridgeAPO.dll`, `MicBridgeClean.exe`, `MicBridgeDeviceManager.ps1`, and `Update-MicBridge.ps1`.
+- The legacy WinForms device manager is packaged as-is; it is launched explicitly with Windows PowerShell 5.1. No hidden launcher or execution-policy bypass is included.
+- There is not yet a clean first-install workflow or final-uninstall workflow. Do not treat this update artifact as a complete installer/uninstaller.
+- No receipt, provenance, publisher-signature ceremony, or legacy security-package runtime is included.
 
 ## In-place update
 
-Run from an elevated PowerShell session with a fully staged package directory:
+Run from an elevated Windows PowerShell 5.1 session with the extracted four-file package:
 
 ```powershell
-powershell.exe -NoProfile -File clean/installer/Update-MicBridge.ps1 -PackageRoot C:\\Path\\To\\StagedPackage
+powershell.exe -NoProfile -File .\Update-MicBridge.ps1 -PackageRoot C:\Path\To\ExtractedPackage
 ```
 
-The updater stages and size-checks incoming files before changing the installed application. It stops only known MicBridge executables whose executable paths are inside the canonical install directory, then replaces package-listed files. Existing ProgramData state/logs, endpoint FxProperties, APO links, and the MicBridge COM registration are outside the update operation. It does not delete obsolete files absent from the new package.
+The updater requires an existing canonical installation at `%ProgramFiles%\MicBridgeAPO`; it never performs first installation. It validates the exact four-file package allowlist, rejects unexpected files and reparse points, stages and size-checks incoming files, and stops only known MicBridge executables in the install directory or the Windows PowerShell host whose parsed `-File` argument resolves to the installed `MicBridgeDeviceManager.ps1`.
 
-If a file replacement fails, already replaced files are restored from the temporary sibling backup. The updater is not yet wired to a release installer or package generator; the current CI artifact remains the APO DLL and command-line tool.
+The updater replaces only the four package-listed files. It does not delete obsolete files that are absent from the package. It does not attach/detach APOs, alter endpoint FxProperties, change COM registration, or touch ProgramData baseline/state/logs. Existing application files are backed up before replacement and restored if a replacement operation fails; an incomplete rollback preserves the backup directory for manual recovery.
 
-## Build portable foundation
+Launch the device manager from the installed application directory:
 
 ```powershell
-cmake -S clean -B clean/build -DMICBRIDGE_BUILD_TESTS=ON
-cmake --build clean/build --config Release
-ctest --test-dir clean/build -C Release --output-on-failure
+powershell.exe -NoProfile -File "$env:ProgramFiles\MicBridgeAPO\MicBridgeDeviceManager.ps1"
 ```
 
-## Planned modules
+The UI invokes `MicBridgeClean.exe` beside itself and requests elevation only for the explicit attach/detach action.
 
-- `src/apo`: APO COM object and real-time processing.
-- `src/device`: endpoint discovery and explicit attach/remove.
-- `src/app`: lifecycle and configuration.
-- `src/ui`: agreed two-tab UI.
-- `src/platform/windows`: narrow Windows API adapters and baseline storage.
-- `src/diagnostics`: existing diagnostic log behavior.
-- `installer`: simple app install/update/final uninstall.
-- `tests`: portable tests and Windows integration fixtures.
+## Build
+
+GitHub Actions is the supported build path for this project. The workflow configures and builds the portable core and Windows APO with the WDK, then runs the registered tests and publishes the artifacts.
+
+## Remaining deployment work
+
+- Add and test a simple first-install path that installs application files without automatically applying the APO.
+- Add and test a final-uninstall path that detaches only endpoints referencing the MicBridge CLSID, verifies no MicBridge endpoint references remain, restores the saved MicBridge COM registration baseline, and only then removes application-owned files/state.
+- Decide and test the explicit policy for obsolete application files during in-place updates. The current updater intentionally replaces only its four-file allowlist and leaves other files untouched.
