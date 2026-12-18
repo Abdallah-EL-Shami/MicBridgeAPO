@@ -35,6 +35,27 @@ public:
     }
 };
 
+class FakeInventory final : public IEndpointBindingInventory {
+public:
+    std::vector<std::wstring> first;
+    std::vector<std::wstring> second;
+    bool first_ok = true;
+    bool second_ok = true;
+    int queries = 0;
+    bool FindMicBridgeEndpoints(std::vector<std::wstring>* out) override {
+        if (!out) return false;
+        ++queries;
+        if (queries == 1) {
+            if (!first_ok) return false;
+            *out = first;
+            return true;
+        }
+        if (!second_ok) return false;
+        *out = second;
+        return true;
+    }
+};
+
 class FakeBinding final : public IEndpointBinding {
 public:
     std::vector<std::string>* calls = nullptr;
@@ -134,6 +155,57 @@ void TestDetachOnlyDetachesEndpointAndNeverUnregistersCom() {
     CHECK(calls.size() == 1 && calls[0] == "detach");
 }
 
+void TestUninstallDetachesBeforeRestoringCom() {
+    std::vector<std::string> calls;
+    FakeRegistration registration; registration.calls = &calls;
+    FakeBinding binding; binding.calls = &calls;
+    FakeInventory inventory;
+    inventory.first = {L"mic-1", L"mic-2"};
+    inventory.second = {};
+    ApoCommandService service(registration, binding);
+    CHECK(service.Uninstall(L"MicBridgeAPO.dll", inventory) == ApoCommandResult::Success);
+    CHECK(inventory.queries == 2);
+    CHECK(calls.size() == 3);
+    CHECK(calls[0] == "detach" && calls[1] == "detach" && calls[2] == "unregister");
+}
+
+void TestUninstallStopsOnDetachFailureAndKeepsCom() {
+    std::vector<std::string> calls;
+    FakeRegistration registration; registration.calls = &calls;
+    FakeBinding binding; binding.calls = &calls;
+    binding.detach_result = device::BindingResult::RegistryFailure;
+    FakeInventory inventory;
+    inventory.first = {L"mic-1", L"mic-2"};
+    ApoCommandService service(registration, binding);
+    CHECK(service.Uninstall(L"MicBridgeAPO.dll", inventory) == ApoCommandResult::BindingFailure);
+    CHECK(inventory.queries == 1);
+    CHECK(calls.size() == 1 && calls[0] == "detach");
+}
+
+void TestUninstallFailsClosedWhenSecondInventoryScanFails() {
+    std::vector<std::string> calls;
+    FakeRegistration registration; registration.calls = &calls;
+    FakeBinding binding; binding.calls = &calls;
+    FakeInventory inventory;
+    inventory.second_ok = false;
+    ApoCommandService service(registration, binding);
+    CHECK(service.Uninstall(L"MicBridgeAPO.dll", inventory) == ApoCommandResult::BindingFailure);
+    CHECK(inventory.queries == 2);
+    CHECK(calls.empty());
+}
+
+void TestUninstallRejectsRemainingMicBridgeReferences() {
+    std::vector<std::string> calls;
+    FakeRegistration registration; registration.calls = &calls;
+    FakeBinding binding; binding.calls = &calls;
+    FakeInventory inventory;
+    inventory.first = {L"mic-1"};
+    inventory.second = {L"mic-1"};
+    ApoCommandService service(registration, binding);
+    CHECK(service.Uninstall(L"MicBridgeAPO.dll", inventory) == ApoCommandResult::BindingFailure);
+    CHECK(calls.size() == 1 && calls[0] == "detach");
+}
+
 void TestEmptyArgumentsAreRejected() {
     FakeRegistration registration;
     FakeBinding binding;
@@ -153,6 +225,6 @@ int main() {
     TestDetachOnlyDetachesEndpointAndNeverUnregistersCom();
     TestEmptyArgumentsAreRejected();
     if (failures) return 1;
-    std::puts("PASS: attach/detach command orchestration, ordering and rollback.");
+    std::puts("PASS: attach/detach/uninstall orchestration, ordering and fail-closed rollback.");
     return 0;
 }
