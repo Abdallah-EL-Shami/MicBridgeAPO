@@ -32,7 +32,7 @@ function Test-MBInstalledProcess {
     $uiPath=Join-Path (Get-MBCanonicalPath $Root) 'MicBridgeDeviceManager.ps1'
     $escaped=[regex]::Escape($uiPath)
     $command=[string]$Process.CommandLine
-    return [regex]::IsMatch($command,'(?i)(?:^|\\s)-file\\s+(?:"'+$escaped+'"|'+$escaped+')(?=\\s|$)')
+    return [regex]::IsMatch($command,'(?i)(?:^|\s)-file\s+(?:"'+$escaped+'"|'+$escaped+')(?=\s|$)')
 }
 function Stop-MBInstalledProcesses([string]$Root) {
     $processes=@(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object {
