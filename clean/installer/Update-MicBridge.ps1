@@ -122,8 +122,16 @@ function Invoke-MBInPlaceUpdate {
             }
             try { Move-Item -LiteralPath $stagedFile -Destination $destinationFile -ErrorAction Stop }
             catch {
-                if(Test-Path -LiteralPath (Join-Path $backup $relative) -PathType Leaf) {
-                    Move-Item -LiteralPath (Join-Path $backup $relative) -Destination $destinationFile -Force -ErrorAction Stop
+                $backupFile=Join-Path $backup $relative
+                if(Test-Path -LiteralPath $backupFile -PathType Leaf) {
+                    try {
+                        Move-Item -LiteralPath $backupFile -Destination $destinationFile -Force -ErrorAction Stop
+                    } catch {
+                        # Never delete the only surviving copy of an original
+                        # application file when immediate restoration fails.
+                        $preserveBackup=$true
+                        Write-Warning ('Immediate restore failed for '+$relative+'. Original file remains in '+$backupFile+': '+$_.Exception.Message)
+                    }
                 }
                 throw
             }
