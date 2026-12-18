@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory=$true)][string]$PackageRoot,
+    [string]$PackageRoot,
     [string]$InstallRoot = (Join-Path $env:ProgramFiles 'MicBridgeAPO'),
     [switch]$SkipProcessStop
 )
@@ -118,7 +118,7 @@ function Invoke-MBInPlaceUpdate {
         if(Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Recurse -Force -ErrorAction SilentlyContinue }
     }
 }
-if($MyInvocation.InvocationName -ne '.') {
+if(-not [string]::IsNullOrWhiteSpace($PackageRoot)) {
     if(-not $SkipProcessStop -and -not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
         throw 'Run the update from an elevated PowerShell session.'
     }
