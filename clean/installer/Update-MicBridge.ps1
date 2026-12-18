@@ -1,0 +1,128 @@
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory=$true)][string]$PackageRoot,
+    [string]$InstallRoot = (Join-Path $env:ProgramFiles 'MicBridgeAPO'),
+    [switch]$SkipProcessStop
+)
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+function Get-MBCanonicalPath([string]$Path) {
+    return [IO.Path]::GetFullPath($Path).TrimEnd([IO.Path]::DirectorySeparatorChar,[IO.Path]::AltDirectorySeparatorChar)
+}
+function Test-MBPathInside([string]$Path,[string]$Root) {
+    $p=(Get-MBCanonicalPath $Path)+'\'
+    $r=(Get-MBCanonicalPath $Root)+'\'
+    return $p.StartsWith($r,[StringComparison]::OrdinalIgnoreCase)
+}
+function Stop-MBInstalledProcesses([string]$Root) {
+    $rootPath=(Get-MBCanonicalPath $Root)+'\'
+    $knownNames=@('MicBridgeUI.exe','MicBridgeDeviceManager.exe','MicBridgeClean.exe')
+    $processes=@(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object {
+        $_.ExecutablePath -and
+        $knownNames -contains [IO.Path]::GetFileName([string]$_.ExecutablePath) -and
+        ([IO.Path]::GetFullPath([string]$_.ExecutablePath)).StartsWith($rootPath,[StringComparison]::OrdinalIgnoreCase)
+    })
+    foreach($process in $processes) {
+        Stop-Process -Id ([int]$process.ProcessId) -Force -ErrorAction Stop
+    }
+    foreach($process in $processes) {
+        try { Wait-Process -Id ([int]$process.ProcessId) -Timeout 15 -ErrorAction Stop }
+        catch { throw ('MicBridge process did not exit before update: PID '+$process.ProcessId) }
+    }
+}
+function Invoke-MBInPlaceUpdate {
+    [CmdletBinding()]
+    param([string]$Source,[string]$Destination,[switch]$NoProcessStop)
+    $sourcePath=Get-MBCanonicalPath $Source
+    $targetPath=Get-MBCanonicalPath $Destination
+    if(-not (Test-Path -LiteralPath $sourcePath -PathType Container)) { throw 'Update package directory does not exist.' }
+    if(-not (Test-Path -LiteralPath $targetPath -PathType Container)) { throw 'Target installation directory does not exist; update never performs first installation.' }
+    $programFiles=Get-MBCanonicalPath $env:ProgramFiles
+    $programData=Get-MBCanonicalPath $env:ProgramData
+    if(-not [string]::Equals($targetPath,(Join-Path $programFiles 'MicBridgeAPO'),[StringComparison]::OrdinalIgnoreCase)) {
+        throw 'Update target must be exactly Program Files\\MicBridgeAPO.'
+    }
+    if((Test-MBPathInside $sourcePath $targetPath) -or (Test-MBPathInside $targetPath $sourcePath)) {
+        throw 'Package and installation directories must be separate.'
+    }
+    if([string]::Equals($targetPath,$programData,[StringComparison]::OrdinalIgnoreCase) -or
+       (Test-MBPathInside $targetPath $programData)) { throw 'ProgramData is never an update target.' }
+
+    $files=@(Get-ChildItem -LiteralPath $sourcePath -File -Recurse -Force -ErrorAction Stop)
+    if($files.Count -eq 0) { throw 'Update package contains no files.' }
+    foreach($file in $files) {
+        if(($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw ('Package contains a reparse point: '+$file.FullName) }
+        $relative=$file.FullName.Substring($sourcePath.Length).TrimStart('\')
+        if([string]::IsNullOrWhiteSpace($relative) -or $relative.Split('\') -contains '..') { throw 'Package contains an invalid relative path.' }
+    }
+    $directories=@(Get-ChildItem -LiteralPath $sourcePath -Directory -Recurse -Force -ErrorAction Stop)
+    foreach($directory in $directories) {
+        if(($directory.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw ('Package contains a reparse directory: '+$directory.FullName) }
+    }
+
+    $parent=Split-Path -Parent $targetPath
+    $stage=Join-Path $parent ('.MicBridgeAPO-update-stage-'+[guid]::NewGuid().ToString('N'))
+    $backup=Join-Path $parent ('.MicBridgeAPO-update-backup-'+[guid]::NewGuid().ToString('N'))
+    $changed=New-Object 'System.Collections.Generic.List[string]'
+    try {
+        New-Item -ItemType Directory -Path $stage -ErrorAction Stop | Out-Null
+        New-Item -ItemType Directory -Path $backup -ErrorAction Stop | Out-Null
+        foreach($file in $files) {
+            $relative=$file.FullName.Substring($sourcePath.Length).TrimStart('\')
+            $staged=Join-Path $stage $relative
+            $stagedParent=Split-Path -Parent $staged
+            if(-not (Test-Path -LiteralPath $stagedParent -PathType Container)) { New-Item -ItemType Directory -Path $stagedParent -Force | Out-Null }
+            Copy-Item -LiteralPath $file.FullName -Destination $staged -ErrorAction Stop
+            if((Get-Item -LiteralPath $staged).Length -ne $file.Length) { throw ('Staging size verification failed: '+$relative) }
+        }
+        if(-not $NoProcessStop) { Stop-MBInstalledProcesses -Root $targetPath }
+
+        foreach($file in $files) {
+            $relative=$file.FullName.Substring($sourcePath.Length).TrimStart('\')
+            $destinationFile=Join-Path $targetPath $relative
+            $stagedFile=Join-Path $stage $relative
+            $destinationParent=Split-Path -Parent $destinationFile
+            if(-not (Test-Path -LiteralPath $destinationParent -PathType Container)) { New-Item -ItemType Directory -Path $destinationParent -Force | Out-Null }
+            if(Test-Path -LiteralPath $destinationFile -PathType Leaf) {
+                $backupFile=Join-Path $backup $relative
+                $backupParent=Split-Path -Parent $backupFile
+                if(-not (Test-Path -LiteralPath $backupParent -PathType Container)) { New-Item -ItemType Directory -Path $backupParent -Force | Out-Null }
+                Move-Item -LiteralPath $destinationFile -Destination $backupFile -ErrorAction Stop
+            }
+            try { Move-Item -LiteralPath $stagedFile -Destination $destinationFile -ErrorAction Stop }
+            catch {
+                if(Test-Path -LiteralPath (Join-Path $backup $relative) -PathType Leaf) {
+                    Move-Item -LiteralPath (Join-Path $backup $relative) -Destination $destinationFile -Force -ErrorAction Stop
+                }
+                throw
+            }
+            [void]$changed.Add($relative)
+        }
+        return [pscustomobject]@{ Success=$true; UpdatedFiles=$changed.Count; InstallRoot=$targetPath; ProgramDataModified=$false; ApoBindingsModified=$false; ComRegistrationModified=$false }
+    } catch {
+        for($i=$changed.Count-1;$i -ge 0;$i--) {
+            $relative=$changed[$i]
+            $destinationFile=Join-Path $targetPath $relative
+            if(Test-Path -LiteralPath $destinationFile -PathType Leaf) { Remove-Item -LiteralPath $destinationFile -Force -ErrorAction SilentlyContinue }
+            $backupFile=Join-Path $backup $relative
+            if(Test-Path -LiteralPath $backupFile -PathType Leaf) {
+                $destinationParent=Split-Path -Parent $destinationFile
+                if(-not (Test-Path -LiteralPath $destinationParent -PathType Container)) { New-Item -ItemType Directory -Path $destinationParent -Force | Out-Null }
+                Move-Item -LiteralPath $backupFile -Destination $destinationFile -Force -ErrorAction Stop
+            }
+        }
+        throw
+    } finally {
+        if(Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue }
+        if(Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+}
+if($MyInvocation.InvocationName -ne '.') {
+    if(-not $SkipProcessStop -and -not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        throw 'Run the update from an elevated PowerShell session.'
+    }
+    $result=Invoke-MBInPlaceUpdate -Source $PackageRoot -Destination $InstallRoot -NoProcessStop:$SkipProcessStop
+    if(-not $result.Success) { throw 'In-place update failed.' }
+    Write-Output ('Updated '+$result.UpdatedFiles+' application files. APO links, COM registration and ProgramData state were not modified.')
+}
