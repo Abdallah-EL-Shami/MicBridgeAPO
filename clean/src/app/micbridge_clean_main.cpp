@@ -213,7 +213,8 @@ bool GetStateDirectory(std::wstring* directory) {
 }
 
 void PrintUsage() {
-    std::wcerr << L"Usage: MicBridgeClean.exe <attach|detach|verify> --endpoint-id <capture-endpoint-id>\n";
+    std::wcerr << L"Usage: MicBridgeClean.exe <attach|detach|verify> --endpoint-id <capture-endpoint-id>\\n"
+                 << L"       MicBridgeClean.exe uninstall\\n";
 }
 
 int ExitFor(app::ApoCommandResult result) {
