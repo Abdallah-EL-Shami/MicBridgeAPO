@@ -94,3 +94,21 @@ jobs:
             build-clean-apo/Release/MicBridgeClean.exe
           if-no-files-found: error
           retention-days: 90
+      - name: Assemble clean in-place update package
+        shell: powershell
+        run: |
+          $package = Join-Path $PWD 'build-clean-apo/clean-update-package'
+          New-Item -ItemType Directory -Path $package -Force | Out-Null
+          Copy-Item 'build-clean-apo/Release/MicBridgeAPO.dll' $package
+          Copy-Item 'build-clean-apo/Release/MicBridgeClean.exe' $package
+          Copy-Item 'clean/installer/Update-MicBridge.ps1' $package
+          if ((Get-ChildItem -LiteralPath $package -File).Count -ne 3) {
+            throw 'The clean update package must contain exactly the APO DLL, CLI executable, and updater.'
+          }
+      - name: Upload clean in-place update package
+        uses: actions/upload-artifact@v4
+        with:
+          name: MicBridgeAPO-clean-update-package
+          path: build-clean-apo/clean-update-package/*
+          if-no-files-found: error
+          retention-days: 90
