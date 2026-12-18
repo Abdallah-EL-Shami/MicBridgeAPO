@@ -169,6 +169,17 @@ void TestUninstallDetachesBeforeRestoringCom() {
     CHECK(calls[0] == "detach" && calls[1] == "detach" && calls[2] == "unregister");
 }
 
+void TestUninstallWithNoMicBridgeEndpointsRestoresRegistration() {
+    std::vector<std::string> calls;
+    FakeRegistration registration; registration.calls = &calls;
+    FakeBinding binding; binding.calls = &calls;
+    FakeInventory inventory;
+    ApoCommandService service(registration, binding);
+    CHECK(service.Uninstall(L"MicBridgeAPO.dll", inventory) == ApoCommandResult::Success);
+    CHECK(inventory.queries == 2);
+    CHECK(calls.size() == 1 && calls[0] == "unregister");
+}
+
 void TestUninstallStopsOnDetachFailureAndKeepsCom() {
     std::vector<std::string> calls;
     FakeRegistration registration; registration.calls = &calls;
