@@ -2434,7 +2434,7 @@ function Update-EndpointCard([string]$EndpointId,[bool]$IsFresh) {
     # A cached successful Apply command is not proof that the APO is still
     # active. Show the green mark only when this fresh status snapshot confirms
     # LockForProcess readiness and a recent valid APOProcess input for this ID.
-    $applied = $IsFresh -and
+    $applied = $IsFresh -and $script:runtimeApoFresh -and
         $null -ne $script:runtimeApoEndpointId -and
         [string]::Equals([string]$script:runtimeApoEndpointId,$EndpointId,[StringComparison]::OrdinalIgnoreCase) -and
         [bool]$script:runtimeApoLocked -and [bool]$script:runtimeApoProcessObserved
@@ -2607,16 +2607,22 @@ function Refresh-Ui {
     # Runtime confirmation is derived only from the current APO-owned status
     # heartbeat. apoReady is set after LockForProcess succeeds; inputReady is
     # set only after a valid APOProcess callback updates the input tick.
+    $script:runtimeApoFresh = $false
     $script:runtimeApoEndpointId = ''
     $script:runtimeApoLocked = $false
     $script:runtimeApoProcessObserved = $false
-    if ($fresh -and $h.ContainsKey('endpointId') -and
+    # Status is published every 500 ms. Use a tighter age bound for the
+    # endpoint's green runtime mark so a stopped APO cannot look active merely
+    # because the general status panel still accepts a 3.5-second snapshot.
+    $runtimeFresh = $fresh -and $null -ne $statusAge -and $statusAge -lt 1.5
+    if ($runtimeFresh -and $h.ContainsKey('endpointId') -and
         $h.ContainsKey('apoReady') -and $h.ContainsKey('inputReady') -and
         $h.ContainsKey('processCalls')) {
         $runtimeEndpointId = [string]$h['endpointId']
         $runtimeProcessCalls = [uint64](Num $h 'processCalls')
         if (-not [string]::IsNullOrWhiteSpace($runtimeEndpointId) -and
             $runtimeEndpointId -ne 'UNAVAILABLE') {
+            $script:runtimeApoFresh = $true
             $script:runtimeApoEndpointId = $runtimeEndpointId
             $script:runtimeApoLocked = ([string]$h['apoReady'] -eq '1')
             $script:runtimeApoProcessObserved = (
