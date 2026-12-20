@@ -84,7 +84,16 @@ try {
         }
     }
     $env:ProgramFiles = $testProgramFiles
-    $env:ProgramData = $testProgramData
+    # Force a deterministic failure after the app directory has been published:
+    # ProgramData is deliberately a file, so initialization must fail and roll back.
+    Set-Content -LiteralPath $testProgramData -Value 'block ProgramData directory creation'
+    $publishFailureObserved = $false
+    try { & $installerPath -PackageRoot $package -InstallRoot $installRoot } catch { $publishFailureObserved = $true }
+    if(-not $publishFailureObserved) { throw 'First-install failure injection did not fail after publication.' }
+    if(Test-Path -LiteralPath $installRoot) { throw 'First-install rollback left the published application directory behind.' }
+    $stageResidue = @(Get-ChildItem -LiteralPath $testProgramFiles -Force | Where-Object { $_.Name -like '.MicBridgeAPO-install-stage-*' })
+    if($stageResidue.Count -ne 0) { throw 'First-install rollback left a staging directory behind.' }
+    Remove-Item -LiteralPath $testProgramData -Force
     & $installerPath -PackageRoot $package -InstallRoot $installRoot
     if(-not (Test-Path -LiteralPath $installRoot -PathType Container)) { throw 'First-install runtime test did not publish the installation directory.' }
     foreach($name in $approved) {
