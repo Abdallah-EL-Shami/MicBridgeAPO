@@ -251,6 +251,18 @@ LONG RestoreBaseline(HKEY root) {
     RegCloseKey(baseline);
     return status;
 }
+
+LONG RestoreAndClearBaseline(HKEY root) {
+    LONG status = RestoreBaseline(root);
+    if (status != ERROR_SUCCESS) return status;
+    // The saved snapshot is product-owned and is removed only after both
+    // MicBridge CLSID trees have been restored successfully.
+    status = DeleteTree(root, kBaselinePath);
+    diagnostics::WriteDiagnosticLog(L"Registry", L"COM.Baseline.Cleanup",
+        status == ERROR_SUCCESS ? L"SUCCESS" : L"FAIL",
+        L"SOFTWARE\\MicBridgeAPO\\RegistrationBaseline\\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}");
+    return status;
+}
 } // namespace
 
 WindowsApoRegistration::WindowsApoRegistration(HKEY root) noexcept : root_(root) {}
@@ -398,7 +410,7 @@ ApoRegistrationResult WindowsApoRegistration::UnregisterIfMatches(
             return ApoRegistrationResult::Success;
         if (baselineStatus != ERROR_SUCCESS) return ApoRegistrationResult::RegistryFailure;
         RegCloseKey(baseline);
-        return RestoreBaseline(root_) == ERROR_SUCCESS
+        return RestoreAndClearBaseline(root_) == ERROR_SUCCESS
             ? ApoRegistrationResult::Success : ApoRegistrationResult::RegistryFailure;
     }
     std::wstring existingFull;
@@ -408,7 +420,7 @@ ApoRegistrationResult WindowsApoRegistration::UnregisterIfMatches(
     // Never delete the COM/APO trees. Restore exactly what was present before
     // the first MicBridge registration; without a committed baseline, fail
     // closed rather than erase unknown Registry data.
-    const LONG restore_status = RestoreBaseline(root_);
+    const LONG restore_status = RestoreAndClearBaseline(root_);
     diagnostics::WriteDiagnosticLog(L"Registry", L"COM.Baseline.Restore", restore_status == ERROR_SUCCESS ? L"SUCCESS" : L"FAIL", dll_path + L" error=" + std::to_wstring(restore_status));
     diagnostics::WriteDiagnosticLog(L"COM", L"Unregister.Complete", restore_status == ERROR_SUCCESS ? L"SUCCESS" : L"FAIL", dll_path);
     return restore_status == ERROR_SUCCESS
