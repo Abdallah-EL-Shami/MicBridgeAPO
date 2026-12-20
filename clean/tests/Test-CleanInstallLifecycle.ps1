@@ -111,7 +111,7 @@ try {
     foreach($setting in @('state=WAITING_FOR_APO','endpointId=UNAVAILABLE','apoReady=0','inputReady=0','connected=0','tx=0','rx=0')) {
         if($statusText.IndexOf($setting,[StringComparison]::Ordinal) -lt 0) { throw ('Initial status.txt is missing '+$setting) }
     }
-    if($statusText -notmatch '(?m)^ts=[0-9]+\r?
+    if($statusText -notmatch '(?m)^ts=[0-9]+') { throw 'Initial status.txt must contain a valid FILETIME timestamp.' }
 
     $productData = Join-Path $testProgramData 'MicBridgeAPO'
     $state = Join-Path $productData 'State'
