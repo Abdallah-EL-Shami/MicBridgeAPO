@@ -61,8 +61,9 @@ try {
 
     # Simulate failure moving the staged replacement and failure restoring
     # the original file. The updater must preserve the backup directory.
-    $failureInstall=Join-Path $programFiles 'MicBridgeAPO-RollbackFailureFixture'
-    New-Item -ItemType Directory -Path $failureInstall -Force | Out-Null
+    # Use the canonical install root so the updater reaches the transaction
+    # and exercises rollback rather than correctly rejecting a noncanonical target.
+    $failureInstall=$install
     $failureTarget=Join-Path $failureInstall 'MicBridgeClean.exe'
     Set-Content -LiteralPath $failureTarget -Value 'original-binary-must-survive'
     $failurePackage=Join-Path $root 'rollback-failure-package'
