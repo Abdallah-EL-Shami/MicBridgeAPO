@@ -72,6 +72,52 @@ try {
         throw 'Updater does not preserve the original backup after immediate restoration failure.'
     }
 
+    # Deterministically inject a staged-file publication failure. First verify
+    # that an available backup restores the original file; then verify that a
+    # failed restore preserves the only original copy in the backup directory.
+    $faultName=(Get-ChildItem -LiteralPath $package -File | Select-Object -First 1).Name
+    $faultTarget=Join-Path $install $faultName
+    Set-Content -LiteralPath $faultTarget -Value 'rollback-original'
+    $restoreFault = {
+        param([string]$LiteralPath,[string]$Destination,[switch]$Force)
+        if($LiteralPath -like '*update-stage*' -and [IO.Path]::GetFileName($LiteralPath) -eq $faultName) {
+            throw 'Injected staged publication failure.'
+        }
+        if($Force) { Move-Item -LiteralPath $LiteralPath -Destination $Destination -Force -ErrorAction Stop }
+        else { Move-Item -LiteralPath $LiteralPath -Destination $Destination -ErrorAction Stop }
+    }.GetNewClosure()
+    $restoreFailed=$false
+    try { Invoke-MBInPlaceUpdate -Source $package -Destination $install -NoProcessStop -MoveFile $restoreFault | Out-Null } catch { $restoreFailed=$true }
+    if(-not $restoreFailed) { throw 'Injected staged publication failure was not surfaced.' }
+    if((Get-Content -LiteralPath $faultTarget -Raw).Trim() -ne 'rollback-original') {
+        throw 'Updater did not restore the original file after a staged publication failure.'
+    }
+    if(@(Get-ChildItem -LiteralPath $programFiles -Directory -Filter '.MicBridgeAPO-update-backup-*').Count -ne 0) {
+        throw 'Updater retained an unnecessary backup after a successful rollback.'
+    }
+
+    $preserveFault = {
+        param([string]$LiteralPath,[string]$Destination,[switch]$Force)
+        if($LiteralPath -like '*update-stage*' -and [IO.Path]::GetFileName($LiteralPath) -eq $faultName) {
+            throw 'Injected staged publication failure.'
+        }
+        if($LiteralPath -like '*update-backup*' -and [IO.Path]::GetFileName($LiteralPath) -eq $faultName) {
+            throw 'Injected original-file restore failure.'
+        }
+        if($Force) { Move-Item -LiteralPath $LiteralPath -Destination $Destination -Force -ErrorAction Stop }
+        else { Move-Item -LiteralPath $LiteralPath -Destination $Destination -ErrorAction Stop }
+    }.GetNewClosure()
+    $preserveFailed=$false
+    try { Invoke-MBInPlaceUpdate -Source $package -Destination $install -NoProcessStop -MoveFile $preserveFault | Out-Null } catch { $preserveFailed=$true }
+    if(-not $preserveFailed) { throw 'Injected restore failure was not surfaced.' }
+    $survivingBackups=@(Get-ChildItem -LiteralPath $programFiles -Directory -Filter '.MicBridgeAPO-update-backup-*')
+    if($survivingBackups.Count -ne 1) { throw 'Updater did not preserve exactly one backup directory after failed restoration.' }
+    $survivingOriginal=Join-Path $survivingBackups[0].FullName $faultName
+    if(-not (Test-Path -LiteralPath $survivingOriginal -PathType Leaf) -or
+       (Get-Content -LiteralPath $survivingOriginal -Raw).Trim() -ne 'rollback-original') {
+        throw 'Updater did not preserve the original file after restoration failed.'
+    }
+
     $outside=Join-Path $root 'wrong-target'
     New-Item -ItemType Directory -Path $outside -Force | Out-Null
     $blocked=$false
