@@ -5,37 +5,53 @@ This directory is the clean implementation root. The legacy implementation remai
 ## Current deployment state
 
 - The clean CMake project, portable core, Windows APO target, and registered tests are built by GitHub Actions.
-- The CI artifact `MicBridgeAPO-clean-update-package` contains exactly four files: `MicBridgeAPO.dll`, `MicBridgeClean.exe`, `MicBridgeDeviceManager.ps1`, and `Update-MicBridge.ps1`.
+- The CI artifact `MicBridgeAPO-clean-update-package` contains exactly six files: `MicBridgeAPO.dll`, `MicBridgeClean.exe`, `MicBridgeDeviceManager.ps1`, `Update-MicBridge.ps1`, `Install-MicBridge.ps1`, and `Uninstall-MicBridge.ps1`.
 - The legacy WinForms device manager is packaged as-is; it is launched explicitly with Windows PowerShell 5.1. No hidden launcher or execution-policy bypass is included.
-- There is not yet a clean first-install workflow or final-uninstall workflow. Do not treat this update artifact as a complete installer/uninstaller.
+- First installation copies the six approved application files into `%ProgramFiles%\\MicBridgeAPO`. It does not attach an APO, register COM, or create/modify ProgramData state.
 - No receipt, provenance, publisher-signature ceremony, or legacy security-package runtime is included.
+
+## First installation
+
+Run from an elevated Windows PowerShell 5.1 session with the extracted six-file package:
+
+```powershell
+powershell.exe -NoProfile -File .\\Install-MicBridge.ps1 -PackageRoot C:\\Path\\To\\ExtractedPackage
+```
+
+The installer accepts only the canonical `%ProgramFiles%\\MicBridgeAPO` target, rejects an existing installation and package reparse points, validates the exact six-file allowlist, stages and size-checks every file, then publishes the directory with a same-volume directory move. Installation does not attach the APO or modify COM, Registry, endpoint FxProperties, ProgramData State, or Logs.
 
 ## In-place update
 
-Run from an elevated Windows PowerShell 5.1 session with the extracted four-file package:
+Run from an elevated Windows PowerShell 5.1 session with the extracted six-file package:
 
 ```powershell
-powershell.exe -NoProfile -File .\Update-MicBridge.ps1 -PackageRoot C:\Path\To\ExtractedPackage
+powershell.exe -NoProfile -File .\\Update-MicBridge.ps1 -PackageRoot C:\\Path\\To\\ExtractedPackage
 ```
 
-The updater requires an existing canonical installation at `%ProgramFiles%\MicBridgeAPO`; it never performs first installation. It validates the exact four-file package allowlist, rejects unexpected files and reparse points, stages and size-checks incoming files, and stops only known MicBridge executables in the install directory or the Windows PowerShell host whose parsed `-File` argument resolves to the installed `MicBridgeDeviceManager.ps1`.
+The updater requires an existing canonical installation at `%ProgramFiles%\\MicBridgeAPO`; it never performs first installation. It validates the exact six-file package allowlist, rejects unexpected files and reparse points, stages and size-checks incoming files, and stops only known MicBridge executables in the install directory or the Windows PowerShell host whose parsed `-File` argument resolves to the installed `MicBridgeDeviceManager.ps1`.
 
-The updater replaces only the four package-listed files. It does not delete obsolete files that are absent from the package. It does not attach/detach APOs, alter endpoint FxProperties, change COM registration, or touch ProgramData baseline/state/logs. Existing application files are backed up before replacement and restored if a replacement operation fails; an incomplete rollback preserves the backup directory for manual recovery.
+The updater replaces only the six package-listed files. It does not delete obsolete files that are absent from the package. It does not attach/detach APOs, alter endpoint FxProperties, change COM registration, or touch ProgramData baseline/state/logs. Existing application files are backed up before replacement and restored if a replacement operation fails; an incomplete rollback preserves the backup directory for manual recovery.
 
 Launch the device manager from the installed application directory:
 
 ```powershell
-powershell.exe -NoProfile -File "$env:ProgramFiles\MicBridgeAPO\MicBridgeDeviceManager.ps1"
+powershell.exe -NoProfile -File "$env:ProgramFiles\\MicBridgeAPO\\MicBridgeDeviceManager.ps1"
 ```
 
 The UI invokes `MicBridgeClean.exe` beside itself and requests elevation only for the explicit attach/detach action.
 
-## Build
+## Final uninstall
 
-GitHub Actions is the supported build path for this project. The workflow configures and builds the portable core and Windows APO with the WDK, then runs the registered tests and publishes the artifacts.
+Run from an elevated Windows PowerShell 5.1 session:
 
-## Remaining deployment work
+```powershell
+powershell.exe -NoProfile -File "$env:ProgramFiles\\MicBridgeAPO\\Uninstall-MicBridge.ps1"
+```
 
-- Add and test a simple first-install path that installs application files without automatically applying the APO.
-- Add and test a final-uninstall path that detaches only endpoints referencing the MicBridge CLSID, verifies no MicBridge endpoint references remain, restores the saved MicBridge COM registration baseline, and only then removes application-owned files/state.
-- Decide and test the explicit policy for obsolete application files during in-place updates. The current updater intentionally replaces only its four-file allowlist and leaves other files untouched.
+The uninstaller stops only MicBridge processes belonging to this installation, runs `MicBridgeClean.exe uninstall`, and requires a successful result. That CLI operation detaches endpoints referencing only the exact MicBridge CLSID, verifies that no such endpoint references remain, and restores the saved MicBridge COM registration baseline. Only after that succeeds does the script remove the MicBridge State directory and application directory. ProgramData Logs are retained. If detach, verification, or COM restoration fails, application files and ProgramData state remain available for recovery.
+
+## Build and validation
+
+GitHub Actions is the supported build path. The workflow builds the portable core and Windows APO with the WDK, runs the registered C++ and PowerShell regression tests, and publishes the six-file deployment package. The installer and uninstaller PowerShell files are also checked for syntax and lifecycle contract ordering; that static check is not a substitute for running the lifecycle on a Windows test machine.
+
+No local build is required or used for this workflow.
