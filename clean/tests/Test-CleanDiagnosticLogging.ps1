@@ -61,8 +61,8 @@ foreach ($forbidden in @('ApplicationReceipts','InstallTransactionId','Publisher
 $legacyApo = Read-RepoText 'MicBridgeAPO\MicBridgeAPO\src\MicBridgeAPO.cpp'
 $cleanApo = Read-RepoText 'clean\src\apo\micbridge_apo.cpp'
 $legacyApoComparable = [regex]::Replace($legacyApo,
-    '(?s)\s*DWORD protectedDg = 0;.*?Log\("DisableProtectedAudioDG: present=%d value=%lu", protectedOk, protectedDg\);\s*',
-    "`n`n", 1)
+    '(?ms)^[ \t]*DWORD protectedDg = 0;.*?^[ \t]*Log\("DisableProtectedAudioDG: present=%d value=%lu", protectedOk, protectedDg\);\r?\n?',
+    '', 1)
 if ($legacyApoComparable -eq $legacyApo) {
     throw 'Legacy comparison fixture did not contain the excluded protected-audio registry diagnostic.'
 }
