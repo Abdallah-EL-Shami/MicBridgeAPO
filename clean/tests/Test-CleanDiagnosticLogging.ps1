@@ -62,7 +62,7 @@ $legacyApo = Read-RepoText 'MicBridgeAPO\MicBridgeAPO\src\MicBridgeAPO.cpp'
 $cleanApo = Read-RepoText 'clean\src\apo\micbridge_apo.cpp'
 $legacyApoComparable = [regex]::Replace($legacyApo,
     '(?s)\s*DWORD protectedDg = 0;.*?Log\("DisableProtectedAudioDG: present=%d value=%lu", protectedOk, protectedDg\);\s*',
-    "`n", 1)
+    "`n`n", 1)
 if ($legacyApoComparable -eq $legacyApo) {
     throw 'Legacy comparison fixture did not contain the excluded protected-audio registry diagnostic.'
 }
