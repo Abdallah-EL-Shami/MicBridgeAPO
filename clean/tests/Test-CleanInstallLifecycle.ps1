@@ -6,7 +6,7 @@ $uninstaller = Get-Content -LiteralPath (Join-Path $root 'installer/Uninstall-Mi
 $updater = Get-Content -LiteralPath (Join-Path $root 'installer/Update-MicBridge.ps1') -Raw
 
 function Assert-Contains([string]$Text, [string]$Pattern, [string]$Message) {
-    if ($Text -notmatch $Pattern) { throw $Message }
+    if ($Text.IndexOf($Pattern, [StringComparison]::Ordinal) -lt 0) { throw $Message }
 }
 function Assert-Before([string]$Text, [string]$First, [string]$Second, [string]$Message) {
     $a = $Text.IndexOf($First, [StringComparison]::Ordinal)
