@@ -63,6 +63,10 @@ jobs:
         shell: powershell
         run: |
           powershell -NoProfile -File clean/tests/Test-CleanDiagnosticLogging.ps1
+      - name: Test clean first-install and final-uninstall lifecycle contracts
+        shell: powershell
+        run: |
+          powershell -NoProfile -File clean/tests/Test-CleanInstallLifecycle.ps1
       - name: Test clean in-place application update boundaries
         shell: powershell
         run: |
