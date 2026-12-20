@@ -59,6 +59,40 @@ try {
     if(Test-MBInstalledProcess -Process $otherProcess -Root $install) { throw 'Updater matched an unrelated PowerShell script.' }
     if(Test-MBInstalledProcess -Process $falsePositive -Root $install) { throw 'Updater matched a path mentioned only in a PowerShell command string.' }
 
+    # Simulate failure moving the staged replacement and failure restoring
+    # the original file. The updater must preserve the backup directory.
+    $failureInstall=Join-Path $programFiles 'MicBridgeAPO-RollbackFailureFixture'
+    New-Item -ItemType Directory -Path $failureInstall -Force | Out-Null
+    $failureTarget=Join-Path $failureInstall 'MicBridgeClean.exe'
+    Set-Content -LiteralPath $failureTarget -Value 'original-binary-must-survive'
+    $failurePackage=Join-Path $root 'rollback-failure-package'
+    New-Item -ItemType Directory -Path $failurePackage -Force | Out-Null
+    foreach($name in $packageNames) { Set-Content -LiteralPath (Join-Path $failurePackage $name) -Value ('replacement-'+$name) }
+    $realMoveItem=(Get-Command Move-Item -CommandType Cmdlet)
+    function Move-Item {
+        param([string]$LiteralPath,[string]$Destination,[switch]$Force,[string]$ErrorAction)
+        if(($LiteralPath -like '*MicBridgeAPO-update-stage-*' -and $Destination -like '*MicBridgeClean.exe') -or
+           ($LiteralPath -like '*MicBridgeAPO-update-backup-*' -and $Destination -like '*MicBridgeClean.exe')) {
+            throw 'Injected staged replacement and immediate restore failure.'
+        }
+        Microsoft.PowerShell.Management\\Move-Item -LiteralPath $LiteralPath -Destination $Destination -Force:$Force -ErrorAction Stop
+    }
+    $rollbackFailed=$false
+    try { Invoke-MBInPlaceUpdate -Source $failurePackage -Destination $failureInstall -NoProcessStop | Out-Null }
+    catch { $rollbackFailed=$true }
+    Remove-Item Function:\\Move-Item -ErrorAction SilentlyContinue
+    if(-not $rollbackFailed) { throw 'Injected replacement failure was not surfaced.' }
+    $preservedBackups=@(Get-ChildItem -LiteralPath $programFiles -Directory -Filter '.MicBridgeAPO-update-backup-*' -ErrorAction SilentlyContinue)
+    $preservedOriginal=$false
+    foreach($backupDirectory in $preservedBackups) {
+        $candidate=Join-Path $backupDirectory 'MicBridgeClean.exe'
+        if(Test-Path -LiteralPath $candidate -PathType Leaf) {
+            if((Get-Content -LiteralPath $candidate -Raw).Trim() -eq 'original-binary-must-survive') { $preservedOriginal=$true }
+        }
+    }
+    if(-not $preservedOriginal) { throw 'Updater deleted or lost the only backup of the original executable after rollback failure.' }
+    foreach($backupDirectory in $preservedBackups) { Remove-Item -LiteralPath $backupDirectory.FullName -Recurse -Force -ErrorAction SilentlyContinue }
+
     $outside=Join-Path $root 'wrong-target'
     New-Item -ItemType Directory -Path $outside -Force | Out-Null
     $blocked=$false
