@@ -10,7 +10,7 @@ $ErrorActionPreference = 'Stop'
 # Keep the legacy Upgrade.log location and line format. Logging is best-effort:
 # an unavailable ProgramData destination falls back to the user's TEMP folder.
 function Write-MBUpgradeLog([string]$Level,[string]$Message) {
-    $line = "{0} [{1}] {2}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss.fff'),$Level,(($Message -replace '[\\r\\n\\t]+',' ').Trim())
+    $line = "{0} [{1}] {2}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss.fff'),$Level,(($Message -replace '[\r\n\t]+',' ').Trim())
     $dataDirectory = Join-Path $env:ProgramData 'MicBridgeAPO'
     $primaryPath = Join-Path $dataDirectory 'Upgrade.log'
     $fallbackPath = Join-Path $env:TEMP 'MicBridgeAPO-Upgrade.log'
