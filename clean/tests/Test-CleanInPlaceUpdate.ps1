@@ -13,7 +13,7 @@ $package=Join-Path $root 'package'
 $state=Join-Path $programData 'MicBridgeAPO\RegistrationBaseline\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}\baseline.json'
 try {
     New-Item -ItemType Directory -Path $install,$package,(Split-Path -Parent $state) -Force | Out-Null
-    $packageNames=@('MicBridgeAPO.dll','MicBridgeClean.exe','MicBridgeDeviceManager.ps1','Update-MicBridge.ps1')
+    $packageNames=@('MicBridgeAPO.dll','MicBridgeClean.exe','MicBridgeDeviceManager.ps1','Update-MicBridge.ps1','Install-MicBridge.ps1','Uninstall-MicBridge.ps1')
     foreach($name in $packageNames) {
         Set-Content -LiteralPath (Join-Path $install $name) -Value ('old-'+$name)
         Set-Content -LiteralPath (Join-Path $package $name) -Value ('new-'+$name)
@@ -22,7 +22,7 @@ try {
     $env:ProgramFiles=$programFiles
     $env:ProgramData=$programData
     $result=Invoke-MBInPlaceUpdate -Source $package -Destination $install -NoProcessStop
-    if(-not $result.Success -or $result.UpdatedFiles -ne 4) { throw 'Update did not report the expected four-file application replacement.' }
+    if(-not $result.Success -or $result.UpdatedFiles -ne 6) { throw 'Update did not report the expected four-file application replacement.' }
     foreach($name in $packageNames) {
         if((Get-Content -LiteralPath (Join-Path $install $name) -Raw).Trim() -ne ('new-'+$name)) { throw ('Application file was not replaced: '+$name) }
     }
@@ -77,7 +77,7 @@ try {
     $blocked=$false
     try { Invoke-MBInPlaceUpdate -Source $package -Destination $outside -NoProcessStop | Out-Null } catch { $blocked=$true }
     if(-not $blocked) { throw 'Non-canonical target was not rejected.' }
-    Write-Output 'PASS: four-file in-place update replaces only approved package files, preserves ProgramData baseline, rejects unexpected files, and matches only the installed UI PowerShell host.'
+    Write-Output 'PASS: six-file in-place update replaces only approved package files, preserves ProgramData baseline, rejects unexpected files, and matches only the installed UI PowerShell host.'
 } finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
 }
