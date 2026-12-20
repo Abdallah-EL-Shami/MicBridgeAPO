@@ -2664,7 +2664,7 @@ function Refresh-Ui {
             $stateIcon.Tag = 'FALLBACK'; $stateIcon.Invalidate()
             $lblState.Text = 'الحالة: المعالجة قيد الاستقرار'
             $lblState.ForeColor = [Drawing.Color]::FromArgb(255,184,112)
-            $lblStateDetail.Text = 'محرك APO متصل ويستعيد تدفق الصوت المعالج؛ لم تكتمل شروط المعالجة المستقرة بعد'
+            $lblStateDetail.Text = 'توجد بيانات معالجة انتقالية، لكن اتصال الجسر أو استقبال الصوت أو مستوى المعالجة لم يستوفِ شروط الحالة المستقرة بعد'
         }
         'FALLBACK' {
             $stateIcon.Tag = 'FALLBACK'; $stateIcon.Invalidate()
