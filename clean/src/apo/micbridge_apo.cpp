@@ -213,12 +213,6 @@ static void RunStartupDiagnostics() {
     if (comOk && _wcsicmp(registeredDll, dllPath) != 0)
         Log("WARNING: registered COM DLL path differs from loaded module path");
 
-    DWORD protectedDg = 0;
-    const bool protectedOk = ReadRegDword(HKEY_LOCAL_MACHINE,
-        L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Audio",
-        L"DisableProtectedAudioDG", &protectedDg);
-    Log("DisableProtectedAudioDG: present=%d value=%lu", protectedOk, protectedDg);
-
     wchar_t ini[MAX_PATH] = {};
     DataPath(ini, MAX_PATH, L"MicBridge.ini");
     const DWORD iniAttrs = GetFileAttributesW(ini);
