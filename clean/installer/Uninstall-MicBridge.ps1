@@ -29,19 +29,32 @@ if(-not (Test-Path -LiteralPath $updater -PathType Leaf)) { throw 'Installed pro
 if(-not $SkipProcessStop) { Stop-MBInstalledProcesses -Root $target }
 # CLI uninstall detaches only endpoints containing the exact MicBridge CLSID,
 # verifies a complete second inventory scan, and restores the saved COM baseline.
-$process=Start-Process -FilePath $cli -ArgumentList 'uninstall' -Verb RunAs -Wait -PassThru
+$process=Start-Process -FilePath $cli -ArgumentList 'uninstall' -Wait -PassThru
 if($process.ExitCode -ne 0) {
     throw ('MicBridge APO detach/COM baseline restoration failed (exit '+$process.ExitCode+'). Installation and ProgramData state were retained.')
 }
 # Only a successful CLI uninstall permits file/state cleanup. Logs are retained.
-$state=Join-Path $programData 'MicBridgeAPO\\State'
-if(-not [string]::Equals((Get-MBCanonicalPath $state),(Get-MBCanonicalPath (Join-Path $programData 'MicBridgeAPO\\State')),[StringComparison]::OrdinalIgnoreCase)) {
+$productData=Join-Path $programData 'MicBridgeAPO'
+$state=Join-Path $productData 'State'
+$expectedState=Get-MBCanonicalPath (Join-Path (Join-Path $programData 'MicBridgeAPO') 'State')
+if(-not [string]::Equals((Get-MBCanonicalPath $state),$expectedState,[StringComparison]::OrdinalIgnoreCase)) {
     throw 'ProgramData state path validation failed.'
 }
-Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction Stop
+# Never traverse a redirected/reparse ProgramData path during cleanup.
+foreach($ownedPath in @($productData,$state)) {
+    if(Test-Path -LiteralPath $ownedPath) {
+        $item=Get-Item -LiteralPath $ownedPath -Force -ErrorAction Stop
+        if(($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw ('Refusing to remove redirected MicBridge state path: '+$ownedPath)
+        }
+    }
+}
+# Remove state first. If that cleanup fails, keep the application files so the
+# operator can retry; ProgramData Logs are outside State and remain untouched.
 if(Test-Path -LiteralPath $state) {
     Remove-Item -LiteralPath $state -Recurse -Force -ErrorAction Stop
 }
+Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction Stop
 Write-Output 'MicBridgeAPO was uninstalled successfully.'
 Write-Output 'MicBridge CLSID endpoint links and COM registration baseline were restored before cleanup.'
 Write-Output 'ProgramData logs were retained; only MicBridge endpoint State data was removed.'
