@@ -55,6 +55,24 @@ function Write-UiLog {
         }
     }
 }
+
+# Keep the legacy Install.log for explicit endpoint Apply/Detach operations.
+# This supplements MicBridge-UI.log and the backend's own diagnostic log.
+$script:installLogPrimaryPath = Join-Path (Join-Path $env:ProgramData 'MicBridgeAPO') 'Install.log'
+$script:installLogFallbackPath = Join-Path $env:TEMP 'MicBridgeAPO-Install.log'
+function Write-MBInstallLog([string]$Level,[string]$Message) {
+    $safeMessage = (($Message -replace '[\r\n\t]+',' ').Trim())
+    $line = "{0} [{1}] {2}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss.fff'),$Level,$safeMessage
+    try {
+        $directory = Split-Path -Parent $script:installLogPrimaryPath
+        if (-not (Test-Path -LiteralPath $directory -PathType Container)) {
+            New-Item -ItemType Directory -Path $directory -Force -ErrorAction Stop | Out-Null
+        }
+        Add-Content -LiteralPath $script:installLogPrimaryPath -Value $line -Encoding UTF8 -ErrorAction Stop
+    } catch {
+        try { Add-Content -LiteralPath $script:installLogFallbackPath -Value $line -Encoding UTF8 -ErrorAction Stop } catch {}
+    }
+}
 Write-UiLog -Stage 'UI.Startup' -Outcome 'ENTER' -Detail ('script={0}; logPath={1}' -f $PSCommandPath,$script:uiLogPath)
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
@@ -1925,6 +1943,7 @@ $apply.Add_Click({
         Write-UiLog -Stage 'Apply.Preflight' -Outcome 'ENTER' -Detail ('operationId="{0}" endpointId="{1}" command="{2}"' -f $applyOperationId,$requestedId,$operation)
         $operationStage = if ($operation -eq 'detach') { 'Detach.Operation' } else { 'Apply.Operation' }
         Write-UiLog -Stage $operationStage -Outcome 'START' -Detail ('operationId="{0}" endpointId="{1}" command="{2}"' -f $applyOperationId,$requestedId,$operation)
+        Write-MBInstallLog 'INFO' ("{0}.START operationId='{1}' endpointId='{2}'." -f $operation.ToUpperInvariant(),$applyOperationId,$requestedId)
         $confirmationMessage = if ($operation -eq 'detach') {
             ("سيتم إزالة MicBridge APO من الميكروفون المحدد واستعادة قيم FX المحفوظة لهذا الجهاز:" + [Environment]::NewLine +
              [string]$script:lastVerificationResult.Name + [Environment]::NewLine + [Environment]::NewLine +
@@ -1945,6 +1964,7 @@ $apply.Add_Click({
             [Windows.Forms.MessageBoxIcon]::Question)
         if ($confirmation -ne [Windows.Forms.DialogResult]::Yes) {
             Write-UiLog -Stage 'Apply.UserConsent' -Outcome 'DECLINED' -Detail ('operationId="{0}" endpointId="{1}"' -f $applyOperationId,$requestedId)
+            Write-MBInstallLog 'INFO' ("{0}.DECLINED operationId='{1}' endpointId='{2}'." -f $operation.ToUpperInvariant(),$applyOperationId,$requestedId)
             return
         }
 
@@ -1961,10 +1981,12 @@ $apply.Add_Click({
         $process = Start-Process -FilePath $cleanBackend -Verb RunAs -ArgumentList $argumentList -Wait -PassThru -ErrorAction Stop
         if ($process.ExitCode -ne 0) {
             Write-UiLog -Stage $(if ($operation -eq 'detach') { 'Detach.CleanBackend' } else { 'Apply.CleanBackend' }) -Outcome 'FAIL' -Detail ('operationId="{0}" endpointId="{1}" command="{2}" exitCode={3}' -f $applyOperationId,$requestedId,$operation,$process.ExitCode)
+            Write-MBInstallLog 'ERROR' ("{0}.BACKEND_FAILED operationId='{1}' endpointId='{2}' exitCode={3}." -f $operation.ToUpperInvariant(),$applyOperationId,$requestedId,$process.ExitCode)
             throw ("Backend operation failed with exit code {0}." -f $process.ExitCode)
         }
 
         Write-UiLog -Stage $operationStage -Outcome 'BACKEND_SUCCESS' -Detail ('operationId="{0}" endpointId="{1}" command="{2}" exitCode=0' -f $applyOperationId,$requestedId,$operation)
+        Write-MBInstallLog 'INFO' ("{0}.BACKEND_SUCCESS operationId='{1}' endpointId='{2}'." -f $operation.ToUpperInvariant(),$applyOperationId,$requestedId)
         if ($operation -eq 'attach') {
             $bindingCheck = Test-AppliedEndpointBinding -EndpointId $requestedId
             if (-not $bindingCheck.Success) {
@@ -1977,6 +1999,7 @@ $apply.Add_Click({
                 RegistryDeviceId=$bindingCheck.RegistryDeviceId
                 Detail=$bindingCheck.Detail
             }
+            Write-MBInstallLog 'INFO' ("ATTACH.VERIFIED operationId='{0}' endpointId='{1}' registryDeviceId='{2}'." -f $applyOperationId,$requestedId,$bindingCheck.RegistryDeviceId)
             Write-UiLog -Stage 'Apply.PostAttachVerification' -Outcome 'VERIFIED' -Detail ('operationId="{0}" endpointId="{1}" registryDeviceId="{2}" detail="{3}"' -f $applyOperationId,$requestedId,$bindingCheck.RegistryDeviceId,($bindingCheck.Detail -replace '"','\\"'))
             Show-TransientNotice 'تم التحقق من ربط APO بالميكروفون المحدد. راقب تبويب الحالة للتأكد من عمل مسار الصوت.'
         } else {
@@ -1986,6 +2009,7 @@ $apply.Add_Click({
                 throw ('انتهى أمر الإزالة، لكن لم يمكن تأكيد اختفاء ربط MicBridge: ' + $detachPresence.Detail)
             }
             $script:lastApplyResult = $null
+            Write-MBInstallLog 'INFO' ("DETACH.VERIFIED operationId='{0}' endpointId='{1}'." -f $applyOperationId,$requestedId)
             Write-UiLog -Stage 'Detach.PostVerification' -Outcome 'VERIFIED' -Detail ('operationId="{0}" endpointId="{1}" detail="{2}"' -f $applyOperationId,$requestedId,($detachPresence.Detail -replace '"','\\"'))
             Show-TransientNotice 'تمت إزالة APO من هذا الميكروفون واستعادة قيم FX الأصلية. يظل تسجيل COM العام محفوظاً.'
         }
@@ -1993,6 +2017,7 @@ $apply.Add_Click({
         Update-VerificationCard
         Update-StatusWindow
     } catch {
+        Write-MBInstallLog 'ERROR' ("{0}.FAILED operationId='{1}' endpointId='{2}' error='{3}'." -f $operation.ToUpperInvariant(),$applyOperationId,$requestedId,($_.Exception.Message -replace '[\r\n\t]+',' '))
         Write-UiLog -Stage 'Apply.Exception' -Outcome 'FAIL' -Detail ('operationId="{0}" endpointId="{1}" HRESULT=0x{2:X8} message="{3}"' -f $applyOperationId,$requestedId,$_.Exception.HResult,($_.Exception.Message -replace '"','\"'))
         Show-TransientNotice ('تعذر تطبيق المعالجة: ' + $_.Exception.Message)
     } finally {
