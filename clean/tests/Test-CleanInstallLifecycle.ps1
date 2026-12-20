@@ -84,6 +84,7 @@ try {
         }
     }
     $env:ProgramFiles = $testProgramFiles
+    $env:ProgramData = $testProgramData
     # Force a deterministic failure after the app directory has been published:
     # ProgramData is deliberately a file, so initialization must fail and roll back.
     Set-Content -LiteralPath $testProgramData -Value 'block ProgramData directory creation'
