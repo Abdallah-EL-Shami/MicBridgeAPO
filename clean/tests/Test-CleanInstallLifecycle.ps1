@@ -28,7 +28,10 @@ Assert-Contains $installer 'exactly six approved files' 'First install must enfo
 Assert-Contains $installer '[IO.Directory]::Move($stage,$target)' 'First install must publish only after staging.'
 Assert-Contains $installer 'No APO endpoint was attached' 'First install must not attach APO.'
 Assert-Contains $installer 'no COM/Registry registration was changed.' 'First install must not attach APO or mutate COM/Registry.'
-Assert-Contains $installer 'Legacy MicBridge.ini and control.ini defaults created only when absent.' 'First install must seed legacy configuration defaults.'
+Assert-Contains $installer 'Legacy MicBridge.ini, control.ini, and initial status defaults created only when absent.' 'First install must seed configuration and initial UI status defaults.'
+Assert-Contains $installer "if(-not (Test-Path -LiteralPath `$statusFile -PathType Leaf))" 'First install must preserve an existing runtime status file.'
+Assert-Contains $installer 'state=WAITING_FOR_APO' 'Initial status must show that the APO has not published runtime state yet.'
+Assert-Contains $installer '[IO.File]::WriteAllText($statusFile,$statusDefaults,[Text.Encoding]::ASCII)' 'Initial status must be written as a stable key/value file.'
 Assert-Contains $installer "if(-not (Test-Path -LiteralPath `$bridgeIni -PathType Leaf))" 'First install must preserve an existing MicBridge.ini.'
 Assert-Contains $installer "if(-not (Test-Path -LiteralPath `$controlIni -PathType Leaf))" 'First install must preserve an existing control.ini.'
 
@@ -102,7 +105,71 @@ try {
     }
     $controlText = Get-Content -LiteralPath $controlIni -Raw
     if($controlText.IndexOf('[Control]',[StringComparison]::Ordinal) -lt 0 -or $controlText.IndexOf('Enabled=1',[StringComparison]::Ordinal) -lt 0) { throw 'control.ini does not contain the legacy enabled default.' }
-    if(Test-Path -LiteralPath (Join-Path $productData 'status.txt')) { throw 'First install must not fabricate a runtime status.txt file.' }
+    $statusFile = Join-Path $productData 'status.txt'
+    if(-not (Test-Path -LiteralPath $statusFile -PathType Leaf)) { throw 'First install did not seed the initial UI status.txt defaults.' }
+    $statusText = Get-Content -LiteralPath $statusFile -Raw
+    foreach($setting in @('state=WAITING_FOR_APO','endpointId=UNAVAILABLE','apoReady=0','inputReady=0','connected=0','tx=0','rx=0')) {
+        if($statusText.IndexOf($setting,[StringComparison]::Ordinal) -lt 0) { throw ('Initial status.txt is missing '+$setting) }
+    }
+    if($statusText -notmatch '(?m)^ts=[0-9]+
+
+    $productData = Join-Path $testProgramData 'MicBridgeAPO'
+    $state = Join-Path $productData 'State'
+    $logs = Join-Path $productData 'Logs'
+    New-Item -ItemType Directory -Path $state,$logs -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $state 'baseline.json') -Value 'baseline-preserved-until-cli-success'
+    Set-Content -LiteralPath (Join-Path $logs 'MicBridge-UI.log') -Value 'legacy-log-retained'
+
+    $fakeCli = Join-Path $installRoot 'MicBridgeClean.exe'
+    $fakeSource = @'
+using System;
+using System.IO;
+public static class MicBridgeLifecycleFakeCli {
+    public static int Main(string[] args) {
+        string path = Environment.GetEnvironmentVariable("MICBRIDGE_TEST_UNINSTALL_ARGS");
+        if (!String.IsNullOrEmpty(path)) File.WriteAllText(path, String.Join(" ", args));
+        return Int32.Parse(Environment.GetEnvironmentVariable("MICBRIDGE_TEST_UNINSTALL_EXIT") ?? "0");
+    }
+}
+'@
+    Add-Type -TypeDefinition $fakeSource -Language CSharp -OutputAssembly $fakeCli -OutputType ConsoleApplication
+    $env:MICBRIDGE_TEST_UNINSTALL_ARGS = Join-Path $sandbox 'cli-arguments.txt'
+    $env:MICBRIDGE_TEST_UNINSTALL_EXIT = '23'
+    $uninstallFailed = $false
+    try { & $uninstallerPath -InstallRoot $installRoot -SkipProcessStop } catch { $uninstallFailed = $true }
+    if(-not $uninstallFailed) { throw 'Uninstaller did not stop when the CLI reported detach/restore failure.' }
+    if(-not (Test-Path -LiteralPath $installRoot) -or -not (Test-Path -LiteralPath (Join-Path $state 'baseline.json'))) {
+        throw 'Failed CLI uninstall removed application files or ProgramData state.'
+    }
+    if((Get-Content -LiteralPath $env:MICBRIDGE_TEST_UNINSTALL_ARGS -Raw).Trim() -ne 'uninstall') {
+        throw 'Uninstaller did not invoke the CLI with the uninstall operation.'
+    }
+
+    $env:MICBRIDGE_TEST_UNINSTALL_EXIT = '0'
+    & $uninstallerPath -InstallRoot $installRoot -SkipProcessStop
+    if(Test-Path -LiteralPath $installRoot) { throw 'Successful final uninstall did not remove application files.' }
+    if(Test-Path -LiteralPath $state) { throw 'Successful final uninstall did not remove MicBridge State data.' }
+    if(-not (Test-Path -LiteralPath (Join-Path $logs 'MicBridge-UI.log'))) { throw 'Successful final uninstall removed the retained ProgramData log.' }
+    Write-Output 'PASS: isolated first-install runtime, failed-uninstall preservation, successful-uninstall cleanup, and ProgramData log retention.'
+} finally {
+    $env:ProgramFiles = $originalProgramFiles
+    $env:ProgramData = $originalProgramData
+    if($null -eq $originalExitCode) { Remove-Item Env:MICBRIDGE_TEST_UNINSTALL_EXIT -ErrorAction SilentlyContinue } else { $env:MICBRIDGE_TEST_UNINSTALL_EXIT = $originalExitCode }
+    if($null -eq $originalArgsPath) { Remove-Item Env:MICBRIDGE_TEST_UNINSTALL_ARGS -ErrorAction SilentlyContinue } else { $env:MICBRIDGE_TEST_UNINSTALL_ARGS = $originalArgsPath }
+    if(Test-Path -LiteralPath $sandbox) { Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
+Write-Output 'PASS: first-install staging, no-attach/no-registry mutation, six-file allowlist, final-uninstall restore-before-cleanup, ProgramData log retention, reparse protection, update boundaries, and PowerShell 5.1 syntax.'
+) { throw 'Initial status.txt must contain a valid FILETIME timestamp.' }
+
+    # Re-running the installer must not replace runtime status or user state.
+    Set-Content -LiteralPath $statusFile -Value "state=PROCESSING`r`nendpointId=preserved-endpoint`r`n"
+    & $installerPath -PackageRoot $package -InstallRoot $installRoot
+    $preservedStatus = Get-Content -LiteralPath $statusFile -Raw
+    if($preservedStatus.IndexOf('state=PROCESSING',[StringComparison]::Ordinal) -lt 0 -or
+       $preservedStatus.IndexOf('preserved-endpoint',[StringComparison]::Ordinal) -lt 0) {
+        throw 'Reinstall overwrote an existing status.txt runtime state.'
+    }
 
     $productData = Join-Path $testProgramData 'MicBridgeAPO'
     $state = Join-Path $productData 'State'
