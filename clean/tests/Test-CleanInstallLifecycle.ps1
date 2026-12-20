@@ -28,7 +28,7 @@ Assert-Contains $installer 'exactly six approved files' 'First install must enfo
 Assert-Contains $installer '[IO.Directory]::Move($stage,$target)' 'First install must publish only after staging.'
 Assert-Contains $installer 'No APO endpoint was attached' 'First install must not attach APO.'
 Assert-Contains $installer 'no COM/Registry registration was changed.' 'First install must not attach APO or mutate COM/Registry.'
-Assert-Contains $installer 'Legacy MicBridge.ini and control.ini defaults created only when absent.' 'First install must seed legacy configuration defaults.'
+Assert-Contains $installer 'Legacy MicBridge.ini, control.ini, and initial status defaults created only when absent.' 'First install must seed configuration and initial UI status defaults.'
 Assert-Contains $installer "if(-not (Test-Path -LiteralPath `$bridgeIni -PathType Leaf))" 'First install must preserve an existing MicBridge.ini.'
 Assert-Contains $installer "if(-not (Test-Path -LiteralPath `$controlIni -PathType Leaf))" 'First install must preserve an existing control.ini.'
 
