@@ -1,9 +1,12 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
-$installer = Get-Content -LiteralPath (Join-Path $root 'installer/Install-MicBridge.ps1') -Raw
-$uninstaller = Get-Content -LiteralPath (Join-Path $root 'installer/Uninstall-MicBridge.ps1') -Raw
-$updater = Get-Content -LiteralPath (Join-Path $root 'installer/Update-MicBridge.ps1') -Raw
+$installerPath = Join-Path $root 'installer/Install-MicBridge.ps1'
+$uninstallerPath = Join-Path $root 'installer/Uninstall-MicBridge.ps1'
+$updaterPath = Join-Path $root 'installer/Update-MicBridge.ps1'
+$installer = Get-Content -LiteralPath $installerPath -Raw
+$uninstaller = Get-Content -LiteralPath $uninstallerPath -Raw
+$updater = Get-Content -LiteralPath $updaterPath -Raw
 
 function Assert-Contains([string]$Text, [string]$Expected, [string]$Message) {
     if ($Text.IndexOf($Expected, [StringComparison]::Ordinal) -lt 0) { throw $Message }
@@ -14,11 +17,7 @@ function Assert-Before([string]$Text, [string]$First, [string]$Second, [string]$
     if ($a -lt 0 -or $b -lt 0 -or $a -ge $b) { throw $Message }
 }
 
-foreach ($path in @(
-    (Join-Path $root 'installer/Install-MicBridge.ps1'),
-    (Join-Path $root 'installer/Uninstall-MicBridge.ps1'),
-    (Join-Path $root 'installer/Update-MicBridge.ps1')
-)) {
+foreach ($path in @($installerPath,$uninstallerPath,$updaterPath)) {
     $tokens = $null; $errors = $null
     [System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$tokens, [ref]$errors) | Out-Null
     if ($errors.Count -gt 0) { throw ('PowerShell parse failed: ' + $path + ': ' + ($errors -join '; ')) }
@@ -42,5 +41,91 @@ Assert-Contains $updater 'MicBridgeAPO' 'Updater must remain scoped to the MicBr
 Assert-Contains $updater 'ProgramDataModified=$false' 'Updater must report that ProgramData was not modified.'
 Assert-Contains $updater 'ApoBindingsModified=$false' 'Updater must report that APO bindings were not modified.'
 Assert-Contains $updater 'ComRegistrationModified=$false' 'Updater must report that COM registration was not modified.'
+
+# Exercise first-install and final-uninstall against an isolated temporary
+# ProgramFiles/ProgramData tree. The fake CLI never touches Windows Registry.
+if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    throw 'Lifecycle integration test requires the elevated Windows Actions runner.'
+}
+$sandbox = Join-Path $env:TEMP ('MicBridgeLifecycleTest-'+[guid]::NewGuid().ToString('N'))
+$originalProgramFiles = $env:ProgramFiles
+$originalProgramData = $env:ProgramData
+$originalExitCode = $env:MICBRIDGE_TEST_UNINSTALL_EXIT
+$originalArgsPath = $env:MICBRIDGE_TEST_UNINSTALL_ARGS
+try {
+    $testProgramFiles = Join-Path $sandbox 'ProgramFiles'
+    $testProgramData = Join-Path $sandbox 'ProgramData'
+    $package = Join-Path $sandbox 'package'
+    $installRoot = Join-Path $testProgramFiles 'MicBridgeAPO'
+    New-Item -ItemType Directory -Path $package -Force | Out-Null
+    $approved = @('MicBridgeAPO.dll','MicBridgeClean.exe','MicBridgeDeviceManager.ps1','Update-MicBridge.ps1','Install-MicBridge.ps1','Uninstall-MicBridge.ps1')
+    foreach($name in $approved) {
+        Copy-Item -LiteralPath (Join-Path $root ('ui/'+$name)) -Destination (Join-Path $package $name) -ErrorAction SilentlyContinue
+        if(-not (Test-Path -LiteralPath (Join-Path $package $name))) {
+            $source = switch($name) {
+                'MicBridgeAPO.dll' { Join-Path $root 'bin/MicBridgeAPO.dll' }
+                'MicBridgeClean.exe' { Join-Path $root 'bin/MicBridgeClean.exe' }
+                'MicBridgeDeviceManager.ps1' { Join-Path $root 'ui/MicBridgeDeviceManager.ps1' }
+                'Update-MicBridge.ps1' { $updaterPath }
+                'Install-MicBridge.ps1' { $installerPath }
+                'Uninstall-MicBridge.ps1' { $uninstallerPath }
+            }
+            if(Test-Path -LiteralPath $source -PathType Leaf) { Copy-Item -LiteralPath $source -Destination (Join-Path $package $name) }
+            else { Set-Content -LiteralPath (Join-Path $package $name) -Value ('isolated-test-payload-'+$name) }
+        }
+    }
+    $env:ProgramFiles = $testProgramFiles
+    $env:ProgramData = $testProgramData
+    & $installerPath -PackageRoot $package -InstallRoot $installRoot
+    if(-not (Test-Path -LiteralPath $installRoot -PathType Container)) { throw 'First-install runtime test did not publish the installation directory.' }
+    foreach($name in $approved) {
+        if(-not (Test-Path -LiteralPath (Join-Path $installRoot $name) -PathType Leaf)) { throw ('First-install runtime test is missing '+$name) }
+    }
+
+    $productData = Join-Path $testProgramData 'MicBridgeAPO'
+    $state = Join-Path $productData 'State'
+    $logs = Join-Path $productData 'Logs'
+    New-Item -ItemType Directory -Path $state,$logs -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $state 'baseline.json') -Value 'baseline-preserved-until-cli-success'
+    Set-Content -LiteralPath (Join-Path $logs 'MicBridge-UI.log') -Value 'legacy-log-retained'
+
+    $fakeCli = Join-Path $installRoot 'MicBridgeClean.exe'
+    $fakeSource = @'
+using System;
+using System.IO;
+public static class MicBridgeLifecycleFakeCli {
+    public static int Main(string[] args) {
+        string path = Environment.GetEnvironmentVariable("MICBRIDGE_TEST_UNINSTALL_ARGS");
+        if (!String.IsNullOrEmpty(path)) File.WriteAllText(path, String.Join(" ", args));
+        return Int32.Parse(Environment.GetEnvironmentVariable("MICBRIDGE_TEST_UNINSTALL_EXIT") ?? "0");
+    }
+}
+'@
+    Add-Type -TypeDefinition $fakeSource -Language CSharp -OutputAssembly $fakeCli -OutputType ConsoleApplication
+    $env:MICBRIDGE_TEST_UNINSTALL_ARGS = Join-Path $sandbox 'cli-arguments.txt'
+    $env:MICBRIDGE_TEST_UNINSTALL_EXIT = '23'
+    $uninstallFailed = $false
+    try { & $uninstallerPath -InstallRoot $installRoot -SkipProcessStop } catch { $uninstallFailed = $true }
+    if(-not $uninstallFailed) { throw 'Uninstaller did not stop when the CLI reported detach/restore failure.' }
+    if(-not (Test-Path -LiteralPath $installRoot) -or -not (Test-Path -LiteralPath (Join-Path $state 'baseline.json'))) {
+        throw 'Failed CLI uninstall removed application files or ProgramData state.'
+    }
+    if((Get-Content -LiteralPath (Join-Path $env:MICBRIDGE_TEST_UNINSTALL_ARGS) -Raw).Trim() -ne 'uninstall') {
+        throw 'Uninstaller did not invoke the CLI with the uninstall operation.'
+    }
+
+    $env:MICBRIDGE_TEST_UNINSTALL_EXIT = '0'
+    & $uninstallerPath -InstallRoot $installRoot -SkipProcessStop
+    if(Test-Path -LiteralPath $installRoot) { throw 'Successful final uninstall did not remove application files.' }
+    if(Test-Path -LiteralPath $state) { throw 'Successful final uninstall did not remove MicBridge State data.' }
+    if(-not (Test-Path -LiteralPath (Join-Path $logs 'MicBridge-UI.log'))) { throw 'Successful final uninstall removed the retained ProgramData log.' }
+    Write-Output 'PASS: isolated first-install runtime, failed-uninstall preservation, successful-uninstall cleanup, and ProgramData log retention.'
+} finally {
+    $env:ProgramFiles = $originalProgramFiles
+    $env:ProgramData = $originalProgramData
+    if($null -eq $originalExitCode) { Remove-Item Env:MICBRIDGE_TEST_UNINSTALL_EXIT -ErrorAction SilentlyContinue } else { $env:MICBRIDGE_TEST_UNINSTALL_EXIT = $originalExitCode }
+    if($null -eq $originalArgsPath) { Remove-Item Env:MICBRIDGE_TEST_UNINSTALL_ARGS -ErrorAction SilentlyContinue } else { $env:MICBRIDGE_TEST_UNINSTALL_ARGS = $originalArgsPath }
+    if(Test-Path -LiteralPath $sandbox) { Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue }
+}
 
 Write-Output 'PASS: first-install staging, no-attach/no-registry mutation, six-file allowlist, final-uninstall restore-before-cleanup, ProgramData log retention, reparse protection, update boundaries, and PowerShell 5.1 syntax.'
