@@ -105,7 +105,7 @@ try {
     $statusFile = Join-Path $productData 'status.txt'
     if(-not (Test-Path -LiteralPath $statusFile -PathType Leaf)) { throw 'First install did not create the initial status.txt file.' }
     $statusText = Get-Content -LiteralPath $statusFile -Raw
-    foreach($setting in @('state=WAITING_FOR_APO','endpointId=UNAVAILABLE','apoReady=0','inputReady=0','connected=0','tx=0','rx=0')) {
+    foreach($setting in @('state=WAITING_FOR_APO','endpointId=UNAVAILABLE','bridgeStartCode=0','wet=0','wetAvailable=0','wetPercent=0','dryPercent=0','bufMs=0','blockMs=0','rate=0','ch=0','tx=0','rx=0','underruns=0','bind=0','processCalls=0','processFrames=0','rxAgeMs=18446744073709551615','sendErrors=0','invalidCalls=0','processRejectCode=0','rejectConnection=0','rejectBufferInvalid=0','rejectBufferFlags=0','rejectNullBuffer=0','rejectFrameCapacity=0','rejectDecode=0','rejectEncode=0','sendDrops=0','receiveDrops=0','apoReady=0','inputReady=0','sendReady=0','connected=0')) {
         if($statusText.IndexOf($setting,[StringComparison]::Ordinal) -lt 0) { throw ('Initial status.txt is missing '+$setting) }
     }
     if($statusText -notmatch '(?m)^ts=[0-9]+') { throw 'Initial status.txt must contain a FILETIME timestamp.' }
