@@ -60,8 +60,17 @@ foreach ($forbidden in @('ApplicationReceipts','InstallTransactionId','Publisher
 
 $legacyApo = Read-RepoText 'MicBridgeAPO\MicBridgeAPO\src\MicBridgeAPO.cpp'
 $cleanApo = Read-RepoText 'clean\src\apo\micbridge_apo.cpp'
-if (-not [string]::Equals($legacyApo,$cleanApo,[StringComparison]::Ordinal)) {
-    throw 'Clean APO source diverged from the previously working legacy APO logging/runtime implementation.'
+$legacyApoComparable = [regex]::Replace($legacyApo,
+    '(?s)\s*DWORD protectedDg = 0;.*?Log\("DisableProtectedAudioDG: present=%d value=%lu", protectedOk, protectedDg\);\s*',
+    "`n", 1)
+if ($legacyApoComparable -eq $legacyApo) {
+    throw 'Legacy comparison fixture did not contain the excluded protected-audio registry diagnostic.'
+}
+if ($cleanApo.Contains('DisableProtectedAudioDG')) {
+    throw 'Excluded DisableProtectedAudioDG registry diagnostic remains in the clean APO.'
+}
+if (-not [string]::Equals($legacyApoComparable,$cleanApo,[StringComparison]::Ordinal)) {
+    throw 'Clean APO source diverged from legacy logging/runtime beyond the excluded protected-audio registry diagnostic.'
 }
 $apoEvents = @('MicBridge.log','APO object CONSTRUCT','APO object DESTRUCT','Initialize ENTER',
     'IsInputFormatSupported','IsOutputFormatSupported','GetEffectsList','LockForProcess ENTER',
