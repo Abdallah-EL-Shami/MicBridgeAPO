@@ -59,8 +59,43 @@ try {
     }
     # Publish only after the complete six-file payload has been staged and verified.
     [IO.Directory]::Move($stage,$target)
+
+    # Preserve legacy first-install defaults; never overwrite user-edited files.
+    $productData=Join-Path $env:ProgramData 'MicBridgeAPO'
+    if(-not (Test-Path -LiteralPath $productData -PathType Container)) {
+        New-Item -ItemType Directory -Path $productData -Force -ErrorAction Stop | Out-Null
+    }
+    $bridgeIni=Join-Path $productData 'MicBridge.ini'
+    if(-not (Test-Path -LiteralPath $bridgeIni -PathType Leaf)) {
+        $bridgeDefaults=@'
+; ==========================================================
+;  MicBridge APO - settings
+;  Installed location: C:\ProgramData\MicBridgeAPO\MicBridge.ini
+;  Put comments on their own line only (no comments after a value).
+;  Changes apply when the mic stream restarts (close and reopen Chrome)
+;  or after restarting the Windows Audio service.
+;  Day-to-day ON/OFF is done from the MicBridge window, not from here.
+; ==========================================================
+[Bridge]
+Enabled=1
+SendId=APO_MIC_RAW
+ReceiveId=APO_MIC_FX
+Port=58710
+BroadcastAddress=127.255.255.255
+BindAddress=0.0.0.0
+Fallback=1
+JitterBufferMs=40
+'@
+        Set-Content -LiteralPath $bridgeIni -Value $bridgeDefaults -Encoding UTF8 -ErrorAction Stop
+    }
+    $controlIni=Join-Path $productData 'control.ini'
+    if(-not (Test-Path -LiteralPath $controlIni -PathType Leaf)) {
+        Set-Content -LiteralPath $controlIni -Value "[Control]`r`nEnabled=1`r`n" -Encoding ASCII -ErrorAction Stop
+    }
+
     Write-Output 'MicBridgeAPO first installation completed.'
-    Write-Output 'No APO endpoint was attached and no COM/Registry or ProgramData state was changed.'
+    Write-Output 'Legacy MicBridge.ini and control.ini defaults created only when absent.'
+    Write-Output 'No APO endpoint was attached and no COM/Registry registration was changed.'
     Write-Output ('Launch with: powershell.exe -NoProfile -File "'+(Join-Path $target 'MicBridgeDeviceManager.ps1')+'"')
 } catch {
     if(Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue }
