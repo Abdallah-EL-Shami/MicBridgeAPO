@@ -42,6 +42,22 @@ if ($cleanUi -notmatch '\$script:uiLogPrimaryPath\s*=\s*Join-Path\s+\(Join-Path\
     throw 'Legacy UI log file path is not preserved under ProgramData\MicBridgeAPO.'
 }
 
+$requiredInstallLogMarkers = @(
+    "Join-Path (Join-Path `$env:ProgramData 'MicBridgeAPO') 'Install.log'",
+    "Join-Path `$env:TEMP 'MicBridgeAPO-Install.log'",
+    'function Write-MBInstallLog',
+    'ATTACH.VERIFIED',
+    'DETACH.VERIFIED',
+    'BACKEND_FAILED',
+    '.START operationId='
+)
+foreach ($marker in $requiredInstallLogMarkers) {
+    if (-not $cleanUi.Contains($marker)) { throw "Legacy Install.log operational event/path is missing: $marker" }
+}
+foreach ($forbidden in @('ApplicationReceipts','InstallTransactionId','PublisherSignatureVerified','CreateReceipt','Provenance')) {
+    if ($cleanUi.Contains($forbidden)) { throw "Excluded receipt/security installer mechanism entered clean UI: $forbidden" }
+}
+
 $legacyApo = Read-RepoText 'MicBridgeAPO\MicBridgeAPO\src\MicBridgeAPO.cpp'
 $cleanApo = Read-RepoText 'clean\src\apo\micbridge_apo.cpp'
 if (-not [string]::Equals($legacyApo,$cleanApo,[StringComparison]::Ordinal)) {
