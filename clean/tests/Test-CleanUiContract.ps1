@@ -73,6 +73,8 @@ $required = @(
     'function Update-AudioDgCpu',
     'function Refresh-Devices',
     'function Update-VerificationCard',
+    'runtimeApoFresh',
+    '$statusAge -lt 1.5',
     'runtimeApoLocked',
     'runtimeApoProcessObserved',
     "'apoReady'",
