@@ -27,6 +27,12 @@ try {
         if((Get-Content -LiteralPath (Join-Path $install $name) -Raw).Trim() -ne ('new-'+$name)) { throw ('Application file was not replaced: '+$name) }
     }
     if((Get-Content -LiteralPath $state -Raw).Trim() -ne 'baseline-preserved') { throw 'ProgramData baseline was modified.' }
+    $upgradeLog = Join-Path $programData 'MicBridgeAPO\\Upgrade.log'
+    if(-not (Test-Path -LiteralPath $upgradeLog -PathType Leaf)) { throw 'In-place update did not create the legacy ProgramData Upgrade.log.' }
+    $upgradeLogText = Get-Content -LiteralPath $upgradeLog -Raw
+    foreach($expectedLogEntry in @('Update.Start','Update.Preflight accepted package','Update.Staging started','Update.FilePublished','Update.Complete')) {
+        if($upgradeLogText.IndexOf($expectedLogEntry,[StringComparison]::Ordinal) -lt 0) { throw ('Upgrade.log is missing expected lifecycle entry '+$expectedLogEntry) }
+    }
     if($result.ProgramDataModified -or $result.ApoBindingsModified -or $result.ComRegistrationModified) { throw 'Update reported forbidden system mutations.' }
 
     $empty=Join-Path $root 'empty-package'
