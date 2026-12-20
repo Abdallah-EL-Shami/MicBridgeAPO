@@ -50,6 +50,7 @@ foreach($dir in @(Get-ChildItem -LiteralPath $source -Directory -Recurse -Force)
 }
 $parent=Split-Path -Parent $target
 $stage=Join-Path $parent ('.MicBridgeAPO-install-stage-'+[guid]::NewGuid().ToString('N'))
+$published=$false
 try {
     New-Item -ItemType Directory -Path $stage -ErrorAction Stop | Out-Null
     foreach($file in $files) {
@@ -59,6 +60,7 @@ try {
     }
     # Publish only after the complete six-file payload has been staged and verified.
     [IO.Directory]::Move($stage,$target)
+    $published=$true
 
     # Preserve legacy first-install defaults; never overwrite user-edited files.
     $productData=Join-Path $env:ProgramData 'MicBridgeAPO'
@@ -144,5 +146,10 @@ connected=0
     Write-Output ('Launch with: powershell.exe -NoProfile -File "'+(Join-Path $target 'MicBridgeDeviceManager.ps1')+'"')
 } catch {
     if(Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue }
+    # If any first-install state initialization fails after publication, remove
+    # only the installation directory published by this invocation so retry is safe.
+    if($published -and (Test-Path -LiteralPath $target -PathType Container)) {
+        Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction SilentlyContinue
+    }
     throw
 }
