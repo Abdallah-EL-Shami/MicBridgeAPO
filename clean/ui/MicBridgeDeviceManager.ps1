@@ -2431,9 +2431,13 @@ function Update-EndpointCard([string]$EndpointId,[bool]$IsFresh) {
         }
     }
     $lblEndpoint.Text = $displayName
-    $applied = ($null -ne $script:lastApplyResult -and
-        [string]$script:lastApplyResult.Status -eq 'Applied' -and
-        [string]::Equals([string]$script:lastApplyResult.EndpointId,$EndpointId,[StringComparison]::OrdinalIgnoreCase))
+    # A cached successful Apply command is not proof that the APO is still
+    # active. Show the green mark only when this fresh status snapshot confirms
+    # LockForProcess readiness and a recent valid APOProcess input for this ID.
+    $applied = $IsFresh -and
+        $null -ne $script:runtimeApoEndpointId -and
+        [string]::Equals([string]$script:runtimeApoEndpointId,$EndpointId,[StringComparison]::OrdinalIgnoreCase) -and
+        [bool]$script:runtimeApoLocked -and [bool]$script:runtimeApoProcessObserved
     $endpointAppliedMark.Visible = [bool]$applied
 }
 
@@ -2599,6 +2603,25 @@ function Refresh-Ui {
             $statusAge = ([DateTime]::UtcNow - [DateTime]::FromFileTimeUtc([int64]$h['ts'])).TotalSeconds
             $fresh = ($statusAge -ge 0 -and $statusAge -lt 3.5)
         } catch {}
+    }
+    # Runtime confirmation is derived only from the current APO-owned status
+    # heartbeat. apoReady is set after LockForProcess succeeds; inputReady is
+    # set only after a valid APOProcess callback updates the input tick.
+    $script:runtimeApoEndpointId = ''
+    $script:runtimeApoLocked = $false
+    $script:runtimeApoProcessObserved = $false
+    if ($fresh -and $h.ContainsKey('endpointId') -and
+        $h.ContainsKey('apoReady') -and $h.ContainsKey('inputReady') -and
+        $h.ContainsKey('processCalls')) {
+        $runtimeEndpointId = [string]$h['endpointId']
+        $runtimeProcessCalls = [uint64](Num $h 'processCalls')
+        if (-not [string]::IsNullOrWhiteSpace($runtimeEndpointId) -and
+            $runtimeEndpointId -ne 'UNAVAILABLE') {
+            $script:runtimeApoEndpointId = $runtimeEndpointId
+            $script:runtimeApoLocked = ([string]$h['apoReady'] -eq '1')
+            $script:runtimeApoProcessObserved = (
+                [string]$h['inputReady'] -eq '1' -and $runtimeProcessCalls -gt 0)
+        }
     }
     if ($null -eq $statusAge) {
         $lblLastUpdate.Text = 'آخر تحديث: لا تتوفر بيانات زمنية'
