@@ -30,7 +30,7 @@ Assert-Contains $installer '[IO.Directory]::Move($stage,$target)' 'First install
 Assert-Contains $installer 'No APO endpoint was attached' 'First install must not attach APO.'
 Assert-Contains $installer 'COM/Registry or ProgramData state was changed' 'First install must not mutate COM, Registry, or ProgramData.'
 
-Assert-Contains $uninstaller "Start-Process -FilePath $cli -ArgumentList 'uninstall'" 'Final uninstall must invoke the CLI uninstall operation.'
+Assert-Contains $uninstaller "Start-Process -FilePath `$cli -ArgumentList 'uninstall'" 'Final uninstall must invoke the CLI uninstall operation.'
 Assert-Contains $uninstaller 'if($process.ExitCode -ne 0)' 'Final uninstall must stop on detach/restore failure.'
 Assert-Before $uninstaller 'if($process.ExitCode -ne 0)' 'Remove-Item -LiteralPath $state' 'ProgramData state must not be removed before successful COM restoration.'
 Assert-Before $uninstaller 'if($process.ExitCode -ne 0)' 'Remove-Item -LiteralPath $target' 'Application files must not be removed before successful COM restoration.'
