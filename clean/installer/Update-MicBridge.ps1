@@ -7,6 +7,28 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+# Keep the legacy Upgrade.log location and line format. Logging is best-effort:
+# an unavailable ProgramData destination falls back to the user's TEMP folder.
+function Write-MBUpgradeLog([string]$Level,[string]$Message) {
+    $line = "{0} [{1}] {2}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss.fff'),$Level,(($Message -replace '[\\r\\n\\t]+',' ').Trim())
+    $dataDirectory = Join-Path $env:ProgramData 'MicBridgeAPO'
+    $primaryPath = Join-Path $dataDirectory 'Upgrade.log'
+    $fallbackPath = Join-Path $env:TEMP 'MicBridgeAPO-Upgrade.log'
+    try {
+        if (-not (Test-Path -LiteralPath $dataDirectory -PathType Container)) {
+            New-Item -ItemType Directory -Force -Path $dataDirectory -ErrorAction Stop | Out-Null
+        }
+        Add-Content -LiteralPath $primaryPath -Value $line -Encoding UTF8 -ErrorAction Stop
+        return
+    } catch {
+        try {
+            Add-Content -LiteralPath $fallbackPath -Value $line -Encoding UTF8 -ErrorAction Stop
+        } catch {
+            # Match the legacy updater: logging failure must not block file update.
+        }
+    }
+}
+
 function Get-MBCanonicalPath([string]$Path) {
     return [IO.Path]::GetFullPath($Path).TrimEnd([IO.Path]::DirectorySeparatorChar,[IO.Path]::AltDirectorySeparatorChar)
 }
@@ -67,6 +89,7 @@ function Invoke-MBInPlaceUpdate {
             }
         }
     )
+    Write-MBUpgradeLog 'INFO' ("Update.Start source='{0}' destination='{1}'." -f $Source,$Destination)
     $sourcePath=Get-MBCanonicalPath $Source
     $targetPath=Get-MBCanonicalPath $Destination
     if(-not (Test-Path -LiteralPath $sourcePath -PathType Container)) { throw 'Update package directory does not exist.' }
@@ -84,6 +107,7 @@ function Invoke-MBInPlaceUpdate {
 
     $files=@(Get-ChildItem -LiteralPath $sourcePath -File -Recurse -Force -ErrorAction Stop)
     if($files.Count -eq 0) { throw 'Update package contains no files.' }
+    Write-MBUpgradeLog 'INFO' ("Update.Preflight accepted package. FileCount={0}; installRoot='{1}'." -f $files.Count,$targetPath)
     $allowedPackageFiles=@('MicBridgeAPO.dll','MicBridgeClean.exe','MicBridgeDeviceManager.ps1','Update-MicBridge.ps1','Install-MicBridge.ps1','Uninstall-MicBridge.ps1')
     foreach($file in $files) {
         if(($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw ('Package contains a reparse point: '+$file.FullName) }
@@ -110,6 +134,7 @@ function Invoke-MBInPlaceUpdate {
     try {
         New-Item -ItemType Directory -Path $stage -ErrorAction Stop | Out-Null
         New-Item -ItemType Directory -Path $backup -ErrorAction Stop | Out-Null
+        Write-MBUpgradeLog 'INFO' ("Update.Staging started. Stage='{0}'." -f $stage)
         foreach($file in $files) {
             $relative=$file.FullName.Substring($sourcePath.Length).TrimStart('\\')
             $staged=Join-Path $stage $relative
@@ -142,15 +167,20 @@ function Invoke-MBInPlaceUpdate {
                         # Never delete the only surviving copy of an original
                         # application file when immediate restoration fails.
                         $preserveBackup=$true
+                        Write-MBUpgradeLog 'ERROR' ("Update.ImmediateRestore failed; original retained at '{0}'." -f $backupFile)
                         Write-Warning ('Immediate restore failed for '+$relative+'. Original file remains in '+$backupFile+': '+$_.Exception.Message)
                     }
                 }
                 throw
             }
             [void]$changed.Add($relative)
+            Write-MBUpgradeLog 'INFO' ("Update.FilePublished name='{0}'." -f $relative)
         }
+        Write-MBUpgradeLog 'INFO' ("Update.Complete updatedFiles={0}; installRoot='{1}'; ProgramDataExceptUpgradeLogPreserved=true; ApoBindingsModified=false; ComRegistrationModified=false." -f $changed.Count,$targetPath)
         return [pscustomobject]@{ Success=$true; UpdatedFiles=$changed.Count; InstallRoot=$targetPath; ProgramDataModified=$false; ApoBindingsModified=$false; ComRegistrationModified=$false }
     } catch {
+        Write-MBUpgradeLog 'ERROR' ("Update.Failed error='{0}'." -f $_.Exception.Message)
+        Write-MBUpgradeLog 'WARN' 'Update.Rollback started.'
         $rollbackComplete=$true
         for($i=$changed.Count-1;$i -ge 0;$i--) {
             $relative=$changed[$i]
@@ -167,7 +197,11 @@ function Invoke-MBInPlaceUpdate {
                 catch { $rollbackComplete=$false; Write-Warning ('Rollback could not restore '+$relative+': '+$_.Exception.Message) }
             }
         }
+        if($rollbackComplete) {
+            Write-MBUpgradeLog 'INFO' 'Update.Rollback completed; original application files restored.'
+        }
         if(-not $rollbackComplete) {
+            Write-MBUpgradeLog 'ERROR' ("Update.Rollback incomplete; original files preserved at '{0}'." -f $backup)
             $preserveBackup=$true
             Write-Warning ('Rollback was incomplete. Original files were preserved in: '+$backup)
         }
