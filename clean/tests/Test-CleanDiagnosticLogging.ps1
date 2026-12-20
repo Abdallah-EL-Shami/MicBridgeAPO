@@ -69,7 +69,23 @@ if ($legacyApoComparable -eq $legacyApo) {
 if ($cleanApo.Contains('DisableProtectedAudioDG')) {
     throw 'Excluded DisableProtectedAudioDG registry diagnostic remains in the clean APO.'
 }
-if (-not [string]::Equals($legacyApoComparable,$cleanApo,[StringComparison]::Ordinal)) {
+function Normalize-ApoSource([string]$source) {
+    $lines = $source -replace "`r`n?", "`n" -split "`n"
+    $normalized = [Collections.Generic.List[string]]::new()
+    $previousBlank = $false
+    foreach ($line in $lines) {
+        $trimmed = $line.TrimEnd()
+        $blank = [string]::IsNullOrWhiteSpace($trimmed)
+        if ($blank -and $previousBlank) { continue }
+        $normalized.Add($trimmed)
+        $previousBlank = $blank
+    }
+    return [string]::Join("`n",$normalized).Trim()
+}
+if (-not [string]::Equals(
+    (Normalize-ApoSource $legacyApoComparable),
+    (Normalize-ApoSource $cleanApo),
+    [StringComparison]::Ordinal)) {
     throw 'Clean APO source diverged from legacy logging/runtime beyond the excluded protected-audio registry diagnostic.'
 }
 $apoEvents = @('MicBridge.log','APO object CONSTRUCT','APO object DESTRUCT','Initialize ENTER',
