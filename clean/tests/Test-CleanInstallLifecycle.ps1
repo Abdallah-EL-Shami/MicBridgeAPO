@@ -110,7 +110,7 @@ public static class MicBridgeLifecycleFakeCli {
     if(-not (Test-Path -LiteralPath $installRoot) -or -not (Test-Path -LiteralPath (Join-Path $state 'baseline.json'))) {
         throw 'Failed CLI uninstall removed application files or ProgramData state.'
     }
-    if((Get-Content -LiteralPath (Join-Path $env:MICBRIDGE_TEST_UNINSTALL_ARGS) -Raw).Trim() -ne 'uninstall') {
+    if((Get-Content -LiteralPath $env:MICBRIDGE_TEST_UNINSTALL_ARGS -Raw).Trim() -ne 'uninstall') {
         throw 'Uninstaller did not invoke the CLI with the uninstall operation.'
     }
 
