@@ -112,6 +112,15 @@ try {
     }
     $controlText = Get-Content -LiteralPath $controlIni -Raw
     if($controlText.IndexOf('[Control]',[StringComparison]::Ordinal) -lt 0 -or $controlText.IndexOf('Enabled=1',[StringComparison]::Ordinal) -lt 0) { throw 'control.ini does not contain the legacy enabled default.' }
+    $usersSidValue = 'S-1-5-32-545'
+    $controlAcl = Get-Acl -LiteralPath $controlIni
+    $usersCanModifyControl = @($controlAcl.Access | Where-Object {
+        $identitySid = $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value
+        $identitySid -eq $usersSidValue -and
+        $_.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow -and
+        (($_.FileSystemRights -band [Security.AccessControl.FileSystemRights]::Modify) -eq [Security.AccessControl.FileSystemRights]::Modify)
+    }).Count -gt 0
+    if(-not $usersCanModifyControl) { throw 'First install did not grant standard Users Modify access to control.ini.' }
     $statusFile = Join-Path $productData 'status.txt'
     if(-not (Test-Path -LiteralPath $statusFile -PathType Leaf)) { throw 'First install did not create the initial status.txt file.' }
     $statusText = Get-Content -LiteralPath $statusFile -Raw
