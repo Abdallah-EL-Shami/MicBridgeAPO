@@ -103,8 +103,10 @@ jobs:
           Copy-Item 'build-clean-apo/Release/MicBridgeClean.exe' $package
           Copy-Item 'clean/ui/MicBridgeDeviceManager.ps1' $package
           Copy-Item 'clean/installer/Update-MicBridge.ps1' $package
-          if ((Get-ChildItem -LiteralPath $package -File).Count -ne 4) {
-            throw 'The clean update package must contain exactly the APO DLL, CLI executable, legacy WinForms UI, and updater.'
+          Copy-Item 'clean/installer/Install-MicBridge.ps1' $package
+          Copy-Item 'clean/installer/Uninstall-MicBridge.ps1' $package
+          if ((Get-ChildItem -LiteralPath $package -File).Count -ne 6) {
+            throw 'The clean deployment package must contain exactly the APO DLL, CLI executable, legacy WinForms UI, updater, first installer, and final uninstaller.'
           }
       - name: Upload clean in-place update package
         uses: actions/upload-artifact@v4
