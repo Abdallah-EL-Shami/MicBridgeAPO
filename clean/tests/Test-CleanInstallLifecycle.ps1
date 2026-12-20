@@ -27,7 +27,10 @@ Assert-Contains $installer "Join-Path `$env:ProgramFiles 'MicBridgeAPO'" 'First 
 Assert-Contains $installer 'exactly six approved files' 'First install must enforce the six-file allowlist.'
 Assert-Contains $installer '[IO.Directory]::Move($stage,$target)' 'First install must publish only after staging.'
 Assert-Contains $installer 'No APO endpoint was attached' 'First install must not attach APO.'
-Assert-Contains $installer 'COM/Registry or ProgramData state was changed' 'First install must not mutate COM, Registry, or ProgramData.'
+Assert-Contains $installer 'no COM/Registry registration was changed.' 'First install must not attach APO or mutate COM/Registry.'
+Assert-Contains $installer 'Legacy MicBridge.ini and control.ini defaults created only when absent.' 'First install must seed legacy configuration defaults.'
+Assert-Contains $installer "if(-not (Test-Path -LiteralPath `$bridgeIni -PathType Leaf))" 'First install must preserve an existing MicBridge.ini.'
+Assert-Contains $installer "if(-not (Test-Path -LiteralPath `$controlIni -PathType Leaf))" 'First install must preserve an existing control.ini.'
 
 Assert-Contains $uninstaller "Start-Process -FilePath `$cli -ArgumentList 'uninstall'" 'Final uninstall must invoke the CLI uninstall operation.'
 Assert-Contains $uninstaller 'if($process.ExitCode -ne 0)' 'Final uninstall must stop on detach/restore failure.'
@@ -81,6 +84,19 @@ try {
     foreach($name in $approved) {
         if(-not (Test-Path -LiteralPath (Join-Path $installRoot $name) -PathType Leaf)) { throw ('First-install runtime test is missing '+$name) }
     }
+
+    $productData = Join-Path $testProgramData 'MicBridgeAPO'
+    $bridgeIni = Join-Path $productData 'MicBridge.ini'
+    $controlIni = Join-Path $productData 'control.ini'
+    if(-not (Test-Path -LiteralPath $bridgeIni -PathType Leaf)) { throw 'First install did not create the legacy MicBridge.ini defaults.' }
+    if(-not (Test-Path -LiteralPath $controlIni -PathType Leaf)) { throw 'First install did not create the legacy control.ini defaults.' }
+    $bridgeText = Get-Content -LiteralPath $bridgeIni -Raw
+    foreach($setting in @('[Bridge]','Enabled=1','SendId=APO_MIC_RAW','ReceiveId=APO_MIC_FX','Port=58710','BroadcastAddress=127.255.255.255','BindAddress=0.0.0.0','Fallback=1','JitterBufferMs=40')) {
+        if($bridgeText.IndexOf($setting,[StringComparison]::Ordinal) -lt 0) { throw ('MicBridge.ini is missing legacy setting '+$setting) }
+    }
+    $controlText = Get-Content -LiteralPath $controlIni -Raw
+    if($controlText.IndexOf('[Control]',[StringComparison]::Ordinal) -lt 0 -or $controlText.IndexOf('Enabled=1',[StringComparison]::Ordinal) -lt 0) { throw 'control.ini does not contain the legacy enabled default.' }
+    if(Test-Path -LiteralPath (Join-Path $productData 'status.txt')) { throw 'First install must not fabricate a runtime status.txt file.' }
 
     $productData = Join-Path $testProgramData 'MicBridgeAPO'
     $state = Join-Path $productData 'State'
