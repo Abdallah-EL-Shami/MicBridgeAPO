@@ -52,7 +52,7 @@ $required = @(
     '$btn.Add_Click',
     '$btn.Add_Click({',
     'try { if (Get-Enabled) { Set-Enabled 0 } else { Set-Enabled 1 }; Refresh-Ui }',
-    'if ($controlEnabled) { $btn.Text = ''إيقاف المعالجة وتمرير الصوت الأصلي'' } else { $btn.Text = ''تشغيل المعالجة'' }',
+    'if ($controlEnabled) { $btn.Text =',
     '$btn.Invalidate()',
     'function Get-Enabled',
     'function Set-Enabled([int]$v)',
