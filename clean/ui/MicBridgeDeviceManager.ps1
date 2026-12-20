@@ -2478,7 +2478,7 @@ $controlCard.Controls.Add($controlTitle)
 $btn = New-Object Windows.Forms.Button
 $btn.Location = [Drawing.Point]::new(18,29)
 $btn.Size = New-Object Drawing.Size(602,40)
-$btn.Font = New-Object Drawing.Font('Segoe UI Semibold', 10)
+$btn.Font = $script:headingFont
 $btn.FlatStyle = [Windows.Forms.FlatStyle]::Flat
 $btn.FlatAppearance.BorderSize = 0
 $btn.BackColor = $controlCard.BackColor
@@ -2499,24 +2499,48 @@ $btn.Add_Paint({
     $path.AddArc(($rect.Right-$d),$rect.Y,$d,$d,270,180)
     $path.CloseFigure()
 
-    $glowOuter = New-Object Drawing.Pen([Drawing.Color]::FromArgb(24,55,145,255),7.0)
-    $glowInner = New-Object Drawing.Pen([Drawing.Color]::FromArgb(38,75,165,255),3.0)
+    # The button communicates the GLOBAL engine state with two distinct palettes:
+    # cyan/blue while processing is enabled; muted indigo/teal while bypassed.
+    # Hover brightens the current state without changing its meaning.
+    $processingEnabled = [bool](Get-Enabled)
+    if ($processingEnabled) {
+        if ([bool]$sender.Tag) {
+            $glowOuterColor = [Drawing.Color]::FromArgb(38,42,210,255)
+            $glowInnerColor = [Drawing.Color]::FromArgb(72,72,220,255)
+            $colorA = [Drawing.Color]::FromArgb(20,132,205)
+            $colorB = [Drawing.Color]::FromArgb(55,194,239)
+        } else {
+            $glowOuterColor = [Drawing.Color]::FromArgb(28,35,165,245)
+            $glowInnerColor = [Drawing.Color]::FromArgb(55,55,185,255)
+            $colorA = [Drawing.Color]::FromArgb(15,104,190)
+            $colorB = [Drawing.Color]::FromArgb(38,157,224)
+        }
+        $outlineColor = [Drawing.Color]::FromArgb(175,111,220,255)
+    } else {
+        if ([bool]$sender.Tag) {
+            $glowOuterColor = [Drawing.Color]::FromArgb(34,105,165,205)
+            $glowInnerColor = [Drawing.Color]::FromArgb(66,125,185,220)
+            $colorA = [Drawing.Color]::FromArgb(49,76,116)
+            $colorB = [Drawing.Color]::FromArgb(73,112,151)
+        } else {
+            $glowOuterColor = [Drawing.Color]::FromArgb(22,75,130,175)
+            $glowInnerColor = [Drawing.Color]::FromArgb(42,91,151,190)
+            $colorA = [Drawing.Color]::FromArgb(35,56,88)
+            $colorB = [Drawing.Color]::FromArgb(53,83,119)
+        }
+        $outlineColor = [Drawing.Color]::FromArgb(150,115,165,205)
+    }
+    $glowOuter = New-Object Drawing.Pen($glowOuterColor,7.0)
+    $glowInner = New-Object Drawing.Pen($glowInnerColor,3.0)
     $g.DrawPath($glowOuter,$path)
     $g.DrawPath($glowInner,$path)
     $glowOuter.Dispose()
     $glowInner.Dispose()
 
-    if ([bool]$sender.Tag) {
-        $colorA = [Drawing.Color]::FromArgb(15,91,205)
-        $colorB = [Drawing.Color]::FromArgb(48,151,255)
-    } else {
-        $colorA = [Drawing.Color]::FromArgb(20,112,220)
-        $colorB = [Drawing.Color]::FromArgb(58,163,255)
-    }
     $gradient = New-Object Drawing.Drawing2D.LinearGradientBrush($rect,$colorA,$colorB,0.0)
     $g.FillPath($gradient,$path)
     $gradient.Dispose()
-    $outline = New-Object Drawing.Pen([Drawing.Color]::FromArgb(115,125,190,255),1.0)
+    $outline = New-Object Drawing.Pen($outlineColor,1.15)
     $g.DrawPath($outline,$path)
     $outline.Dispose()
 
