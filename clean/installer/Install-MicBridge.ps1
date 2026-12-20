@@ -1,0 +1,64 @@
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory=$true)][string]$PackageRoot,
+    [string]$InstallRoot = (Join-Path $env:ProgramFiles 'MicBridgeAPO')
+)
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+function Get-MBCanonicalPath([string]$Path) {
+    return [IO.Path]::GetFullPath($Path).TrimEnd([IO.Path]::DirectorySeparatorChar,[IO.Path]::AltDirectorySeparatorChar)
+}
+function Test-MBElevated {
+    $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
+    return ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+if(-not (Test-MBElevated)) { throw 'Run the first installer from an elevated Windows PowerShell 5.1 session.' }
+$programFiles=Get-MBCanonicalPath $env:ProgramFiles
+$target=Get-MBCanonicalPath $InstallRoot
+$source=Get-MBCanonicalPath $PackageRoot
+$expected=Get-MBCanonicalPath (Join-Path $programFiles 'MicBridgeAPO')
+if(-not [string]::Equals($target,$expected,[StringComparison]::OrdinalIgnoreCase)) {
+    throw 'First installation target must be exactly Program Files\\MicBridgeAPO.'
+}
+if([string]::Equals($source,$target,[StringComparison]::OrdinalIgnoreCase) -or
+   $source.StartsWith($target+'\\',[StringComparison]::OrdinalIgnoreCase) -or
+   $target.StartsWith($source+'\\',[StringComparison]::OrdinalIgnoreCase)) {
+    throw 'Package and installation directories must be separate.'
+}
+if(-not (Test-Path -LiteralPath $source -PathType Container)) { throw 'Package directory does not exist.' }
+if(Test-Path -LiteralPath $target) { throw 'MicBridgeAPO is already installed; use Update-MicBridge.ps1 for an existing installation.' }
+$allowed=@('MicBridgeAPO.dll','MicBridgeClean.exe','MicBridgeDeviceManager.ps1','Update-MicBridge.ps1','Install-MicBridge.ps1','Uninstall-MicBridge.ps1')
+$files=@(Get-ChildItem -LiteralPath $source -File -Recurse -Force -ErrorAction Stop)
+if($files.Count -ne $allowed.Count) { throw 'First-install package must contain exactly six approved files.' }
+foreach($file in $files) {
+    if(($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw ('Package contains a reparse point: '+$file.FullName) }
+    $relative=$file.FullName.Substring($source.Length).TrimStart('\\')
+    if($relative.Contains('\\') -or $allowed -notcontains $relative) { throw ('Unexpected package file: '+$relative) }
+}
+foreach($name in $allowed) {
+    if(@($files | Where-Object { [string]::Equals($_.Name,$name,[StringComparison]::OrdinalIgnoreCase) }).Count -ne 1) {
+        throw ('Package is missing or duplicates '+$name)
+    }
+}
+foreach($dir in @(Get-ChildItem -LiteralPath $source -Directory -Recurse -Force)) {
+    if(($dir.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw ('Package contains a reparse directory: '+$dir.FullName) }
+}
+$parent=Split-Path -Parent $target
+$stage=Join-Path $parent ('.MicBridgeAPO-install-stage-'+[guid]::NewGuid().ToString('N'))
+try {
+    New-Item -ItemType Directory -Path $stage -ErrorAction Stop | Out-Null
+    foreach($file in $files) {
+        $destination=Join-Path $stage $file.Name
+        Copy-Item -LiteralPath $file.FullName -Destination $destination -ErrorAction Stop
+        if((Get-Item -LiteralPath $destination).Length -ne $file.Length) { throw ('Staging verification failed: '+$file.Name) }
+    }
+    # Publish only after the complete six-file payload has been staged and verified.
+    [IO.Directory]::Move($stage,$target)
+    Write-Output 'MicBridgeAPO first installation completed.'
+    Write-Output 'No APO endpoint was attached and no COM/Registry or ProgramData state was changed.'
+    Write-Output ('Launch with: powershell.exe -NoProfile -File "'+(Join-Path $target 'MicBridgeDeviceManager.ps1')+'"')
+} catch {
+    if(Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue }
+    throw
+}
