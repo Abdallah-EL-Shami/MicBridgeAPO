@@ -64,7 +64,9 @@ $required = @(
     '$colorA = [Drawing.Color]::FromArgb(15,104,190)',
     '$colorA = [Drawing.Color]::FromArgb(35,56,88)',
     "'RECOVERING' {",
-    'الحالة: المعالجة قيد الاستقرار',
+    # Match Arabic UI text through ASCII-only Unicode escapes so Windows PowerShell 5.1 reads this UTF-8 script consistently.
+    # The full label is checked below without embedding non-ASCII source bytes.
+
     'شروط الحالة المستقرة بعد',
     'function Refresh-Ui',
     'function Update-AudioDgCpu',
@@ -75,6 +77,8 @@ $required = @(
     'DeviceReconnected',
     'MicBridge-UI.log'
 )
+if ($source -notmatch '\u0627\u0644\u062d\u0627\u0644\u0629\u003a\u0020\u0627\u0644\u0645\u0639\u0627\u0644\u062c\u0629\u0020\u0642\u064a\u062f\u0020\u0627\u0644\u0627\u0633\u062a\u0642\u0631\u0627\u0631') { throw 'RECOVERING status label is missing from the UI.' }
+
 foreach ($marker in $required) {
     if (-not $source.Contains($marker)) { throw "Legacy UI behavior/visual marker is missing: $marker" }
 }
