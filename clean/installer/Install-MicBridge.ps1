@@ -21,12 +21,16 @@ $expected=Get-MBCanonicalPath (Join-Path $programFiles 'MicBridgeAPO')
 if(-not [string]::Equals($target,$expected,[StringComparison]::OrdinalIgnoreCase)) {
     throw 'First installation target must be exactly Program Files\\MicBridgeAPO.'
 }
+$targetPrefix=$target.TrimEnd('\\')+'\\'
+$sourcePrefix=$source.TrimEnd('\\')+'\\'
 if([string]::Equals($source,$target,[StringComparison]::OrdinalIgnoreCase) -or
-   $source.StartsWith($target+'\\',[StringComparison]::OrdinalIgnoreCase) -or
-   $target.StartsWith($source+'\\',[StringComparison]::OrdinalIgnoreCase)) {
+   $source.StartsWith($targetPrefix,[StringComparison]::OrdinalIgnoreCase) -or
+   $target.StartsWith($sourcePrefix,[StringComparison]::OrdinalIgnoreCase)) {
     throw 'Package and installation directories must be separate.'
 }
 if(-not (Test-Path -LiteralPath $source -PathType Container)) { throw 'Package directory does not exist.' }
+$sourceItem=Get-Item -LiteralPath $source -Force -ErrorAction Stop
+if(($sourceItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'Package root must not be a reparse point.' }
 if(Test-Path -LiteralPath $target) { throw 'MicBridgeAPO is already installed; use Update-MicBridge.ps1 for an existing installation.' }
 $allowed=@('MicBridgeAPO.dll','MicBridgeClean.exe','MicBridgeDeviceManager.ps1','Update-MicBridge.ps1','Install-MicBridge.ps1','Uninstall-MicBridge.ps1')
 $files=@(Get-ChildItem -LiteralPath $source -File -Recurse -Force -ErrorAction Stop)
