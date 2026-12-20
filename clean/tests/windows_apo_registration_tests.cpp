@@ -157,7 +157,7 @@ int wmain() {
                     "complete APO metadata verifies after restoration");
     }
     if (ok) ok &= Check(KeyExists(testRoot, kBaselinePath),
-                        "first registration creates a persistent baseline");
+                        "first registration creates the MicBridge-only baseline");
 
     if (ok) ok &= Check(registration.UnregisterIfMatches(dllPath) == ApoRegistrationResult::Success,
                         "matching registration restores the saved baseline");
@@ -183,11 +183,19 @@ int wmain() {
                         ApoRegistrationResult::Success && !registered,
                         "unregistration removes MicBridge binding");
 
-    // The saved first-install baseline is immutable across subsequent installs.
+    if (ok) ok &= Check(!KeyExists(testRoot, kBaselinePath),
+                        "successful final COM restoration clears only the MicBridge baseline snapshot");
+
+    // A later independent application cycle must create a fresh snapshot,
+    // and successful final restoration must clear that snapshot as well.
     if (ok) ok &= Check(registration.Register(dllPath) == ApoRegistrationResult::Success,
-                        "a subsequent registration reuses the original baseline");
+                        "a later attach creates a fresh baseline after prior uninstall cleanup");
+    if (ok) ok &= Check(KeyExists(testRoot, kBaselinePath),
+                        "fresh baseline exists while MicBridge is registered");
     if (ok) ok &= Check(registration.UnregisterIfMatches(dllPath) == ApoRegistrationResult::Success,
-                        "subsequent unregister again restores the original baseline");
+                        "later uninstall restores the fresh baseline");
+    if (ok) ok &= Check(!KeyExists(testRoot, kBaselinePath),
+                        "later successful uninstall clears the fresh baseline");
 
     // A failed uninstall-time baseline restore must retain the baseline so a
     // later uninstall/recovery attempt can safely retry it.
