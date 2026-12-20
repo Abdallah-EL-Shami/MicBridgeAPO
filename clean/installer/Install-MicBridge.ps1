@@ -95,6 +95,18 @@ JitterBufferMs=40
         Set-Content -LiteralPath $controlIni -Value "[Control]`r`nEnabled=1`r`n" -Encoding ASCII -ErrorAction Stop
     }
 
+    # The unelevated WinForms UI must be able to change the single global
+    # processing switch. Grant Modify on control.ini only; do not alter the
+    # ProgramData directory, audio endpoint keys, or any other product file.
+    $usersSid = New-Object Security.Principal.SecurityIdentifier('S-1-5-32-545')
+    $controlAcl = Get-Acl -LiteralPath $controlIni -ErrorAction Stop
+    $controlRule = New-Object Security.AccessControl.FileSystemAccessRule(
+        $usersSid,
+        [Security.AccessControl.FileSystemRights]::Modify,
+        [Security.AccessControl.AccessControlType]::Allow)
+    [void]$controlAcl.AddAccessRule($controlRule)
+    Set-Acl -LiteralPath $controlIni -AclObject $controlAcl -ErrorAction Stop
+
     # Seed the UI's initial status view on first install only. The APO owns
     # subsequent runtime updates and atomically replaces this file when loaded.
     $statusFile=Join-Path $productData 'status.txt'
