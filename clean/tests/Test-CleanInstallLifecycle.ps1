@@ -111,7 +111,7 @@ try {
     foreach($setting in @('state=WAITING_FOR_APO','endpointId=UNAVAILABLE','apoReady=0','inputReady=0','connected=0','tx=0','rx=0')) {
         if($statusText.IndexOf($setting,[StringComparison]::Ordinal) -lt 0) { throw ('Initial status.txt is missing '+$setting) }
     }
-    if($statusText -notmatch '(?m)^ts=[0-9]+
+    if($statusText -notmatch '(?m)^ts=[0-9]+\r?
 
     $productData = Join-Path $testProgramData 'MicBridgeAPO'
     $state = Join-Path $productData 'State'
@@ -162,7 +162,7 @@ public static class MicBridgeLifecycleFakeCli {
 Write-Output 'PASS: first-install staging, no-attach/no-registry mutation, six-file allowlist, final-uninstall restore-before-cleanup, ProgramData log retention, reparse protection, update boundaries, and PowerShell 5.1 syntax.'
 ) { throw 'Initial status.txt must contain a valid FILETIME timestamp.' }
 
-    # Re-running the installer must not replace runtime status or user state.
+    # Reinstall must not overwrite status subsequently published by the APO.
     Set-Content -LiteralPath $statusFile -Value "state=PROCESSING`r`nendpointId=preserved-endpoint`r`n"
     & $installerPath -PackageRoot $package -InstallRoot $installRoot
     $preservedStatus = Get-Content -LiteralPath $statusFile -Raw
