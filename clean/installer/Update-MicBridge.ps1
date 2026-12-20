@@ -54,7 +54,19 @@ function Stop-MBInstalledProcesses([string]$Root) {
 }
 function Invoke-MBInPlaceUpdate {
     [CmdletBinding()]
-    param([string]$Source,[string]$Destination,[switch]$NoProcessStop)
+    param(
+        [string]$Source,
+        [string]$Destination,
+        [switch]$NoProcessStop,
+        [scriptblock]$MoveFile = {
+            param([string]$LiteralPath,[string]$Destination,[switch]$Force)
+            if($Force) {
+                Move-Item -LiteralPath $LiteralPath -Destination $Destination -Force -ErrorAction Stop
+            } else {
+                Move-Item -LiteralPath $LiteralPath -Destination $Destination -ErrorAction Stop
+            }
+        }
+    )
     $sourcePath=Get-MBCanonicalPath $Source
     $targetPath=Get-MBCanonicalPath $Destination
     if(-not (Test-Path -LiteralPath $sourcePath -PathType Container)) { throw 'Update package directory does not exist.' }
@@ -118,14 +130,14 @@ function Invoke-MBInPlaceUpdate {
                 $backupFile=Join-Path $backup $relative
                 $backupParent=Split-Path -Parent $backupFile
                 if(-not (Test-Path -LiteralPath $backupParent -PathType Container)) { New-Item -ItemType Directory -Path $backupParent -Force | Out-Null }
-                Move-Item -LiteralPath $destinationFile -Destination $backupFile -ErrorAction Stop
+                & $MoveFile -LiteralPath $destinationFile -Destination $backupFile
             }
-            try { Move-Item -LiteralPath $stagedFile -Destination $destinationFile -ErrorAction Stop }
+            try { & $MoveFile -LiteralPath $stagedFile -Destination $destinationFile }
             catch {
                 $backupFile=Join-Path $backup $relative
                 if(Test-Path -LiteralPath $backupFile -PathType Leaf) {
                     try {
-                        Move-Item -LiteralPath $backupFile -Destination $destinationFile -Force -ErrorAction Stop
+                        & $MoveFile -LiteralPath $backupFile -Destination $destinationFile -Force
                     } catch {
                         # Never delete the only surviving copy of an original
                         # application file when immediate restoration fails.
@@ -151,7 +163,7 @@ function Invoke-MBInPlaceUpdate {
             if(Test-Path -LiteralPath $backupFile -PathType Leaf) {
                 $destinationParent=Split-Path -Parent $destinationFile
                 if(-not (Test-Path -LiteralPath $destinationParent -PathType Container)) { New-Item -ItemType Directory -Path $destinationParent -Force | Out-Null }
-                try { Move-Item -LiteralPath $backupFile -Destination $destinationFile -Force -ErrorAction Stop }
+                try { & $MoveFile -LiteralPath $backupFile -Destination $destinationFile -Force }
                 catch { $rollbackComplete=$false; Write-Warning ('Rollback could not restore '+$relative+': '+$_.Exception.Message) }
             }
         }
