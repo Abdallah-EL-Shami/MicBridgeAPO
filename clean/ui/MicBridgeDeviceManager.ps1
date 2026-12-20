@@ -2660,6 +2660,12 @@ function Refresh-Ui {
             $stateIcon.Tag = 'PROCESSING'; $stateIcon.Invalidate()
             $lblState.Text = 'الحالة: المعالجة تعمل'; $lblState.ForeColor = [Drawing.Color]::FromArgb(65,224,174); $lblStateDetail.Text = 'تم رصد جلسة معالجة نشطة'
         }
+        'RECOVERING' {
+            $stateIcon.Tag = 'FALLBACK'; $stateIcon.Invalidate()
+            $lblState.Text = 'الحالة: المعالجة قيد الاستقرار'
+            $lblState.ForeColor = [Drawing.Color]::FromArgb(255,184,112)
+            $lblStateDetail.Text = 'محرك APO متصل ويستعيد تدفق الصوت المعالج؛ لم تكتمل شروط المعالجة المستقرة بعد'
+        }
         'FALLBACK' {
             $stateIcon.Tag = 'FALLBACK'; $stateIcon.Invalidate()
             $lblState.Text = 'الحالة: تمرير الميكروفون الأصلي'; $lblState.ForeColor = [Drawing.Color]::FromArgb(255,184,112); $lblStateDetail.Text = 'الجسر غير نشط أو لا تصل بيانات ReaStream حديثة أو لم تُرصد معالجة صوتية فعلية'
