@@ -59,25 +59,64 @@ try {
     if(Test-MBInstalledProcess -Process $otherProcess -Root $install) { throw 'Updater matched an unrelated PowerShell script.' }
     if(Test-MBInstalledProcess -Process $falsePositive -Root $install) { throw 'Updater matched a path mentioned only in a PowerShell command string.' }
 
-    # Verify the rollback safety contract directly. Runtime Move-Item
-    # fault injection is not deterministic across Windows PowerShell providers.
-    $updaterSource=Get-Content -LiteralPath $modulePath -Raw
-    if($updaterSource -notmatch '\$preserveBackup\s*=\s*\$true') {
-        throw 'Updater does not mark an unrecoverable original-file backup for preservation.'
+    # Exercise a real filesystem rollback failure using a deterministic
+    # file-operation adapter. Production still uses Move-Item by default.
+    $faultInstallDll=Join-Path $install 'MicBridgeAPO.dll'
+    $faultingMove = {
+        param([string]$LiteralPath,[string]$Destination,[switch]$Force)
+        $isStagedDll = $LiteralPath -like '*\.MicBridgeAPO-update-stage-*\MicBridgeAPO.dll'
+        $isBackupRestore = $LiteralPath -like '*\.MicBridgeAPO-update-backup-*\MicBridgeAPO.dll'
+        if(($isStagedDll -or $isBackupRestore) -and
+           [string]::Equals($Destination,$faultInstallDll,[StringComparison]::OrdinalIgnoreCase)) {
+            throw 'Injected deterministic failure for replacement and immediate restore.'
+        }
+        if($Force) {
+            Move-Item -LiteralPath $LiteralPath -Destination $Destination -Force -ErrorAction Stop
+        } else {
+            Move-Item -LiteralPath $LiteralPath -Destination $Destination -ErrorAction Stop
+        }
+    }.GetNewClosure()
+    $rollbackFailed=$false
+    try {
+        Invoke-MBInPlaceUpdate -Source $package -Destination $install -NoProcessStop -MoveFile $faultingMove | Out-Null
+    } catch { $rollbackFailed=$true }
+    if(-not $rollbackFailed) { throw 'Injected replacement and immediate-restore failures were not propagated.' }
+    if(Test-Path -LiteralPath $faultInstallDll -PathType Leaf) {
+        throw 'Failed replacement unexpectedly left a target DLL instead of preserving the original backup.'
     }
-    if($updaterSource -notmatch '(?s)if\s*\(-not\s*\$preserveBackup\s*-and\s*\(Test-Path\s+-LiteralPath\s+\$backup\)\)\s*\{\s*Remove-Item') {
-        throw 'Updater finalizer may delete the backup after rollback restoration fails.'
+    $preservedBackups=@(Get-ChildItem -LiteralPath $programFiles -Directory -Filter '.MicBridgeAPO-update-backup-*' -ErrorAction Stop)
+    $preservedOriginal=$false
+    foreach($candidate in $preservedBackups) {
+        $candidateDll=Join-Path $candidate.FullName 'MicBridgeAPO.dll'
+        if((Test-Path -LiteralPath $candidateDll -PathType Leaf) -and
+           (Get-Content -LiteralPath $candidateDll -Raw).Trim() -eq 'new-MicBridgeAPO.dll') {
+            $preservedOriginal=$true
+        }
     }
-    if($updaterSource -notmatch '(?s)Immediate restore failed.*?\$preserveBackup\s*=\s*\$true') {
-        throw 'Updater does not preserve the original backup after immediate restoration failure.'
+    if(-not $preservedOriginal) {
+        throw 'Original executable/DLL backup was not retained after immediate restoration failure.'
     }
-
+    # The test fixture initially had a known installed DLL; verify the retained
+    # backup is the pre-update content, not the replacement package content.
+    $backupHasOldContent=$false
+    foreach($candidate in $preservedBackups) {
+        $candidateDll=Join-Path $candidate.FullName 'MicBridgeAPO.dll'
+        if((Test-Path -LiteralPath $candidateDll -PathType Leaf) -and
+           (Get-Content -LiteralPath $candidateDll -Raw).Trim() -eq 'old-MicBridgeAPO.dll') {
+            $backupHasOldContent=$true
+        }
+    }
+    if(-not $backupHasOldContent) { throw 'The preserved backup does not contain the original installed DLL.' }
+    # Remove only this isolated test's intentionally retained backup.
+    foreach($candidate in $preservedBackups) {
+        Remove-Item -LiteralPath $candidate.FullName -Recurse -Force -ErrorAction Stop
+    }
     $outside=Join-Path $root 'wrong-target'
     New-Item -ItemType Directory -Path $outside -Force | Out-Null
     $blocked=$false
     try { Invoke-MBInPlaceUpdate -Source $package -Destination $outside -NoProcessStop | Out-Null } catch { $blocked=$true }
     if(-not $blocked) { throw 'Non-canonical target was not rejected.' }
-    Write-Output 'PASS: four-file in-place update replaces only approved package files, preserves ProgramData baseline, rejects unexpected files, and matches only the installed UI PowerShell host.'
+    Write-Output 'PASS: four-file in-place update, ProgramData preservation, package boundaries, installed UI process matching, and runtime backup preservation after replacement plus immediate-restore failure.'
 } finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
 }
