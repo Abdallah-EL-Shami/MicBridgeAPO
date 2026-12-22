@@ -177,6 +177,8 @@ $required = @(
     "'signal' {",
     '$path.AddLine(22,4,22,21)',
     "'headset' {",
+    '$path.AddArc(3,13,3,3,180,90)',
+    '$path.AddArc(17,19,3,3,0,90)',
     "'check' {",
     "'info' {",
     '$g.FillPath($fill,$path)'

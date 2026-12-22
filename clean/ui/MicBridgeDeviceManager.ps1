@@ -2327,16 +2327,19 @@ function Add-StatusIcon($parent,[int]$x,[int]$y,[int]$size,[string]$kind,[Drawin
                     $path.AddArc(4,2,18,19,180,180)
                     $path.StartFigure(); $path.AddLine(4,11,4,18)
                     $path.StartFigure(); $path.AddLine(22,11,22,18)
-                    $path.StartFigure(); $path.AddLines([Drawing.Point[]]@(
-                        [Drawing.Point]::new(4,18),[Drawing.Point]::new(4,21),
-                        [Drawing.Point]::new(8,21),[Drawing.Point]::new(8,14),
-                        [Drawing.Point]::new(4,14)
-                    ))
-                    $path.StartFigure(); $path.AddLines([Drawing.Point[]]@(
-                        [Drawing.Point]::new(22,18),[Drawing.Point]::new(22,21),
-                        [Drawing.Point]::new(18,21),[Drawing.Point]::new(18,14),
-                        [Drawing.Point]::new(22,14)
-                    ))
+                    # Rounded ear cups mirror the padded U-shaped headset in the reference.
+                    $path.StartFigure()
+                    $path.AddArc(3,13,3,3,180,90)
+                    $path.AddArc(6,13,3,3,270,90)
+                    $path.AddArc(6,19,3,3,0,90)
+                    $path.AddArc(3,19,3,3,90,90)
+                    $path.CloseFigure()
+                    $path.StartFigure()
+                    $path.AddArc(20,13,3,3,180,90)
+                    $path.AddArc(17,13,3,3,270,90)
+                    $path.AddArc(17,19,3,3,0,90)
+                    $path.AddArc(20,19,3,3,90,90)
+                    $path.CloseFigure()
                 }
                 'check' {
                     $path.AddEllipse(2,2,22,22)
