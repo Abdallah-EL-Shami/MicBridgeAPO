@@ -824,19 +824,47 @@ $headsetIcon.Add_Paint({
 })
 $iconCircle.Controls.Add($headsetIcon)
 
-$refresh = New-Object Windows.Forms.Label
-$refresh.Text = '⟳  تحديث القائمة'
-$refresh.Location = [Drawing.Point]::new(18,820)
-$refresh.Size = New-Object Drawing.Size(170,28)
+$script:refreshHover = $false
+$refresh = New-Object Windows.Forms.Panel
+$refresh.Location = [Drawing.Point]::new(18,817)
+$refresh.Size = New-Object Drawing.Size(158,34)
 $refresh.Anchor = 'Bottom,Left'
-$refresh.Font = New-Object Drawing.Font('Segoe UI Symbol',9)
-$refresh.BackColor = [Drawing.Color]::Transparent
-$refresh.ForeColor = [Drawing.Color]::FromArgb(110,177,255)
-$refresh.TextAlign = [Drawing.ContentAlignment]::MiddleLeft
+$refresh.BackColor = [Drawing.Color]::FromArgb(18,43,69)
 $refresh.Cursor = [Windows.Forms.Cursors]::Hand
-$refresh.Add_MouseEnter({ if ($refresh.Enabled) { $refresh.ForeColor = [Drawing.Color]::FromArgb(160,205,255) } })
-$refresh.Add_MouseLeave({ if ($refresh.Enabled) { $refresh.ForeColor = [Drawing.Color]::FromArgb(110,177,255) } })
-$refresh.Add_EnabledChanged({ $refresh.ForeColor = if ($refresh.Enabled) { [Drawing.Color]::FromArgb(110,177,255) } else { [Drawing.Color]::FromArgb(80,95,115) } })
+New-RoundedRegion $refresh 10
+$refresh.Add_Paint({
+    param($sender,$paintArgs)
+    $g = $paintArgs.Graphics
+    $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $rect = [Drawing.Rectangle]::new(1,1,($sender.Width - 3),($sender.Height - 3))
+    $c1 = if (-not $sender.Enabled) { [Drawing.Color]::FromArgb(35,45,60) } elseif ($script:refreshHover) { [Drawing.Color]::FromArgb(25,91,145) } else { [Drawing.Color]::FromArgb(18,65,108) }
+    $c2 = if (-not $sender.Enabled) { [Drawing.Color]::FromArgb(27,36,50) } elseif ($script:refreshHover) { [Drawing.Color]::FromArgb(17,65,111) } else { [Drawing.Color]::FromArgb(13,43,75) }
+    $brush = New-Object Drawing.Drawing2D.LinearGradientBrush($rect,$c1,$c2,[Drawing.Drawing2D.LinearGradientMode]::Vertical)
+    $path = New-Object Drawing.Drawing2D.GraphicsPath
+    $d = 20
+    $path.AddArc($rect.Left,$rect.Top,$d,$d,180,90)
+    $path.AddArc($rect.Right-$d,$rect.Top,$d,$d,270,90)
+    $path.AddArc($rect.Right-$d,$rect.Bottom-$d,$d,$d,0,90)
+    $path.AddArc($rect.Left,$rect.Bottom-$d,$d,$d,90,90)
+    $path.CloseFigure()
+    $g.FillPath($brush,$path)
+    $edge = if ($sender.Enabled) { [Drawing.Color]::FromArgb(75,142,205) } else { [Drawing.Color]::FromArgb(65,77,94) }
+    $pen = New-Object Drawing.Pen($edge,1)
+    $g.DrawPath($pen,$path)
+    $iconPen = New-Object Drawing.Pen($(if ($sender.Enabled) { [Drawing.Color]::FromArgb(151,205,255) } else { [Drawing.Color]::FromArgb(105,119,137) }),1.8)
+    $iconPen.StartCap = [Drawing.Drawing2D.LineCap]::Round
+    $iconPen.EndCap = [Drawing.Drawing2D.LineCap]::Round
+    $g.DrawArc($iconPen,11,9,15,15,35,285)
+    $g.DrawLine($iconPen,22,8,27,9)
+    $g.DrawLine($iconPen,27,9,25,14)
+    $textBrush = New-Object Drawing.SolidBrush($(if ($sender.Enabled) { [Drawing.Color]::FromArgb(190,220,255) } else { [Drawing.Color]::FromArgb(110,125,145) }))
+    $font = New-Object Drawing.Font('Segoe UI',9,[Drawing.FontStyle]::Regular)
+    $g.DrawString('تحديث القائمة',$font,$textBrush,34,8)
+    $font.Dispose(); $textBrush.Dispose(); $iconPen.Dispose(); $pen.Dispose(); $path.Dispose(); $brush.Dispose()
+})
+$refresh.Add_MouseEnter({ $script:refreshHover = $true; $refresh.Invalidate() })
+$refresh.Add_MouseLeave({ $script:refreshHover = $false; $refresh.Invalidate() })
+$refresh.Add_EnabledChanged({ $refresh.Invalidate() })
 $deviceTab.Controls.Add($refresh)
 
 $deviceCountBar = New-Object Windows.Forms.Panel
