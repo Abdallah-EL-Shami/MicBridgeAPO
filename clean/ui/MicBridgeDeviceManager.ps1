@@ -2222,6 +2222,7 @@ $lblSubtitle.Text = 'مراقبة الاتصال والمعالجة الصوتي
 
 $script:waveActive = $false
 $stateCard = New-Card 18 102 638 215
+$stateCard.BackColor = [Drawing.Color]::FromArgb(20,39,49)
 $stateCard.Add_Paint({
     param($sender,$paintArgs)
     $g = $paintArgs.Graphics
@@ -2330,28 +2331,28 @@ $connectedLabel.Text = 'متصل'
 $connectedBadge.Controls.Add($connectedLabel)
 $stateCard.Controls.Add($connectedBadge)
 
-$ioCard = New-Card 18 381 310 82
+$ioCard = New-Card 18 485 310 82
 $ioIcon = Add-StatusIcon $ioCard 14 27 26 'transfer' ([Drawing.Color]::FromArgb(78,190,255))
 $lblIoTitle = New-CardLabel $ioCard 48 7 250 22 'heading'
 $lblIoTitle.Text = 'الإرسال: الميكروفون (TX)'
 $lblIo = New-CardLabel $ioCard 48 34 250 30 'value'
 $lblIo.Text = 'بانتظار بيانات الإرسال'
 
-$qualityCard = New-Card 346 381 310 82
+$qualityCard = New-Card 346 485 310 82
 $qualityIcon = Add-StatusIcon $qualityCard 14 27 26 'transfer' ([Drawing.Color]::FromArgb(78,190,255))
 $lblQualityTitle = New-CardLabel $qualityCard 48 7 250 22 'heading'
 $lblQualityTitle.Text = 'الاستقبال: ReaStream (RX)'
 $lblQuality = New-CardLabel $qualityCard 48 34 250 30 'value'
 $lblQuality.Text = 'بانتظار بيانات الاستقبال'
 
-$latCard = New-Card 18 475 310 82
+$latCard = New-Card 18 579 310 82
 $latIcon = Add-StatusIcon $latCard 14 27 26 'headset' ([Drawing.Color]::FromArgb(100,180,245))
 $lblLatTitle = New-CardLabel $latCard 48 7 250 22 'heading'
 $lblLatTitle.Text = 'جاهزية APO وتدفق الصوت'
 $lblLat = New-CardLabel $latCard 48 34 250 30 'value'
 $lblLat.Text = 'بانتظار حالة المحرك'
 
-$cpuCard = New-Card 346 475 310 82
+$cpuCard = New-Card 346 579 310 82
 $cpuIcon = Add-StatusIcon $cpuCard 14 27 26 'signal' ([Drawing.Color]::FromArgb(105,190,255))
 $lblCpuTitle = New-CardLabel $cpuCard 48 7 250 22 'heading'
 $lblCpuTitle.Text = 'جودة الاتصال:'
@@ -2362,20 +2363,20 @@ $script:cpuToolTip.AutoPopDelay = 12000
 $script:cpuToolTip.InitialDelay = 500
 $script:cpuToolTip.ReshowDelay = 150
 
-$formatCard = New-Card 18 569 638 58
+$formatCard = New-Card 18 673 638 58
 $formatIcon = Add-StatusIcon $formatCard 16 17 26 'wave' ([Drawing.Color]::FromArgb(78,190,255))
 $lblFmtTitle = New-CardLabel $formatCard 52 4 550 18 'muted'
 $lblFmtTitle.Text = 'تنسيق الصوت'
 $lblFmt = New-CardLabel $formatCard 52 22 550 27 'value'
 $lblFmt.Text = '—'
 
-$lblWarn = New-CardLabel $statusTab 18 633 638 24 'muted'
+$lblWarn = New-CardLabel $statusTab 18 737 638 24 'muted'
 $lblWarn.ForeColor = [Drawing.Color]::FromArgb(255,184,112)
 $lblWarn.Text = ''
 $lblWarn.BackColor = [Drawing.Color]::Transparent
 
 $endpointCard = New-Object Windows.Forms.Panel
-$endpointCard.Location = [Drawing.Point]::new(18,321)
+$endpointCard.Location = [Drawing.Point]::new(18,425)
 $endpointCard.Size = New-Object Drawing.Size(638,46)
 $endpointCard.BackColor = [Drawing.Color]::FromArgb(22,32,51)
 Set-RoundedCorners $endpointCard 12
@@ -2452,10 +2453,12 @@ $lblLastUpdate.Text = 'آخر تحديث: بانتظار بيانات المحر
 $footerCard.Controls.Add($lblLastUpdate)
 
 $controlCard = New-Object Windows.Forms.Panel
-$controlCard.Location = [Drawing.Point]::new(18,671)
+# Global bypass stays in the first status viewport, immediately below the
+# main state card. Telemetry follows it and may scroll on shorter windows.
+$controlCard.Location = [Drawing.Point]::new(18,321)
 $controlCard.Size = New-Object Drawing.Size(638,94)
 $controlCard.BackColor = [Drawing.Color]::FromArgb(22,32,51)
-$controlCard.Anchor = 'Bottom,Left,Right'
+$controlCard.Anchor = 'Top,Left,Right'
 Set-RoundedCorners $controlCard 14
 $statusTab.Controls.Add($controlCard)
 
