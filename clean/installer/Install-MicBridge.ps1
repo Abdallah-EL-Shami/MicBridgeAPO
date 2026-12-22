@@ -17,7 +17,7 @@ function New-MBDesktopShortcut([string]$InstallDirectory) {
     $desktopPath = [Environment]::GetFolderPath([Environment+SpecialFolder]::Desktop)
     if ([string]::IsNullOrWhiteSpace($desktopPath) -or
         -not (Test-Path -LiteralPath $desktopPath -PathType Container)) {
-        throw 'The current user's Desktop folder is unavailable; MicBridge APO shortcut was not created.'
+        throw "The current user's Desktop folder is unavailable; MicBridge APO shortcut was not created."
     }
 
     $uiScript = Join-Path $InstallDirectory 'MicBridgeDeviceManager.ps1'
