@@ -53,13 +53,13 @@ foreach ($required in @('m_processCalls', 'm_sendRing.push', 'm_blender.Process'
 $sendLoopMatch = [regex]::Match($source, '(?s)void\s+SendLoop\s*\(\)\s*\{(.*?)\n\s*\}\s*\n\s*//.*?\n\s*void\s+RecvLoop')
 if (-not $sendLoopMatch.Success) { throw 'SendLoop body was not found for bypass contract validation.' }
 $sendLoop = $sendLoopMatch.Groups[1].Value
-$dropPending = $sendLoop.IndexOf('if (!m_userEnabled.load(std::memory_order_acquire))')
-$pendingSkip = $sendLoop.IndexOf('m_sendRing.skip(pending)')
-$popChunk = $sendLoop.IndexOf('m_sendRing.pop(samples, n)')
-$raceCheck = $sendLoop.IndexOf('if (!m_userEnabled.load(std::memory_order_acquire)) continue;')
-$sendPacket = $sendLoop.IndexOf('sendto(s,')
+$dropPending = $sendLoop.IndexOf('if (!m_userEnabled.load(std::memory_order_acquire))', [StringComparison]::Ordinal)
+$pendingSkip = $sendLoop.IndexOf('m_sendRing.skip(pending)', [StringComparison]::Ordinal)
+$popChunk = $sendLoop.IndexOf('m_sendRing.pop(samples, n)', [StringComparison]::Ordinal)
+$raceCheck = $sendLoop.IndexOf('if (!m_userEnabled.load(std::memory_order_acquire)) continue;', [StringComparison]::Ordinal)
+$sendPacket = $sendLoop.IndexOf('sendto(s,', [StringComparison]::Ordinal)
 if ($dropPending -lt 0 -or $pendingSkip -le $dropPending -or
     $popChunk -le $pendingSkip -or $raceCheck -le $popChunk -or $sendPacket -le $raceCheck) {
-    throw 'Global bypass must discard queued send frames and re-check the flag after pop before sendto.'
+    throw "Global bypass send contract order invalid: drop=$dropPending skip=$pendingSkip pop=$popChunk race=$raceCheck send=$sendPacket"
 }
 Write-Host 'APOProcess real-time static contract: PASS (no known blocking, logging, event, or allocation calls).'
