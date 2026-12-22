@@ -81,6 +81,8 @@ $required = @(
     '$statusAge -lt 1.5',
     'runtimeApoLocked',
     'runtimeApoProcessObserved',
+    'runtimeApoNotDisabled',
+    "'state'",
     "'apoReady'",
     "'inputReady'",
     "'processCalls'",
@@ -140,6 +142,14 @@ if ($statusMethod.Contains('UNAVAILABLE') -or $statusMethod.Contains('status.txt
 }
 if ($source.Contains('Initialize-StatusFile') -or $source.Contains('Status.Bootstrap')) {
     throw 'UI must not create or bootstrap the APO-owned status IPC file.'
+}
+
+if ($source -notmatch '\$script:runtimeApoNotDisabled\s*=\s*-not\s+\[string\]::Equals\(' -or
+    $source -notmatch '\[string\]\$h\[''state''\].*''DISABLED''') {
+    throw 'Green endpoint mark must explicitly reject a DISABLED APO status snapshot.'
+}
+if ($source -notmatch '\[bool\]\$script:runtimeApoNotDisabled') {
+    throw 'Green endpoint mark is not gated by the non-DISABLED runtime state.'
 }
 
 Write-Host 'PASS: legacy WinForms visual shell, controls, refresh/verification timers, status functions, hot-plug, and security-free UI contract.'

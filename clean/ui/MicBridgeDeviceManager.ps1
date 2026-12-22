@@ -2425,7 +2425,8 @@ function Update-EndpointCard([string]$EndpointId,[bool]$IsFresh) {
     $applied = $IsFresh -and $script:runtimeApoFresh -and
         $null -ne $script:runtimeApoEndpointId -and
         [string]::Equals([string]$script:runtimeApoEndpointId,$EndpointId,[StringComparison]::OrdinalIgnoreCase) -and
-        [bool]$script:runtimeApoLocked -and [bool]$script:runtimeApoProcessObserved
+        [bool]$script:runtimeApoLocked -and [bool]$script:runtimeApoProcessObserved -and
+        [bool]$script:runtimeApoNotDisabled
     $endpointAppliedMark.Visible = [bool]$applied
 }
 
@@ -2604,6 +2605,7 @@ function Refresh-Ui {
     $script:runtimeApoEndpointId = ''
     $script:runtimeApoLocked = $false
     $script:runtimeApoProcessObserved = $false
+    $script:runtimeApoNotDisabled = $false
     # Status is published every 500 ms. Use a tighter age bound for the
     # endpoint's green runtime mark so a stopped APO cannot look active merely
     # because the general status panel still accepts a 3.5-second snapshot.
@@ -2618,6 +2620,8 @@ function Refresh-Ui {
             $script:runtimeApoFresh = $true
             $script:runtimeApoEndpointId = $runtimeEndpointId
             $script:runtimeApoLocked = ([string]$h['apoReady'] -eq '1')
+            $script:runtimeApoNotDisabled = -not [string]::Equals(
+                [string]$h['state'],'DISABLED',[StringComparison]::OrdinalIgnoreCase)
             $script:runtimeApoProcessObserved = (
                 [string]$h['inputReady'] -eq '1' -and $runtimeProcessCalls -gt 0)
         }
