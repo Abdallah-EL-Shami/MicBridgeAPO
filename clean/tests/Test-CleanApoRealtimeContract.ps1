@@ -97,12 +97,25 @@ if (-not $startBridge.Success -or
     $startBridge.Groups[1].Value -notmatch 'GetPrivateProfileIntW\(L"Control",\s*L"Enabled",\s*1,\s*controlPath\)') {
     throw 'Each APO instance must initialize its global bypass state from ProgramData\MicBridgeAPO\control.ini.'
 }
-$recvLoop = [regex]::Match($source, '(?s)void\s+RecvLoop\s*\(\).*?while\s*\(!m_stop\)\s*\{(.*?)\n\s*\}')
-if (-not $recvLoop.Success -or
-    $recvLoop.Groups[1].Value -notmatch 'nextControlPoll' -or
-    $recvLoop.Groups[1].Value -notmatch 'now\s*\+\s*250' -or
-    $recvLoop.Groups[1].Value -notmatch 'm_userEnabled\.exchange\(requestedEnabled' -or
-    $recvLoop.Groups[1].Value -notmatch 'm_resetProcessRequested\.store\(true') {
+$recvLoopSignature = [regex]::Match($source, 'void\s+RecvLoop\s*\(\)')
+if (-not $recvLoopSignature.Success) { throw 'RecvLoop signature was not found.' }
+$recvLoopOpen = $source.IndexOf('{', $recvLoopSignature.Index)
+if ($recvLoopOpen -lt 0) { throw 'RecvLoop opening brace was not found.' }
+$recvLoopDepth = 0
+$recvLoopClose = -1
+for ($i = $recvLoopOpen; $i -lt $source.Length; $i++) {
+    if ($source[$i] -eq '{') { $recvLoopDepth++ }
+    elseif ($source[$i] -eq '}') {
+        $recvLoopDepth--
+        if ($recvLoopDepth -eq 0) { $recvLoopClose = $i; break }
+    }
+}
+if ($recvLoopClose -lt 0) { throw 'RecvLoop closing brace was not found.' }
+$recvLoopBody = $source.Substring($recvLoopOpen, $recvLoopClose - $recvLoopOpen + 1)
+if ($recvLoopBody -notmatch 'nextControlPoll' -or
+    $recvLoopBody -notmatch 'now\s*\+\s*250' -or
+    $recvLoopBody -notmatch 'm_userEnabled\.exchange\(requestedEnabled' -or
+    $recvLoopBody -notmatch 'm_resetProcessRequested\.store\(true') {
     throw 'Every APO instance must poll the shared bypass switch and refresh its processing state without detach/restart.'
 }
 if ($source -notmatch 'const char\* state\s*=.*?!userEnabled\s*\?\s*"BYPASS"') {
