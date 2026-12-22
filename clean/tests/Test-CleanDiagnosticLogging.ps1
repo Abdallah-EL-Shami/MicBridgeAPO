@@ -143,9 +143,11 @@ foreach ($event in $apoEvents) {
 
 $logger = Read-RepoText 'clean\src\diagnostics\diagnostic_log.cpp'
 $header = Read-RepoText 'clean\src\diagnostics\diagnostic_log.h'
-foreach ($marker in @('MicBridge-Backend.log','ProgramData','const std::wstring logs = root + L"\\\\Logs";',
+foreach ($marker in @('MicBridge-Backend.log','GetEnvironmentVariableW','ProgramData',
+    'const std::wstring root = std::wstring(program_data, length)',
+    'const std::wstring logs = root +','L"\\Logs"',
     'FILE_APPEND_DATA','FlushFileBuffers','GetLocalTime','GetCurrentProcessId','GetCurrentThreadId',
-    'g_log_mutex','g_sequence','MOVEFILE_REPLACE_EXISTING','WideCharToMultiByte(CP_UTF8')) {
+    'g_log_mutex','g_sequence','MOVEFILE_REPLACE_EXISTING','WideCharToMultiByte(CP_UTF8)')) {
     if (-not $logger.Contains($marker)) { throw "Backend logger capability missing: $marker" }
 }
 foreach ($api in @('InitializeDiagnosticLog','WriteDiagnosticLog')) {
