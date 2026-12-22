@@ -99,7 +99,7 @@ $required = @(
     '$latCard = New-Card 18 579 310 82',
     '$cpuCard = New-Card 346 579 310 82',
     '$formatCard = New-Card 18 673 638 58',
-    "$lblWarn = New-CardLabel $statusTab 18 737 638 24 'muted'",
+    '$lblWarn = New-CardLabel $statusTab 18 737 638 24 ''muted''',
     '[IO.FileAttributes]::ReparsePoint'
 )
 if ($source -notmatch '\u0627\u0644\u062d\u0627\u0644\u0629\u003a\u0020\u0627\u0644\u0645\u0639\u0627\u0644\u062c\u0629\u0020\u0642\u064a\u062f\u0020\u0627\u0644\u0627\u0633\u062a\u0642\u0631\u0627\u0631') { throw 'RECOVERING status label is missing from the UI.' }
