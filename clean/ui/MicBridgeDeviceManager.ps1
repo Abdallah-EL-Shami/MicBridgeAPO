@@ -2353,9 +2353,21 @@ function Add-StatusIcon($parent,[int]$x,[int]$y,[int]$size,[string]$kind,[Drawin
                 }
             }
             if ($meta.Kind -eq 'check' -or $meta.Kind -eq 'info') {
-                $g.FillPath((New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(24,$c))),$path)
+                $haloFill = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(24,$c))
+                try { $g.FillPath($haloFill,$path) } finally { $haloFill.Dispose() }
                 $g.DrawPath($glow,$path)
-                $g.FillPath($fill,$path)
+                if ($meta.Kind -eq 'check') {
+                    # The reference badge has a luminous mint center fading into its green rim.
+                    $checkFill = New-Object Drawing.Drawing2D.LinearGradientBrush(
+                        [Drawing.Rectangle]::new(2,2,22,22),
+                        [Drawing.Color]::FromArgb(255,150,255,211),
+                        $c,
+                        90.0
+                    )
+                    try { $g.FillPath($checkFill,$path) } finally { $checkFill.Dispose() }
+                } else {
+                    $g.FillPath($fill,$path)
+                }
                 $detailColor = if ($meta.Kind -eq 'check') {
                     [Drawing.Color]::FromArgb(5,52,43)
                 } else {

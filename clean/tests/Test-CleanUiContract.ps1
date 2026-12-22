@@ -181,6 +181,8 @@ $required = @(
     '$path.AddArc(17,19,3,3,0,90)',
     "'check' {",
     "'info' {",
+    'LinearGradientBrush',
+    'FromArgb(255,150,255,211)',
     '$g.FillPath($fill,$path)'
 )
 if ($source -notmatch '\u0627\u0644\u062d\u0627\u0644\u0629\u003a\u0020\u0627\u0644\u0645\u0639\u0627\u0644\u062c\u0629\u0020\u0642\u064a\u062f\u0020\u0627\u0644\u0627\u0633\u062a\u0642\u0631\u0627\u0631') { throw 'RECOVERING status label is missing from the UI.' }
