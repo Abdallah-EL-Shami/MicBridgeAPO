@@ -124,8 +124,8 @@ $logDirectoryBlock = @'
         return false;
     }
 '@
-$cleanApoComparable = [regex]::Replace($cleanApoComparable, "\r\n?", "\`n")
-$logDirectoryBlock = [regex]::Replace($logDirectoryBlock, "\r\n?", "\`n")
+$cleanApoComparable = [regex]::Replace($cleanApoComparable, "\r\n?", "`n")
+$logDirectoryBlock = [regex]::Replace($logDirectoryBlock, "\r\n?", "`n")
 if (-not $cleanApoComparable.Contains($logDirectoryBlock)) { throw 'APO Logs path delta missing for parity normalization.' }
 $cleanApoComparable = $cleanApoComparable.Replace($logDirectoryBlock, '')
 # Normalize line endings before removing the two explicitly excluded bypass blocks.
