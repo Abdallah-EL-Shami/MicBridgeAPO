@@ -128,7 +128,7 @@ foreach ($marker in @('#include <wincrypt.h>','CryptAcquireContextW','CryptCreat
     if (-not $apoSource.Contains($marker)) { throw "APO per-endpoint status implementation is missing: $marker" }
 }
 $statusStart = $apoSource.IndexOf('    void WriteStatus() {',[StringComparison]::Ordinal)
-$statusEnd = $apoSource.IndexOf('    // ------------------------------------------------------------ الحالة',$statusStart,[StringComparison]::Ordinal)
+$statusEnd = $apoSource.IndexOf('    std::mutex m_statusMutex;',$statusStart,[StringComparison]::Ordinal)
 if ($statusStart -lt 0 -or $statusEnd -lt 0) { throw 'APO WriteStatus boundaries are missing.' }
 $statusMethod = $apoSource.Substring($statusStart,$statusEnd - $statusStart)
 if ($statusMethod -notmatch 'if\s*\(!m_hasEndpointId\s*\|\|\s*!m_endpointId\[0\]\)\s*return;') {

@@ -66,7 +66,7 @@ $legacyApoComparable = [regex]::Replace($legacyApo,
 function Remove-StatusPublisher([string]$source) {
     $start = $source.IndexOf('    void WriteStatus() {',[StringComparison]::Ordinal)
     if ($start -lt 0) { throw 'APO WriteStatus implementation was not found for parity isolation.' }
-    $end = $source.IndexOf('    // ------------------------------------------------------------ الحالة',$start,[StringComparison]::Ordinal)
+    $end = $source.IndexOf('    std::mutex m_statusMutex;',$start,[StringComparison]::Ordinal)
     if ($end -lt 0) { throw 'APO status member boundary was not found for parity isolation.' }
     return $source.Remove($start,$end - $start)
 }
