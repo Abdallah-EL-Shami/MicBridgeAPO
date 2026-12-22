@@ -147,7 +147,8 @@ foreach ($marker in @('MicBridge-Backend.log','GetEnvironmentVariableW','Program
     'const std::wstring root = std::wstring(program_data, length)',
     'const std::wstring logs = root +','L"\\Logs"',
     'FILE_APPEND_DATA','FlushFileBuffers','GetLocalTime','GetCurrentProcessId','GetCurrentThreadId',
-    'g_log_mutex','g_sequence','MOVEFILE_REPLACE_EXISTING','WideCharToMultiByte(CP_UTF8,')) {
+    'g_log_mutex','g_sequence','MOVEFILE_REPLACE_EXISTING','WideCharToMultiByte(CP_UTF8,',
+    'GetFileAttributesW(logs.c_str())','FILE_ATTRIBUTE_REPARSE_POINT')) {
     if (-not $logger.Contains($marker)) { throw "Backend logger capability missing: $marker" }
 }
 foreach ($api in @('InitializeDiagnosticLog','WriteDiagnosticLog')) {
@@ -173,6 +174,8 @@ foreach ($pair in @(
 foreach ($runtimeText in @($cleanUi,(Read-RepoText 'clean\installer\Install-MicBridge.ps1'),(Read-RepoText 'clean\installer\Update-MicBridge.ps1'),(Read-RepoText 'clean\installer\Uninstall-MicBridge.ps1'),$logger)) {
     if ($runtimeText.Contains('$env:TEMP') -or $runtimeText.Contains('GetTempPathW')) { throw 'A clean runtime logging path still falls back to TEMP/LocalAppData.' }
 }
+$uninstallerText = Read-RepoText 'clean\installer\Uninstall-MicBridge.ps1'
+if ($uninstallerText.Contains('[void](Ensure-MBLogsDirectory)')) { throw 'Uninstaller must not let log-directory initialization block detach/restore/cleanup.' }
 $installerText = Read-RepoText 'clean\installer\Install-MicBridge.ps1'
 foreach ($marker in @('S-1-5-32-545','FileSystemRights]::Modify','ContainerInherit','ObjectInherit')) {
     if (-not $installerText.Contains($marker)) { throw ('Logs-only Users ACL contract missing: '+$marker) }

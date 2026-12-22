@@ -58,7 +58,7 @@ function Test-MBElevated {
     return ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 if(-not (Test-MBElevated)) { throw 'Run final uninstall from an elevated Windows PowerShell 5.1 session.' }
-[void](Ensure-MBLogsDirectory)
+# The logger initializes Logs best-effort; logging failure must not block uninstall.
 Write-MBUninstallLog 'INFO' 'Uninstall.Start requested.'
 $programFiles=Get-MBCanonicalPath $env:ProgramFiles
 $programData=Get-MBCanonicalPath $env:ProgramData

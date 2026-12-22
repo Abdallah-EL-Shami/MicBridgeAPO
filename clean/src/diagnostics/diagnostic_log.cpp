@@ -49,6 +49,12 @@ bool SelectLogPath() {
         const std::wstring root = std::wstring(program_data, length) + L"\\MicBridgeAPO";
         const std::wstring logs = root + L"\\Logs";
         if (EnsureDirectory(root) && EnsureDirectory(logs)) {
+            const DWORD attributes = GetFileAttributesW(logs.c_str());
+            if (attributes == INVALID_FILE_ATTRIBUTES ||
+                (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0 ||
+                (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
+                return false;
+            }
             g_log_path = logs + L"\\MicBridge-Backend.log";
             return true;
         }

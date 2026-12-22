@@ -10,6 +10,8 @@ function Test-UiLogPath {
     param([Parameter(Mandatory=$true)][string]$Path)
     $directory = Split-Path -Parent $Path
     if (-not (Test-Path -LiteralPath $directory -PathType Container)) { throw "MicBridge Logs directory is missing: $directory. Run the installer or updater to initialize it." }
+    $directoryItem = Get-Item -LiteralPath $directory -Force -ErrorAction Stop
+    if (($directoryItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw "MicBridge Logs directory must not be a reparse point: $directory" }
     $stream = New-Object IO.FileStream($Path,[IO.FileMode]::Append,[IO.FileAccess]::Write,[IO.FileShare]::ReadWrite)
     $stream.Dispose()
 }
