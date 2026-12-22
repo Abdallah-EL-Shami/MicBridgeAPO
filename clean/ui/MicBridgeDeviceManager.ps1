@@ -511,12 +511,28 @@ $brandIcon.Add_Paint({
     param($sender,$paintArgs)
     $g = $paintArgs.Graphics
     $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
-    $blue = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(12,92,210))
-    $g.FillEllipse($blue,0,0,36,36); $blue.Dispose()
-    $pen = New-Object Drawing.Pen([Drawing.Color]::White,2.0)
+    $logoRect = [Drawing.Rectangle]::new(0,0,36,36)
+    $logoFill = New-Object Drawing.Drawing2D.LinearGradientBrush(
+        $logoRect,
+        [Drawing.Color]::FromArgb(35,143,255),
+        [Drawing.Color]::FromArgb(5,72,181),
+        [Drawing.Drawing2D.LinearGradientMode]::ForwardDiagonal
+    )
+    $g.FillEllipse($logoFill,0,0,36,36); $logoFill.Dispose()
+    $logoRim = New-Object Drawing.Pen([Drawing.Color]::FromArgb(115,112,190,255),0.9)
+    $g.DrawEllipse($logoRim,0.5,0.5,35,35); $logoRim.Dispose()
+    $logoGlow = New-Object Drawing.Pen([Drawing.Color]::FromArgb(72,83,190,255),4.0)
+    $logoGlow.StartCap = [Drawing.Drawing2D.LineCap]::Round; $logoGlow.EndCap = [Drawing.Drawing2D.LineCap]::Round
+    $logoPts = [Drawing.Point[]]@(
+        ([Drawing.Point]::new(4,18)),([Drawing.Point]::new(9,18)),
+        ([Drawing.Point]::new(12,12)),([Drawing.Point]::new(15,24)),
+        ([Drawing.Point]::new(19,8)),([Drawing.Point]::new(22,18)),
+        ([Drawing.Point]::new(27,18)),([Drawing.Point]::new(32,18))
+    )
+    $g.DrawLines($logoGlow,$logoPts); $logoGlow.Dispose()
+    $pen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(236,250,255),2.0)
     $pen.StartCap = [Drawing.Drawing2D.LineCap]::Round; $pen.EndCap = [Drawing.Drawing2D.LineCap]::Round
-    $pts = [Drawing.Point[]]@(([Drawing.Point]::new(5,18)),([Drawing.Point]::new(10,18)),([Drawing.Point]::new(13,10)),([Drawing.Point]::new(17,26)),([Drawing.Point]::new(21,14)),([Drawing.Point]::new(24,18)),([Drawing.Point]::new(30,18)))
-    $g.DrawLines($pen,$pts); $pen.Dispose()
+    $g.DrawLines($pen,$logoPts); $pen.Dispose()
 })
 $titleBar.Controls.Add($brandIcon)
 $minButton = New-Object Windows.Forms.Label
@@ -657,13 +673,13 @@ $tabs.Add_DrawItem({
         $wavePen.StartCap = [Drawing.Drawing2D.LineCap]::Round
         $wavePen.EndCap = [Drawing.Drawing2D.LineCap]::Round
         $wavePoints = [Drawing.Point[]]@(
-            ([Drawing.Point]::new(($iconX-16),$iconY)),
-            ([Drawing.Point]::new(($iconX-10),$iconY)),
-            ([Drawing.Point]::new(($iconX-5),($iconY-10))),
-            ([Drawing.Point]::new($iconX,($iconY+10))),
-            ([Drawing.Point]::new(($iconX+5),($iconY-4))),
-            ([Drawing.Point]::new(($iconX+10),$iconY)),
-            ([Drawing.Point]::new(($iconX+16),$iconY))
+            ([Drawing.Point]::new(($iconX-17),$iconY)),
+            ([Drawing.Point]::new(($iconX-11),$iconY)),
+            ([Drawing.Point]::new(($iconX-7),($iconY-7))),
+            ([Drawing.Point]::new(($iconX-3),($iconY+10))),
+            ([Drawing.Point]::new(($iconX+2),($iconY-12))),
+            ([Drawing.Point]::new(($iconX+6),$iconY)),
+            ([Drawing.Point]::new(($iconX+17),$iconY))
         )
         $g.DrawLines($wavePen,$wavePoints)
         $wavePen.Dispose()
