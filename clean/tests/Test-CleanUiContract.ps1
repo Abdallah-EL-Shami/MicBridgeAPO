@@ -121,7 +121,10 @@ $required = @(
     '$script:layoutStatusPage = {',
     '$controlCard = New-Object Windows.Forms.Panel',
     '$lblWarn = New-CardLabel $telemetryPanel 18 310 638 24 ''muted''',
-    '$formatCard = New-Card 18 246 638 58',
+    '$endpointCard.Size = New-Object Drawing.Size(638,100)',
+    '$ioCard = New-Card 1 116 310 122',
+    '$latCard = New-Card 1 246 310 99',
+    '$telemetryPanel.Height = 345',
     '$cpuCard = New-Card 346 152 310 82',
     '$latCard = New-Card 18 152 310 82',
     '$qualityCard = New-Card 346 58 310 82',
@@ -130,10 +133,11 @@ $required = @(
 
 
     '$controlCard.Location = [Drawing.Point]::new(18,680)',
+    '$endpointCard.Size = New-Object Drawing.Size(638,100)',
     '$controlCard.Size = New-Object Drawing.Size(638,158)',
     '$controlCard.Anchor = ''Bottom,Left,Right''',
     '$telemetryPanel.Location = [Drawing.Point]::new(18,329)',
-    '$telemetryPanel.Size = New-Object Drawing.Size(638,334)',
+    '$telemetryPanel.Size = New-Object Drawing.Size(638,345)',
     '$telemetryPanel.AutoScroll = $false',
     '$footerCard.Visible = $false',
     '$list.AutoScroll = $true',
@@ -146,7 +150,8 @@ $required = @(
     
     
     '$contentWidth = [Math]::Max(1,$pageWidth - 36)',
-    '$ioCard.Width = [Math]::Max(1,[int](($contentWidth - 62) / 2))',
+    '$ioCard.Width = [Math]::Max(1,[int](($contentWidth - 17) / 2))',
+    '$qualityCard.Left = 1 + $ioCard.Width + 15',
     '$stateCard.Width = $contentWidth',
     '$footerCard.Width = $contentWidth',
     '$verificationCard.Width = $contentWidth',
@@ -174,6 +179,9 @@ $controlCardCreationIndex = $source.IndexOf('$controlCard = New-Object Windows.F
 $layoutInvocationIndex = $source.IndexOf('if ($null -ne $script:layoutStatusPage) { & $script:layoutStatusPage }',[StringComparison]::Ordinal)
 if ($controlCardCreationIndex -lt 0 -or $controlCardCreationIndex -gt $layoutDefinitionIndex -or $controlCardCreationIndex -gt $layoutInvocationIndex) {
     throw 'Global bypass control card must exist before the status layout closure is created or invoked.'
+}
+if ($source.Contains('$formatCard = New-Card') -or $source.Contains("$lblFmtTitle.Text = 'تنسيق الصوت'")) {
+    throw 'The target status page must not display the extra audio-format card.'
 }
 if ($source.Contains('$header = New-Card')) {
     throw 'The redundant status heading card must remain removed from the target status layout.'

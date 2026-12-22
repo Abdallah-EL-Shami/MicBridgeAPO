@@ -2421,29 +2421,29 @@ $telemetryPanel.BackColor = [Drawing.Color]::FromArgb(8,14,27)
 $telemetryPanel.AutoScroll = $false
 $statusTab.Controls.Add($telemetryPanel)
 
-$ioCard = New-Card 18 58 310 82
-$ioIcon = Add-StatusIcon $ioCard 14 27 26 'upload' ([Drawing.Color]::FromArgb(78,190,255))
+$ioCard = New-Card 1 116 310 122
+$ioIcon = Add-StatusIcon $ioCard 18 38 38 'upload' ([Drawing.Color]::FromArgb(78,190,255))
 $lblIoTitle = New-CardLabel $ioCard 48 7 250 22 'heading'
 $lblIoTitle.Text = 'الإرسال: الميكروفون (TX)'
 $lblIo = New-CardLabel $ioCard 48 34 250 30 'value'
 $lblIo.Text = 'بانتظار بيانات الإرسال'
 
-$qualityCard = New-Card 346 58 310 82
-$qualityIcon = Add-StatusIcon $qualityCard 14 27 26 'download' ([Drawing.Color]::FromArgb(78,190,255))
+$qualityCard = New-Card 1 116 310 122
+$qualityIcon = Add-StatusIcon $qualityCard 18 38 38 'download' ([Drawing.Color]::FromArgb(78,190,255))
 $lblQualityTitle = New-CardLabel $qualityCard 48 7 250 22 'heading'
 $lblQualityTitle.Text = 'الاستقبال: ReaStream (RX)'
 $lblQuality = New-CardLabel $qualityCard 48 34 250 30 'value'
 $lblQuality.Text = 'بانتظار بيانات الاستقبال'
 
-$latCard = New-Card 18 152 310 82
-$latIcon = Add-StatusIcon $latCard 14 27 26 'headset' ([Drawing.Color]::FromArgb(100,180,245))
+$latCard = New-Card 1 246 310 99
+$latIcon = Add-StatusIcon $latCard 18 30 38 'wave' ([Drawing.Color]::FromArgb(100,180,245))
 $lblLatTitle = New-CardLabel $latCard 48 7 250 22 'heading'
 $lblLatTitle.Text = 'جاهزية APO وتدفق الصوت'
 $lblLat = New-CardLabel $latCard 48 34 250 30 'value'
 $lblLat.Text = 'بانتظار حالة المحرك'
 
-$cpuCard = New-Card 346 152 310 82
-$cpuIcon = Add-StatusIcon $cpuCard 14 27 26 'signal' ([Drawing.Color]::FromArgb(105,190,255))
+$cpuCard = New-Card 1 246 310 99
+$cpuIcon = Add-StatusIcon $cpuCard 18 30 38 'signal' ([Drawing.Color]::FromArgb(105,190,255))
 $lblCpuTitle = New-CardLabel $cpuCard 48 7 250 22 'heading'
 $lblCpuTitle.Text = 'جودة الاتصال:'
 $lblCpu = New-CardLabel $cpuCard 48 34 250 30 'value'
@@ -2453,12 +2453,9 @@ $script:cpuToolTip.AutoPopDelay = 12000
 $script:cpuToolTip.InitialDelay = 500
 $script:cpuToolTip.ReshowDelay = 150
 
-$formatCard = New-Card 18 246 638 58
-$formatIcon = Add-StatusIcon $formatCard 16 17 26 'wave' ([Drawing.Color]::FromArgb(78,190,255))
-$lblFmtTitle = New-CardLabel $formatCard 52 4 550 18 'muted'
-$lblFmtTitle.Text = 'تنسيق الصوت'
-$lblFmt = New-CardLabel $formatCard 52 22 550 27 'value'
-$lblFmt.Text = '—'
+$lblFmt = New-Object Windows.Forms.Label
+$lblFmt.Visible = $false
+$statusTab.Controls.Add($lblFmt)
 
 $lblWarn = New-CardLabel $telemetryPanel 18 310 638 24 'muted'
 $lblWarn.ForeColor = [Drawing.Color]::FromArgb(255,184,112)
@@ -2467,33 +2464,33 @@ $lblWarn.BackColor = [Drawing.Color]::Transparent
 
 $endpointCard = New-Object Windows.Forms.Panel
 $endpointCard.Location = [Drawing.Point]::new(18,0)
-$endpointCard.Size = New-Object Drawing.Size(638,46)
+$endpointCard.Size = New-Object Drawing.Size(638,100)
 $endpointCard.BackColor = [Drawing.Color]::FromArgb(22,32,51)
 Set-RoundedCorners $endpointCard 12
 $telemetryPanel.Controls.Add($endpointCard)
-$endpointIcon = Add-StatusIcon $endpointCard 12 10 26 'headset' ([Drawing.Color]::FromArgb(125,190,255))
+$endpointIcon = Add-StatusIcon $endpointCard 36 27 44 'headset' ([Drawing.Color]::FromArgb(125,190,255))
 $endpointTitle = New-Object Windows.Forms.Label
-$endpointTitle.Location = [Drawing.Point]::new(48,1)
-$endpointTitle.Size = New-Object Drawing.Size(520,18)
-$endpointTitle.Font = $script:mutedFont
+$endpointTitle.Location = [Drawing.Point]::new(96,13)
+$endpointTitle.Size = New-Object Drawing.Size(500,27)
+$endpointTitle.Font = $script:headingFont
 $endpointTitle.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
 $endpointTitle.TextAlign = 'MiddleRight'
 $endpointTitle.Text = 'الجهاز المرتبط فعلياً بـ APO'
 $endpointCard.Controls.Add($endpointTitle)
 $lblEndpoint = New-Object Windows.Forms.Label
-$lblEndpoint.Location = [Drawing.Point]::new(48,19)
-$lblEndpoint.Size = New-Object Drawing.Size(520,24)
+$lblEndpoint.Location = [Drawing.Point]::new(96,43)
+$lblEndpoint.Size = New-Object Drawing.Size(500,38)
 $lblEndpoint.Font = $script:valueFont
 $lblEndpoint.ForeColor = [Drawing.Color]::FromArgb(220,232,250)
 $lblEndpoint.TextAlign = 'MiddleRight'
 $lblEndpoint.AutoEllipsis = $true
 $lblEndpoint.Text = 'بانتظار بيانات الجهاز من المحرك'
 $endpointCard.Controls.Add($lblEndpoint)
-$endpointAppliedMark = Add-StatusIcon $endpointCard 594 11 24 'check' ([Drawing.Color]::FromArgb(75,220,160))
+$endpointAppliedMark = Add-StatusIcon $endpointCard 590 36 30 'check' ([Drawing.Color]::FromArgb(75,220,160))
 $endpointAppliedMark.Visible = $false
 
 # Reparent endpoint and metric cards into the dedicated scroll viewport.
-foreach ($card in @($ioCard,$qualityCard,$latCard,$cpuCard,$formatCard)) {
+foreach ($card in @($ioCard,$qualityCard,$latCard,$cpuCard)) {
     [void]$statusTab.Controls.Remove($card)
     $telemetryPanel.Controls.Add($card)
 }
@@ -2515,20 +2512,20 @@ $script:layoutStatusPage = {
     if ($pageHeight -lt 1 -or $pageWidth -lt 37) { return }
     $contentWidth = [Math]::Max(1,$pageWidth - 36)
     $telemetryPanel.Width = $contentWidth
-    $telemetryPanel.Height = 334
+    $telemetryPanel.Height = 345
     $controlCard.Top = [Math]::Max(675,($pageHeight - 170))
     $controlCard.Width = $contentWidth
     $stateCard.Width = $contentWidth
     $footerCard.Width = $contentWidth
     $endpointCard.Width = $contentWidth
-    $ioCard.Width = [Math]::Max(1,[int](($contentWidth - 62) / 2))
+    $ioCard.Width = [Math]::Max(1,[int](($contentWidth - 17) / 2))
     $qualityCard.Width = $ioCard.Width
-    $qualityCard.Left = 18 + $ioCard.Width + 26
+    $qualityCard.Left = 1 + $ioCard.Width + 15
+    $latCard.Left = 1
     $latCard.Width = $ioCard.Width
     $cpuCard.Width = $ioCard.Width
     $cpuCard.Left = $qualityCard.Left
-    $formatCard.Width = $contentWidth
-    $lblWarn.Width = $contentWidth
+        $lblWarn.Width = $contentWidth
 }.GetNewClosure()
 $statusTab.Add_Resize({ if ($null -ne $script:layoutStatusPage) { & $script:layoutStatusPage } })
 
