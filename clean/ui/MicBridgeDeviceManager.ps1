@@ -419,8 +419,8 @@ $form = New-Object Windows.Forms.Form
 $form.Text = ('MicBridge · ' + $appVersion)
 $workingArea = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
 $initialHeight = [Math]::Min(970,[Math]::Max(600,$workingArea.Height - 40))
-$form.Size = New-Object Drawing.Size(690, $initialHeight)
-$form.MinimumSize = New-Object Drawing.Size(690, 600)
+$form.Size = New-Object Drawing.Size(728, $initialHeight)
+$form.MinimumSize = New-Object Drawing.Size(728, 600)
 $form.StartPosition = 'CenterScreen'
 $form.BackColor = [Drawing.Color]::FromArgb(8,14,27)
 $form.Font = $script:normalFont
@@ -492,7 +492,7 @@ $form.Add_Resize({
 })
 $titleBar = New-Object Windows.Forms.Panel
 $titleBar.Location = [Drawing.Point]::new(0,0)
-$titleBar.Size = New-Object Drawing.Size(690,48)
+$titleBar.Size = New-Object Drawing.Size(728,48)
 $titleBar.BackColor = [Drawing.Color]::FromArgb(10,18,34)
 $form.Controls.Add($titleBar)
 $titleText = New-Object Windows.Forms.Label
@@ -521,7 +521,7 @@ $brandIcon.Add_Paint({
 $titleBar.Controls.Add($brandIcon)
 $minButton = New-Object Windows.Forms.Label
 $minButton.Text = '—'; $minButton.Size = New-Object Drawing.Size(42,32)
-$minButton.Location = [Drawing.Point]::new(590,8)
+$minButton.Location = [Drawing.Point]::new(628,8)
 $minButton.BackColor = [Drawing.Color]::FromArgb(10,18,34)
 $minButton.ForeColor = [Drawing.Color]::FromArgb(170,190,220)
 $minButton.Font = New-Object Drawing.Font('Segoe UI',15)
@@ -532,7 +532,7 @@ $minButton.Add_Click({ $form.WindowState = 'Minimized' })
 $titleBar.Controls.Add($minButton)
 $closeButton = New-Object Windows.Forms.Label
 $closeButton.Text = '×'; $closeButton.Size = New-Object Drawing.Size(42,32)
-$closeButton.Location = [Drawing.Point]::new(636,8)
+$closeButton.Location = [Drawing.Point]::new(674,8)
 $closeButton.BackColor = [Drawing.Color]::FromArgb(10,18,34)
 $closeButton.ForeColor = [Drawing.Color]::FromArgb(190,205,230)
 $closeButton.Font = New-Object Drawing.Font('Segoe UI',18)
@@ -550,7 +550,7 @@ $brandIcon.Add_MouseDown({ if ($_.Button -eq [Windows.Forms.MouseButtons]::Left)
 # controls live inside their respective pages so both views share one window.
 $tabs = New-Object Windows.Forms.TabControl
 $tabs.Location = [Drawing.Point]::new(8,62)
-$tabs.Size = New-Object Drawing.Size(674,($form.ClientSize.Height - 70))
+$tabs.Size = New-Object Drawing.Size(712,($form.ClientSize.Height - 70))
 $tabs.Anchor = 'Top,Bottom,Left,Right'
 $tabs.Font = New-Object Drawing.Font('Segoe UI Semibold',11)
 $tabs.RightToLeft = 'No'
@@ -2518,6 +2518,8 @@ $script:layoutStatusPage = {
     $telemetryPanel.Width = $contentWidth
     $telemetryPanel.Height = [Math]::Max(1,$pageHeight - 375)
     $controlCard.Width = $contentWidth
+    $stateCard.Width = $contentWidth
+    $footerCard.Width = $contentWidth
     $endpointCard.Width = $contentWidth
     $ioCard.Width = [Math]::Max(1,[int](($contentWidth - 26) / 2))
     $qualityCard.Width = $ioCard.Width

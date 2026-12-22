@@ -27,7 +27,12 @@ finally {
 
 $required = @(
     '$form.FormBorderStyle = ''None''',
-    '$form.MinimumSize = New-Object Drawing.Size(690, 600)',
+        '$form.Size = New-Object Drawing.Size(728, $initialHeight)',
+    '$form.MinimumSize = New-Object Drawing.Size(728, 600)',
+    '$titleBar.Size = New-Object Drawing.Size(728,48)',
+    '$minButton.Location = [Drawing.Point]::new(628,8)',
+    '$closeButton.Location = [Drawing.Point]::new(674,8)',
+    '$tabs.Size = New-Object Drawing.Size(712,($form.ClientSize.Height - 70))',
     '$tabs = New-Object Windows.Forms.TabControl',
     '$tabs.Add_DrawItem',
     'MicBridge.NativeTheme',
@@ -125,6 +130,8 @@ $required = @(
     
     
     '$contentWidth = [Math]::Max(1,$pageWidth - 36)',
+    '$stateCard.Width = $contentWidth',
+    '$footerCard.Width = $contentWidth',
     '$verificationCard.Width = $contentWidth',
     '$apply.Width = $contentWidth',
     '$verificationCardTitle.Width = [Math]::Max(1,$contentWidth - 102)',
