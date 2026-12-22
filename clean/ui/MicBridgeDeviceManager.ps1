@@ -1,4 +1,4 @@
-# MicBridge Capture Device Manager - read-only discovery prototype
+﻿# MicBridge Capture Device Manager - read-only discovery prototype
 # Windows PowerShell 5.1; discovery and selection do not modify the system.
 $ErrorActionPreference = 'Stop'
 
@@ -2585,6 +2585,31 @@ function Refresh-Ui {
     if ($controlEnabled) { $btn.Text = 'إيقاف المعالجة وتمرير الصوت الأصلي' } else { $btn.Text = 'تشغيل المعالجة' }
     $btn.Invalidate()
     $selectedEndpointId = if ($script:selectedIds.Count -eq 1) { [string]@($script:selectedIds)[0] } else { '' }
+    if ([string]::IsNullOrWhiteSpace($selectedEndpointId)) {
+        # No selection is a neutral UI state, not a stale-runtime warning.
+        # Do not read a previous endpoint's status file when no endpoint is selected.
+        $connectedBadge.Visible = $false
+        $script:waveActive = $false
+        $script:runtimeApoFresh = $false
+        $script:runtimeApoEndpointId = ''
+        $script:runtimeApoLocked = $false
+        $script:runtimeApoProcessObserved = $false
+        $script:runtimeApoNotDisabled = $false
+        $stateIcon.Tag = 'BYPASS'
+        $stateIcon.Invalidate()
+        $lblState.Text = 'الحالة: لم يتم اختيار ميكروفون'
+        $lblState.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
+        $lblStateDetail.Text = 'اختر ميكروفوناً من تبويب اختيار الأجهزة لعرض حالة APO وتدفق الصوت'
+        Update-EndpointCard '' $false
+        $lblLastUpdate.Text = 'آخر تحديث: لا يوجد جهاز محدد'
+        $lblWarn.Text = ''
+        $lblIo.Text = 'لا توجد بيانات TX'
+        $lblQuality.Text = 'لا توجد بيانات RX'
+        $lblLat.Text = 'بانتظار اختيار ميكروفون'
+        $lblCpu.Text = 'لا توجد جلسة نشطة'
+        $lblFmt.Text = '—'
+        return
+    }
     $h = if (-not [string]::IsNullOrWhiteSpace($selectedEndpointId)) {
         Read-Status -EndpointId $selectedEndpointId
     } else {
