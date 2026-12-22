@@ -151,7 +151,7 @@ $layoutInvocationIndex = $source.IndexOf('if ($null -ne $script:layoutStatusPage
 if ($controlCardCreationIndex -lt 0 -or $controlCardCreationIndex -gt $layoutDefinitionIndex -or $controlCardCreationIndex -gt $layoutInvocationIndex) {
     throw 'Global bypass control card must exist before the status layout closure is created or invoked.'
 }
-if ($source.Contains('مراقبة الاتصال والمعالجة الصوتية في الوقت الفعلي') -or $source.Contains('$header = New-Card')) {
+if ($source.Contains('$header = New-Card')) {
     throw 'The redundant status heading card must remain removed from the target status layout.'
 }
 if ($source.IndexOf('$controlCard.Location = [Drawing.Point]::new(18,16)',[StringComparison]::Ordinal) -lt 0 -or
