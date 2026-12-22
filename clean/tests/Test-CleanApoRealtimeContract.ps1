@@ -50,9 +50,21 @@ if (-not $startBridgeMatch.Success -or
 foreach ($required in @('m_processCalls', 'm_sendRing.push', 'm_blender.Process')) {
     if (-not $body.Contains($required)) { throw "Expected APOProcess operation is missing: $required" }
 }
-$sendLoopMatch = [regex]::Match($source, '(?s)void\s+SendLoop\s*\(\)\s*\{(.*?)\n\s*\}\s*\n\s*//.*?\n\s*void\s+RecvLoop')
-if (-not $sendLoopMatch.Success) { throw 'SendLoop body was not found for bypass contract validation.' }
-$sendLoop = $sendLoopMatch.Groups[1].Value
+$sendLoopSignature = [regex]::Match($source, 'void\s+SendLoop\s*\(\)')
+if (-not $sendLoopSignature.Success) { throw 'SendLoop signature was not found for bypass contract validation.' }
+$sendLoopOpen = $source.IndexOf('{', $sendLoopSignature.Index)
+if ($sendLoopOpen -lt 0) { throw 'SendLoop opening brace was not found.' }
+$sendLoopDepth = 0
+$sendLoopClose = -1
+for ($i = $sendLoopOpen; $i -lt $source.Length; $i++) {
+    if ($source[$i] -eq '{') { $sendLoopDepth++ }
+    elseif ($source[$i] -eq '}') {
+        $sendLoopDepth--
+        if ($sendLoopDepth -eq 0) { $sendLoopClose = $i; break }
+    }
+}
+if ($sendLoopClose -lt 0) { throw 'SendLoop closing brace was not found.' }
+$sendLoop = $source.Substring($sendLoopOpen, $sendLoopClose - $sendLoopOpen + 1)
 $dropPending = $sendLoop.IndexOf('if (!m_userEnabled.load(std::memory_order_acquire))', [StringComparison]::Ordinal)
 $pendingSkip = $sendLoop.IndexOf('m_sendRing.skip(pending)', [StringComparison]::Ordinal)
 $popChunk = $sendLoop.IndexOf('m_sendRing.pop(samples, n)', [StringComparison]::Ordinal)
