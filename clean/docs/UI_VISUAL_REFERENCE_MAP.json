@@ -1,0 +1,285 @@
+{
+  "schema": "micbridgeapo.visual-reference-map.v1",
+  "source": {
+    "path": "clean/MicBridge APO NEW UI.png",
+    "blob_sha": "6c5c955e65a0c0200b9f3a00eadd6af5b30b4250",
+    "width_px": 1536,
+    "height_px": 1024,
+    "format": "PNG",
+    "note": "This is the actual reference image asset already stored in the repository; do not replace it with a textual description or a newly selected icon pack."
+  },
+  "coordinates": {
+    "origin": "top-left",
+    "bbox": "[x1,y1,x2,y2), pixel coordinates in the source image",
+    "normalized": "divide x by 1536 and y by 1024"
+  },
+  "panels": {
+    "left_status_window": [
+      30,
+      22,
+      758,
+      994
+    ],
+    "right_device_window": [
+      781,
+      22,
+      1513,
+      994
+    ],
+    "left_titlebar": [
+      30,
+      22,
+      758,
+      88
+    ],
+    "left_tabs": [
+      119,
+      92,
+      680,
+      159
+    ],
+    "status_processing_card": [
+      57,
+      178,
+      732,
+      393
+    ],
+    "status_applied_device_card": [
+      58,
+      409,
+      732,
+      510
+    ],
+    "status_metric_tx": [
+      58,
+      525,
+      388,
+      647
+    ],
+    "status_metric_rx": [
+      403,
+      525,
+      731,
+      647
+    ],
+    "status_metric_apo": [
+      58,
+      655,
+      388,
+      754
+    ],
+    "status_metric_quality": [
+      403,
+      655,
+      731,
+      754
+    ],
+    "status_bypass_card": [
+      57,
+      771,
+      732,
+      931
+    ],
+    "right_titlebar": [
+      781,
+      22,
+      1513,
+      88
+    ],
+    "right_tabs": [
+      857,
+      92,
+      1437,
+      159
+    ],
+    "device_intro_card": [
+      804,
+      174,
+      1489,
+      351
+    ],
+    "device_list_header": [
+      804,
+      360,
+      1489,
+      435
+    ],
+    "device_row_selected": [
+      804,
+      439,
+      1489,
+      534
+    ],
+    "device_row_microphone_array": [
+      804,
+      539,
+      1489,
+      630
+    ],
+    "device_row_headset": [
+      804,
+      634,
+      1489,
+      725
+    ],
+    "device_verification_card": [
+      804,
+      744,
+      1489,
+      847
+    ],
+    "device_apply_button": [
+      853,
+      861,
+      1440,
+      926
+    ],
+    "device_refresh": [
+      810,
+      941,
+      996,
+      984
+    ]
+  },
+  "icon_crops": {
+    "app_logo_left": [
+      52,
+      32,
+      101,
+      80
+    ],
+    "app_logo_right": [
+      800,
+      32,
+      850,
+      80
+    ],
+    "tab_status_ecg": [
+      180,
+      103,
+      229,
+      151
+    ],
+    "tab_devices_gear": [
+      462,
+      103,
+      508,
+      151
+    ],
+    "status_microphone_with_rings": [
+      96,
+      187,
+      277,
+      354
+    ],
+    "status_headphones": [
+      96,
+      424,
+      174,
+      499
+    ],
+    "tx_upload_arrow": [
+      82,
+      536,
+      148,
+      614
+    ],
+    "rx_download_arrow": [
+      426,
+      536,
+      493,
+      614
+    ],
+    "apo_waveform": [
+      82,
+      669,
+      148,
+      739
+    ],
+    "signal_quality_bars": [
+      425,
+      669,
+      493,
+      739
+    ],
+    "apo_success_check": [
+      645,
+      520,
+      717,
+      592
+    ],
+    "bypass_pause": [
+      568,
+      839,
+      615,
+      890
+    ],
+    "bypass_info": [
+      570,
+      884,
+      613,
+      927
+    ],
+    "device_intro_headphones_with_glow": [
+      828,
+      177,
+      1015,
+      350
+    ],
+    "device_row_microphone": [
+      837,
+      449,
+      911,
+      527
+    ],
+    "device_row_headphones": [
+      837,
+      548,
+      911,
+      624
+    ],
+    "selected_check_badge": [
+      1335,
+      448,
+      1480,
+      520
+    ],
+    "device_verification_check": [
+      1003,
+      751,
+      1094,
+      850
+    ],
+    "apply_checkmark": [
+      1264,
+      863,
+      1302,
+      904
+    ],
+    "refresh": [
+      804,
+      935,
+      851,
+      985
+    ],
+    "window_minimize": [
+      635,
+      37,
+      672,
+      73
+    ],
+    "window_close": [
+      697,
+      35,
+      731,
+      75
+    ]
+  },
+  "explicit_user_overrides": {
+    "device_selection_control": "Keep the existing square checkboxes; do not copy the circular radio indicators from the screenshot.",
+    "status_tab_text": "الحالة",
+    "title_bar": "Show MicBridge APO followed by the current version number on the same title line."
+  },
+  "matching_rule": "For icon matching, crop the exact rectangle from source.path using icon_crops coordinates and compare the rendered implementation against those pixels. Semantic labels are identifiers only; they are not instructions to substitute a generic icon. Preserve the screenshot's silhouette, stroke geometry, proportions, inner gaps, color, glow and surrounding negative space.",
+  "responsive_rule": "The screenshot is a visual reference, not a fixed runtime size. Compare normalized geometry and proportions. Do not copy screenshot pixel coordinates as runtime positions."
+}
