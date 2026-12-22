@@ -27,6 +27,7 @@ finally {
 
 $required = @(
     '$form.FormBorderStyle = ''None''',
+    '$form.MinimumSize = New-Object Drawing.Size(690, 720)',
     '$tabs = New-Object Windows.Forms.TabControl',
     '$tabs.Add_DrawItem',
     'MicBridge.NativeTheme',
