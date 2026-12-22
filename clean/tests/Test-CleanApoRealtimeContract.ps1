@@ -118,7 +118,7 @@ if ($recvLoopBody -notmatch 'nextControlPoll' -or
     $recvLoopBody -notmatch 'm_resetProcessRequested\.store\(true') {
     throw 'Every APO instance must poll the shared bypass switch and refresh its processing state without detach/restart.'
 }
-if ($source -notmatch 'const char\* state\s*=.*?!userEnabled\s*\?\s*"BYPASS"') {
+if ($source -notmatch '(?s)const char\* state\s*=.*?!userEnabled\s*\?\s*"BYPASS"') {
     throw 'Runtime status must publish BYPASS when the global switch is disabled.'
 }
 
