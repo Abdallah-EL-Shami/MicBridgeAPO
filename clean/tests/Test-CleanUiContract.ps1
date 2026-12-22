@@ -181,6 +181,8 @@ $required = @(
     '$path.AddArc(17,19,3,3,0,90)',
     "'check' {",
     "'info' {",
+    '$g.FillEllipse($infoDot,12.0,7.0,2.0,2.0)',
+    '# The reference uses a solid dot above a rounded lowercase-i stem.',
     'LinearGradientBrush',
     'FromArgb(255,150,255,211)',
     '$g.FillPath($fill,$path)'

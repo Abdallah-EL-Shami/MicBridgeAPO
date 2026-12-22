@@ -2320,8 +2320,8 @@ function Add-StatusIcon($parent,[int]$x,[int]$y,[int]$size,[string]$kind,[Drawin
                 }
                 'info' {
                     $path.AddEllipse(3,3,20,20)
+                    # The reference uses a solid dot above a rounded lowercase-i stem.
                     $detailPath.AddLine(13,11,13,18)
-                    $detailPath.StartFigure(); $detailPath.AddEllipse(12,7,2,2)
                 }
                 'headset' {
                     $path.AddArc(4,2,18,19,180,180)
@@ -2376,7 +2376,13 @@ function Add-StatusIcon($parent,[int]$x,[int]$y,[int]$size,[string]$kind,[Drawin
                 $detailPen = New-Object Drawing.Pen($detailColor,2.5)
                 $detailPen.StartCap = [Drawing.Drawing2D.LineCap]::Round
                 $detailPen.EndCap = [Drawing.Drawing2D.LineCap]::Round
-                try { $g.DrawPath($detailPen,$detailPath) } finally { $detailPen.Dispose() }
+                try {
+                    $g.DrawPath($detailPen,$detailPath)
+                    if ($meta.Kind -eq 'info') {
+                        $infoDot = New-Object Drawing.SolidBrush($detailColor)
+                        try { $g.FillEllipse($infoDot,12.0,7.0,2.0,2.0) } finally { $infoDot.Dispose() }
+                    }
+                } finally { $detailPen.Dispose() }
             } else {
                 $g.DrawPath($glow,$path)
                 $g.DrawPath($pen,$path)
