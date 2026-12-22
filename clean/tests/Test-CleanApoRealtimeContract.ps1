@@ -50,4 +50,16 @@ if (-not $startBridgeMatch.Success -or
 foreach ($required in @('m_processCalls', 'm_sendRing.push', 'm_blender.Process')) {
     if (-not $body.Contains($required)) { throw "Expected APOProcess operation is missing: $required" }
 }
+$sendLoopMatch = [regex]::Match($source, '(?s)void\\s+SendLoop\\s*\\(\\)\\s*\\{(.*?)\\n\\s*\\}\\s*\\n\\s*//.*?\\n\\s*void\\s+RecvLoop')
+if (-not $sendLoopMatch.Success) { throw 'SendLoop body was not found for bypass contract validation.' }
+$sendLoop = $sendLoopMatch.Groups[1].Value
+$dropPending = $sendLoop.IndexOf('if (!m_userEnabled.load(std::memory_order_acquire))')
+$pendingSkip = $sendLoop.IndexOf('m_sendRing.skip(pending)')
+$popChunk = $sendLoop.IndexOf('m_sendRing.pop(samples, n)')
+$raceCheck = $sendLoop.IndexOf('if (!m_userEnabled.load(std::memory_order_acquire)) continue;')
+$sendPacket = $sendLoop.IndexOf('sendto(s,')
+if ($dropPending -lt 0 -or $pendingSkip -le $dropPending -or
+    $popChunk -le $pendingSkip -or $raceCheck -le $popChunk -or $sendPacket -le $raceCheck) {
+    throw 'Global bypass must discard queued send frames and re-check the flag after pop before sendto.'
+}
 Write-Host 'APOProcess real-time static contract: PASS (no known blocking, logging, event, or allocation calls).'
