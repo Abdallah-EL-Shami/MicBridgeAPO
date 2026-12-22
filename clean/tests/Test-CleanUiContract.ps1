@@ -162,7 +162,20 @@ $required = @(
     
     
     
-    '[IO.FileAttributes]::ReparsePoint'
+    '[IO.FileAttributes]::ReparsePoint',
+    'function Add-StatusIcon(',
+    '$g.TranslateTransform($offsetX,$offsetY)',
+    '$g.ScaleTransform($scale,$scale)',
+    'New-Object Drawing.Drawing2D.GraphicsPath',
+    'FromArgb(38,$c)',
+    "'wave' {",
+    '$path.AddLine(15,5,15,21)',
+    "'signal' {",
+    '$path.AddLine(22,4,22,21)',
+    "'headset' {",
+    "'check' {",
+    "'info' {",
+    '$g.FillPath($fill,$path)'
 )
 if ($source -notmatch '\u0627\u0644\u062d\u0627\u0644\u0629\u003a\u0020\u0627\u0644\u0645\u0639\u0627\u0644\u062c\u0629\u0020\u0642\u064a\u062f\u0020\u0627\u0644\u0627\u0633\u062a\u0642\u0631\u0627\u0631') { throw 'RECOVERING status label is missing from the UI.' }
 

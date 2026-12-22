@@ -2244,63 +2244,140 @@ function Add-StatusIcon($parent,[int]$x,[int]$y,[int]$size,[string]$kind,[Drawin
         $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
         $meta = $sender.Tag
         $c = $meta.Accent
-        $p = New-Object Drawing.Pen($c,2.0)
-        $p.StartCap = [Drawing.Drawing2D.LineCap]::Round
-        $p.EndCap = [Drawing.Drawing2D.LineCap]::Round
-        $b = New-Object Drawing.SolidBrush($c)
-        switch ($meta.Kind) {
-            'transfer' {
-                $g.DrawLine($p,8,17,8,5); $g.DrawLine($p,4,9,8,5); $g.DrawLine($p,12,9,8,5)
-                $g.DrawLine($p,18,5,18,17); $g.DrawLine($p,14,13,18,17); $g.DrawLine($p,22,13,18,17)
+        $scale = [Math]::Min($sender.Width,$sender.Height) / 26.0
+        $offsetX = ($sender.Width - (26.0 * $scale)) / 2.0
+        $offsetY = ($sender.Height - (26.0 * $scale)) / 2.0
+        $g.TranslateTransform($offsetX,$offsetY)
+        $g.ScaleTransform($scale,$scale)
+        $path = New-Object Drawing.Drawing2D.GraphicsPath
+        $detailPath = New-Object Drawing.Drawing2D.GraphicsPath
+        $pen = New-Object Drawing.Pen($c,2.4)
+        $glow = New-Object Drawing.Pen([Drawing.Color]::FromArgb(38,$c),6.0)
+        $pen.StartCap = [Drawing.Drawing2D.LineCap]::Round
+        $pen.EndCap = [Drawing.Drawing2D.LineCap]::Round
+        $glow.StartCap = [Drawing.Drawing2D.LineCap]::Round
+        $glow.EndCap = [Drawing.Drawing2D.LineCap]::Round
+        $fill = New-Object Drawing.SolidBrush($c)
+        try {
+            switch ($meta.Kind) {
+                'transfer' {
+                    $path.AddLines([Drawing.Point[]]@(
+                        [Drawing.Point]::new(7,19),[Drawing.Point]::new(7,6),
+                        [Drawing.Point]::new(3,10),[Drawing.Point]::new(7,6),
+                        [Drawing.Point]::new(11,10)
+                    ))
+                    $path.StartFigure()
+                    $path.AddLines([Drawing.Point[]]@(
+                        [Drawing.Point]::new(19,6),[Drawing.Point]::new(19,20),
+                        [Drawing.Point]::new(15,16),[Drawing.Point]::new(19,20),
+                        [Drawing.Point]::new(23,16)
+                    ))
+                }
+                'upload' {
+                    $path.AddLine(13,22,13,4)
+                    $path.StartFigure()
+                    $path.AddLines([Drawing.Point[]]@(
+                        [Drawing.Point]::new(6,11),[Drawing.Point]::new(13,4),
+                        [Drawing.Point]::new(20,11)
+                    ))
+                }
+                'download' {
+                    $path.AddLine(13,4,13,22)
+                    $path.StartFigure()
+                    $path.AddLines([Drawing.Point[]]@(
+                        [Drawing.Point]::new(6,15),[Drawing.Point]::new(13,22),
+                        [Drawing.Point]::new(20,15)
+                    ))
+                }
+                'signal' {
+                    $path.AddLine(4,18,4,21)
+                    $path.StartFigure(); $path.AddLine(10,13,10,21)
+                    $path.StartFigure(); $path.AddLine(16,9,16,21)
+                    $path.StartFigure(); $path.AddLine(22,4,22,21)
+                }
+                'clock' {
+                    $path.AddEllipse(3,3,20,20)
+                    $detailPath.AddLine(13,7,13,13)
+                    $detailPath.StartFigure(); $detailPath.AddLine(13,13,18,16)
+                }
+                'cpu' {
+                    $path.AddRectangle([Drawing.Rectangle]::new(6,6,14,14))
+                    $path.StartFigure(); $path.AddLine(10,2,10,6)
+                    $path.StartFigure(); $path.AddLine(16,2,16,6)
+                    $path.StartFigure(); $path.AddLine(10,20,10,24)
+                    $path.StartFigure(); $path.AddLine(16,20,16,24)
+                    $path.StartFigure(); $path.AddLine(2,10,6,10)
+                    $path.StartFigure(); $path.AddLine(2,16,6,16)
+                    $path.StartFigure(); $path.AddLine(20,10,24,10)
+                    $path.StartFigure(); $path.AddLine(20,16,24,16)
+                }
+                'wave' {
+                    $path.AddLine(5,15,5,21)
+                    $path.StartFigure(); $path.AddLine(10,10,10,21)
+                    $path.StartFigure(); $path.AddLine(15,5,15,21)
+                    $path.StartFigure(); $path.AddLine(20,10,20,21)
+                    $path.StartFigure(); $path.AddLine(25,14,25,21)
+                }
+                'info' {
+                    $path.AddEllipse(3,3,20,20)
+                    $detailPath.AddLine(13,11,13,18)
+                    $detailPath.StartFigure(); $detailPath.AddEllipse(12,7,2,2)
+                }
+                'headset' {
+                    $path.AddArc(4,2,18,19,180,180)
+                    $path.StartFigure(); $path.AddLine(4,11,4,18)
+                    $path.StartFigure(); $path.AddLine(22,11,22,18)
+                    $path.StartFigure(); $path.AddLines([Drawing.Point[]]@(
+                        [Drawing.Point]::new(4,18),[Drawing.Point]::new(4,21),
+                        [Drawing.Point]::new(8,21),[Drawing.Point]::new(8,14),
+                        [Drawing.Point]::new(4,14)
+                    ))
+                    $path.StartFigure(); $path.AddLines([Drawing.Point[]]@(
+                        [Drawing.Point]::new(22,18),[Drawing.Point]::new(22,21),
+                        [Drawing.Point]::new(18,21),[Drawing.Point]::new(18,14),
+                        [Drawing.Point]::new(22,14)
+                    ))
+                }
+                'check' {
+                    $path.AddEllipse(2,2,22,22)
+                    $detailPath.AddLines([Drawing.Point[]]@(
+                        [Drawing.Point]::new(7,13),[Drawing.Point]::new(11,17),
+                        [Drawing.Point]::new(19,8)
+                    ))
+                }
+                default {
+                    $path.AddEllipse(3,3,20,20)
+                }
             }
-            'upload' {
-                $g.DrawLine($p,13,21,13,5)
-                $g.DrawLine($p,6,12,13,5); $g.DrawLine($p,20,12,13,5)
-                $g.DrawLine($p,5,21,21,21)
+            if ($meta.Kind -eq 'check' -or $meta.Kind -eq 'info') {
+                $g.FillPath((New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(24,$c))),$path)
+                $g.DrawPath($glow,$path)
+                $g.FillPath($fill,$path)
+                $detailColor = if ($meta.Kind -eq 'check') {
+                    [Drawing.Color]::FromArgb(5,52,43)
+                } else {
+                    [Drawing.Color]::FromArgb(240,250,255)
+                }
+                $detailPen = New-Object Drawing.Pen($detailColor,2.5)
+                $detailPen.StartCap = [Drawing.Drawing2D.LineCap]::Round
+                $detailPen.EndCap = [Drawing.Drawing2D.LineCap]::Round
+                try { $g.DrawPath($detailPen,$detailPath) } finally { $detailPen.Dispose() }
+            } else {
+                $g.DrawPath($glow,$path)
+                $g.DrawPath($pen,$path)
             }
-            'download' {
-                $g.DrawLine($p,13,5,13,21)
-                $g.DrawLine($p,6,14,13,21); $g.DrawLine($p,20,14,13,21)
-                $g.DrawLine($p,5,5,21,5)
-            }
-            'signal' {
-                $g.FillRectangle($b,3,16,4,5); $g.FillRectangle($b,9,12,4,9)
-                $g.FillRectangle($b,15,8,4,13); $g.FillRectangle($b,21,3,4,18)
-            }
-            'clock' {
-                $g.DrawEllipse($p,3,3,20,20); $g.DrawLine($p,13,7,13,13); $g.DrawLine($p,13,13,18,16)
-            }
-            'cpu' {
-                $g.DrawRectangle($p,6,6,14,14); $g.DrawLine($p,10,2,10,6); $g.DrawLine($p,16,2,16,6)
-                $g.DrawLine($p,10,20,10,24); $g.DrawLine($p,16,20,16,24)
-                $g.DrawLine($p,2,10,6,10); $g.DrawLine($p,2,16,6,16); $g.DrawLine($p,20,10,24,10); $g.DrawLine($p,20,16,24,16)
-            }
-            'wave' {
-                $pts = [Drawing.Point[]]@(
-                    ([Drawing.Point]::new(2,13)),([Drawing.Point]::new(6,13)),
-                    ([Drawing.Point]::new(9,6)),([Drawing.Point]::new(12,20)),
-                    ([Drawing.Point]::new(16,8)),([Drawing.Point]::new(19,13)),
-                    ([Drawing.Point]::new(24,13))
-                )
-                $g.DrawLines($p,$pts)
-            }
-            'info' {
-                $g.DrawEllipse($p,3,3,20,20); $g.FillEllipse($b,12,7,2.5,2.5); $g.DrawLine($p,13,11,13,18)
-            }
-            'headset' {
-                $g.DrawArc($p,4,3,18,19,180,180); Draw-RoundedRect $g $p 3 12 5 8 2
-                Draw-RoundedRect $g $p 18 12 5 8 2
-            }
-            'check' {
-                $g.DrawEllipse($p,2,2,22,22); $g.DrawLines($p,[Drawing.Point[]]@(([Drawing.Point]::new(7,13)),([Drawing.Point]::new(11,17)),([Drawing.Point]::new(19,8))))
-            }
+        } finally {
+            $fill.Dispose()
+            $glow.Dispose()
+            $pen.Dispose()
+            $detailPath.Dispose()
+            $path.Dispose()
+            $g.ResetTransform()
         }
-        $p.Dispose(); $b.Dispose()
     })
     $parent.Controls.Add($icon)
     return $icon
 }
-
 $script:waveActive = $false
 $stateCard = New-Card 18 102 638 215
 $stateCard.BackColor = [Drawing.Color]::FromArgb(20,39,49)
