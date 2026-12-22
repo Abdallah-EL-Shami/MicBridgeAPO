@@ -50,7 +50,7 @@ if (-not $startBridgeMatch.Success -or
 foreach ($required in @('m_processCalls', 'm_sendRing.push', 'm_blender.Process')) {
     if (-not $body.Contains($required)) { throw "Expected APOProcess operation is missing: $required" }
 }
-$sendLoopMatch = [regex]::Match($source, '(?s)void\\s+SendLoop\\s*\\(\\)\\s*\\{(.*?)\\n\\s*\\}\\s*\\n\\s*//.*?\\n\\s*void\\s+RecvLoop')
+$sendLoopMatch = [regex]::Match($source, '(?s)void\s+SendLoop\s*\(\)\s*\{(.*?)\n\s*\}\s*\n\s*//.*?\n\s*void\s+RecvLoop')
 if (-not $sendLoopMatch.Success) { throw 'SendLoop body was not found for bypass contract validation.' }
 $sendLoop = $sendLoopMatch.Groups[1].Value
 $dropPending = $sendLoop.IndexOf('if (!m_userEnabled.load(std::memory_order_acquire))')
