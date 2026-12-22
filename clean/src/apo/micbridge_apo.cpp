@@ -1247,10 +1247,18 @@ private:
             // Bounded polling avoids a SetEvent call from APOProcess.
             WaitForSingleObject(m_sendEvt, 5);
             for (;;) {
+                // Bypass drops queued microphone frames before any further network send.
+                if (!m_userEnabled.load(std::memory_order_acquire)) {
+                    const uint64_t pending = m_sendRing.available();
+                    if (pending) m_sendRing.skip(pending);
+                    break;
+                }
                 uint64_t n = m_sendRing.available();
                 if (n == 0 || m_stop) break;
                 if (n > 300) n = 300;
                 m_sendRing.pop(samples, n);
+                // A bypass that races with pop must not send the chunk already removed.
+                if (!m_userEnabled.load(std::memory_order_acquire)) continue;
                 memset(h, 0, sizeof *h);
                 memcpy(h->magic, "MRSR", 4);
                 strncpy_s(h->id, sizeof h->id, m_cfg.sendId, _TRUNCATE);
