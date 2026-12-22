@@ -105,6 +105,7 @@ $required = @(
     '$qualityCard = New-Card 346 58 310 82',
     '$ioCard = New-Card 18 58 310 82',
     '$script:layoutStatusPage = {',
+    '$controlCard = New-Object Windows.Forms.Panel',
     '$controlCard.Anchor = ''Top,Left,Right''',
     '$controlCard.Location = [Drawing.Point]::new(18,329)',
     '$telemetryPanel.Controls.Add($endpointCard)',
@@ -133,6 +134,12 @@ if ($source -notmatch '\u0634\u0631\u0648\u0637\u0020\u0627\u0644\u062d\u0627\u0
 
 foreach ($marker in $required) {
     if (-not $source.Contains($marker)) { throw "Legacy UI behavior/visual marker is missing: $marker" }
+}
+$layoutDefinitionIndex = $source.IndexOf('$script:layoutStatusPage = {',[StringComparison]::Ordinal)
+$controlCardCreationIndex = $source.IndexOf('$controlCard = New-Object Windows.Forms.Panel',[StringComparison]::Ordinal)
+$layoutInvocationIndex = $source.IndexOf('if ($null -ne $script:layoutStatusPage) { & $script:layoutStatusPage }',[StringComparison]::Ordinal)
+if ($controlCardCreationIndex -lt 0 -or $controlCardCreationIndex -gt $layoutDefinitionIndex -or $controlCardCreationIndex -gt $layoutInvocationIndex) {
+    throw 'Global bypass control card must exist before the status layout closure is created or invoked.'
 }
 
 $excluded = @(

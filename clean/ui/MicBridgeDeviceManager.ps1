@@ -2506,6 +2506,16 @@ foreach ($card in @($ioCard,$qualityCard,$latCard,$cpuCard,$formatCard)) {
 [void]$statusTab.Controls.Remove($endpointCard)
 $telemetryPanel.Controls.Add($endpointCard)
 
+$controlCard = New-Object Windows.Forms.Panel
+# Global bypass stays in the first status viewport, immediately below the
+# main state card. Telemetry follows it and may scroll on shorter windows.
+$controlCard.Location = [Drawing.Point]::new(18,329)
+$controlCard.Size = New-Object Drawing.Size(638,94)
+$controlCard.BackColor = [Drawing.Color]::FromArgb(22,32,51)
+$controlCard.Anchor = 'Top,Left,Right'
+Set-RoundedCorners $controlCard 14
+$statusTab.Controls.Add($controlCard)
+
 $script:layoutStatusPage = {
     $pageHeight = [int]$statusTab.ClientSize.Height
     $pageWidth = [int]$statusTab.ClientSize.Width
@@ -2577,16 +2587,6 @@ $lblLastUpdate.TextAlign = 'MiddleRight'
 $lblLastUpdate.Text = 'آخر تحديث: بانتظار بيانات المحرك'
 $footerCard.Controls.Add($lblLastUpdate)
 if ($null -ne $script:layoutStatusPage) { & $script:layoutStatusPage }
-
-$controlCard = New-Object Windows.Forms.Panel
-# Global bypass stays in the first status viewport, immediately below the
-# main state card. Telemetry follows it and may scroll on shorter windows.
-$controlCard.Location = [Drawing.Point]::new(18,329)
-$controlCard.Size = New-Object Drawing.Size(638,94)
-$controlCard.BackColor = [Drawing.Color]::FromArgb(22,32,51)
-$controlCard.Anchor = 'Top,Left,Right'
-Set-RoundedCorners $controlCard 14
-$statusTab.Controls.Add($controlCard)
 
 $controlTitle = New-Object Windows.Forms.Label
 $controlTitle.Location = [Drawing.Point]::new(12,4)
