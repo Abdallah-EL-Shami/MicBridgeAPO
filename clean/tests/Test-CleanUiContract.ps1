@@ -32,7 +32,7 @@ $required = @(
     'MicBridge.NativeTheme',
     '$refresh = New-Object Windows.Forms.Panel',
     '$deviceIcon.Tag = if ([string]$device.Name -match ''(?i)headset|bluetooth|hands[- ]free|earphone'')',
-    'if ([string]$sender.Tag -eq ''headset''),
+    'if ([string]$sender.Tag -eq ''headset'')',
     'microphone',
     '$script:refreshHover = $false',
     'New-RoundedRegion $refresh 10',
