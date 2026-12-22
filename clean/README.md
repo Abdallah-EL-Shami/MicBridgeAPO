@@ -7,7 +7,7 @@ This directory is the clean implementation root. The legacy implementation remai
 - The clean CMake project, portable core, Windows APO target, and registered tests are built by GitHub Actions.
 - The CI artifact `MicBridgeAPO-clean-update-package` contains exactly six files: `MicBridgeAPO.dll`, `MicBridgeClean.exe`, `MicBridgeDeviceManager.ps1`, `Update-MicBridge.ps1`, `Install-MicBridge.ps1`, and `Uninstall-MicBridge.ps1`.
 - The legacy WinForms device manager is packaged as-is; it is launched explicitly with Windows PowerShell 5.1. No hidden launcher or execution-policy bypass is included.
-- First installation copies the six approved application files into `%ProgramFiles%\\MicBridgeAPO`. It does not attach an APO, register COM, or create/modify ProgramData state.
+- First installation copies the six approved application files into `%ProgramFiles%\\MicBridgeAPO` and creates legacy `MicBridge.ini` / global `control.ini` defaults under `%ProgramData%\\MicBridgeAPO` only when absent. It does not attach an APO, register COM, or create a shared runtime status file.
 - No receipt, provenance, publisher-signature ceremony, or legacy security-package runtime is included.
 
 ## First installation
@@ -18,7 +18,7 @@ Run from an elevated Windows PowerShell 5.1 session with the extracted six-file 
 powershell.exe -NoProfile -File .\\Install-MicBridge.ps1 -PackageRoot C:\\Path\\To\\ExtractedPackage
 ```
 
-The installer accepts only the canonical `%ProgramFiles%\\MicBridgeAPO` target, rejects an existing installation and package reparse points, validates the exact six-file allowlist, stages and size-checks every file, then publishes the directory with a same-volume directory move. Installation does not attach the APO or modify COM, Registry, endpoint FxProperties, ProgramData State, or Logs.
+The installer accepts only the canonical `%ProgramFiles%\\MicBridgeAPO` target, rejects an existing installation and package reparse points, validates the exact six-file allowlist, stages and size-checks every file, then publishes the directory with a same-volume directory move. Installation creates only the two missing configuration defaults in ProgramData. It does not attach the APO, modify COM/Registry/endpoint FxProperties, or create runtime status; the APO publishes one status file per Endpoint when loaded.
 
 ## In-place update
 

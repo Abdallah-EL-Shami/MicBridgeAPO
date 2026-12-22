@@ -107,53 +107,8 @@ JitterBufferMs=40
     [void]$controlAcl.AddAccessRule($controlRule)
     Set-Acl -LiteralPath $controlIni -AclObject $controlAcl -ErrorAction Stop
 
-    # Seed the UI's initial status view on first install only. The APO owns
-    # subsequent runtime updates and atomically replaces this file when loaded.
-    $statusFile=Join-Path $productData 'status.txt'
-    if(-not (Test-Path -LiteralPath $statusFile -PathType Leaf)) {
-        $statusTimestamp=[DateTime]::UtcNow.ToFileTimeUtc()
-        $statusDefaults=@"
-ts=$statusTimestamp
-state=WAITING_FOR_APO
-endpointId=UNAVAILABLE
-bridgeStartCode=0
-wet=0
-wetAvailable=0
-wetPercent=0
-dryPercent=0
-bufMs=0
-blockMs=0
-rate=0
-ch=0
-tx=0
-rx=0
-underruns=0
-bind=0
-processCalls=0
-processFrames=0
-rxAgeMs=18446744073709551615
-sendErrors=0
-invalidCalls=0
-processRejectCode=0
-rejectConnection=0
-rejectBufferInvalid=0
-rejectBufferFlags=0
-rejectNullBuffer=0
-rejectFrameCapacity=0
-rejectDecode=0
-rejectEncode=0
-sendDrops=0
-receiveDrops=0
-apoReady=0
-inputReady=0
-sendReady=0
-connected=0
-"@
-        [IO.File]::WriteAllText($statusFile,$statusDefaults,[Text.Encoding]::ASCII)
-    }
-
     Write-Output 'MicBridgeAPO first installation completed.'
-    Write-Output 'Legacy MicBridge.ini, control.ini, and initial status defaults created only when absent.'
+    Write-Output 'Legacy MicBridge.ini and control.ini defaults created only when absent; runtime status is published per Endpoint by the APO.'
     Write-Output 'No APO endpoint was attached and no COM/Registry registration was changed.'
     Write-Output ('Launch with: powershell.exe -NoProfile -File "'+(Join-Path $target 'MicBridgeDeviceManager.ps1')+'"')
 } catch {
