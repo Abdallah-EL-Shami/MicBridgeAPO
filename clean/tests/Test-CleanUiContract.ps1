@@ -146,6 +146,7 @@ $required = @(
     
     
     '$contentWidth = [Math]::Max(1,$pageWidth - 36)',
+    '$ioCard.Width = [Math]::Max(1,[int](($contentWidth - 62) / 2))',
     '$stateCard.Width = $contentWidth',
     '$footerCard.Width = $contentWidth',
     '$verificationCard.Width = $contentWidth',
