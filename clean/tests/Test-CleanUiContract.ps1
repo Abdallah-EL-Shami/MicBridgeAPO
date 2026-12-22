@@ -124,9 +124,8 @@ $required = @(
     '$endpointCard.Size = New-Object Drawing.Size(638,100)',
     '$ioCard = New-Card 1 116 310 122',
     '$latCard = New-Card 1 246 310 99',
-    '$telemetryPanel.Height = 345',
     '$cpuCard = New-Card 1 246 310 99',
-    '$latCard = New-Card 1 246 310 99',
+    '$telemetryPanel.Height = 345',
     '$qualityCard = New-Card 1 116 310 122',
 
 
@@ -135,7 +134,7 @@ $required = @(
     '$controlCard.Size = New-Object Drawing.Size(638,158)',
     '$controlCard.Anchor = ''Bottom,Left,Right''',
     '$telemetryPanel.Location = [Drawing.Point]::new(18,329)',
-    '$telemetryPanel.Size = New-Object Drawing.Size(638,345)',
+    '$telemetryPanel.Size = New-Object Drawing.Size(638,334)',
     '$telemetryPanel.AutoScroll = $false',
     '$footerCard.Visible = $false',
     '$list.AutoScroll = $true',
