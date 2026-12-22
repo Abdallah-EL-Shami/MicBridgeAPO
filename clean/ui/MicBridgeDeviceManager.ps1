@@ -1389,7 +1389,7 @@ function Refresh-Devices {
         }
         foreach ($device in @($devices | Where-Object { [uint32]$_.State -eq 1 })) {
             $card = New-Object Windows.Forms.Panel
-            $card.Size = New-Object Drawing.Size(600,76)
+            $card.Size = New-Object Drawing.Size(638,76)
             $card.Margin = New-Object Windows.Forms.Padding(5,5,5,3)
             $card.BackColor = [Drawing.Color]::FromArgb(22,32,51)
             New-RoundedRegion $card 14
@@ -1465,7 +1465,7 @@ function Refresh-Devices {
             $card.Controls.Add($deviceIcon)
 
             $check = New-Object MicBridge.ThemedCheckBox
-            $check.Location = [Drawing.Point]::new(555,18)
+            $check.Location = [Drawing.Point]::new(593,18)
             $check.Size = New-Object Drawing.Size(30,34)
             $check.Text = ''
             $check.Appearance = [Windows.Forms.Appearance]::Normal
@@ -1528,7 +1528,7 @@ function Refresh-Devices {
 
             $name = New-Object Windows.Forms.Label
             $name.Location = [Drawing.Point]::new(62,10)
-            $name.Size = New-Object Drawing.Size(350,27)
+            $name.Size = New-Object Drawing.Size(388,27)
             $name.Text = [string]$device.Name
             $name.Font = $script:headFont
             $name.ForeColor = [Drawing.Color]::FromArgb(235,242,255)
@@ -1537,14 +1537,14 @@ function Refresh-Devices {
 
             $identity = New-Object Windows.Forms.Label
             $identity.Location = [Drawing.Point]::new(62,39)
-            $identity.Size = New-Object Drawing.Size(350,25)
+            $identity.Size = New-Object Drawing.Size(388,25)
             $identity.Text = [string]$device.Id
             $identity.Font = $script:smallFont
             $identity.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
             $identity.TextAlign = 'MiddleRight'
             $identity.AutoEllipsis = $true
             $deviceState = New-Object Windows.Forms.Label
-            $deviceState.Location = [Drawing.Point]::new(465,39)
+            $deviceState.Location = [Drawing.Point]::new(503,39)
             $deviceState.Size = New-Object Drawing.Size(75,25)
             $deviceState.TextAlign = 'MiddleRight'
             switch ([uint32]$device.State) {
@@ -1562,7 +1562,7 @@ function Refresh-Devices {
 
             $selectedBadge = New-Object Windows.Forms.Label
             $selectedBadge.Name = 'selectedBadge'
-            $selectedBadge.Location = [Drawing.Point]::new(438,8)
+            $selectedBadge.Location = [Drawing.Point]::new(476,8)
             $selectedBadge.Size = New-Object Drawing.Size(104,25)
             $selectedBadge.Font = $script:smallFont
             $selectedBadge.ForeColor = [Drawing.Color]::FromArgb(225,255,245)
