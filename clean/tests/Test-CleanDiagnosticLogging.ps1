@@ -106,9 +106,12 @@ $bypassGuard2 = @'
                 // A bypass that races with pop must not send the chunk already removed.
                 if (!m_userEnabled.load(std::memory_order_acquire)) continue;
 '@
+# Normalize line endings before removing the two explicitly excluded bypass blocks.
+$cleanApoComparable = [regex]::Replace($cleanApoComparable, "\r\n?", "`n")
 foreach ($guard in @($bypassGuard1, $bypassGuard2)) {
-    if (-not $cleanApoComparable.Contains($guard)) { throw 'Expected exact global-bypass block was not found in clean APO source.' }
-    $cleanApoComparable = $cleanApoComparable.Replace($guard, '')
+    $normalizedGuard = [regex]::Replace($guard, "\r\n?", "`n").TrimEnd("`n") + "`n"
+    if (-not $cleanApoComparable.Contains($normalizedGuard)) { throw 'Expected exact global-bypass block was not found in clean APO source.' }
+    $cleanApoComparable = $cleanApoComparable.Replace($normalizedGuard, '')
 }
 if ($cleanApoComparable -eq $cleanApo) {
     throw 'Global-bypass comparison exclusions did not match the clean APO source.'
