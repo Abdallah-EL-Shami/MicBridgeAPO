@@ -106,9 +106,6 @@ $bypassGuard2 = @'
                 if (!m_userEnabled.load(std::memory_order_acquire)) continue;
 '@
 # Normalize only the approved diagnostic-path delta before comparing APO runtime behavior.
-$cleanApoComparable = $cleanApoComparable.Replace('DataPath(path, MAX_PATH, L"Logs\\MicBridge.log");','DataPath(path, MAX_PATH, L"MicBridge.log");')
-$cleanApoComparable = $cleanApoComparable.Replace('DataPath(oldPath, MAX_PATH, L"Logs\\MicBridge.log.1");','DataPath(oldPath, MAX_PATH, L"MicBridge.log.1");')
-$cleanApoComparable = $cleanApoComparable.Replace('wchar_t dir[MAX_PATH], logDir[MAX_PATH], path[MAX_PATH], oldPath[MAX_PATH];','wchar_t dir[MAX_PATH], path[MAX_PATH], oldPath[MAX_PATH];')
 $logDirectoryStart = '    DataPath(logDir, MAX_PATH, L"Logs");'
 $logDirectoryEnd = '    DataPath(path, MAX_PATH, L"Logs\\MicBridge.log");'
 $logDirectoryStartIndex = $cleanApoComparable.IndexOf($logDirectoryStart, [StringComparison]::Ordinal)
@@ -120,6 +117,9 @@ if ($cleanApoComparable.IndexOf($logDirectoryStart, $logDirectoryStartIndex + 1,
     throw 'Found more than one APO Logs directory setup block.'
 }
 $cleanApoComparable = $cleanApoComparable.Remove($logDirectoryStartIndex, $logDirectoryEndIndex - $logDirectoryStartIndex)
+$cleanApoComparable = $cleanApoComparable.Replace('DataPath(path, MAX_PATH, L"Logs\\MicBridge.log");','DataPath(path, MAX_PATH, L"MicBridge.log");')
+$cleanApoComparable = $cleanApoComparable.Replace('DataPath(oldPath, MAX_PATH, L"Logs\\MicBridge.log.1");','DataPath(oldPath, MAX_PATH, L"MicBridge.log.1");')
+$cleanApoComparable = $cleanApoComparable.Replace('wchar_t dir[MAX_PATH], logDir[MAX_PATH], path[MAX_PATH], oldPath[MAX_PATH];','wchar_t dir[MAX_PATH], path[MAX_PATH], oldPath[MAX_PATH];')
 # Normalize line endings before removing the two explicitly excluded bypass blocks.
 $cleanApoComparable = [regex]::Replace($cleanApoComparable, "\r\n?", "`n")
 foreach ($guard in @($bypassGuard1, $bypassGuard2)) {
