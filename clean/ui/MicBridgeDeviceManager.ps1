@@ -27,19 +27,9 @@ function Write-UiLog {
         Add-Content -LiteralPath $script:uiLogPath -Value $line -Encoding UTF8 -ErrorAction Stop
     } catch {
         $writeError = $_.Exception.ToString()
-        if ([string]::Equals($script:uiLogPath,$script:uiLogPrimaryPath,[StringComparison]::OrdinalIgnoreCase)) {
-            try {
-                Test-UiLogPath -Path $script:uiLogFallbackPath
-                $script:uiLogPath = $script:uiLogFallbackPath
-                Add-Content -LiteralPath $script:uiLogPath -Value ('{0} seq={1} [PID={2}] stage="Logging.Failover" outcome="FALLBACK" detail="Primary log write failed: {3}"' -f [DateTimeOffset]::Now.ToString('o'),$sequence,$PID,($writeError -replace '[\r\n\t]+',' ' -replace '"','\"')) -Encoding UTF8 -ErrorAction Stop
-                Add-Content -LiteralPath $script:uiLogPath -Value $line -Encoding UTF8 -ErrorAction Stop
-            } catch {
-                throw "MicBridge diagnostic logging failed on both destinations. Primary='$script:uiLogPrimaryPath'; Fallback='$script:uiLogFallbackPath'; PrimaryError='$writeError'; FallbackError='$($_.Exception.ToString())'"
-            }
-        } else {
-            throw "MicBridge diagnostic log write failed. Path='$script:uiLogPath'; Error='$writeError'"
-        }
+        throw "MicBridge diagnostic log write failed. Path='$script:uiLogPath'; Error='$writeError'"
     }
+
 }
 
 # Keep the legacy Install.log for explicit endpoint Apply/Detach operations.
