@@ -1663,7 +1663,22 @@ $deviceTab.Controls.Add($progress)
 # allowing the footer actions to drift below the visible page.
 $script:layoutDevicePage = {
     $pageHeight = [int]$deviceTab.ClientSize.Height
-    if ($pageHeight -lt 1) { return }
+    $pageWidth = [int]$deviceTab.ClientSize.Width
+    if ($pageHeight -lt 1 -or $pageWidth -lt 37) { return }
+
+    # Derive the shared content width from the actual TabPage client area.
+    # The old fixed 638px width assumed the TabControl's outer width was also
+    # the inner page width; WinForms page insets made the verification card and
+    # Apply button extend beyond the usable right edge on some layouts.
+    $contentWidth = [Math]::Max(1,$pageWidth - 36)
+    foreach ($control in @($header,$deviceCountBar,$list,$notice,$verificationCard,$apply,$progress)) {
+        if ($null -ne $control) { $control.Width = $contentWidth }
+    }
+    $title.Width = [Math]::Max(1,$contentWidth - 118)
+    $subtitle.Width = [Math]::Max(1,$contentWidth - 118)
+    $verificationCardTitle.Width = [Math]::Max(1,$contentWidth - 102)
+    $verificationCardSubtitle.Width = [Math]::Max(1,$contentWidth - 102)
+
     $refreshY = [Math]::Max(0,$pageHeight - 34)
     $applyY = [Math]::Max(210,$refreshY - 54 - 10)
     $verificationY = [Math]::Max(210,$applyY - 80 - 12)
