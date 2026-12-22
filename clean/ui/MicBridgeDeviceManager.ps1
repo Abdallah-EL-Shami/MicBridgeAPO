@@ -2,33 +2,19 @@
 # Windows PowerShell 5.1; discovery and selection do not modify the system.
 $ErrorActionPreference = 'Stop'
 
-# UI/discovery diagnostics are deliberately outside the audio real-time callback.
-# Preserve the existing UI diagnostic events under the shared ProgramData state tree;
-# TEMP remains an explicit fallback.
-$script:uiLogPrimaryPath = Join-Path (Join-Path $env:ProgramData 'MicBridgeAPO') 'MicBridge-UI.log'
-$script:uiLogFallbackPath = Join-Path $env:TEMP 'MicBridgeAPO-MicBridge-UI.log'
-$script:uiLogPath = $null
+# UI/discovery diagnostics stay outside the audio real-time callback.
+# Standard Users receive Modify access only on ProgramData\MicBridgeAPO\Logs.
+$script:uiLogPrimaryPath = Join-Path (Join-Path (Join-Path $env:ProgramData 'MicBridgeAPO') 'Logs') 'MicBridge-UI.log'
+$script:uiLogPath = $script:uiLogPrimaryPath
 function Test-UiLogPath {
     param([Parameter(Mandatory=$true)][string]$Path)
     $directory = Split-Path -Parent $Path
-    if (-not (Test-Path -LiteralPath $directory -PathType Container)) {
-        [void](New-Item -ItemType Directory -Path $directory -Force -ErrorAction Stop)
-    }
+    if (-not (Test-Path -LiteralPath $directory -PathType Container)) { throw "MicBridge Logs directory is missing: $directory. Run the installer or updater to initialize it." }
     $stream = New-Object IO.FileStream($Path,[IO.FileMode]::Append,[IO.FileAccess]::Write,[IO.FileShare]::ReadWrite)
     $stream.Dispose()
 }
-try {
-    Test-UiLogPath -Path $script:uiLogPrimaryPath
-    $script:uiLogPath = $script:uiLogPrimaryPath
-} catch {
-    $primaryLogError = $_.Exception.ToString()
-    try {
-        Test-UiLogPath -Path $script:uiLogFallbackPath
-        $script:uiLogPath = $script:uiLogFallbackPath
-    } catch {
-        throw "MicBridge Device Manager cannot start because neither diagnostic log is writable. Primary='$script:uiLogPrimaryPath'; PrimaryError='$primaryLogError'; Fallback='$script:uiLogFallbackPath'; FallbackError='$($_.Exception.ToString())'"
-    }
-}
+try { Test-UiLogPath -Path $script:uiLogPrimaryPath }
+catch { throw "MicBridge Device Manager cannot start because ProgramData\MicBridgeAPO\Logs is not writable. Path='$script:uiLogPrimaryPath'; Error='$($_.Exception.ToString())'" }
 $script:uiLogSequence = [long]0
 function Write-UiLog {
     param([Parameter(Mandatory=$true)][string]$Stage,[Parameter(Mandatory=$true)][string]$Outcome,[string]$Detail='')
@@ -58,20 +44,11 @@ function Write-UiLog {
 
 # Keep the legacy Install.log for explicit endpoint Apply/Detach operations.
 # This supplements MicBridge-UI.log and the backend's own diagnostic log.
-$script:installLogPrimaryPath = Join-Path (Join-Path $env:ProgramData 'MicBridgeAPO') 'Install.log'
-$script:installLogFallbackPath = Join-Path $env:TEMP 'MicBridgeAPO-Install.log'
+$script:installLogPrimaryPath = Join-Path (Join-Path (Join-Path $env:ProgramData 'MicBridgeAPO') 'Logs') 'Install.log'
 function Write-MBInstallLog([string]$Level,[string]$Message) {
     $safeMessage = (($Message -replace '[\r\n\t]+',' ').Trim())
     $line = "{0} [{1}] {2}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss.fff'),$Level,$safeMessage
-    try {
-        $directory = Split-Path -Parent $script:installLogPrimaryPath
-        if (-not (Test-Path -LiteralPath $directory -PathType Container)) {
-            New-Item -ItemType Directory -Path $directory -Force -ErrorAction Stop | Out-Null
-        }
-        Add-Content -LiteralPath $script:installLogPrimaryPath -Value $line -Encoding UTF8 -ErrorAction Stop
-    } catch {
-        try { Add-Content -LiteralPath $script:installLogFallbackPath -Value $line -Encoding UTF8 -ErrorAction Stop } catch {}
-    }
+    Add-Content -LiteralPath $script:installLogPrimaryPath -Value $line -Encoding UTF8 -ErrorAction Stop
 }
 Write-UiLog -Stage 'UI.Startup' -Outcome 'ENTER' -Detail ('script={0}; logPath={1}' -f $PSCommandPath,$script:uiLogPath)
 Add-Type -AssemblyName System.Windows.Forms

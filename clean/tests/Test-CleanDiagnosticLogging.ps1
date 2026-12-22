@@ -38,13 +38,13 @@ foreach ($retired in @('Apply.LaunchInstaller','Apply.Installer','Apply.Publishe
 foreach ($replacement in @('Apply.CleanBackend','Apply.PostAttachVerification','Detach.CleanBackend','Detach.PostVerification')) {
     if (-not $cleanUi.Contains($replacement)) { throw "New backend lifecycle diagnostic event is missing: $replacement" }
 }
-if ($cleanUi -notmatch '\$script:uiLogPrimaryPath\s*=\s*Join-Path\s+\(Join-Path\s+\$env:ProgramData\s+''MicBridgeAPO''\)\s+''MicBridge-UI[.]log''') {
-    throw 'Legacy UI log file path is not preserved under ProgramData\MicBridgeAPO.'
+if ($cleanUi -notmatch '\$script:uiLogPrimaryPath\s*=\s*Join-Path.*''Logs''\)\s+''MicBridge-UI[.]log''') {
+    throw 'UI log path is not preserved under ProgramData\MicBridgeAPO\Logs.'
+}
 }
 
 $requiredInstallLogMarkers = @(
-    "Join-Path (Join-Path `$env:ProgramData 'MicBridgeAPO') 'Install.log'",
-    "Join-Path `$env:TEMP 'MicBridgeAPO-Install.log'",
+    "Join-Path (Join-Path (Join-Path `$env:ProgramData 'MicBridgeAPO') 'Logs') 'Install.log'",
     'function Write-MBInstallLog',
     'ATTACH.VERIFIED',
     'DETACH.VERIFIED',
@@ -144,7 +144,7 @@ foreach ($event in $apoEvents) {
 
 $logger = Read-RepoText 'clean\src\diagnostics\diagnostic_log.cpp'
 $header = Read-RepoText 'clean\src\diagnostics\diagnostic_log.h'
-foreach ($marker in @('MicBridge-Backend.log','ProgramData','GetTempPathW','Logging.Failover',
+foreach ($marker in @('MicBridge-Backend.log','ProgramData','MicBridgeAPO\\Logs',
     'FILE_APPEND_DATA','FlushFileBuffers','GetLocalTime','GetCurrentProcessId','GetCurrentThreadId',
     'g_log_mutex','g_sequence','MOVEFILE_REPLACE_EXISTING','WideCharToMultiByte(CP_UTF8')) {
     if (-not $logger.Contains($marker)) { throw "Backend logger capability missing: $marker" }
@@ -169,4 +169,11 @@ foreach ($pair in @(
         if (-not ($pair.Text.Contains($marker))) { throw "Backend lifecycle diagnostic stage missing: $marker" }
     }
 }
-Write-Host 'PASS: legacy operational UI event parity, unchanged APO diagnostics, backend attach/detach/verify/COM/Registry/rollback logging, and fallback logger contract.'
+foreach ($runtimeText in @($cleanUi,(Read-RepoText 'clean\installer\Install-MicBridge.ps1'),(Read-RepoText 'clean\installer\Update-MicBridge.ps1'),(Read-RepoText 'clean\installer\Uninstall-MicBridge.ps1'),$logger)) {
+    if ($runtimeText.Contains('$env:TEMP') -or $runtimeText.Contains('GetTempPathW')) { throw 'A clean runtime logging path still falls back to TEMP/LocalAppData.' }
+}
+$installerText = Read-RepoText 'clean\installer\Install-MicBridge.ps1'
+foreach ($marker in @('S-1-5-32-545','FileSystemRights]::Modify','ContainerInherit','ObjectInherit')) {
+    if (-not $installerText.Contains($marker)) { throw ('Logs-only Users ACL contract missing: '+$marker) }
+}
+Write-Host 'PASS: legacy operational UI event parity, unchanged APO diagnostics, backend lifecycle logging, ProgramData Logs-only ACL, and no TEMP runtime fallback.'

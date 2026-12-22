@@ -26,6 +26,8 @@ foreach ($path in @($installerPath,$uninstallerPath,$updaterPath)) {
 Assert-Contains $installer "Join-Path `$env:ProgramFiles 'MicBridgeAPO'" 'First install must target Program Files\\MicBridgeAPO.'
 Assert-Contains $installer 'exactly six approved files' 'First install must enforce the six-file allowlist.'
 Assert-Contains $installer '[IO.Directory]::Move($stage,$target)' 'First install must publish only after staging.'
+Assert-Contains $installer 'Ensure-MBLogsDirectory' 'First install must initialize the shared Logs directory.'
+Assert-Contains $installer 'Standard Users Modify access is scoped to:' 'First install must scope standard-user write access to Logs.'
 Assert-Contains $installer 'No APO endpoint was attached' 'First install must not attach APO.'
 Assert-Contains $installer 'no COM/Registry registration was changed.' 'First install must not attach APO or mutate COM/Registry.'
 Assert-Contains $installer 'Legacy MicBridge.ini and control.ini defaults created only when absent; runtime status is published per Endpoint by the APO.' 'First install must seed only configuration defaults; runtime status belongs to the APO.'
@@ -48,7 +50,9 @@ Assert-Contains $uninstaller 'ReparsePoint' 'Final uninstall must refuse redirec
 
 Assert-Contains $updater 'ProgramData' 'Updater must explicitly preserve ProgramData boundaries.'
 Assert-Contains $updater 'MicBridgeAPO' 'Updater must remain scoped to the MicBridge installation.'
-Assert-Contains $updater 'ProgramDataModified=$false' 'Updater must report that ProgramData was not modified.'
+Assert-Contains $updater 'ProgramDataSettingsModified=$false' 'Updater must preserve ProgramData settings.'
+Assert-Contains $updater 'ProgramDataStateModified=$false' 'Updater must preserve ProgramData device state.'
+Assert-Contains $updater 'ProgramDataLogsInitialized=$true' 'Updater must initialize ProgramData Logs.'
 Assert-Contains $updater 'ApoBindingsModified=$false' 'Updater must report that APO bindings were not modified.'
 Assert-Contains $updater 'ComRegistrationModified=$false' 'Updater must report that COM registration was not modified.'
 
@@ -107,6 +111,17 @@ try {
     $controlIni = Join-Path $productData 'control.ini'
     if(-not (Test-Path -LiteralPath $bridgeIni -PathType Leaf)) { throw 'First install did not create the legacy MicBridge.ini defaults.' }
     if(-not (Test-Path -LiteralPath $controlIni -PathType Leaf)) { throw 'First install did not create the legacy control.ini defaults.' }
+    $logs = Join-Path $productData 'Logs'
+    if(-not (Test-Path -LiteralPath $logs -PathType Container)) { throw 'First install did not create ProgramData Logs.' }
+    $logsAcl = Get-Acl -LiteralPath $logs
+    $usersCanModifyLogs = @($logsAcl.Access | Where-Object {
+        $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value -eq 'S-1-5-32-545' -and
+        $_.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow -and
+        (($_.FileSystemRights -band [Security.AccessControl.FileSystemRights]::Modify) -eq [Security.AccessControl.FileSystemRights]::Modify) -and
+        (($_.InheritanceFlags -band [Security.AccessControl.InheritanceFlags]::ContainerInherit) -ne 0) -and
+        (($_.InheritanceFlags -band [Security.AccessControl.InheritanceFlags]::ObjectInherit) -ne 0)
+    }).Count -gt 0
+    if(-not $usersCanModifyLogs) { throw 'First install did not grant Users Modify on Logs with child inheritance.' }
     $bridgeText = Get-Content -LiteralPath $bridgeIni -Raw
     foreach($setting in @('[Bridge]','Enabled=1','SendId=APO_MIC_RAW','ReceiveId=APO_MIC_FX','Port=58710','BroadcastAddress=127.255.255.255','BindAddress=0.0.0.0','Fallback=1','JitterBufferMs=40')) {
         if($bridgeText.IndexOf($setting,[StringComparison]::Ordinal) -lt 0) { throw ('MicBridge.ini is missing legacy setting '+$setting) }
@@ -126,8 +141,7 @@ try {
 
     $productData = Join-Path $testProgramData 'MicBridgeAPO'
     $state = Join-Path $productData 'State'
-    $logs = Join-Path $productData 'Logs'
-    New-Item -ItemType Directory -Path $state,$logs -Force | Out-Null
+    New-Item -ItemType Directory -Path $state -Force | Out-Null
     Set-Content -LiteralPath (Join-Path $state 'baseline.json') -Value 'baseline-preserved-until-cli-success'
     Set-Content -LiteralPath (Join-Path $logs 'MicBridge-UI.log') -Value 'legacy-log-retained'
 
@@ -161,7 +175,7 @@ public static class MicBridgeLifecycleFakeCli {
     if(Test-Path -LiteralPath $installRoot) { throw 'Successful final uninstall did not remove application files.' }
     if(Test-Path -LiteralPath $state) { throw 'Successful final uninstall did not remove MicBridge State data.' }
     if(-not (Test-Path -LiteralPath (Join-Path $logs 'MicBridge-UI.log'))) { throw 'Successful final uninstall removed the retained ProgramData log.' }
-    Write-Output 'PASS: isolated first-install runtime, failed-uninstall preservation, successful-uninstall cleanup, and ProgramData log retention.'
+    Write-Output 'PASS: isolated first-install runtime, Logs-only Users ACL, failed-uninstall preservation, successful-uninstall cleanup, and ProgramData log retention.'
 } finally {
     $env:ProgramFiles = $originalProgramFiles
     $env:ProgramData = $originalProgramData

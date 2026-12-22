@@ -6,8 +6,8 @@ This directory is the clean implementation root. The legacy implementation remai
 
 - The clean CMake project, portable core, Windows APO target, and registered tests are built by GitHub Actions.
 - The CI artifact `MicBridgeAPO-clean-update-package` contains exactly six files: `MicBridgeAPO.dll`, `MicBridgeClean.exe`, `MicBridgeDeviceManager.ps1`, `Update-MicBridge.ps1`, `Install-MicBridge.ps1`, and `Uninstall-MicBridge.ps1`.
-- The legacy WinForms device manager is packaged as-is; it is launched explicitly with Windows PowerShell 5.1. No hidden launcher or execution-policy bypass is included.
-- First installation copies the six approved application files into `%ProgramFiles%\\MicBridgeAPO` and creates legacy `MicBridge.ini` / global `control.ini` defaults under `%ProgramData%\\MicBridgeAPO` only when absent. It does not attach an APO, register COM, or create a shared runtime status file.
+- The legacy WinForms device manager is packaged as-is; it is launched explicitly with Windows PowerShell 5.1. UI, installer, updater, uninstaller, and backend logs are stored under `%ProgramData%\\MicBridgeAPO\\Logs`; runtime logging has no `%TEMP%` / LocalAppData fallback. No hidden launcher or execution-policy bypass is included.
+- First installation copies the six approved application files into `%ProgramFiles%\\MicBridgeAPO` and creates legacy `MicBridge.ini` / global `control.ini` defaults under `%ProgramData%\\MicBridgeAPO` only when absent. It creates `%ProgramData%\\MicBridgeAPO\\Logs` and grants the built-in `Users` group Modify only on that Logs directory (inheritable by log files/subdirectories). It does not attach an APO, register COM, or create a shared runtime status file.
 - No receipt, provenance, publisher-signature ceremony, or legacy security-package runtime is included.
 
 ## First installation
@@ -30,7 +30,7 @@ powershell.exe -NoProfile -File .\\Update-MicBridge.ps1 -PackageRoot C:\\Path\\T
 
 The updater requires an existing canonical installation at `%ProgramFiles%\\MicBridgeAPO`; it never performs first installation. It validates the exact six-file package allowlist, rejects unexpected files and reparse points, stages and size-checks incoming files, and stops only known MicBridge executables in the install directory or the Windows PowerShell host whose parsed `-File` argument resolves to the installed `MicBridgeDeviceManager.ps1`.
 
-The updater replaces only the six package-listed files. It does not delete obsolete files that are absent from the package. It does not attach/detach APOs, alter endpoint FxProperties, change COM registration, or touch ProgramData baseline/state/logs. Existing application files are backed up before replacement and restored if a replacement operation fails; an incomplete rollback preserves the backup directory for manual recovery.
+The updater replaces only the six package-listed files. It does not delete obsolete files that are absent from the package. It does not attach/detach APOs, alter endpoint FxProperties, change COM registration, or modify ProgramData settings/device state. It initializes the shared Logs directory and writes its operational log there. Existing application files are backed up before replacement and restored if a replacement operation fails; an incomplete rollback preserves the backup directory for manual recovery.
 
 Launch the device manager from the installed application directory:
 
@@ -48,7 +48,7 @@ Run from an elevated Windows PowerShell 5.1 session:
 powershell.exe -NoProfile -File "$env:ProgramFiles\\MicBridgeAPO\\Uninstall-MicBridge.ps1"
 ```
 
-The uninstaller stops only MicBridge processes belonging to this installation, runs `MicBridgeClean.exe uninstall`, and requires a successful result. That CLI operation detaches endpoints referencing only the exact MicBridge CLSID, verifies that no such endpoint references remain, and restores the saved MicBridge COM registration baseline. Only after that succeeds does the script remove the MicBridge State directory and application directory. ProgramData Logs are retained. If detach, verification, or COM restoration fails, application files and ProgramData state remain available for recovery.
+The uninstaller stops only MicBridge processes belonging to this installation, runs `MicBridgeClean.exe uninstall`, and requires a successful result. That CLI operation detaches endpoints referencing only the exact MicBridge CLSID, verifies that no such endpoint references remain, and restores the saved MicBridge COM registration baseline. Only after that succeeds does the script remove the MicBridge State directory and application directory. ProgramData\\MicBridgeAPO\\Logs are retained with their Logs-only Users Modify ACL. If detach, verification, or COM restoration fails, application files and ProgramData state remain available for recovery.
 
 ## Build and validation
 

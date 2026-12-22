@@ -7,25 +7,47 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-# Keep the legacy Upgrade.log location and line format. Logging is best-effort:
-# an unavailable ProgramData destination falls back to the user's TEMP folder.
+function Ensure-MBLogsDirectory {
+    $productData = Join-Path $env:ProgramData 'MicBridgeAPO'
+    if (-not (Test-Path -LiteralPath $productData -PathType Container)) {
+        New-Item -ItemType Directory -Path $productData -Force -ErrorAction Stop | Out-Null
+    }
+    $logsDirectory = Join-Path $productData 'Logs'
+    if (-not (Test-Path -LiteralPath $logsDirectory -PathType Container)) {
+        New-Item -ItemType Directory -Path $logsDirectory -Force -ErrorAction Stop | Out-Null
+    }
+    $logsItem = Get-Item -LiteralPath $logsDirectory -Force -ErrorAction Stop
+    if (($logsItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'MicBridge Logs directory must not be a reparse point.' }
+    $usersSid = New-Object Security.Principal.SecurityIdentifier('S-1-5-32-545')
+    $logsAcl = Get-Acl -LiteralPath $logsDirectory -ErrorAction Stop
+    $hasModify = @($logsAcl.Access | Where-Object {
+        $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value -eq $usersSid.Value -and
+        $_.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow -and
+        (($_.FileSystemRights -band [Security.AccessControl.FileSystemRights]::Modify) -eq [Security.AccessControl.FileSystemRights]::Modify) -and
+        (($_.InheritanceFlags -band [Security.AccessControl.InheritanceFlags]::ContainerInherit) -ne 0) -and
+        (($_.InheritanceFlags -band [Security.AccessControl.InheritanceFlags]::ObjectInherit) -ne 0)
+    }).Count -gt 0
+    if (-not $hasModify) {
+        $logsRule = New-Object Security.AccessControl.FileSystemAccessRule(
+            $usersSid,
+            [Security.AccessControl.FileSystemRights]::Modify,
+            ([Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [Security.AccessControl.InheritanceFlags]::ObjectInherit),
+            [Security.AccessControl.PropagationFlags]::None,
+            [Security.AccessControl.AccessControlType]::Allow)
+        [void]$logsAcl.AddAccessRule($logsRule)
+        Set-Acl -LiteralPath $logsDirectory -AclObject $logsAcl -ErrorAction Stop
+    }
+    return $logsDirectory
+}
+
+# Keep the legacy Upgrade.log timestamped format under ProgramData\MicBridgeAPO\Logs.
 function Write-MBUpgradeLog([string]$Level,[string]$Message) {
     $line = "{0} [{1}] {2}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss.fff'),$Level,(($Message -replace '[\r\n\t]+',' ').Trim())
-    $dataDirectory = Join-Path $env:ProgramData 'MicBridgeAPO'
-    $primaryPath = Join-Path $dataDirectory 'Upgrade.log'
-    $fallbackPath = Join-Path $env:TEMP 'MicBridgeAPO-Upgrade.log'
     try {
-        if (-not (Test-Path -LiteralPath $dataDirectory -PathType Container)) {
-            New-Item -ItemType Directory -Force -Path $dataDirectory -ErrorAction Stop | Out-Null
-        }
-        Add-Content -LiteralPath $primaryPath -Value $line -Encoding UTF8 -ErrorAction Stop
-        return
+        $logsDirectory = Ensure-MBLogsDirectory
+        Add-Content -LiteralPath (Join-Path $logsDirectory 'Upgrade.log') -Value $line -Encoding UTF8 -ErrorAction Stop
     } catch {
-        try {
-            Add-Content -LiteralPath $fallbackPath -Value $line -Encoding UTF8 -ErrorAction Stop
-        } catch {
-            # Match the legacy updater: logging failure must not block file update.
-        }
+        # Logging remains best-effort; update behavior is never redirected to TEMP.
     }
 }
 
@@ -104,6 +126,7 @@ function Invoke-MBInPlaceUpdate {
     }
     if([string]::Equals($targetPath,$programData,[StringComparison]::OrdinalIgnoreCase) -or
        (Test-MBPathInside $targetPath $programData)) { throw 'ProgramData is never an update target.' }
+    [void](Ensure-MBLogsDirectory)
 
     $files=@(Get-ChildItem -LiteralPath $sourcePath -File -Recurse -Force -ErrorAction Stop)
     if($files.Count -eq 0) { throw 'Update package contains no files.' }
@@ -176,8 +199,8 @@ function Invoke-MBInPlaceUpdate {
             [void]$changed.Add($relative)
             Write-MBUpgradeLog 'INFO' ("Update.FilePublished name='{0}'." -f $relative)
         }
-        Write-MBUpgradeLog 'INFO' ("Update.Complete updatedFiles={0}; installRoot='{1}'; ProgramDataExceptUpgradeLogPreserved=true; ApoBindingsModified=false; ComRegistrationModified=false." -f $changed.Count,$targetPath)
-        return [pscustomobject]@{ Success=$true; UpdatedFiles=$changed.Count; InstallRoot=$targetPath; ProgramDataModified=$false; ApoBindingsModified=$false; ComRegistrationModified=$false }
+        Write-MBUpgradeLog 'INFO' ("Update.Complete updatedFiles={0}; installRoot='{1}'; ProgramDataSettingsAndStatePreserved=true; ProgramDataLogsUpdated=true; ApoBindingsModified=false; ComRegistrationModified=false." -f $changed.Count,$targetPath)
+        return [pscustomobject]@{ Success=$true; UpdatedFiles=$changed.Count; InstallRoot=$targetPath; ProgramDataSettingsModified=$false; ProgramDataStateModified=$false; ProgramDataLogsInitialized=$true; ApoBindingsModified=$false; ComRegistrationModified=$false }
     } catch {
         Write-MBUpgradeLog 'ERROR' ("Update.Failed error='{0}'." -f $_.Exception.Message)
         Write-MBUpgradeLog 'WARN' 'Update.Rollback started.'
@@ -217,5 +240,5 @@ if(-not [string]::IsNullOrWhiteSpace($PackageRoot)) {
     }
     $result=Invoke-MBInPlaceUpdate -Source $PackageRoot -Destination $InstallRoot -NoProcessStop:$SkipProcessStop
     if(-not $result.Success) { throw 'In-place update failed.' }
-    Write-Output ('Updated '+$result.UpdatedFiles+' application files. APO links, COM registration and ProgramData state were not modified.')
+    Write-Output ('Updated '+$result.UpdatedFiles+' application files. APO links, COM registration, ProgramData settings and device state were not modified; ProgramData Logs were initialized/updated.')
 }

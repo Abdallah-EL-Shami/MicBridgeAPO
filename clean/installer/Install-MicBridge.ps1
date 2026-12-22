@@ -13,6 +13,38 @@ function Test-MBElevated {
     $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
     return ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
+function Ensure-MBLogsDirectory {
+    $productData = Join-Path $env:ProgramData 'MicBridgeAPO'
+    if (-not (Test-Path -LiteralPath $productData -PathType Container)) {
+        New-Item -ItemType Directory -Path $productData -Force -ErrorAction Stop | Out-Null
+    }
+    $logsDirectory = Join-Path $productData 'Logs'
+    if (-not (Test-Path -LiteralPath $logsDirectory -PathType Container)) {
+        New-Item -ItemType Directory -Path $logsDirectory -Force -ErrorAction Stop | Out-Null
+    }
+    $logsItem = Get-Item -LiteralPath $logsDirectory -Force -ErrorAction Stop
+    if (($logsItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'MicBridge Logs directory must not be a reparse point.' }
+    $usersSid = New-Object Security.Principal.SecurityIdentifier('S-1-5-32-545')
+    $logsAcl = Get-Acl -LiteralPath $logsDirectory -ErrorAction Stop
+    $hasModify = @($logsAcl.Access | Where-Object {
+        $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value -eq $usersSid.Value -and
+        $_.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow -and
+        (($_.FileSystemRights -band [Security.AccessControl.FileSystemRights]::Modify) -eq [Security.AccessControl.FileSystemRights]::Modify) -and
+        (($_.InheritanceFlags -band [Security.AccessControl.InheritanceFlags]::ContainerInherit) -ne 0) -and
+        (($_.InheritanceFlags -band [Security.AccessControl.InheritanceFlags]::ObjectInherit) -ne 0)
+    }).Count -gt 0
+    if (-not $hasModify) {
+        $logsRule = New-Object Security.AccessControl.FileSystemAccessRule(
+            $usersSid,
+            [Security.AccessControl.FileSystemRights]::Modify,
+            ([Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [Security.AccessControl.InheritanceFlags]::ObjectInherit),
+            [Security.AccessControl.PropagationFlags]::None,
+            [Security.AccessControl.AccessControlType]::Allow)
+        [void]$logsAcl.AddAccessRule($logsRule)
+        Set-Acl -LiteralPath $logsDirectory -AclObject $logsAcl -ErrorAction Stop
+    }
+    return $logsDirectory
+}
 if(-not (Test-MBElevated)) { throw 'Run the first installer from an elevated Windows PowerShell 5.1 session.' }
 $programFiles=Get-MBCanonicalPath $env:ProgramFiles
 $target=Get-MBCanonicalPath $InstallRoot
@@ -67,6 +99,7 @@ try {
     if(-not (Test-Path -LiteralPath $productData -PathType Container)) {
         New-Item -ItemType Directory -Path $productData -Force -ErrorAction Stop | Out-Null
     }
+    $logsDirectory = Ensure-MBLogsDirectory
     $bridgeIni=Join-Path $productData 'MicBridge.ini'
     if(-not (Test-Path -LiteralPath $bridgeIni -PathType Leaf)) {
         $bridgeDefaults=@'
@@ -109,6 +142,7 @@ JitterBufferMs=40
 
     Write-Output 'MicBridgeAPO first installation completed.'
     Write-Output 'Legacy MicBridge.ini and control.ini defaults created only when absent; runtime status is published per Endpoint by the APO.'
+    Write-Output ('Standard Users Modify access is scoped to: '+$logsDirectory)
     Write-Output 'No APO endpoint was attached and no COM/Registry registration was changed.'
     Write-Output ('Launch with: powershell.exe -NoProfile -File "'+(Join-Path $target 'MicBridgeDeviceManager.ps1')+'"')
 } catch {

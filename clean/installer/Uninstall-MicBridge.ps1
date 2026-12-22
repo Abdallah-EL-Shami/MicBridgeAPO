@@ -6,23 +6,48 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-# Preserve the legacy ProgramData Uninstall.log location and timestamped format.
+function Ensure-MBLogsDirectory {
+    $productData = Join-Path $env:ProgramData 'MicBridgeAPO'
+    if (-not (Test-Path -LiteralPath $productData -PathType Container)) {
+        New-Item -ItemType Directory -Path $productData -Force -ErrorAction Stop | Out-Null
+    }
+    $logsDirectory = Join-Path $productData 'Logs'
+    if (-not (Test-Path -LiteralPath $logsDirectory -PathType Container)) {
+        New-Item -ItemType Directory -Path $logsDirectory -Force -ErrorAction Stop | Out-Null
+    }
+    $logsItem = Get-Item -LiteralPath $logsDirectory -Force -ErrorAction Stop
+    if (($logsItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'MicBridge Logs directory must not be a reparse point.' }
+    $usersSid = New-Object Security.Principal.SecurityIdentifier('S-1-5-32-545')
+    $logsAcl = Get-Acl -LiteralPath $logsDirectory -ErrorAction Stop
+    $hasModify = @($logsAcl.Access | Where-Object {
+        $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value -eq $usersSid.Value -and
+        $_.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow -and
+        (($_.FileSystemRights -band [Security.AccessControl.FileSystemRights]::Modify) -eq [Security.AccessControl.FileSystemRights]::Modify) -and
+        (($_.InheritanceFlags -band [Security.AccessControl.InheritanceFlags]::ContainerInherit) -ne 0) -and
+        (($_.InheritanceFlags -band [Security.AccessControl.InheritanceFlags]::ObjectInherit) -ne 0)
+    }).Count -gt 0
+    if (-not $hasModify) {
+        $logsRule = New-Object Security.AccessControl.FileSystemAccessRule(
+            $usersSid,
+            [Security.AccessControl.FileSystemRights]::Modify,
+            ([Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [Security.AccessControl.InheritanceFlags]::ObjectInherit),
+            [Security.AccessControl.PropagationFlags]::None,
+            [Security.AccessControl.AccessControlType]::Allow)
+        [void]$logsAcl.AddAccessRule($logsRule)
+        Set-Acl -LiteralPath $logsDirectory -AclObject $logsAcl -ErrorAction Stop
+    }
+    return $logsDirectory
+}
+
+# Preserve the legacy Uninstall.log timestamped format under ProgramData\MicBridgeAPO\Logs.
 # Logging is best-effort and must never prevent detach, restore, or cleanup.
 function Write-MBUninstallLog([string]$Level,[string]$Message) {
     $safeMessage = (($Message -replace '[\r\n\t]+',' ').Trim())
     $line = "{0} [{1}] {2}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss.fff'),$Level,$safeMessage
-    $dataDirectory = Join-Path $env:ProgramData 'MicBridgeAPO'
-    $primaryPath = Join-Path $dataDirectory 'Uninstall.log'
-    $fallbackPath = Join-Path $env:TEMP 'MicBridgeAPO-Uninstall.log'
     try {
-        if (-not (Test-Path -LiteralPath $dataDirectory -PathType Container)) {
-            New-Item -ItemType Directory -Force -Path $dataDirectory -ErrorAction Stop | Out-Null
-        }
-        Add-Content -LiteralPath $primaryPath -Value $line -Encoding UTF8 -ErrorAction Stop
-        return
-    } catch {
-        try { Add-Content -LiteralPath $fallbackPath -Value $line -Encoding UTF8 -ErrorAction Stop } catch {}
-    }
+        $logsDirectory = Ensure-MBLogsDirectory
+        Add-Content -LiteralPath (Join-Path $logsDirectory 'Uninstall.log') -Value $line -Encoding UTF8 -ErrorAction Stop
+    } catch {}
 }
 
 function Get-MBCanonicalPath([string]$Path) {
@@ -33,6 +58,7 @@ function Test-MBElevated {
     return ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 if(-not (Test-MBElevated)) { throw 'Run final uninstall from an elevated Windows PowerShell 5.1 session.' }
+[void](Ensure-MBLogsDirectory)
 Write-MBUninstallLog 'INFO' 'Uninstall.Start requested.'
 $programFiles=Get-MBCanonicalPath $env:ProgramFiles
 $programData=Get-MBCanonicalPath $env:ProgramData
