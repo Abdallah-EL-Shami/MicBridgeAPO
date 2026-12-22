@@ -2216,6 +2216,16 @@ function Add-StatusIcon($parent,[int]$x,[int]$y,[int]$size,[string]$kind,[Drawin
                 $g.DrawLine($p,8,17,8,5); $g.DrawLine($p,4,9,8,5); $g.DrawLine($p,12,9,8,5)
                 $g.DrawLine($p,18,5,18,17); $g.DrawLine($p,14,13,18,17); $g.DrawLine($p,22,13,18,17)
             }
+            'upload' {
+                $g.DrawLine($p,13,21,13,5)
+                $g.DrawLine($p,6,12,13,5); $g.DrawLine($p,20,12,13,5)
+                $g.DrawLine($p,5,21,21,21)
+            }
+            'download' {
+                $g.DrawLine($p,13,5,13,21)
+                $g.DrawLine($p,6,14,13,21); $g.DrawLine($p,20,14,13,21)
+                $g.DrawLine($p,5,5,21,5)
+            }
             'signal' {
                 $g.FillRectangle($b,3,16,4,5); $g.FillRectangle($b,9,12,4,9)
                 $g.FillRectangle($b,15,8,4,13); $g.FillRectangle($b,21,3,4,18)
@@ -2372,14 +2382,14 @@ $connectedBadge.Controls.Add($connectedLabel)
 $stateCard.Controls.Add($connectedBadge)
 
 $ioCard = New-Card 18 381 310 82
-$ioIcon = Add-StatusIcon $ioCard 14 27 26 'transfer' ([Drawing.Color]::FromArgb(78,190,255))
+$ioIcon = Add-StatusIcon $ioCard 14 27 26 'upload' ([Drawing.Color]::FromArgb(78,190,255))
 $lblIoTitle = New-CardLabel $ioCard 48 7 250 22 'heading'
 $lblIoTitle.Text = 'الإرسال: الميكروفون (TX)'
 $lblIo = New-CardLabel $ioCard 48 34 250 30 'value'
 $lblIo.Text = 'بانتظار بيانات الإرسال'
 
 $qualityCard = New-Card 346 381 310 82
-$qualityIcon = Add-StatusIcon $qualityCard 14 27 26 'transfer' ([Drawing.Color]::FromArgb(78,190,255))
+$qualityIcon = Add-StatusIcon $qualityCard 14 27 26 'download' ([Drawing.Color]::FromArgb(78,190,255))
 $lblQualityTitle = New-CardLabel $qualityCard 48 7 250 22 'heading'
 $lblQualityTitle.Text = 'الاستقبال: ReaStream (RX)'
 $lblQuality = New-CardLabel $qualityCard 48 34 250 30 'value'
