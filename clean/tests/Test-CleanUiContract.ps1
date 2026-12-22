@@ -126,14 +126,24 @@ $required = @(
     '$latCard = New-Card 18 152 310 82',
     '$qualityCard = New-Card 346 58 310 82',
     '$ioCard = New-Card 18 58 310 82',
-    '$controlCard.Location = [Drawing.Point]::new(18,16)',
-    '$controlCard.Size = New-Object Drawing.Size(638,74)',
+
+
+
+    '$controlCard.Location = [Drawing.Point]::new(18,680)',
+    '$controlCard.Size = New-Object Drawing.Size(638,158)',
+    '$controlCard.Anchor = ''Bottom,Left,Right''',
     '$telemetryPanel.Location = [Drawing.Point]::new(18,329)',
-    '$controlCard.Anchor = ''Top,Left,Right''',
+    '$telemetryPanel.Size = New-Object Drawing.Size(638,334)',
+    '$telemetryPanel.AutoScroll = $false',
+    '$controlHeading.Text = ''التحكم بالمعالجة''',
+    '$controlHelper.Text = ''عند الإيقاف يستمر صوت الميكروفون الخام دون مؤثرات''',
+    '$footerCard.Visible = $false',
+    '$list.AutoScroll = $true',
+
 
     '$telemetryPanel.Controls.Add($endpointCard)',
 
-    '$telemetryPanel.AutoScroll = $true',
+
     '$statusTab.AutoScroll = $false',
     
     
@@ -169,9 +179,15 @@ if ($controlCardCreationIndex -lt 0 -or $controlCardCreationIndex -gt $layoutDef
 if ($source.Contains('$header = New-Card')) {
     throw 'The redundant status heading card must remain removed from the target status layout.'
 }
-if ($source.IndexOf('$controlCard.Location = [Drawing.Point]::new(18,16)',[StringComparison]::Ordinal) -lt 0 -or
-    $source.IndexOf('$telemetryPanel.Location = [Drawing.Point]::new(18,329)',[StringComparison]::Ordinal) -lt 0) {
-    throw 'Global control must occupy the former heading area and telemetry must use the freed lower area.'
+if ($source.IndexOf('$controlCard.Location = [Drawing.Point]::new(18,680)',[StringComparison]::Ordinal) -lt 0 -or
+    $source.IndexOf('$telemetryPanel.Location = [Drawing.Point]::new(18,329)',[StringComparison]::Ordinal) -lt 0 -or
+    $source.IndexOf('$telemetryPanel.AutoScroll = $false',[StringComparison]::Ordinal) -lt 0 -or
+    $source.IndexOf('$controlHeading.Text = ''التحكم بالمعالجة''',[StringComparison]::Ordinal) -lt 0 -or
+    $source.IndexOf('$controlHelper.Text = ''عند الإيقاف يستمر صوت الميكروفون الخام دون مؤثرات''',[StringComparison]::Ordinal) -lt 0) {
+    throw 'Status page must show all telemetry without scrolling and place the titled global control beneath it.'
+}
+if ($source.IndexOf('$list.AutoScroll = $true',[StringComparison]::Ordinal) -lt 0) {
+    throw 'Device-list scrolling must remain available while the status page remains fixed.'
 }
 
 $excluded = @(

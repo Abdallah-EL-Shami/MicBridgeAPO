@@ -2412,13 +2412,13 @@ $connectedLabel.Text = 'متصل'
 $connectedBadge.Controls.Add($connectedLabel)
 $stateCard.Controls.Add($connectedBadge)
 
-# Dedicated viewport: only endpoint details and telemetry scroll.
+# Fixed status content: the target design has no status-page scrollbar.
+# All telemetry cards fit in this viewport; scrolling remains limited to the device list.
 $telemetryPanel = New-Object Windows.Forms.Panel
 $telemetryPanel.Location = [Drawing.Point]::new(18,329)
-$telemetryPanel.Size = New-Object Drawing.Size(638,390)
+$telemetryPanel.Size = New-Object Drawing.Size(638,334)
 $telemetryPanel.BackColor = [Drawing.Color]::FromArgb(8,14,27)
-$telemetryPanel.AutoScroll = $true
-$telemetryPanel.AutoScrollMinSize = New-Object Drawing.Size(0,334)
+$telemetryPanel.AutoScroll = $false
 $statusTab.Controls.Add($telemetryPanel)
 
 $ioCard = New-Card 18 58 310 82
@@ -2501,12 +2501,11 @@ foreach ($card in @($ioCard,$qualityCard,$latCard,$cpuCard,$formatCard)) {
 $telemetryPanel.Controls.Add($endpointCard)
 
 $controlCard = New-Object Windows.Forms.Panel
-# The target design uses the former status-heading area for the global control.
-# Telemetry occupies the space freed by moving this control above the state card.
-$controlCard.Location = [Drawing.Point]::new(18,16)
-$controlCard.Size = New-Object Drawing.Size(638,74)
+# The target places the global processing control beneath all telemetry cards.
+$controlCard.Location = [Drawing.Point]::new(18,680)
+$controlCard.Size = New-Object Drawing.Size(638,158)
 $controlCard.BackColor = [Drawing.Color]::FromArgb(22,32,51)
-$controlCard.Anchor = 'Top,Left,Right'
+$controlCard.Anchor = 'Bottom,Left,Right'
 Set-RoundedCorners $controlCard 14
 $statusTab.Controls.Add($controlCard)
 
@@ -2516,7 +2515,8 @@ $script:layoutStatusPage = {
     if ($pageHeight -lt 1 -or $pageWidth -lt 37) { return }
     $contentWidth = [Math]::Max(1,$pageWidth - 36)
     $telemetryPanel.Width = $contentWidth
-    $telemetryPanel.Height = [Math]::Max(1,$pageHeight - 375)
+    $telemetryPanel.Height = 334
+    $controlCard.Top = [Math]::Max(675,($pageHeight - 170))
     $controlCard.Width = $contentWidth
     $stateCard.Width = $contentWidth
     $footerCard.Width = $contentWidth
@@ -2585,8 +2585,8 @@ $footerCard.Controls.Add($lblLastUpdate)
 if ($null -ne $script:layoutStatusPage) { & $script:layoutStatusPage }
 
 $btn = New-Object Windows.Forms.Button
-$btn.Location = [Drawing.Point]::new(18,17)
-$btn.Size = New-Object Drawing.Size(602,40)
+$btn.Location = [Drawing.Point]::new(18,42)
+$btn.Size = New-Object Drawing.Size(602,60)
 $btn.Font = $script:headingFont
 $btn.FlatStyle = [Windows.Forms.FlatStyle]::Flat
 $btn.FlatAppearance.BorderSize = 0
@@ -2683,7 +2683,24 @@ $btn.Add_Paint({
 $btn.Add_MouseEnter({ $btn.Tag = $true; $btn.Invalidate() })
 $btn.Add_MouseLeave({ $btn.Tag = $false; $btn.Invalidate() })
 
-$controlInfoIcon = Add-StatusIcon $controlCard 18 72 20 'info' ([Drawing.Color]::FromArgb(95,175,255))
+$controlHeading = New-Object Windows.Forms.Label
+$controlHeading.Location = [Drawing.Point]::new(18,7)
+$controlHeading.Size = New-Object Drawing.Size(602,27)
+$controlHeading.Font = $script:headingFont
+$controlHeading.ForeColor = [Drawing.Color]::FromArgb(225,236,252)
+$controlHeading.TextAlign = 'MiddleCenter'
+$controlHeading.Text = 'التحكم بالمعالجة'
+$controlCard.Controls.Add($controlHeading)
+$controlInfoIcon = Add-StatusIcon $controlCard 18 119 20 'info' ([Drawing.Color]::FromArgb(95,175,255))
+$controlHelper = New-Object Windows.Forms.Label
+$controlHelper.Location = [Drawing.Point]::new(44,112)
+$controlHelper.Size = New-Object Drawing.Size(576,32)
+$controlHelper.Font = $script:mutedFont
+$controlHelper.ForeColor = [Drawing.Color]::FromArgb(173,190,216)
+$controlHelper.TextAlign = 'MiddleRight'
+$controlHelper.Text = 'عند الإيقاف يستمر صوت الميكروفون الخام دون مؤثرات'
+$controlCard.Controls.Add($controlHelper)
+$footerCard.Visible = $false
 function Refresh-Ui {
     Update-AudioDgCpu
     $cpuEstimateText = if ($null -ne $script:cpuPercent) { ('AudioDG التقريبي: {0:N1}%' -f $script:cpuPercent) } else { 'AudioDG التقريبي: غير متاح حالياً' }
