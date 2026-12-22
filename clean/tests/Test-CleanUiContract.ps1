@@ -128,12 +128,10 @@ $required = @(
     '$cpuCard = New-Card 1 246 310 99',
     '$latCard = New-Card 1 246 310 99',
     '$qualityCard = New-Card 1 116 310 122',
-    '$ioCard = New-Card 18 58 310 82',
 
 
 
     '$controlCard.Location = [Drawing.Point]::new(18,680)',
-    '$endpointCard.Size = New-Object Drawing.Size(638,100)',
     '$controlCard.Size = New-Object Drawing.Size(638,158)',
     '$controlCard.Anchor = ''Bottom,Left,Right''',
     '$telemetryPanel.Location = [Drawing.Point]::new(18,329)',

@@ -2463,7 +2463,7 @@ $lblWarn.Text = ''
 $lblWarn.BackColor = [Drawing.Color]::Transparent
 
 $endpointCard = New-Object Windows.Forms.Panel
-$endpointCard.Location = [Drawing.Point]::new(0,0)
+$endpointCard.Location = [Drawing.Point]::new(18,0)
 $endpointCard.Size = New-Object Drawing.Size(638,100)
 $endpointCard.BackColor = [Drawing.Color]::FromArgb(22,32,51)
 Set-RoundedCorners $endpointCard 12
