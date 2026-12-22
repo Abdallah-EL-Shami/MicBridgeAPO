@@ -1252,20 +1252,27 @@ $apply.Add_Paint({
     $pen.Dispose()
     $path.Dispose()
     $flags = [Windows.Forms.TextFormatFlags]::HorizontalCenter -bor [Windows.Forms.TextFormatFlags]::VerticalCenter -bor [Windows.Forms.TextFormatFlags]::RightToLeft -bor [Windows.Forms.TextFormatFlags]::NoPadding
-    if ([string]$sender.Text -eq 'تطبيق المعالجة على الجهاز') {
-        # Draw the apply check as a crisp vector mark instead of a font glyph.
+    $buttonLabel = [string]$sender.Text
+    if ($buttonLabel -eq 'تطبيق المعالجة على الجهاز' -or $buttonLabel -eq 'إزالة APO من هذا الميكروفون') {
+        # Draw Apply/Detach symbols as vector paths; avoid font-dependent glyphs.
         $labelRect = [Drawing.Rectangle]::new($rect.X,$rect.Y,($rect.Width-52),$rect.Height)
-        [Windows.Forms.TextRenderer]::DrawText($g,$sender.Text,$sender.Font,$labelRect,$textColor,$flags)
-        $checkPen = New-Object Drawing.Pen($textColor,3.0)
-        $checkPen.StartCap = [Drawing.Drawing2D.LineCap]::Round
-        $checkPen.EndCap = [Drawing.Drawing2D.LineCap]::Round
-        $checkX = $sender.Width - 36
-        $checkY = [int]($sender.Height / 2)
-        $g.DrawLine($checkPen,($checkX-7),$checkY,($checkX-2),($checkY+5))
-        $g.DrawLine($checkPen,($checkX-2),($checkY+5),($checkX+8),($checkY-7))
-        $checkPen.Dispose()
+        [Windows.Forms.TextRenderer]::DrawText($g,$buttonLabel,$sender.Font,$labelRect,$textColor,$flags)
+        $symbolPen = New-Object Drawing.Pen($textColor,3.0)
+        $symbolPen.StartCap = [Drawing.Drawing2D.LineCap]::Round
+        $symbolPen.EndCap = [Drawing.Drawing2D.LineCap]::Round
+        $symbolX = $sender.Width - 36
+        $symbolY = [int]($sender.Height / 2)
+        if ($buttonLabel -eq 'تطبيق المعالجة على الجهاز') {
+            $g.DrawLine($symbolPen,($symbolX-7),$symbolY,($symbolX-2),($symbolY+5))
+            $g.DrawLine($symbolPen,($symbolX-2),($symbolY+5),($symbolX+8),($symbolY-7))
+        } else {
+            $g.DrawArc($symbolPen,($symbolX-9),($symbolY-9),18,18,35,285)
+            $g.DrawLine($symbolPen,($symbolX+6),($symbolY-9),($symbolX+10),($symbolY-3))
+            $g.DrawLine($symbolPen,($symbolX+6),($symbolY-9),($symbolX+1),($symbolY-7))
+        }
+        $symbolPen.Dispose()
     } else {
-        [Windows.Forms.TextRenderer]::DrawText($g,$sender.Text,$sender.Font,$rect,$textColor,$flags)
+        [Windows.Forms.TextRenderer]::DrawText($g,$buttonLabel,$sender.Font,$rect,$textColor,$flags)
     }
 })
 $deviceTab.Controls.Add($apply)
@@ -1861,7 +1868,7 @@ function Update-ApplyButtonState {
             RegistryDeviceId=$binding.RegistryDeviceId
             Detail=$binding.Detail
         }
-        $apply.Text = '↶  إزالة APO من هذا الميكروفون'
+        $apply.Text = 'إزالة APO من هذا الميكروفون'
         $apply.BackColor = [Drawing.Color]::FromArgb(139,67,61)
         $apply.ForeColor = [Drawing.Color]::FromArgb(255,239,235)
         $apply.Visible = $true
