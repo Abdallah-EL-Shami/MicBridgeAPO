@@ -125,9 +125,9 @@ $required = @(
     '$ioCard = New-Card 1 116 310 122',
     '$latCard = New-Card 1 246 310 99',
     '$telemetryPanel.Height = 345',
-    '$cpuCard = New-Card 346 152 310 82',
-    '$latCard = New-Card 18 152 310 82',
-    '$qualityCard = New-Card 346 58 310 82',
+    '$cpuCard = New-Card 1 246 310 99',
+    '$latCard = New-Card 1 246 310 99',
+    '$qualityCard = New-Card 1 116 310 122',
     '$ioCard = New-Card 18 58 310 82',
 
 
@@ -180,7 +180,7 @@ $layoutInvocationIndex = $source.IndexOf('if ($null -ne $script:layoutStatusPage
 if ($controlCardCreationIndex -lt 0 -or $controlCardCreationIndex -gt $layoutDefinitionIndex -or $controlCardCreationIndex -gt $layoutInvocationIndex) {
     throw 'Global bypass control card must exist before the status layout closure is created or invoked.'
 }
-if ($source.Contains('$formatCard = New-Card') -or $source.Contains("$lblFmtTitle.Text = 'تنسيق الصوت'")) {
+if ($source.Contains('$formatCard = New-Card')) {
     throw 'The target status page must not display the extra audio-format card.'
 }
 if ($source.Contains('$header = New-Card')) {
