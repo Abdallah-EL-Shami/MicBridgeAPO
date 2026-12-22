@@ -92,7 +92,7 @@ $required = @(
     'MicBridge-UI.log',
     '$stateCard.BackColor = [Drawing.Color]::FromArgb(20,39,49)',
     '$controlCard.Location = [Drawing.Point]::new(18,321)',
-    "$controlCard.Anchor = 'Top,Left,Right'",
+    '$controlCard.Anchor = ''Top,Left,Right''',
     '$endpointCard.Location = [Drawing.Point]::new(18,425)',
     '$ioCard = New-Card 18 485 310 82',
     '$qualityCard = New-Card 346 485 310 82',
