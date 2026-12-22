@@ -109,25 +109,10 @@ $bypassGuard2 = @'
 $cleanApoComparable = $cleanApoComparable.Replace('DataPath(path, MAX_PATH, L"Logs\\MicBridge.log");','DataPath(path, MAX_PATH, L"MicBridge.log");')
 $cleanApoComparable = $cleanApoComparable.Replace('DataPath(oldPath, MAX_PATH, L"Logs\\MicBridge.log.1");','DataPath(oldPath, MAX_PATH, L"MicBridge.log.1");')
 $cleanApoComparable = $cleanApoComparable.Replace('wchar_t dir[MAX_PATH], logDir[MAX_PATH], path[MAX_PATH], oldPath[MAX_PATH];','wchar_t dir[MAX_PATH], path[MAX_PATH], oldPath[MAX_PATH];')
-$logDirectoryBlock = @'
-    DataPath(logDir, MAX_PATH, L"Logs");
-    if (!CreateDirectoryW(logDir, nullptr) && GetLastError() != ERROR_ALREADY_EXISTS) {
-        OutputDebugStringW(L"[MicBridge] unable to create ProgramData\\MicBridgeAPO\\Logs directory\n");
-        ReleaseSRWLockExclusive(&g_logLock);
-        return false;
-    }
-    const DWORD logDirAttributes = GetFileAttributesW(logDir);
-    if (logDirAttributes == INVALID_FILE_ATTRIBUTES ||
-        (logDirAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0) {
-        OutputDebugStringW(L"[MicBridge] ProgramData\\MicBridgeAPO\\Logs is not a directory\n");
-        ReleaseSRWLockExclusive(&g_logLock);
-        return false;
-    }
-'@
-$cleanApoComparable = [regex]::Replace($cleanApoComparable, "\r\n?", "`n")
-$logDirectoryBlock = [regex]::Replace($logDirectoryBlock, "\r\n?", "`n")
-if (-not $cleanApoComparable.Contains($logDirectoryBlock)) { throw 'APO Logs path delta missing for parity normalization.' }
-$cleanApoComparable = $cleanApoComparable.Replace($logDirectoryBlock, '')
+$logDirectoryPattern = '(?ms)^[ \t]*DataPath\(logDir, MAX_PATH, L"Logs"\);\r?\n.*?^[ \t]*\}\r?\n(?=[ \t]*DataPath\(path, MAX_PATH, L"Logs\\\\MicBridge\.log"\);)'
+$logDirectoryMatches = [regex]::Matches($cleanApoComparable, $logDirectoryPattern)
+if ($logDirectoryMatches.Count -ne 1) { throw "Expected one APO Logs directory setup block; found $($logDirectoryMatches.Count)." }
+$cleanApoComparable = [regex]::Replace($cleanApoComparable, $logDirectoryPattern, '')
 # Normalize line endings before removing the two explicitly excluded bypass blocks.
 $cleanApoComparable = [regex]::Replace($cleanApoComparable, "\r\n?", "`n")
 foreach ($guard in @($bypassGuard1, $bypassGuard2)) {
