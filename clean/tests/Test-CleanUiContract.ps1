@@ -35,6 +35,8 @@ $required = @(
     '$tabs.Size = New-Object Drawing.Size(712,($form.ClientSize.Height - 70))',
     '$tabs = New-Object Windows.Forms.TabControl',
     '$tabs.Add_DrawItem',
+    '[void]$tabs.TabPages.Add($deviceTab)',
+    '[void]$tabs.TabPages.Add($statusTab)',
     'MicBridge.NativeTheme',
     '$refresh = New-Object Windows.Forms.Panel',
     '$deviceIcon.Tag = if ([string]$device.Name -match ''(?i)headset|bluetooth|hands[- ]free|earphone'')',

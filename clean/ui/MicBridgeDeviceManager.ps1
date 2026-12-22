@@ -567,8 +567,8 @@ $statusTab.AutoScroll = $false
 $statusTab.Text = 'الحالة'
 $statusTab.BackColor = [Drawing.Color]::FromArgb(8,14,27)
 $statusTab.UseVisualStyleBackColor = $false
-[void]$tabs.TabPages.Add($statusTab)
 [void]$tabs.TabPages.Add($deviceTab)
+[void]$tabs.TabPages.Add($statusTab)
 $form.Controls.Add($tabs)
 if ($null -ne $doubleBufferedProperty) { [void]$doubleBufferedProperty.SetValue($tabs,$true,$null); [void]$doubleBufferedProperty.SetValue($deviceTab,$true,$null); [void]$doubleBufferedProperty.SetValue($statusTab,$true,$null) }
 
