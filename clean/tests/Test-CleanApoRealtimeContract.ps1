@@ -76,10 +76,10 @@ if ($dropPending -lt 0 -or $pendingSkip -le $dropPending -or
 }
 
 # Global Bypass must be one shared control path from the UI through every APO instance.
-$bridgeReadyMatch = [regex]::Match($body, '(?s)const bool bridgeReady\\s*=\\s*(.*?);')
+$bridgeReadyMatch = [regex]::Match($body, '(?s)const bool bridgeReady\s*=\s*(.*?);')
 if (-not $bridgeReadyMatch.Success -or
-    $bridgeReadyMatch.Groups[1].Value -notmatch 'm_active\\.load' -or
-    $bridgeReadyMatch.Groups[1].Value -notmatch 'm_userEnabled\\.load') {
+    $bridgeReadyMatch.Groups[1].Value -notmatch 'm_active\.load' -or
+    $bridgeReadyMatch.Groups[1].Value -notmatch 'm_userEnabled\.load') {
     throw 'APOProcess must gate bridge processing on both runtime availability and the global user-enabled switch.'
 }
 $passThroughIndex = $body.IndexOf('if (!bridgeReady)', [StringComparison]::Ordinal)
@@ -91,21 +91,21 @@ if ($passThroughIndex -lt 0 -or $passThroughEncode -le $passThroughIndex -or
     throw 'Global bypass must copy the original input to output and return before bridge send or wet processing.'
 }
 
-$startBridge = [regex]::Match($source, '(?s)void\\s+StartBridge\\s*\\(\\)\\s*\\{(.*?)\\n\\s*\\}\\s*\\n\\s*void\\s+StopBridge')
+$startBridge = [regex]::Match($source, '(?s)void\s+StartBridge\s*\(\)\s*\{(.*?)\n\s*\}\s*\n\s*void\s+StopBridge')
 if (-not $startBridge.Success -or
-    $startBridge.Groups[1].Value -notmatch 'DataPath\\(controlPath,\\s*MAX_PATH,\\s*L"control\\.ini"\\)' -or
-    $startBridge.Groups[1].Value -notmatch 'GetPrivateProfileIntW\\(L"Control",\\s*L"Enabled",\\s*1,\\s*controlPath\\)') {
-    throw 'Each APO instance must initialize its global bypass state from ProgramData\\MicBridgeAPO\\control.ini.'
+    $startBridge.Groups[1].Value -notmatch 'DataPath\(controlPath,\s*MAX_PATH,\s*L"control\.ini"\)' -or
+    $startBridge.Groups[1].Value -notmatch 'GetPrivateProfileIntW\(L"Control",\s*L"Enabled",\s*1,\s*controlPath\)') {
+    throw 'Each APO instance must initialize its global bypass state from ProgramData\MicBridgeAPO\control.ini.'
 }
-$recvLoop = [regex]::Match($source, '(?s)void\\s+RecvLoop\\s*\\(\\).*?while\\s*\\(!m_stop\\)\\s*\\{(.*?)\\n\\s*\\}')
+$recvLoop = [regex]::Match($source, '(?s)void\s+RecvLoop\s*\(\).*?while\s*\(!m_stop\)\s*\{(.*?)\n\s*\}')
 if (-not $recvLoop.Success -or
     $recvLoop.Groups[1].Value -notmatch 'nextControlPoll' -or
-    $recvLoop.Groups[1].Value -notmatch 'now\\s*\\+\\s*250' -or
-    $recvLoop.Groups[1].Value -notmatch 'm_userEnabled\\.exchange\\(requestedEnabled' -or
-    $recvLoop.Groups[1].Value -notmatch 'm_resetProcessRequested\\.store\\(true') {
+    $recvLoop.Groups[1].Value -notmatch 'now\s*\+\s*250' -or
+    $recvLoop.Groups[1].Value -notmatch 'm_userEnabled\.exchange\(requestedEnabled' -or
+    $recvLoop.Groups[1].Value -notmatch 'm_resetProcessRequested\.store\(true') {
     throw 'Every APO instance must poll the shared bypass switch and refresh its processing state without detach/restart.'
 }
-if ($source -notmatch 'const char\\* state\\s*=.*?!userEnabled\\s*\\?\\s*"BYPASS"') {
+if ($source -notmatch 'const char\* state\s*=.*?!userEnabled\s*\?\s*"BYPASS"') {
     throw 'Runtime status must publish BYPASS when the global switch is disabled.'
 }
 
