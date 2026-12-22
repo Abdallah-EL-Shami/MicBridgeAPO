@@ -2312,11 +2312,17 @@ function Add-StatusIcon($parent,[int]$x,[int]$y,[int]$size,[string]$kind,[Drawin
                     $path.StartFigure(); $path.AddLine(20,16,24,16)
                 }
                 'wave' {
-                    $path.AddLine(5,15,5,21)
-                    $path.StartFigure(); $path.AddLine(10,10,10,21)
-                    $path.StartFigure(); $path.AddLine(15,5,15,21)
-                    $path.StartFigure(); $path.AddLine(20,10,20,21)
-                    $path.StartFigure(); $path.AddLine(25,14,25,21)
+                    # APO activity is a continuous waveform, not a second signal-strength meter.
+                    $path.AddLines([Drawing.Point[]]@(
+                        [Drawing.Point]::new(2,14),
+                        [Drawing.Point]::new(7,14),
+                        [Drawing.Point]::new(10,8),
+                        [Drawing.Point]::new(13,19),
+                        [Drawing.Point]::new(16,5),
+                        [Drawing.Point]::new(19,16),
+                        [Drawing.Point]::new(22,11),
+                        [Drawing.Point]::new(25,11)
+                    ))
                 }
                 'info' {
                     $path.AddEllipse(3,3,20,20)
