@@ -109,10 +109,17 @@ $bypassGuard2 = @'
 $cleanApoComparable = $cleanApoComparable.Replace('DataPath(path, MAX_PATH, L"Logs\\MicBridge.log");','DataPath(path, MAX_PATH, L"MicBridge.log");')
 $cleanApoComparable = $cleanApoComparable.Replace('DataPath(oldPath, MAX_PATH, L"Logs\\MicBridge.log.1");','DataPath(oldPath, MAX_PATH, L"MicBridge.log.1");')
 $cleanApoComparable = $cleanApoComparable.Replace('wchar_t dir[MAX_PATH], logDir[MAX_PATH], path[MAX_PATH], oldPath[MAX_PATH];','wchar_t dir[MAX_PATH], path[MAX_PATH], oldPath[MAX_PATH];')
-$logDirectoryPattern = '(?ms)^[ \t]*DataPath\(logDir, MAX_PATH, L"Logs"\);\r?\n.*?^[ \t]*\}\r?\n(?=[ \t]*DataPath\(path, MAX_PATH, L"Logs\\\\MicBridge\.log"\);)'
-$logDirectoryMatches = [regex]::Matches($cleanApoComparable, $logDirectoryPattern)
-if ($logDirectoryMatches.Count -ne 1) { throw "Expected one APO Logs directory setup block; found $($logDirectoryMatches.Count)." }
-$cleanApoComparable = [regex]::Replace($cleanApoComparable, $logDirectoryPattern, '')
+$logDirectoryStart = '    DataPath(logDir, MAX_PATH, L"Logs");'
+$logDirectoryEnd = '    DataPath(path, MAX_PATH, L"Logs\\MicBridge.log");'
+$logDirectoryStartIndex = $cleanApoComparable.IndexOf($logDirectoryStart, [StringComparison]::Ordinal)
+$logDirectoryEndIndex = $cleanApoComparable.IndexOf($logDirectoryEnd, [StringComparison]::Ordinal)
+if ($logDirectoryStartIndex -lt 0 -or $logDirectoryEndIndex -le $logDirectoryStartIndex) {
+    throw 'Could not isolate the APO Logs directory setup block for parity normalization.'
+}
+if ($cleanApoComparable.IndexOf($logDirectoryStart, $logDirectoryStartIndex + 1, [StringComparison]::Ordinal) -ge 0) {
+    throw 'Found more than one APO Logs directory setup block.'
+}
+$cleanApoComparable = $cleanApoComparable.Remove($logDirectoryStartIndex, $logDirectoryEndIndex - $logDirectoryStartIndex)
 # Normalize line endings before removing the two explicitly excluded bypass blocks.
 $cleanApoComparable = [regex]::Replace($cleanApoComparable, "\r\n?", "`n")
 foreach ($guard in @($bypassGuard1, $bypassGuard2)) {
