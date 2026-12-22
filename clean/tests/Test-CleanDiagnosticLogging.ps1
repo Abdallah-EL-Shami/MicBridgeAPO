@@ -41,7 +41,6 @@ foreach ($replacement in @('Apply.CleanBackend','Apply.PostAttachVerification','
 if ($cleanUi -notmatch '\$script:uiLogPrimaryPath\s*=\s*Join-Path.*''Logs''\)\s+''MicBridge-UI[.]log''') {
     throw 'UI log path is not preserved under ProgramData\MicBridgeAPO\Logs.'
 }
-}
 
 $requiredInstallLogMarkers = @(
     "Join-Path (Join-Path (Join-Path `$env:ProgramData 'MicBridgeAPO') 'Logs') 'Install.log'",
