@@ -105,6 +105,29 @@ $bypassGuard2 = @'
                 // A bypass that races with pop must not send the chunk already removed.
                 if (!m_userEnabled.load(std::memory_order_acquire)) continue;
 '@
+# Normalize only the approved diagnostic-path delta before comparing APO runtime behavior.
+$cleanApoComparable = $cleanApoComparable.Replace('DataPath(path, MAX_PATH, L"Logs\\MicBridge.log");','DataPath(path, MAX_PATH, L"MicBridge.log");')
+$cleanApoComparable = $cleanApoComparable.Replace('DataPath(oldPath, MAX_PATH, L"Logs\\MicBridge.log.1");','DataPath(oldPath, MAX_PATH, L"MicBridge.log.1");')
+$cleanApoComparable = $cleanApoComparable.Replace('wchar_t dir[MAX_PATH], logDir[MAX_PATH], path[MAX_PATH], oldPath[MAX_PATH];','wchar_t dir[MAX_PATH], path[MAX_PATH], oldPath[MAX_PATH];')
+$logDirectoryBlock = @'
+    DataPath(logDir, MAX_PATH, L"Logs");
+    if (!CreateDirectoryW(logDir, nullptr) && GetLastError() != ERROR_ALREADY_EXISTS) {
+        OutputDebugStringW(L"[MicBridge] unable to create ProgramData\\MicBridgeAPO\\Logs directory\n");
+        ReleaseSRWLockExclusive(&g_logLock);
+        return false;
+    }
+    const DWORD logDirAttributes = GetFileAttributesW(logDir);
+    if (logDirAttributes == INVALID_FILE_ATTRIBUTES ||
+        (logDirAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+        OutputDebugStringW(L"[MicBridge] ProgramData\\MicBridgeAPO\\Logs is not a directory\n");
+        ReleaseSRWLockExclusive(&g_logLock);
+        return false;
+    }
+'@
+$cleanApoComparable = [regex]::Replace($cleanApoComparable, "\r\n?", "\`n")
+$logDirectoryBlock = [regex]::Replace($logDirectoryBlock, "\r\n?", "\`n")
+if (-not $cleanApoComparable.Contains($logDirectoryBlock)) { throw 'APO Logs path delta missing for parity normalization.' }
+$cleanApoComparable = $cleanApoComparable.Replace($logDirectoryBlock, '')
 # Normalize line endings before removing the two explicitly excluded bypass blocks.
 $cleanApoComparable = [regex]::Replace($cleanApoComparable, "\r\n?", "`n")
 foreach ($guard in @($bypassGuard1, $bypassGuard2)) {
@@ -133,6 +156,10 @@ if (-not [string]::Equals(
     }
     throw 'Clean APO normalized strings differ although no differing line was found.'
 }
+if (-not $cleanApo.Contains('DataPath(path, MAX_PATH, L"Logs\\MicBridge.log");') -or
+    -not $cleanApo.Contains('DataPath(oldPath, MAX_PATH, L"Logs\\MicBridge.log.1");')) {
+    throw 'APO engine log and rolling backup are not located under ProgramData\\MicBridgeAPO\\Logs.'
+}
 $apoEvents = @('MicBridge.log','APO object CONSTRUCT','APO object DESTRUCT','Initialize ENTER',
     'IsInputFormatSupported','IsOutputFormatSupported','GetEffectsList','LockForProcess ENTER',
     'UnlockForProcess ENTER','APOProcess summary','Started:','Stopped:','send:','recv:',
@@ -155,6 +182,20 @@ foreach ($api in @('InitializeDiagnosticLog','WriteDiagnosticLog')) {
     if (-not $header.Contains($api) -or -not $logger.Contains($api)) { throw "Backend diagnostic API missing: $api" }
 }
 
+$header = Read-RepoText 'clean\src\diagnostics\diagnostic_log.h'
+if ($header.Contains('TEMP is used') -or $header.Contains('LocalAppData')) { throw 'Forbidden TEMP/LocalAppData fallback documentation remains.' }
+$endpointRegistry = Read-RepoText 'clean\src\platform\windows\windows_endpoint_registry.cpp'
+foreach ($marker in @('LogRegistryFailure','ReadValue.QueryData','WriteValue.Set','DeleteValue.Delete','win32=')) {
+    if (-not $endpointRegistry.Contains($marker)) { throw "Endpoint Registry native error diagnostics are missing: $marker" }
+}
+$registration = Read-RepoText 'clean\src\platform\windows\windows_apo_registration.cpp'
+foreach ($marker in @('Register.ReadInproc','IsRegisteredFor.ReadInproc','Unregister.ReadInproc','COM.Baseline.Save','rollbackWin32=')) {
+    if (-not $registration.Contains($marker)) { throw "COM native error diagnostics are missing: $marker" }
+}
+$mainEarlyExit = Read-RepoText 'clean\src\app\micbridge_clean_main.cpp'
+foreach ($marker in @('Verify.CoInitializeEx','Command.CoInitializeEx','Elevation.OpenProcessToken','win32=','hr=')) {
+    if (-not $mainEarlyExit.Contains($marker)) { throw "CLI early-exit native error diagnostic is missing: $marker" }
+}
 $command = Read-RepoText 'clean\src\app\apo_command_service.cpp'
 $verification = Read-RepoText 'clean\src\app\apo_verification_service.cpp'
 $registration = Read-RepoText 'clean\src\platform\windows\windows_apo_registration.cpp'

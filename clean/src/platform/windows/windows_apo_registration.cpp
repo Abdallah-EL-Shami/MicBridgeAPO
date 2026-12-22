@@ -276,16 +276,22 @@ ApoRegistrationResult WindowsApoRegistration::Register(const std::wstring& dll_p
 
     std::wstring existing;
     bool exists = false;
-    if (ReadDefaultString(root_, kInprocPath, &existing, &exists) != ERROR_SUCCESS)
+    const LONG readStatus = ReadDefaultString(root_, kInprocPath, &existing, &exists);
+    if (readStatus != ERROR_SUCCESS) {
+        diagnostics::WriteDiagnosticLog(L"COM", L"Register.ReadInproc", L"FAIL",
+            L"win32=" + std::to_wstring(readStatus) + L" path=" + std::wstring(kInprocPath));
         return ApoRegistrationResult::RegistryFailure;
+    }
     if (exists) {
         std::wstring existingFull;
         if (!FullPath(existing, &existingFull) || !EqualPath(existingFull, full))
             return ApoRegistrationResult::Conflict;
     }
 
-    if (SaveBaseline(root_) != ERROR_SUCCESS) {
-        diagnostics::WriteDiagnosticLog(L"Registry", L"COM.Baseline.Save", L"FAIL", dll_path);
+    const LONG baselineStatus = SaveBaseline(root_);
+    if (baselineStatus != ERROR_SUCCESS) {
+        diagnostics::WriteDiagnosticLog(L"Registry", L"COM.Baseline.Save", L"FAIL",
+            dll_path + L" win32=" + std::to_wstring(baselineStatus));
         return ApoRegistrationResult::RegistryFailure;
     }
     diagnostics::WriteDiagnosticLog(L"Registry", L"COM.Baseline.Save", L"SUCCESS", dll_path);
@@ -320,7 +326,12 @@ ApoRegistrationResult WindowsApoRegistration::Register(const std::wstring& dll_p
     bool verified = false;
     const auto result = IsRegisteredFor(full, &verified);
     if (result != ApoRegistrationResult::Success || !verified) {
-        RestoreBaseline(root_);
+        const LONG rollbackStatus = RestoreBaseline(root_);
+        diagnostics::WriteDiagnosticLog(L"COM", L"Register.Verify", L"FAIL",
+            dll_path + L" registrationResult=" +
+            std::to_wstring(static_cast<int>(result)) + L" verified=" +
+            std::to_wstring(verified ? 1 : 0) + L" rollbackWin32=" +
+            std::to_wstring(rollbackStatus));
         return ApoRegistrationResult::RegistryFailure;
     }
     diagnostics::WriteDiagnosticLog(L"COM", L"Register.Complete", L"SUCCESS", dll_path);
@@ -335,8 +346,12 @@ ApoRegistrationResult WindowsApoRegistration::IsRegisteredFor(
     if (!root_ || !FullPath(dll_path, &full)) return ApoRegistrationResult::InvalidArgument;
     std::wstring existing;
     bool exists = false;
-    if (ReadDefaultString(root_, kInprocPath, &existing, &exists) != ERROR_SUCCESS)
+    const LONG readStatus = ReadDefaultString(root_, kInprocPath, &existing, &exists);
+    if (readStatus != ERROR_SUCCESS) {
+        diagnostics::WriteDiagnosticLog(L"COM", L"IsRegisteredFor.ReadInproc", L"FAIL",
+            L"win32=" + std::to_wstring(readStatus));
         return ApoRegistrationResult::RegistryFailure;
+    }
     if (!exists) return ApoRegistrationResult::Success;
     std::wstring existingFull;
     if (!FullPath(existing, &existingFull)) return ApoRegistrationResult::Conflict;
@@ -399,8 +414,12 @@ ApoRegistrationResult WindowsApoRegistration::UnregisterIfMatches(
     if (!root_ || !FullPath(dll_path, &full)) return ApoRegistrationResult::InvalidArgument;
     std::wstring existing;
     bool exists = false;
-    if (ReadDefaultString(root_, kInprocPath, &existing, &exists) != ERROR_SUCCESS)
+    const LONG readStatus = ReadDefaultString(root_, kInprocPath, &existing, &exists);
+    if (readStatus != ERROR_SUCCESS) {
+        diagnostics::WriteDiagnosticLog(L"COM", L"Unregister.ReadInproc", L"FAIL",
+            L"win32=" + std::to_wstring(readStatus));
         return ApoRegistrationResult::RegistryFailure;
+    }
     if (!exists) {
         // A prior registration attempt may have failed before writing the
         // InprocServer32 binding and its rollback may also have failed.

@@ -102,7 +102,7 @@ static SRWLOCK g_logLock = SRWLOCK_INIT;
 static bool Log(const char* fmt, ...) {
     AcquireSRWLockExclusive(&g_logLock);
     bool ok = false;
-    wchar_t dir[MAX_PATH], path[MAX_PATH], oldPath[MAX_PATH];
+    wchar_t dir[MAX_PATH], logDir[MAX_PATH], path[MAX_PATH], oldPath[MAX_PATH];
     DataPath(dir, MAX_PATH, L"");
     size_t dirLen = wcslen(dir);
     while (dirLen && (dir[dirLen - 1] == L'\\' || dir[dirLen - 1] == L'/')) dir[--dirLen] = L'\0';
@@ -111,8 +111,21 @@ static bool Log(const char* fmt, ...) {
         ReleaseSRWLockExclusive(&g_logLock);
         return false;
     }
-    DataPath(path, MAX_PATH, L"MicBridge.log");
-    DataPath(oldPath, MAX_PATH, L"MicBridge.log.1");
+    DataPath(logDir, MAX_PATH, L"Logs");
+    if (!CreateDirectoryW(logDir, nullptr) && GetLastError() != ERROR_ALREADY_EXISTS) {
+        OutputDebugStringW(L"[MicBridge] unable to create ProgramData\\MicBridgeAPO\\Logs directory\n");
+        ReleaseSRWLockExclusive(&g_logLock);
+        return false;
+    }
+    const DWORD logDirAttributes = GetFileAttributesW(logDir);
+    if (logDirAttributes == INVALID_FILE_ATTRIBUTES ||
+        (logDirAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+        OutputDebugStringW(L"[MicBridge] ProgramData\\MicBridgeAPO\\Logs is not a directory\n");
+        ReleaseSRWLockExclusive(&g_logLock);
+        return false;
+    }
+    DataPath(path, MAX_PATH, L"Logs\\MicBridge.log");
+    DataPath(oldPath, MAX_PATH, L"Logs\\MicBridge.log.1");
 
     // Keep a bounded rolling log instead of silently stopping diagnostics at 1 MiB.
     WIN32_FILE_ATTRIBUTE_DATA fad{};

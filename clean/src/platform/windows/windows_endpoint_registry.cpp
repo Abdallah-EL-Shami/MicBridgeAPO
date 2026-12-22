@@ -1,4 +1,5 @@
 #include "platform/windows/windows_endpoint_registry.h"
+#include "diagnostics/diagnostic_log.h"
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -48,12 +49,19 @@ bool ResolveFxPath(const std::wstring& endpoint_id, std::wstring* path) {
     return true;
 }
 
-bool OpenFxKey(const std::wstring& endpoint_id, REGSAM access, HKEY* key) {
-    if (!key) return false;
+LONG OpenFxKey(const std::wstring& endpoint_id, REGSAM access, HKEY* key) {
+    if (!key) return ERROR_INVALID_PARAMETER;
     *key = nullptr;
     std::wstring path;
-    return ResolveFxPath(endpoint_id, &path) &&
-        RegOpenKeyExW(HKEY_LOCAL_MACHINE, path.c_str(), 0, access, key) == ERROR_SUCCESS;
+    if (!ResolveFxPath(endpoint_id, &path)) return ERROR_INVALID_NAME;
+    return RegOpenKeyExW(HKEY_LOCAL_MACHINE, path.c_str(), 0, access, key);
+}
+void LogRegistryFailure(const wchar_t* stage, const std::wstring& endpoint_id,
+                        const std::wstring& value_name, LONG status) {
+    diagnostics::WriteDiagnosticLog(L"EndpointRegistry", stage, L"FAIL",
+        L"endpoint=" + endpoint_id + L" value=" +
+        (value_name.empty() ? L"(key)" : value_name) +
+        L" win32=" + std::to_wstring(status));
 }
 }
 
@@ -76,21 +84,31 @@ bool WindowsEndpointRegistry::ReadValue(const std::wstring& endpoint_id,
     if (!value) return false;
     value->reset();
     HKEY key = nullptr;
-    if (!OpenFxKey(endpoint_id, KEY_QUERY_VALUE, &key)) {
+    const LONG openStatus = OpenFxKey(endpoint_id, KEY_QUERY_VALUE, &key);
+    if (openStatus != ERROR_SUCCESS) {
         bool exists = false;
-        return FxKeyExists(endpoint_id, &exists) && !exists;
+        if ((openStatus == ERROR_FILE_NOT_FOUND || openStatus == ERROR_PATH_NOT_FOUND) &&
+            FxKeyExists(endpoint_id, &exists) && !exists) return true;
+        LogRegistryFailure(L"ReadValue.Open", endpoint_id, value_name, openStatus);
+        return false;
     }
     DWORD type = 0, bytes = 0;
     LONG status = RegQueryValueExW(key, value_name.c_str(), nullptr, &type, nullptr, &bytes);
     if (status == ERROR_FILE_NOT_FOUND) { RegCloseKey(key); return true; }
     if (status != ERROR_SUCCESS || bytes > 1024 * 1024 || bytes % sizeof(wchar_t) != 0) {
-        RegCloseKey(key); return false;
+        RegCloseKey(key);
+        LogRegistryFailure(L"ReadValue.QuerySize", endpoint_id, value_name,
+            status == ERROR_SUCCESS ? ERROR_INVALID_DATA : status);
+        return false;
     }
     std::vector<wchar_t> buffer(bytes / sizeof(wchar_t) + 2, L'\0');
     status = RegQueryValueExW(key, value_name.c_str(), nullptr, &type,
         reinterpret_cast<BYTE*>(buffer.data()), &bytes);
     RegCloseKey(key);
-    if (status != ERROR_SUCCESS) return false;
+    if (status != ERROR_SUCCESS) {
+        LogRegistryFailure(L"ReadValue.QueryData", endpoint_id, value_name, status);
+        return false;
+    }
     device::RegistryValue result;
     const size_t length = bytes / sizeof(wchar_t);
     if (type == REG_SZ) {
@@ -114,12 +132,20 @@ bool WindowsEndpointRegistry::ReadValue(const std::wstring& endpoint_id,
 bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
     const std::wstring& value_name, const device::RegistryValue& value) {
     HKEY key = nullptr;
-    if (!OpenFxKey(endpoint_id, KEY_SET_VALUE, &key)) {
+    LONG openStatus = OpenFxKey(endpoint_id, KEY_SET_VALUE, &key);
+    if (openStatus != ERROR_SUCCESS) {
         std::wstring path;
-        if (!ResolveFxPath(endpoint_id, &path)) return false;
+        if (!ResolveFxPath(endpoint_id, &path)) {
+            LogRegistryFailure(L"WriteValue.ResolvePath", endpoint_id, value_name, ERROR_INVALID_NAME);
+            return false;
+        }
         DWORD disposition = 0;
-        if (RegCreateKeyExW(HKEY_LOCAL_MACHINE, path.c_str(), 0, nullptr, 0,
-            KEY_SET_VALUE, nullptr, &key, &disposition) != ERROR_SUCCESS) return false;
+        openStatus = RegCreateKeyExW(HKEY_LOCAL_MACHINE, path.c_str(), 0, nullptr, 0,
+            KEY_SET_VALUE, nullptr, &key, &disposition);
+        if (openStatus != ERROR_SUCCESS) {
+            LogRegistryFailure(L"WriteValue.CreateKey", endpoint_id, value_name, openStatus);
+            return false;
+        }
     }
     LONG status = ERROR_INVALID_DATA;
     if (value.kind == device::RegistryValueKind::String) {
@@ -142,18 +168,26 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
                 static_cast<DWORD>(data.size() * sizeof(wchar_t)));
     }
     RegCloseKey(key);
+    if (status != ERROR_SUCCESS)
+        LogRegistryFailure(L"WriteValue.Set", endpoint_id, value_name, status);
     return status == ERROR_SUCCESS;
 }
 
 bool WindowsEndpointRegistry::DeleteValue(const std::wstring& endpoint_id,
     const std::wstring& value_name) {
     HKEY key = nullptr;
-    if (!OpenFxKey(endpoint_id, KEY_SET_VALUE, &key)) {
+    const LONG openStatus = OpenFxKey(endpoint_id, KEY_SET_VALUE, &key);
+    if (openStatus != ERROR_SUCCESS) {
         bool exists = false;
-        return FxKeyExists(endpoint_id, &exists) && !exists;
+        if ((openStatus == ERROR_FILE_NOT_FOUND || openStatus == ERROR_PATH_NOT_FOUND) &&
+            FxKeyExists(endpoint_id, &exists) && !exists) return true;
+        LogRegistryFailure(L"DeleteValue.Open", endpoint_id, value_name, openStatus);
+        return false;
     }
     LONG status = RegDeleteValueW(key, value_name.c_str());
     RegCloseKey(key);
+    if (status != ERROR_SUCCESS && status != ERROR_FILE_NOT_FOUND)
+        LogRegistryFailure(L"DeleteValue.Delete", endpoint_id, value_name, status);
     return status == ERROR_SUCCESS || status == ERROR_FILE_NOT_FOUND;
 }
 

@@ -157,13 +157,26 @@ private:
 
 bool IsElevated() {
     HANDLE token = nullptr;
-    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return false;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) {
+        diagnostics::WriteDiagnosticLog(L"CLI", L"Elevation.OpenProcessToken", L"FAIL",
+            L"win32=" + std::to_wstring(GetLastError()));
+        return false;
+    }
     TOKEN_ELEVATION elevation{};
     DWORD size = 0;
     const BOOL ok = GetTokenInformation(token, TokenElevation, &elevation,
                                         sizeof(elevation), &size);
+    const DWORD error = ok ? ERROR_SUCCESS : GetLastError();
     CloseHandle(token);
-    return ok && elevation.TokenIsElevated != 0;
+    if (!ok) {
+        diagnostics::WriteDiagnosticLog(L"CLI", L"Elevation.GetTokenInformation", L"FAIL",
+            L"win32=" + std::to_wstring(error));
+        return false;
+    }
+    diagnostics::WriteDiagnosticLog(L"CLI", L"Elevation.Check",
+        elevation.TokenIsElevated ? L"SUCCESS" : L"BLOCKED",
+        L"elevated=" + std::to_wstring(elevation.TokenIsElevated ? 1 : 0));
+    return elevation.TokenIsElevated != 0;
 }
 
 bool GetExecutableDirectory(std::wstring* directory) {
@@ -237,6 +250,8 @@ int wmain(int argc, wchar_t* argv[]) {
         (operation == L"attach" || operation == L"detach" || operation == L"verify") &&
         std::wstring(argv[2]) == L"--endpoint-id" && !std::wstring(argv[3]).empty();
     if (!uninstall_command && !endpoint_command) {
+        diagnostics::WriteDiagnosticLog(L"CLI", L"Command.Validate", L"BLOCKED",
+            L"Invalid command line; argc=" + std::to_wstring(argc));
         PrintUsage();
         return kExitUsage;
     }
@@ -247,6 +262,8 @@ int wmain(int argc, wchar_t* argv[]) {
         // as the portable regression suite; no elevation or state writes.
         ComApartment verify_apartment;
         if (FAILED(verify_apartment.Result())) {
+            diagnostics::WriteDiagnosticLog(L"CLI", L"Verify.CoInitializeEx", L"FAIL",
+                L"hr=" + std::to_wstring(static_cast<unsigned long>(verify_apartment.Result())));
             std::wcout << L"{\"status\":\"Inconsistent\",\"detail\":\"ComInitializationFailed\"}\n";
             return 11;
         }
@@ -293,6 +310,8 @@ int wmain(int argc, wchar_t* argv[]) {
 
     ComApartment apartment;
     if (FAILED(apartment.Result())) {
+        diagnostics::WriteDiagnosticLog(L"CLI", L"Command.CoInitializeEx", L"FAIL",
+            L"hr=" + std::to_wstring(static_cast<unsigned long>(apartment.Result())));
         std::wcerr << L"COM initialization failed: 0x" << std::hex
                    << static_cast<unsigned long>(apartment.Result()) << L"\n";
         return kExitComInitialization;
@@ -312,6 +331,8 @@ int wmain(int argc, wchar_t* argv[]) {
     std::wstring executable_directory, state_directory;
     if (!GetExecutableDirectory(&executable_directory) ||
         !GetStateDirectory(&state_directory)) {
+        diagnostics::WriteDiagnosticLog(L"CLI", L"Command.ResolvePaths", L"FAIL",
+            L"win32=" + std::to_wstring(GetLastError()));
         std::wcerr << L"Could not resolve the application or ProgramData state directory.\n";
         return kExitRuntime;
     }

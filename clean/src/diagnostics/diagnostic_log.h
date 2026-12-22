@@ -5,8 +5,8 @@
 
 namespace micbridge::diagnostics {
 
-// Initializes the shared ProgramData backend log. If ProgramData is not
-// writable (for example, during read-only verification), TEMP is used.
+// Initializes the shared ProgramData backend log under MicBridgeAPO\\Logs.
+// Logging never falls back to TEMP or LocalAppData.
 void InitializeDiagnosticLog() noexcept;
 void WriteDiagnosticLog(const wchar_t* component,
                         const wchar_t* stage,
