@@ -1671,9 +1671,11 @@ $script:layoutDevicePage = {
     # the inner page width; WinForms page insets made the verification card and
     # Apply button extend beyond the usable right edge on some layouts.
     $contentWidth = [Math]::Max(1,$pageWidth - 36)
-    foreach ($control in @($header,$deviceCountBar,$list,$notice,$verificationCard,$apply,$progress)) {
+    foreach ($control in @($header,$deviceCountBar,$list,$notice,$progress)) {
         if ($null -ne $control) { $control.Width = $contentWidth }
     }
+    $verificationCard.Width = $contentWidth
+    $apply.Width = $contentWidth
     $title.Width = [Math]::Max(1,$contentWidth - 118)
     $subtitle.Width = [Math]::Max(1,$contentWidth - 118)
     $verificationCardTitle.Width = [Math]::Max(1,$contentWidth - 102)
