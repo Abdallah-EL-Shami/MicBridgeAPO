@@ -98,20 +98,33 @@ $required = @(
     'DeviceReconnected',
     'MicBridge-UI.log',
     '$stateCard.BackColor = [Drawing.Color]::FromArgb(20,39,49)',
-    '$controlCard.Location = [Drawing.Point]::new(18,671)',
-    '$controlCard.Anchor = ''Bottom,Left,Right''',
+    '$lblWarn = New-CardLabel $telemetryPanel 18 310 638 24 ''muted''',
+    '$formatCard = New-Card 18 246 638 58',
+    '$cpuCard = New-Card 346 152 310 82',
+    '$latCard = New-Card 18 152 310 82',
+    '$qualityCard = New-Card 346 58 310 82',
+    '$ioCard = New-Card 18 58 310 82',
+    '$script:layoutStatusPage = {',
+    '$controlCard.Anchor = ''Top,Left,Right''',
+    '$controlCard.Location = [Drawing.Point]::new(18,329)',
+    '$telemetryPanel.Controls.Add($endpointCard)',
+    '$telemetryPanel.Location = [Drawing.Point]::new(18,435)',
+    '$telemetryPanel.AutoScroll = $true',
+    '$statusTab.AutoScroll = $false',
+    
+    
     '$contentWidth = [Math]::Max(1,$pageWidth - 36)',
     '$verificationCard.Width = $contentWidth',
     '$apply.Width = $contentWidth',
     '$verificationCardTitle.Width = [Math]::Max(1,$contentWidth - 102)',
     '$deviceTab.Add_Resize({ if ($null -ne $script:layoutDevicePage) { & $script:layoutDevicePage } })',
-    '$endpointCard.Location = [Drawing.Point]::new(18,321)',
-    '$ioCard = New-Card 18 381 310 82',
-    '$qualityCard = New-Card 346 381 310 82',
-    '$latCard = New-Card 18 475 310 82',
-    '$cpuCard = New-Card 346 475 310 82',
-    '$formatCard = New-Card 18 569 638 58',
-    '$lblWarn = New-CardLabel $statusTab 18 633 638 24 ''muted''',
+    
+    
+    
+    
+    
+    
+    
     '[IO.FileAttributes]::ReparsePoint'
 )
 if ($source -notmatch '\u0627\u0644\u062d\u0627\u0644\u0629\u003a\u0020\u0627\u0644\u0645\u0639\u0627\u0644\u062c\u0629\u0020\u0642\u064a\u062f\u0020\u0627\u0644\u0627\u0633\u062a\u0642\u0631\u0627\u0631') { throw 'RECOVERING status label is missing from the UI.' }

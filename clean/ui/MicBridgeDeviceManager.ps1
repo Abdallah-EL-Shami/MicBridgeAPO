@@ -563,8 +563,7 @@ $deviceTab.Text = 'اختيار الأجهزة'
 $deviceTab.BackColor = [Drawing.Color]::FromArgb(8,14,27)
 $deviceTab.UseVisualStyleBackColor = $false
 $statusTab = New-Object Windows.Forms.TabPage
-$statusTab.AutoScroll = $true
-$statusTab.AutoScrollMinSize = New-Object Drawing.Size(0,875)
+$statusTab.AutoScroll = $false
 $statusTab.Text = 'الحالة'
 $statusTab.BackColor = [Drawing.Color]::FromArgb(8,14,27)
 $statusTab.UseVisualStyleBackColor = $false
@@ -2419,28 +2418,37 @@ $connectedLabel.Text = 'متصل'
 $connectedBadge.Controls.Add($connectedLabel)
 $stateCard.Controls.Add($connectedBadge)
 
-$ioCard = New-Card 18 381 310 82
+# Dedicated viewport: only endpoint details and telemetry scroll.
+$telemetryPanel = New-Object Windows.Forms.Panel
+$telemetryPanel.Location = [Drawing.Point]::new(18,435)
+$telemetryPanel.Size = New-Object Drawing.Size(638,390)
+$telemetryPanel.BackColor = [Drawing.Color]::FromArgb(8,14,27)
+$telemetryPanel.AutoScroll = $true
+$telemetryPanel.AutoScrollMinSize = New-Object Drawing.Size(0,334)
+$statusTab.Controls.Add($telemetryPanel)
+
+$ioCard = New-Card 18 58 310 82
 $ioIcon = Add-StatusIcon $ioCard 14 27 26 'upload' ([Drawing.Color]::FromArgb(78,190,255))
 $lblIoTitle = New-CardLabel $ioCard 48 7 250 22 'heading'
 $lblIoTitle.Text = 'الإرسال: الميكروفون (TX)'
 $lblIo = New-CardLabel $ioCard 48 34 250 30 'value'
 $lblIo.Text = 'بانتظار بيانات الإرسال'
 
-$qualityCard = New-Card 346 381 310 82
+$qualityCard = New-Card 346 58 310 82
 $qualityIcon = Add-StatusIcon $qualityCard 14 27 26 'download' ([Drawing.Color]::FromArgb(78,190,255))
 $lblQualityTitle = New-CardLabel $qualityCard 48 7 250 22 'heading'
 $lblQualityTitle.Text = 'الاستقبال: ReaStream (RX)'
 $lblQuality = New-CardLabel $qualityCard 48 34 250 30 'value'
 $lblQuality.Text = 'بانتظار بيانات الاستقبال'
 
-$latCard = New-Card 18 475 310 82
+$latCard = New-Card 18 152 310 82
 $latIcon = Add-StatusIcon $latCard 14 27 26 'headset' ([Drawing.Color]::FromArgb(100,180,245))
 $lblLatTitle = New-CardLabel $latCard 48 7 250 22 'heading'
 $lblLatTitle.Text = 'جاهزية APO وتدفق الصوت'
 $lblLat = New-CardLabel $latCard 48 34 250 30 'value'
 $lblLat.Text = 'بانتظار حالة المحرك'
 
-$cpuCard = New-Card 346 475 310 82
+$cpuCard = New-Card 346 152 310 82
 $cpuIcon = Add-StatusIcon $cpuCard 14 27 26 'signal' ([Drawing.Color]::FromArgb(105,190,255))
 $lblCpuTitle = New-CardLabel $cpuCard 48 7 250 22 'heading'
 $lblCpuTitle.Text = 'جودة الاتصال:'
@@ -2451,24 +2459,24 @@ $script:cpuToolTip.AutoPopDelay = 12000
 $script:cpuToolTip.InitialDelay = 500
 $script:cpuToolTip.ReshowDelay = 150
 
-$formatCard = New-Card 18 569 638 58
+$formatCard = New-Card 18 246 638 58
 $formatIcon = Add-StatusIcon $formatCard 16 17 26 'wave' ([Drawing.Color]::FromArgb(78,190,255))
 $lblFmtTitle = New-CardLabel $formatCard 52 4 550 18 'muted'
 $lblFmtTitle.Text = 'تنسيق الصوت'
 $lblFmt = New-CardLabel $formatCard 52 22 550 27 'value'
 $lblFmt.Text = '—'
 
-$lblWarn = New-CardLabel $statusTab 18 633 638 24 'muted'
+$lblWarn = New-CardLabel $telemetryPanel 18 310 638 24 'muted'
 $lblWarn.ForeColor = [Drawing.Color]::FromArgb(255,184,112)
 $lblWarn.Text = ''
 $lblWarn.BackColor = [Drawing.Color]::Transparent
 
 $endpointCard = New-Object Windows.Forms.Panel
-$endpointCard.Location = [Drawing.Point]::new(18,321)
+$endpointCard.Location = [Drawing.Point]::new(18,0)
 $endpointCard.Size = New-Object Drawing.Size(638,46)
 $endpointCard.BackColor = [Drawing.Color]::FromArgb(22,32,51)
 Set-RoundedCorners $endpointCard 12
-$statusTab.Controls.Add($endpointCard)
+$telemetryPanel.Controls.Add($endpointCard)
 $endpointIcon = Add-StatusIcon $endpointCard 12 10 26 'headset' ([Drawing.Color]::FromArgb(125,190,255))
 $endpointTitle = New-Object Windows.Forms.Label
 $endpointTitle.Location = [Drawing.Point]::new(48,1)
@@ -2489,6 +2497,35 @@ $lblEndpoint.Text = 'بانتظار بيانات الجهاز من المحرك'
 $endpointCard.Controls.Add($lblEndpoint)
 $endpointAppliedMark = Add-StatusIcon $endpointCard 594 11 24 'check' ([Drawing.Color]::FromArgb(75,220,160))
 $endpointAppliedMark.Visible = $false
+
+# Reparent endpoint and metric cards into the dedicated scroll viewport.
+foreach ($card in @($ioCard,$qualityCard,$latCard,$cpuCard,$formatCard)) {
+    [void]$statusTab.Controls.Remove($card)
+    $telemetryPanel.Controls.Add($card)
+}
+[void]$statusTab.Controls.Remove($endpointCard)
+$telemetryPanel.Controls.Add($endpointCard)
+
+$script:layoutStatusPage = {
+    $pageHeight = [int]$statusTab.ClientSize.Height
+    $pageWidth = [int]$statusTab.ClientSize.Width
+    if ($pageHeight -lt 1 -or $pageWidth -lt 37) { return }
+    $contentWidth = [Math]::Max(1,$pageWidth - 36)
+    $telemetryPanel.Width = $contentWidth
+    $telemetryPanel.Height = [Math]::Max(1,$pageHeight - 481)
+    $controlCard.Width = $contentWidth
+    $endpointCard.Width = $contentWidth
+    $ioCard.Width = [Math]::Max(1,[int](($contentWidth - 26) / 2))
+    $qualityCard.Width = $ioCard.Width
+    $qualityCard.Left = 18 + $ioCard.Width + 26
+    $latCard.Width = $ioCard.Width
+    $cpuCard.Width = $ioCard.Width
+    $cpuCard.Left = $qualityCard.Left
+    $formatCard.Width = $contentWidth
+    $lblWarn.Width = $contentWidth
+}.GetNewClosure()
+$statusTab.Add_Resize({ if ($null -ne $script:layoutStatusPage) { & $script:layoutStatusPage } })
+
 
 function Update-EndpointCard([string]$EndpointId,[bool]$IsFresh) {
     $displayName = ''
@@ -2539,14 +2576,15 @@ $lblLastUpdate.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
 $lblLastUpdate.TextAlign = 'MiddleRight'
 $lblLastUpdate.Text = 'آخر تحديث: بانتظار بيانات المحرك'
 $footerCard.Controls.Add($lblLastUpdate)
+if ($null -ne $script:layoutStatusPage) { & $script:layoutStatusPage }
 
 $controlCard = New-Object Windows.Forms.Panel
 # Global bypass stays in the first status viewport, immediately below the
 # main state card. Telemetry follows it and may scroll on shorter windows.
-$controlCard.Location = [Drawing.Point]::new(18,671)
+$controlCard.Location = [Drawing.Point]::new(18,329)
 $controlCard.Size = New-Object Drawing.Size(638,94)
 $controlCard.BackColor = [Drawing.Color]::FromArgb(22,32,51)
-$controlCard.Anchor = 'Bottom,Left,Right'
+$controlCard.Anchor = 'Top,Left,Right'
 Set-RoundedCorners $controlCard 14
 $statusTab.Controls.Add($controlCard)
 
