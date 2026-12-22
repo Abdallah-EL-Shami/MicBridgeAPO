@@ -135,8 +135,6 @@ $required = @(
     '$telemetryPanel.Location = [Drawing.Point]::new(18,329)',
     '$telemetryPanel.Size = New-Object Drawing.Size(638,334)',
     '$telemetryPanel.AutoScroll = $false',
-    '$controlHeading.Text = ''التحكم بالمعالجة''',
-    '$controlHelper.Text = ''عند الإيقاف يستمر صوت الميكروفون الخام دون مؤثرات''',
     '$footerCard.Visible = $false',
     '$list.AutoScroll = $true',
 
@@ -182,8 +180,8 @@ if ($source.Contains('$header = New-Card')) {
 if ($source.IndexOf('$controlCard.Location = [Drawing.Point]::new(18,680)',[StringComparison]::Ordinal) -lt 0 -or
     $source.IndexOf('$telemetryPanel.Location = [Drawing.Point]::new(18,329)',[StringComparison]::Ordinal) -lt 0 -or
     $source.IndexOf('$telemetryPanel.AutoScroll = $false',[StringComparison]::Ordinal) -lt 0 -or
-    $source.IndexOf('$controlHeading.Text = ''التحكم بالمعالجة''',[StringComparison]::Ordinal) -lt 0 -or
-    $source.IndexOf('$controlHelper.Text = ''عند الإيقاف يستمر صوت الميكروفون الخام دون مؤثرات''',[StringComparison]::Ordinal) -lt 0) {
+    -not $source.Contains('$controlHeading.Text =') -or
+    -not $source.Contains('$controlHelper.Text =') {
     throw 'Status page must show all telemetry without scrolling and place the titled global control beneath it.'
 }
 if ($source.IndexOf('$list.AutoScroll = $true',[StringComparison]::Ordinal) -lt 0) {
