@@ -113,11 +113,23 @@ foreach ($guard in @($bypassGuard1, $bypassGuard2)) {
 if ($cleanApoComparable -eq $cleanApo) {
     throw 'Global-bypass comparison exclusions did not match the clean APO source.'
 }
+ $legacyNormalized = Normalize-ApoSource $legacyApoComparable
+$cleanNormalized = Normalize-ApoSource $cleanApoComparable
 if (-not [string]::Equals(
-    (Normalize-ApoSource $legacyApoComparable),
-    (Normalize-ApoSource $cleanApoComparable),
+    $legacyNormalized,
+    $cleanNormalized,
     [StringComparison]::Ordinal)) {
-    throw 'Clean APO source diverged from legacy logging/runtime beyond the excluded protected-audio registry diagnostic.'
+    $legacyLines = $legacyNormalized -split "`n"
+    $cleanLines = $cleanNormalized -split "`n"
+    $lineLimit = [Math]::Max($legacyLines.Count, $cleanLines.Count)
+    for ($lineIndex = 0; $lineIndex -lt $lineLimit; $lineIndex++) {
+        $legacyLine = if ($lineIndex -lt $legacyLines.Count) { $legacyLines[$lineIndex] } else { '<EOF>' }
+        $cleanLine = if ($lineIndex -lt $cleanLines.Count) { $cleanLines[$lineIndex] } else { '<EOF>' }
+        if (-not [string]::Equals($legacyLine, $cleanLine, [StringComparison]::Ordinal)) {
+            throw ("Clean APO parity mismatch at normalized line {0}. LEGACY: [{1}] CLEAN: [{2}]" -f ($lineIndex + 1), $legacyLine, $cleanLine)
+        }
+    }
+    throw 'Clean APO normalized strings differ although no differing line was found.'
 }
 $apoEvents = @('MicBridge.log','APO object CONSTRUCT','APO object DESTRUCT','Initialize ENTER',
     'IsInputFormatSupported','IsOutputFormatSupported','GetEffectsList','LockForProcess ENTER',
