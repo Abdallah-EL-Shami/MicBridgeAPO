@@ -2301,12 +2301,6 @@ function Add-StatusIcon($parent,[int]$x,[int]$y,[int]$size,[string]$kind,[Drawin
     return $icon
 }
 
-$header = New-Card 18 16 638 74
-$lblTitle = New-CardLabel $header 14 8 590 28 'heading'
-$lblTitle.Text = 'حالة MicBridge'
-$lblSubtitle = New-CardLabel $header 14 38 590 22 'muted'
-$lblSubtitle.Text = 'مراقبة الاتصال والمعالجة الصوتية في الوقت الفعلي'
-
 $script:waveActive = $false
 $stateCard = New-Card 18 102 638 215
 $stateCard.BackColor = [Drawing.Color]::FromArgb(20,39,49)
@@ -2420,7 +2414,7 @@ $stateCard.Controls.Add($connectedBadge)
 
 # Dedicated viewport: only endpoint details and telemetry scroll.
 $telemetryPanel = New-Object Windows.Forms.Panel
-$telemetryPanel.Location = [Drawing.Point]::new(18,435)
+$telemetryPanel.Location = [Drawing.Point]::new(18,329)
 $telemetryPanel.Size = New-Object Drawing.Size(638,390)
 $telemetryPanel.BackColor = [Drawing.Color]::FromArgb(8,14,27)
 $telemetryPanel.AutoScroll = $true
@@ -2507,10 +2501,10 @@ foreach ($card in @($ioCard,$qualityCard,$latCard,$cpuCard,$formatCard)) {
 $telemetryPanel.Controls.Add($endpointCard)
 
 $controlCard = New-Object Windows.Forms.Panel
-# Global bypass stays in the first status viewport, immediately below the
-# main state card. Telemetry follows it and may scroll on shorter windows.
-$controlCard.Location = [Drawing.Point]::new(18,329)
-$controlCard.Size = New-Object Drawing.Size(638,94)
+# The target design uses the former status-heading area for the global control.
+# Telemetry occupies the space freed by moving this control above the state card.
+$controlCard.Location = [Drawing.Point]::new(18,16)
+$controlCard.Size = New-Object Drawing.Size(638,74)
 $controlCard.BackColor = [Drawing.Color]::FromArgb(22,32,51)
 $controlCard.Anchor = 'Top,Left,Right'
 Set-RoundedCorners $controlCard 14
@@ -2522,7 +2516,7 @@ $script:layoutStatusPage = {
     if ($pageHeight -lt 1 -or $pageWidth -lt 37) { return }
     $contentWidth = [Math]::Max(1,$pageWidth - 36)
     $telemetryPanel.Width = $contentWidth
-    $telemetryPanel.Height = [Math]::Max(1,$pageHeight - 481)
+    $telemetryPanel.Height = [Math]::Max(1,$pageHeight - 375)
     $controlCard.Width = $contentWidth
     $endpointCard.Width = $contentWidth
     $ioCard.Width = [Math]::Max(1,[int](($contentWidth - 26) / 2))
@@ -2588,17 +2582,8 @@ $lblLastUpdate.Text = 'آخر تحديث: بانتظار بيانات المحر
 $footerCard.Controls.Add($lblLastUpdate)
 if ($null -ne $script:layoutStatusPage) { & $script:layoutStatusPage }
 
-$controlTitle = New-Object Windows.Forms.Label
-$controlTitle.Location = [Drawing.Point]::new(12,4)
-$controlTitle.Size = New-Object Drawing.Size(614,22)
-$controlTitle.Font = $script:headingFont
-$controlTitle.ForeColor = [Drawing.Color]::FromArgb(220,232,250)
-$controlTitle.TextAlign = 'MiddleCenter'
-$controlTitle.Text = 'التحكم بالمعالجة'
-$controlCard.Controls.Add($controlTitle)
-
 $btn = New-Object Windows.Forms.Button
-$btn.Location = [Drawing.Point]::new(18,29)
+$btn.Location = [Drawing.Point]::new(18,17)
 $btn.Size = New-Object Drawing.Size(602,40)
 $btn.Font = $script:headingFont
 $btn.FlatStyle = [Windows.Forms.FlatStyle]::Flat
@@ -2697,15 +2682,6 @@ $btn.Add_MouseEnter({ $btn.Tag = $true; $btn.Invalidate() })
 $btn.Add_MouseLeave({ $btn.Tag = $false; $btn.Invalidate() })
 
 $controlInfoIcon = Add-StatusIcon $controlCard 18 72 20 'info' ([Drawing.Color]::FromArgb(95,175,255))
-$controlHint = New-Object Windows.Forms.Label
-$controlHint.Location = [Drawing.Point]::new(44,69)
-$controlHint.Size = New-Object Drawing.Size(570,23)
-$controlHint.Font = $script:mutedFont
-$controlHint.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
-$controlHint.TextAlign = 'MiddleRight'
-$controlHint.Text = 'عند الإيقاف يستمر صوت الميكروفون الخام دون مؤثرات'
-$controlCard.Controls.Add($controlHint)
-
 function Refresh-Ui {
     Update-AudioDgCpu
     $cpuEstimateText = if ($null -ne $script:cpuPercent) { ('AudioDG التقريبي: {0:N1}%' -f $script:cpuPercent) } else { 'AudioDG التقريبي: غير متاح حالياً' }

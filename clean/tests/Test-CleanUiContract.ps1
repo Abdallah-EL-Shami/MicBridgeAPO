@@ -99,18 +99,27 @@ $required = @(
     'DeviceReconnected',
     'MicBridge-UI.log',
     '$stateCard.BackColor = [Drawing.Color]::FromArgb(20,39,49)',
+
+
+
+
+
+
+    '$script:layoutStatusPage = {',
+    '$controlCard = New-Object Windows.Forms.Panel',
     '$lblWarn = New-CardLabel $telemetryPanel 18 310 638 24 ''muted''',
     '$formatCard = New-Card 18 246 638 58',
     '$cpuCard = New-Card 346 152 310 82',
     '$latCard = New-Card 18 152 310 82',
     '$qualityCard = New-Card 346 58 310 82',
     '$ioCard = New-Card 18 58 310 82',
-    '$script:layoutStatusPage = {',
-    '$controlCard = New-Object Windows.Forms.Panel',
+    '$controlCard.Location = [Drawing.Point]::new(18,16)',
+    '$controlCard.Size = New-Object Drawing.Size(638,74)',
+    '$telemetryPanel.Location = [Drawing.Point]::new(18,329)',
     '$controlCard.Anchor = ''Top,Left,Right''',
-    '$controlCard.Location = [Drawing.Point]::new(18,329)',
+
     '$telemetryPanel.Controls.Add($endpointCard)',
-    '$telemetryPanel.Location = [Drawing.Point]::new(18,435)',
+
     '$telemetryPanel.AutoScroll = $true',
     '$statusTab.AutoScroll = $false',
     
@@ -141,6 +150,13 @@ $controlCardCreationIndex = $source.IndexOf('$controlCard = New-Object Windows.F
 $layoutInvocationIndex = $source.IndexOf('if ($null -ne $script:layoutStatusPage) { & $script:layoutStatusPage }',[StringComparison]::Ordinal)
 if ($controlCardCreationIndex -lt 0 -or $controlCardCreationIndex -gt $layoutDefinitionIndex -or $controlCardCreationIndex -gt $layoutInvocationIndex) {
     throw 'Global bypass control card must exist before the status layout closure is created or invoked.'
+}
+if ($source.Contains('مراقبة الاتصال والمعالجة الصوتية في الوقت الفعلي') -or $source.Contains('$header = New-Card')) {
+    throw 'The redundant status heading card must remain removed from the target status layout.'
+}
+if ($source.IndexOf('$controlCard.Location = [Drawing.Point]::new(18,16)',[StringComparison]::Ordinal) -lt 0 -or
+    $source.IndexOf('$telemetryPanel.Location = [Drawing.Point]::new(18,329)',[StringComparison]::Ordinal) -lt 0) {
+    throw 'Global control must occupy the former heading area and telemetry must use the freed lower area.'
 }
 
 $excluded = @(
