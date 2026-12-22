@@ -1411,6 +1411,10 @@ function Refresh-Devices {
             $deviceIcon.Location = [Drawing.Point]::new(18,20)
             $deviceIcon.Size = New-Object Drawing.Size(34,34)
             $deviceIcon.BackColor = [Drawing.Color]::Transparent
+            # Match the reference's distinct headset and microphone silhouettes.
+            # The icon classification is visual only; endpoint identity and behavior
+            # continue to come from the MMDevice endpoint ID.
+            $deviceIcon.Tag = if ([string]$device.Name -match '(?i)headset|bluetooth|hands[- ]free|earphone') { 'headset' } else { 'microphone' }
             $deviceIcon.Add_Paint({
                 param($sender,$paintArgs)
                 $isSelected = ($sender.Parent.Tag -eq $true)
@@ -1421,13 +1425,21 @@ function Refresh-Devices {
                 $accentPen.EndCap = [Drawing.Drawing2D.LineCap]::Round
                 $paintArgs.Graphics.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
                 $paintArgs.Graphics.FillEllipse($circleBrush,1,1,31,31)
-                $paintArgs.Graphics.DrawArc($accentPen,13,5,8,8,180,180)
-                $paintArgs.Graphics.DrawLine($accentPen,13,9,13,19)
-                $paintArgs.Graphics.DrawLine($accentPen,21,9,21,19)
-                $paintArgs.Graphics.DrawArc($accentPen,13,15,8,8,0,180)
-                $paintArgs.Graphics.DrawArc($accentPen,9,12,16,17,0,180)
-                $paintArgs.Graphics.DrawLine($accentPen,17,29,17,32)
-                $paintArgs.Graphics.DrawLine($accentPen,11,32,23,32)
+                if ([string]$sender.Tag -eq 'headset') {
+                    $paintArgs.Graphics.DrawArc($accentPen,7,5,20,21,180,180)
+                    $paintArgs.Graphics.DrawLine($accentPen,7,15,7,23)
+                    $paintArgs.Graphics.DrawLine($accentPen,27,15,27,23)
+                    $paintArgs.Graphics.DrawArc($accentPen,5,17,6,9,270,180)
+                    $paintArgs.Graphics.DrawArc($accentPen,23,17,6,9,90,180)
+                } else {
+                    $paintArgs.Graphics.DrawArc($accentPen,13,5,8,8,180,180)
+                    $paintArgs.Graphics.DrawLine($accentPen,13,9,13,19)
+                    $paintArgs.Graphics.DrawLine($accentPen,21,9,21,19)
+                    $paintArgs.Graphics.DrawArc($accentPen,13,15,8,8,0,180)
+                    $paintArgs.Graphics.DrawArc($accentPen,9,12,16,17,0,180)
+                    $paintArgs.Graphics.DrawLine($accentPen,17,29,17,32)
+                    $paintArgs.Graphics.DrawLine($accentPen,11,32,23,32)
+                }
                 $accentPen.Dispose(); $circleBrush.Dispose()
             })
             $card.Controls.Add($deviceIcon)
