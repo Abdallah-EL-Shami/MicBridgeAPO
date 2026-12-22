@@ -1,4 +1,5 @@
 name: clean-architecture-build
+run-name: clean-architecture-build
 
 on:
   push:
