@@ -29,6 +29,7 @@
 #include <audioenginebaseapo.h>
 #include <baseaudioprocessingobject.h>
 #include <strsafe.h>
+#include <wincrypt.h>
 
 #include <algorithm>
 #include <atomic>
@@ -1402,11 +1403,43 @@ private:
 
 
     void WriteStatus() {
-        // StartBridge and RecvLoop may publish concurrently; serialize the shared temp-file replacement.
+        // Each endpoint owns a distinct SHA-256 status file. Never publish an
+        // unidentified APO instance into a shared status slot.
         std::lock_guard<std::mutex> statusGuard(m_statusMutex);
-        wchar_t statusPath[MAX_PATH] = {}, tempPath[MAX_PATH] = {};
-        DataPath(statusPath, MAX_PATH, L"status.txt");
-        swprintf_s(tempPath, L"%s.%lu.%lu.tmp", statusPath, GetCurrentProcessId(), GetCurrentThreadId());
+        if (!m_hasEndpointId || !m_endpointId[0]) return;
+
+        char endpointIdUtf8[1536] = {};
+        const int converted = WideCharToMultiByte(CP_UTF8, 0, m_endpointId, -1,
+            endpointIdUtf8, (int)sizeof(endpointIdUtf8), nullptr, nullptr);
+        if (converted <= 1) return;
+
+        HCRYPTPROV provider = 0;
+        HCRYPTHASH endpointHash = 0;
+        BYTE digest[32] = {};
+        DWORD digestBytes = sizeof(digest);
+        bool hashOk = CryptAcquireContextW(&provider, nullptr, nullptr, PROV_RSA_AES, CRYPT_VERIFYCONTEXT) != FALSE;
+        if (hashOk) hashOk = CryptCreateHash(provider, CALG_SHA_256, 0, 0, &endpointHash) != FALSE;
+        if (hashOk) hashOk = CryptHashData(endpointHash,
+            reinterpret_cast<const BYTE*>(endpointIdUtf8), (DWORD)(converted - 1), 0) != FALSE;
+        if (hashOk) hashOk = CryptGetHashParam(endpointHash, HP_HASHVAL, digest, &digestBytes, 0) != FALSE;
+        if (endpointHash) CryptDestroyHash(endpointHash);
+        if (provider) CryptReleaseContext(provider, 0);
+        if (!hashOk || digestBytes != sizeof(digest)) return;
+
+        static const wchar_t hex[] = L"0123456789abcdef";
+        wchar_t hashName[65] = {};
+        for (size_t i = 0; i < sizeof(digest); ++i) {
+            hashName[i * 2] = hex[digest[i] >> 4];
+            hashName[i * 2 + 1] = hex[digest[i] & 0x0f];
+        }
+
+        wchar_t statusDir[MAX_PATH] = {}, statusPath[MAX_PATH] = {}, tempPath[MAX_PATH] = {};
+        DataPath(statusDir, MAX_PATH, L"status");
+        if (!CreateDirectoryW(statusDir, nullptr) && GetLastError() != ERROR_ALREADY_EXISTS) return;
+        if (FAILED(StringCchPrintfW(statusPath, ARRAYSIZE(statusPath),
+            L"%s\\%s.status", statusDir, hashName))) return;
+        if (FAILED(StringCchPrintfW(tempPath, ARRAYSIZE(tempPath),
+            L"%s.%lu.%lu.tmp", statusPath, GetCurrentProcessId(), GetCurrentThreadId()))) return;
         const bool configured = m_cfg.enabled;
         const bool userEnabled = m_userEnabled.load(std::memory_order_acquire);
         const bool active = m_active.load(std::memory_order_acquire);
@@ -1439,15 +1472,6 @@ private:
         ULARGE_INTEGER stamp{};
         stamp.LowPart = ft.dwLowDateTime;
         stamp.HighPart = ft.dwHighDateTime;
-        char endpointIdUtf8[1536] = {};
-        if (m_hasEndpointId && m_endpointId[0]) {
-            const int converted = WideCharToMultiByte(CP_UTF8, 0, m_endpointId, -1,
-                endpointIdUtf8, (int)sizeof(endpointIdUtf8), nullptr, nullptr);
-            if (converted <= 0) endpointIdUtf8[0] = '\0';
-        }
-        if (!endpointIdUtf8[0]) {
-            strcpy_s(endpointIdUtf8, "UNAVAILABLE");
-        }
         char body[2048] = {};
         const int length = sprintf_s(body, sizeof(body),
             "ts=%llu\nstate=%s\nendpointId=%s\nbridgeStartCode=%d\nwet=%d\nwetAvailable=%d\nwetPercent=%.1f\ndryPercent=%.1f\nbufMs=%.2f\nblockMs=%.2f\nrate=%u\nch=%u\ntx=%u\nrx=%u\nunderruns=%u\nbind=%d\nprocessCalls=%llu\nprocessFrames=%llu\nrxAgeMs=%llu\nsendErrors=%u\ninvalidCalls=%llu\nprocessRejectCode=%u\nrejectConnection=%llu\nrejectBufferInvalid=%llu\nrejectBufferFlags=%llu\nrejectNullBuffer=%llu\nrejectFrameCapacity=%llu\nrejectDecode=%llu\nrejectEncode=%llu\nsendDrops=%llu\nreceiveDrops=%llu\napoReady=%d\ninputReady=%d\nsendReady=%d\nconnected=%d\n",

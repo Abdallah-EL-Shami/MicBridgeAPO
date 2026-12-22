@@ -63,6 +63,14 @@ $cleanApo = Read-RepoText 'clean\src\apo\micbridge_apo.cpp'
 $legacyApoComparable = [regex]::Replace($legacyApo,
     '(?ms)^[ \t]*DWORD protectedDg = 0;.*?^[ \t]*Log\("DisableProtectedAudioDG: present=%d value=%lu", protectedOk, protectedDg\);\r?\n?',
     '', 1)
+function Remove-StatusPublisher([string]$source) {
+    $start = $source.IndexOf('    void WriteStatus() {',[StringComparison]::Ordinal)
+    if ($start -lt 0) { throw 'APO WriteStatus implementation was not found for parity isolation.' }
+    $end = $source.IndexOf('    // ------------------------------------------------------------ الحالة',$start,[StringComparison]::Ordinal)
+    if ($end -lt 0) { throw 'APO status member boundary was not found for parity isolation.' }
+    return $source.Remove($start,$end - $start)
+}
+$legacyApoComparable = Remove-StatusPublisher $legacyApoComparable
 if ($legacyApoComparable -eq $legacyApo) {
     throw 'Legacy comparison fixture did not contain the excluded protected-audio registry diagnostic.'
 }
@@ -82,9 +90,10 @@ function Normalize-ApoSource([string]$source) {
     }
     return [string]::Join("`n",$normalized).Trim()
 }
-# Compare legacy diagnostics/runtime while excluding only the two intentional
-# global-bypass queue guards; all logging statements remain part of the parity check.
-$cleanApoComparable = $cleanApo
+# Compare legacy diagnostics/runtime while excluding only the redesigned per-endpoint
+# status publisher and the two intentional global-bypass queue guards.
+$cleanApoComparable = $cleanApo.Replace("#include <wincrypt.h>", '')
+$cleanApoComparable = Remove-StatusPublisher $cleanApoComparable
 $bypassGuard1 = @'
                 // Bypass drops queued microphone frames before any further network send.
                 if (!m_userEnabled.load(std::memory_order_acquire)) {

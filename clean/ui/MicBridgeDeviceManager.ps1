@@ -2030,8 +2030,19 @@ $apply.Add_Click({
 
 # Live engine status view (ported from the legacy status window).
 $dir = Join-Path $env:ProgramData 'MicBridgeAPO'
-$statusFile = Join-Path $dir 'status.txt'
 $ctrlFile = Join-Path $dir 'control.ini'
+function Get-EndpointStatusFile([string]$EndpointId) {
+    if ([string]::IsNullOrWhiteSpace($EndpointId)) { return $null }
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        $bytes = [Text.Encoding]::UTF8.GetBytes($EndpointId)
+        $digest = $sha.ComputeHash($bytes)
+        $hash = ([BitConverter]::ToString($digest)).Replace('-','').ToLowerInvariant()
+    } finally {
+        $sha.Dispose()
+    }
+    return Join-Path (Join-Path $dir 'status') ($hash + '.status')
+}
 $inv = [Globalization.CultureInfo]::InvariantCulture
 $script:lastTx = $null
 $script:lastTxAt = [DateTime]::UtcNow
@@ -2045,14 +2056,22 @@ $script:lastCpuAt = [DateTime]::UtcNow
 $script:lastCpuSeconds = $null
 $script:cpuPercent = $null
 
-# Read the existing APO-owned IPC files. The UI does not create status.txt or the ProgramData folder.
-function Read-Status {
+# Read only the status file belonging to the selected endpoint. The UI never
+# creates the APO-owned status directory or any status file.
+function Read-Status([string]$EndpointId) {
+    if ([string]::IsNullOrWhiteSpace($EndpointId)) { return @{} }
+    $endpointStatusFile = Get-EndpointStatusFile -EndpointId $EndpointId
+    if ([string]::IsNullOrWhiteSpace($endpointStatusFile)) { return @{} }
     $h = @{}
     try {
-        $fs = New-Object IO.FileStream($statusFile, 'Open', 'Read', 'ReadWrite,Delete')
+        $fs = New-Object IO.FileStream($endpointStatusFile, 'Open', 'Read', 'ReadWrite,Delete')
         try { $txt = (New-Object IO.StreamReader($fs)).ReadToEnd() } finally { $fs.Dispose() }
-        foreach ($l in ($txt -split "\`n")) { $p = $l.Trim() -split '=', 2; if ($p.Count -eq 2) { $h[$p[0]] = $p[1] } }
-    } catch {}
+        foreach ($l in ($txt -split "\n")) { $p = $l.Trim() -split '=', 2; if ($p.Count -eq 2) { $h[$p[0]] = $p[1] } }
+    } catch { return @{} }
+    if (-not $h.ContainsKey('endpointId') -or
+        -not [string]::Equals([string]$h['endpointId'],$EndpointId,[StringComparison]::Ordinal)) {
+        return @{}
+    }
     return $h
 }
 function Get-Enabled {
@@ -2595,7 +2614,12 @@ function Refresh-Ui {
     $controlEnabled = Get-Enabled
     if ($controlEnabled) { $btn.Text = 'إيقاف المعالجة وتمرير الصوت الأصلي' } else { $btn.Text = 'تشغيل المعالجة' }
     $btn.Invalidate()
-    $h = Read-Status
+    $selectedEndpointId = if ($script:selectedIds.Count -eq 1) { [string]@($script:selectedIds)[0] } else { '' }
+    $h = if (-not [string]::IsNullOrWhiteSpace($selectedEndpointId)) {
+        Read-Status -EndpointId $selectedEndpointId
+    } else {
+        @{}
+    }
     $fresh = $false
     $statusAge = $null
     if ($h.ContainsKey('ts')) {

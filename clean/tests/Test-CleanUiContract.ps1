@@ -70,6 +70,10 @@ $required = @(
     # ASCII-only source keeps this contract compatible with Windows PowerShell 5.1.
 
     'function Refresh-Ui',
+    'function Get-EndpointStatusFile([string]$EndpointId)',
+    '[Security.Cryptography.SHA256]::Create()',
+    'function Read-Status([string]$EndpointId)',
+    'Read-Status -EndpointId $selectedEndpointId',
     'function Update-AudioDgCpu',
     'function Refresh-Devices',
     'function Update-VerificationCard',
@@ -113,9 +117,25 @@ foreach ($writer in $forbiddenRegistryWriters) {
 }
 
 if ($source -notmatch '\$dir\s*=\s*Join-Path\s+\$env:ProgramData\s+''MicBridgeAPO''' -or
-    $source -notmatch '\$statusFile\s*=\s*Join-Path\s+\$dir\s+''status[.]txt''' -or
-    $source -notmatch '\$ctrlFile\s*=\s*Join-Path\s+\$dir\s+''control[.]ini''') {
-    throw 'Legacy APO status/control IPC file paths must remain compatible.'
+    $source -notmatch '\$ctrlFile\s*=\s*Join-Path\s+\$dir\s+''control[.]ini''' -or
+    $source.Contains('status.txt') -or
+    $source -notmatch 'Join-Path\s+\$dir\s+''status''') {
+    throw 'Per-endpoint APO status paths and the existing global control.ini path must remain compatible.'
+}
+$apoPath = Join-Path $PSScriptRoot '..\src\apo\micbridge_apo.cpp'
+$apoSource = [IO.File]::ReadAllText((Resolve-Path -LiteralPath $apoPath).Path)
+foreach ($marker in @('#include <wincrypt.h>','CryptAcquireContextW','CryptCreateHash','CALG_SHA_256','CryptHashData','CryptGetHashParam','L"%s\\%s.status"')) {
+    if (-not $apoSource.Contains($marker)) { throw "APO per-endpoint status implementation is missing: $marker" }
+}
+$statusStart = $apoSource.IndexOf('    void WriteStatus() {',[StringComparison]::Ordinal)
+$statusEnd = $apoSource.IndexOf('    // ------------------------------------------------------------ الحالة',$statusStart,[StringComparison]::Ordinal)
+if ($statusStart -lt 0 -or $statusEnd -lt 0) { throw 'APO WriteStatus boundaries are missing.' }
+$statusMethod = $apoSource.Substring($statusStart,$statusEnd - $statusStart)
+if ($statusMethod -notmatch 'if\s*\(!m_hasEndpointId\s*\|\|\s*!m_endpointId\[0\]\)\s*return;') {
+    throw 'APO must not publish status when its endpoint identity is unavailable.'
+}
+if ($statusMethod.Contains('UNAVAILABLE') -or $statusMethod.Contains('status.txt')) {
+    throw 'APO status must not use an unidentified/shared status file.'
 }
 if ($source.Contains('Initialize-StatusFile') -or $source.Contains('Status.Bootstrap')) {
     throw 'UI must not create or bootstrap the APO-owned status IPC file.'
