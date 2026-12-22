@@ -33,7 +33,8 @@ try {
     foreach($expectedLogEntry in @('Update.Start','Update.Preflight accepted package','Update.Staging started','Update.FilePublished','Update.Complete')) {
         if($upgradeLogText.IndexOf($expectedLogEntry,[StringComparison]::Ordinal) -lt 0) { throw ('Upgrade.log is missing expected lifecycle entry '+$expectedLogEntry) }
     }
-    if($result.ProgramDataModified -or $result.ApoBindingsModified -or $result.ComRegistrationModified) { throw 'Update reported forbidden system mutations.' }
+    if($result.ProgramDataSettingsModified -or $result.ProgramDataStateModified -or $result.ApoBindingsModified -or $result.ComRegistrationModified) { throw 'Update reported forbidden settings, state, APO binding, or COM mutations.' }
+    if(-not $result.ProgramDataLogsInitialized) { throw 'Update did not report successful ProgramData Logs initialization.' }
 
     $empty=Join-Path $root 'empty-package'
     New-Item -ItemType Directory -Path $empty -Force | Out-Null
