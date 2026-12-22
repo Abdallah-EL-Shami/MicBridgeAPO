@@ -85,14 +85,21 @@ function Normalize-ApoSource([string]$source) {
 # Compare legacy diagnostics/runtime while excluding only the two intentional
 # global-bypass queue guards; all logging statements remain part of the parity check.
 $cleanApoComparable = $cleanApo
-$bypassGuards = @(
-    '(?ms)^[ \\t]*// Bypass drops queued microphone frames before any further network send\\.\\r?\\n[ \\t]*if \\(!m_userEnabled\\.load\\(std::memory_order_acquire\\)\\) \\{\\r?\\n[ \\t]*const uint64_t pending = m_sendRing\\.available\\(\\);\\r?\\n[ \\t]*if \\(pending\\) m_sendRing\\.skip\\(pending\\);\\r?\\n[ \\t]*break;\\r?\\n[ \\t]*\\}\\r?\\n?',
-    '(?m)^[ \\t]*// A bypass that races with pop must not send the chunk already removed\\.\\r?\\n[ \\t]*if \\(!m_userEnabled\\.load\\(std::memory_order_acquire\\)\\) continue;\\r?\\n'
-)
-foreach ($guard in $bypassGuards) {
-    $matches = [regex]::Matches($cleanApoComparable, $guard)
-    if ($matches.Count -ne 1) { throw 'Expected exactly one intentional global-bypass guard in clean APO source.' }
-    $cleanApoComparable = [regex]::Replace($cleanApoComparable, $guard, '', 1)
+$bypassGuard1 = @'
+                // Bypass drops queued microphone frames before any further network send.
+                if (!m_userEnabled.load(std::memory_order_acquire)) {
+                    const uint64_t pending = m_sendRing.available();
+                    if (pending) m_sendRing.skip(pending);
+                    break;
+                }
+'@
+$bypassGuard2 = @'
+                // A bypass that races with pop must not send the chunk already removed.
+                if (!m_userEnabled.load(std::memory_order_acquire)) continue;
+'@
+foreach ($guard in @($bypassGuard1, $bypassGuard2)) {
+    if (-not $cleanApoComparable.Contains($guard)) { throw 'Expected exact global-bypass block was not found in clean APO source.' }
+    $cleanApoComparable = $cleanApoComparable.Replace($guard, '')
 }
 if ($cleanApoComparable -eq $cleanApo) {
     throw 'Global-bypass comparison exclusions did not match the clean APO source.'
