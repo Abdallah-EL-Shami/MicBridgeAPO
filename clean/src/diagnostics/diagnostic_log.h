@@ -6,7 +6,7 @@
 namespace micbridge::diagnostics {
 
 // Initializes the shared ProgramData backend log under MicBridgeAPO\\Logs.
-// Logging never falls back to TEMP or LocalAppData.
+// Logging uses the shared ProgramData location exclusively.
 void InitializeDiagnosticLog() noexcept;
 void WriteDiagnosticLog(const wchar_t* component,
                         const wchar_t* stage,
