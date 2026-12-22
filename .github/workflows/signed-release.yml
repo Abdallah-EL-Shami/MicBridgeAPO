@@ -1,0 +1,537 @@
+name: signed-release
+# Automatic signing is restricted to version tags; ordinary branch pushes never trigger this workflow.
+# Manual dispatch is retained for controlled recovery.
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+permissions:
+  contents: read
+
+concurrency:
+  group: signed-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')
+    environment:
+      name: release-signing
+    timeout-minutes: 45
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify clean source checkout
+        shell: pwsh
+        run: |
+          git clean -ffdx
+          if ($LASTEXITCODE -ne 0) { throw 'Could not clean the checkout before building.' }
+          $actual = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0) { throw 'Could not read the checked-out commit.' }
+          if ($actual -ne $env:GITHUB_SHA) {
+            throw "Checked-out commit $actual does not match workflow commit $env:GITHUB_SHA."
+          }
+          $dirty = git status --porcelain --untracked-files=all
+          if ($LASTEXITCODE -ne 0) { throw 'Could not verify checkout status.' }
+          if ($dirty) { throw "Source checkout is not clean after cleanup: $dirty" }
+          Write-Host "CLEAN SOURCE CHECKOUT: $actual"
+      - name: Configure
+        run: cmake -S MicBridgeAPO/MicBridgeAPO -B build -A x64
+      - name: Build
+        run: cmake --build build --config Release
+      - name: Run Windows APO COM smoke test
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Check installer registration and rollback safety
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-ApoInstallerRegistration.ps1
+      - name: Test durable recovery journal interruption and resume
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBRecoveryJournal.ps1
+      - name: Test install rollback snapshot validation
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBInstallRollbackValidation.ps1
+      - name: Test read-only legacy installation audit (HKCU fixture)
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBLegacyInstallationAudit.ps1
+      - name: Test read-only legacy cleanup planner (temp-only fixture)
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBLegacyCleanupPlan.ps1
+      - name: Test durable legacy cleanup review journal (temp-only fixture)
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBLegacyCleanupJournal.ps1
+      - name: Test read-only legacy cleanup preflight revalidation (temp-only fixture)
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBLegacyCleanupPreflight.ps1
+      - name: Test signed legacy cleanup approval evidence (temp-only fixture)
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBLegacyApprovalSignature.ps1
+      - name: Test signed install provenance manifest (temp-only fixture)
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBInstallProvenanceManifest.ps1
+      - name: Test machine-bound install transaction provenance receipt (temp-only)
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBInstallTransactionReceipt.ps1
+      - name: Test independent root application file transaction (temp-only fixtures)
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBApplicationFileTransaction.ps1
+      - name: Test machine-bound application installation receipt (temp-only)
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBApplicationInstallReceipt.ps1
+      - name: Test installer signed-package gate and post-install receipt ordering (static)
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBInstallerProvenanceGate.ps1
+      - name: Test installer transient file lifecycle (temp-only fixtures)
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBInstallerFileLifecycle.ps1
+      - name: Test independent bootstrap trust boundary contract (static)
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBBootstrapTrustBoundary.ps1
+      - name: Test provenance modules under Windows PowerShell 5.1
+        shell: pwsh
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBInstallProvenanceManifest.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'Windows PowerShell 5.1 manifest verifier test failed.' }
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBInstallTransactionReceipt.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'Windows PowerShell 5.1 transaction receipt test failed.' }
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBApplicationInstallReceipt.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'Windows PowerShell 5.1 application receipt test failed.' }
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBApplicationFileTransaction.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'Windows PowerShell 5.1 application file transaction test failed.' }
+      - name: Test exclusive legacy file handle lease (temp-only fixture)
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBLegacyFileHandleLease.ps1
+      - name: Test installer legacy audit gates (static, no system mutation)
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBInstallerLegacyGate.ps1
+      - name: Test isolated COM registration rollback (HKCU only)
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBComRegistrationRollback.ps1
+      - name: Test isolated DLL rollback action
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBInstallRollbackActions.ps1
+      - name: Test isolated durable DLL rollback executor
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBRollbackExecutor.ps1
+      - name: Test isolated support-file rollback actions
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBInstallFileRollback.ps1
+      - name: Test isolated metadata, shortcut and ProgramData ACL rollback
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBInstallMetadataRollback.ps1
+      - name: Test isolated endpoint registry rollback and crash recovery
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBEndpointRegistryRollback.ps1
+      - name: Test isolated endpoint ACL rollback and crash recovery (HKCU only)
+        shell: pwsh
+        run: ./MicBridgeAPO/MicBridgeAPO/tools/Test-MBRegistryAclRollback.ps1
+      - name: Stage complete install package
+        shell: pwsh
+        run: |
+          $source = 'MicBridgeAPO/MicBridgeAPO'
+          $package = 'MicBridgeAPO-Package'
+          New-Item -ItemType Directory -Force -Path $package | Out-Null
+          Copy-Item 'build/Release/MicBridgeAPO.dll' $package
+          $uiVersion = '0.1.1-dev'
+          if ($env:GITHUB_REF.StartsWith('refs/tags/v')) { $uiVersion = $env:GITHUB_REF.Substring('refs/tags/v'.Length) }
+          $files = @('install.bat','setup-ui.bat','install.ps1','uninstall.bat','uninstall.ps1','MicBridgeUI.ps1','MicBridgeUI.bat','MicBridgeDeviceManager.ps1','MicBridgeDeviceManager.bat','MicBridge.ini','README.md','INSTALL-TRUST-AR.md','tools/Test-ApoRuntime.ps1','tools/Inspect-ApoEndpoint.ps1')
+          foreach ($file in $files) {
+            $path = Join-Path $source $file
+            if (-not (Test-Path -LiteralPath $path)) { throw "Required package file missing: $path" }
+            Copy-Item -LiteralPath $path -Destination $package
+          }
+          if ($uiVersion -notmatch '^\d+\.\d+\.\d+([+-][0-9A-Za-z.-]+)?$') { throw "Invalid package version: $uiVersion" }
+          $uiScriptPath = Join-Path $package 'MicBridgeUI.ps1'
+          # Decode repository UTF-8 strictly, then normalize the distributable script
+          # to UTF-16LE with BOM before Authenticode signing. This avoids locale-dependent
+          # interpretation of non-ASCII (including Arabic) script content.
+          $sourceBytes = [IO.File]::ReadAllBytes($uiScriptPath)
+          $strictUtf8 = [Text.UTF8Encoding]::new($false,$true)
+          $uiScript = $strictUtf8.GetString($sourceBytes)
+          if ($uiScript.Length -gt 0 -and $uiScript[0] -eq [char]0xFEFF) { $uiScript = $uiScript.Substring(1) }
+          $versionPattern = '(?m)^\$appVersion\s*=\s*''[^'']*''\s*$'
+          $versionAssignment = [regex]::Matches($uiScript, $versionPattern)
+          if ($versionAssignment.Count -ne 1) { throw 'Expected exactly one UI version assignment before package signing.' }
+          $uiScript = [regex]::Replace($uiScript, $versionPattern, ('$appVersion = ' + "'" + $uiVersion + "'"))
+          $utf16LeBom = [Text.UnicodeEncoding]::new($false,$true,$true)
+          [IO.File]::WriteAllText($uiScriptPath,$uiScript,$utf16LeBom)
+          $normalizedBytes = [IO.File]::ReadAllBytes($uiScriptPath)
+          if ($normalizedBytes.Length -lt 2 -or $normalizedBytes[0] -ne 0xFF -or $normalizedBytes[1] -ne 0xFE) { throw 'MicBridgeUI.ps1 was not normalized to UTF-16LE with BOM before signing.' }
+          $normalizedText = [IO.File]::ReadAllText($uiScriptPath,[Text.Encoding]::Unicode)
+          if ($normalizedText -cne $uiScript) { throw 'MicBridgeUI.ps1 text changed during UTF-16LE normalization.' }
+          Write-Host 'MICBRIDGEUI ENCODING NORMALIZED: UTF-16LE BOM; strict UTF-8 decode and text round-trip verified.'
+          # The installer imports this module from $PSScriptRoot\tools.
+          # Keep the same relative layout in the staged package.
+          $toolsPackage = Join-Path $package 'tools'
+          New-Item -ItemType Directory -Force -Path $toolsPackage | Out-Null
+          $recoveryModule = Join-Path $source 'tools/MicBridge.RecoveryJournal.psm1'
+          if (-not (Test-Path -LiteralPath $recoveryModule -PathType Leaf)) { throw "Required recovery module missing: $recoveryModule" }
+          Copy-Item -LiteralPath $recoveryModule -Destination $toolsPackage
+          if (-not (Test-Path -LiteralPath (Join-Path $toolsPackage 'MicBridge.RecoveryJournal.psm1') -PathType Leaf)) { throw 'Recovery module was not staged in the required tools directory.' }
+          $fileLifecycleModule = Join-Path $source 'tools/MicBridge.InstallerFileLifecycle.psm1'
+          if (-not (Test-Path -LiteralPath $fileLifecycleModule -PathType Leaf)) { throw "Required installer file lifecycle manager missing: $fileLifecycleModule" }
+          Copy-Item -LiteralPath $fileLifecycleModule -Destination $toolsPackage
+          if (-not (Test-Path -LiteralPath (Join-Path $toolsPackage 'MicBridge.InstallerFileLifecycle.psm1') -PathType Leaf)) { throw 'Installer file lifecycle manager was not staged in the required tools directory.' }
+          $applicationFileTransaction = Join-Path $source 'tools/MicBridge.ApplicationFileTransaction.psm1'
+          $applicationFileTransactionTest = Join-Path $source 'tools/Test-MBApplicationFileTransaction.ps1'
+          foreach ($requiredFile in @($applicationFileTransaction,$applicationFileTransactionTest)) {
+            if (-not (Test-Path -LiteralPath $requiredFile -PathType Leaf)) { throw "Required application file transaction file missing: $requiredFile" }
+            Copy-Item -LiteralPath $requiredFile -Destination $toolsPackage
+          }
+          $applicationReceiptModule = Join-Path $source 'tools/MicBridge.ApplicationInstallReceipt.psm1'
+          if (-not (Test-Path -LiteralPath $applicationReceiptModule -PathType Leaf)) { throw "Required application receipt module missing: $applicationReceiptModule" }
+          Copy-Item -LiteralPath $applicationReceiptModule -Destination $toolsPackage
+          if (-not (Test-Path -LiteralPath (Join-Path $toolsPackage 'MicBridge.ApplicationInstallReceipt.psm1') -PathType Leaf)) { throw 'Application receipt module was not staged in the required tools directory.' }
+          $receiptModule = Join-Path $source 'tools/MicBridge.InstallTransactionReceipt.psm1'
+          if (-not (Test-Path -LiteralPath $receiptModule -PathType Leaf)) { throw "Required transaction receipt module missing: $receiptModule" }
+          Copy-Item -LiteralPath $receiptModule -Destination $toolsPackage
+          if (-not (Test-Path -LiteralPath (Join-Path $toolsPackage 'MicBridge.InstallTransactionReceipt.psm1') -PathType Leaf)) { throw 'Transaction receipt module was not staged in the required tools directory.' }
+          foreach ($signingModuleName in @('MicBridge.InstallReceiptSignature.psm1','MicBridge.LocalTransactionSigning.psm1')) {
+            $signingModule = Join-Path $source ('tools/' + $signingModuleName)
+            if (-not (Test-Path -LiteralPath $signingModule -PathType Leaf)) { throw "Required receipt-signing module is missing: $signingModule" }
+            Copy-Item -LiteralPath $signingModule -Destination $toolsPackage
+            if (-not (Test-Path -LiteralPath (Join-Path $toolsPackage $signingModuleName) -PathType Leaf)) { throw "Receipt-signing module was not staged: $signingModuleName" }
+          }
+          $provenanceModule = Join-Path $source 'tools/MicBridge.InstallProvenanceManifest.psm1'
+          if (-not (Test-Path -LiteralPath $provenanceModule -PathType Leaf)) { throw "Required provenance verifier missing: $provenanceModule" }
+          Copy-Item -LiteralPath $provenanceModule -Destination $toolsPackage
+          if (-not (Test-Path -LiteralPath (Join-Path $toolsPackage 'MicBridge.InstallProvenanceManifest.psm1') -PathType Leaf)) { throw 'Provenance verifier was not staged in the required tools directory.' }
+          $fileLeaseModule = Join-Path $source 'tools/MicBridge.InstallPackageFileLease.psm1'
+          if (-not (Test-Path -LiteralPath $fileLeaseModule -PathType Leaf)) { throw "Required mutation-resistant file lease module missing: $fileLeaseModule" }
+          Copy-Item -LiteralPath $fileLeaseModule -Destination $toolsPackage
+          if (-not (Test-Path -LiteralPath (Join-Path $toolsPackage 'MicBridge.InstallPackageFileLease.psm1') -PathType Leaf)) { throw 'Mutation-resistant file lease module was not staged in the required tools directory.' }
+          $rollbackValidator = Join-Path $source 'tools/MicBridge.InstallRollbackValidation.psm1'
+          if (-not (Test-Path -LiteralPath $rollbackValidator -PathType Leaf)) { throw "Required rollback validator missing: $rollbackValidator" }
+          Copy-Item -LiteralPath $rollbackValidator -Destination $toolsPackage
+          if (-not (Test-Path -LiteralPath (Join-Path $toolsPackage 'MicBridge.InstallRollbackValidation.psm1') -PathType Leaf)) { throw 'Rollback validator was not staged in the required tools directory.' }
+          $endpointRollbackModule = Join-Path $source 'tools/MicBridge.EndpointRegistryRollback.psm1'
+          if (-not (Test-Path -LiteralPath $endpointRollbackModule -PathType Leaf)) { throw "Required endpoint rollback module missing: $endpointRollbackModule" }
+          Copy-Item -LiteralPath $endpointRollbackModule -Destination $toolsPackage
+          if (-not (Test-Path -LiteralPath (Join-Path $toolsPackage 'MicBridge.EndpointRegistryRollback.psm1') -PathType Leaf)) { throw 'Endpoint rollback module was not staged in the required tools directory.' }
+          $comRollbackModule = Join-Path $source 'tools/MicBridge.ComRegistrationRollback.psm1'
+          if (-not (Test-Path -LiteralPath $comRollbackModule -PathType Leaf)) { throw "Required COM rollback module missing: $comRollbackModule" }
+          Copy-Item -LiteralPath $comRollbackModule -Destination $toolsPackage
+          if (-not (Test-Path -LiteralPath (Join-Path $toolsPackage 'MicBridge.ComRegistrationRollback.psm1') -PathType Leaf)) { throw 'COM rollback module was not staged in the required tools directory.' }
+          $legacyAuditModule = Join-Path $source 'tools/MicBridge.LegacyInstallAudit.psm1'
+          if (-not (Test-Path -LiteralPath $legacyAuditModule -PathType Leaf)) { throw "Required legacy audit module missing: $legacyAuditModule" }
+          Copy-Item -LiteralPath $legacyAuditModule -Destination $toolsPackage
+          if (-not (Test-Path -LiteralPath (Join-Path $toolsPackage 'MicBridge.LegacyInstallAudit.psm1') -PathType Leaf)) { throw 'Legacy audit module was not staged in the required tools directory.' }
+          $legacyInventory = Join-Path $source 'tools/Inspect-MBLegacyInstallation.ps1'
+          if (-not (Test-Path -LiteralPath $legacyInventory -PathType Leaf)) { throw "Required read-only legacy inventory command missing: $legacyInventory" }
+          Copy-Item -LiteralPath $legacyInventory -Destination $toolsPackage
+          if (-not (Test-Path -LiteralPath (Join-Path $toolsPackage 'Inspect-MBLegacyInstallation.ps1') -PathType Leaf)) { throw 'Read-only legacy inventory command was not staged in the required tools directory.' }
+          $aclRollbackModule = Join-Path $source 'tools/MicBridge.RegistryAclRollback.psm1'
+          if (-not (Test-Path -LiteralPath $aclRollbackModule -PathType Leaf)) { throw "Required ACL rollback module missing: $aclRollbackModule" }
+          Copy-Item -LiteralPath $aclRollbackModule -Destination $toolsPackage
+          $dllRollbackModule = Join-Path $source 'tools/MicBridge.InstallRollbackActions.psm1'
+          if (-not (Test-Path -LiteralPath $dllRollbackModule -PathType Leaf)) { throw "Required DLL rollback module missing: $dllRollbackModule" }
+          Copy-Item -LiteralPath $dllRollbackModule -Destination $toolsPackage
+          if (-not (Test-Path -LiteralPath (Join-Path $toolsPackage 'MicBridge.InstallRollbackActions.psm1') -PathType Leaf)) { throw 'DLL rollback action module was not staged in the required tools directory.' }
+          $fileRollbackModule = Join-Path $source 'tools/MicBridge.InstallFileRollback.psm1'
+          $fileExecutorModule = Join-Path $source 'tools/MicBridge.InstallFileExecutor.psm1'
+          foreach ($requiredModule in @($fileRollbackModule,$fileExecutorModule)) {
+            if (-not (Test-Path -LiteralPath $requiredModule -PathType Leaf)) { throw "Required support-file recovery module missing: $requiredModule" }
+            Copy-Item -LiteralPath $requiredModule -Destination $toolsPackage
+          }
+          $metadataRollbackModule = Join-Path $source 'tools/MicBridge.InstallMetadataRollback.psm1'
+          $metadataExecutorModule = Join-Path $source 'tools/MicBridge.MetadataExecutor.psm1'
+          foreach ($requiredModule in @($metadataRollbackModule,$metadataExecutorModule)) {
+            if (-not (Test-Path -LiteralPath $requiredModule -PathType Leaf)) { throw "Required metadata recovery module missing: $requiredModule" }
+            Copy-Item -LiteralPath $requiredModule -Destination $toolsPackage
+          }
+          $fullRollbackExecutor = Join-Path $source 'tools/MicBridge.FullInstallRollbackExecutor.psm1'
+          if (-not (Test-Path -LiteralPath $fullRollbackExecutor -PathType Leaf)) { throw "Required full rollback executor missing: $fullRollbackExecutor" }
+          Copy-Item -LiteralPath $fullRollbackExecutor -Destination $toolsPackage
+          foreach ($componentModuleName in @('MicBridge.ComponentManifest.psm1','MicBridge.ComponentManifestPublisher.psm1','MicBridge.ApplicationComponentReceiptBinding.psm1')) {
+            $componentModule = Join-Path $source ('tools/' + $componentModuleName)
+            if (-not (Test-Path -LiteralPath $componentModule -PathType Leaf)) { throw "Required component provenance module missing: $componentModule" }
+            Copy-Item -LiteralPath $componentModule -Destination $toolsPackage
+          }
+          foreach ($updateModuleName in @('MicBridge.ApplicationUpdatePreflight.psm1','MicBridge.ApplicationUpdateCoordinator.psm1')) {
+            $updateModule = Join-Path $source ('tools/' + $updateModuleName)
+            if (-not (Test-Path -LiteralPath $updateModule -PathType Leaf)) { throw "Required application update module missing: $updateModule" }
+            Copy-Item -LiteralPath $updateModule -Destination $toolsPackage
+            if (-not (Test-Path -LiteralPath (Join-Path $toolsPackage $updateModuleName) -PathType Leaf)) { throw "Application update module was not staged: $updateModuleName" }
+          }
+          Get-ChildItem $package -Recurse | Select-Object FullName,Length | Format-Table -AutoSize
+      - name: Sign and verify release manifest
+        shell: pwsh
+        env:
+          MB_RELEASE_SIGNING_PFX_BASE64: ${{ secrets.MB_RELEASE_SIGNING_PFX_BASE64 }}
+          MB_RELEASE_SIGNING_PFX_PASSWORD: ${{ secrets.MB_RELEASE_SIGNING_PFX_PASSWORD }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-StrictMode -Version Latest
+          Add-Type -AssemblyName System.Security.Cryptography.Pkcs
+          $thumb = '29BAC42BFC53F2586559A9B95D1FEEB658E8891A'
+          $certHash = 'CF4104CA62A9A1384DE546B41B82E5C336462764AEA30488815922105EF7D369'
+          $package = Join-Path $PWD 'MicBridgeAPO-Package'
+          $pfxPath = Join-Path $env:RUNNER_TEMP 'micbridge-signing.pfx'
+          $cert = $null
+          $raw = $null
+          $publicCert = $null
+          $certStorePath = "Cert:\CurrentUser\My\$thumb"
+          $securePfxPassword = $null
+          $certImported = $false
+          try {
+            if ([string]::IsNullOrWhiteSpace($env:MB_RELEASE_SIGNING_PFX_BASE64) -or [string]::IsNullOrWhiteSpace($env:MB_RELEASE_SIGNING_PFX_PASSWORD)) { throw 'Signing secrets are unavailable.' }
+            if ($env:GITHUB_REF_TYPE -ne 'tag' -or $env:GITHUB_REF_NAME -notlike 'v*' -or $env:GITHUB_REF_NAME.Length -lt 2) { throw 'Only version tags beginning with v may be signed.' }
+            $packageVersion = $env:GITHUB_REF_NAME.Substring(1)
+            $raw = [Convert]::FromBase64String($env:MB_RELEASE_SIGNING_PFX_BASE64)
+            [IO.File]::WriteAllBytes($pfxPath, $raw)
+            [Array]::Clear($raw,0,$raw.Length)
+            $raw = $null
+            # Authenticode's Windows signing provider requires a private-key
+            # container that remains available through the certificate store.
+            # EphemeralKeySet can produce UnknownError in Set-AuthenticodeSignature.
+            if (Test-Path -LiteralPath $certStorePath) { throw 'Pinned signing certificate already exists in the runner user store; refusing to reuse or remove an unknown key.' }
+            $securePfxPassword = ConvertTo-SecureString -String $env:MB_RELEASE_SIGNING_PFX_PASSWORD -AsPlainText -Force
+            $null = Import-PfxCertificate -FilePath $pfxPath -CertStoreLocation 'Cert:\CurrentUser\My' -Password $securePfxPassword
+            $certImported = $true
+            $cert = Get-Item -LiteralPath $certStorePath
+            if ($null -eq $cert -or -not $cert.HasPrivateKey -or $cert.Thumbprint -ne $thumb -or $cert.GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256) -ne $certHash) { throw 'PFX import did not yield the independently pinned release certificate and private key.' }
+            $securePfxPassword.Dispose()
+            $securePfxPassword = $null
+            $now = [DateTime]::UtcNow
+            if ($cert.NotBefore.ToUniversalTime() -gt $now -or $cert.NotAfter.ToUniversalTime() -le $now) { throw 'Signing certificate is outside its validity period.' }
+            $ku = $cert.Extensions | Where-Object { $_.Oid.Value -eq '2.5.29.15' } | Select-Object -First 1
+            $eku = $cert.Extensions | Where-Object { $_.Oid.Value -eq '2.5.29.37' } | Select-Object -First 1
+            if ($null -eq $ku -or -not ([Security.Cryptography.X509Certificates.X509KeyUsageExtension]$ku).KeyUsages.HasFlag([Security.Cryptography.X509Certificates.X509KeyUsageFlags]::DigitalSignature)) { throw 'Certificate lacks DigitalSignature key usage.' }
+            if ($null -eq $eku -or -not (([Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension]$eku).EnhancedKeyUsages | Where-Object { $_.Value -eq '1.3.6.1.5.5.7.3.3' })) { throw 'Certificate lacks Code Signing EKU.' }
+
+            # Publish the exact public certificate so the recipient can inspect its
+            # fingerprint and deliberately enroll it before running AllSigned scripts.
+            $publicCertPath = Join-Path $package 'MicBridgeAPO-Release.cer'
+            [IO.File]::WriteAllBytes($publicCertPath,$cert.Export([Security.Cryptography.X509Certificates.X509ContentType]::Cert))
+            $publicCert = [Security.Cryptography.X509Certificates.X509Certificate2]::new([IO.File]::ReadAllBytes($publicCertPath))
+            # A pinned self-signed leaf is not promoted to a trusted root in CI.
+            # Verify the embedded digest and exact signer independently of chain trust.
+
+            # Normalize, sign, and verify every packaged PowerShell script with
+            # Windows PowerShell 5.1, the engine used by the installed launchers.
+            # This avoids cross-engine Authenticode digest differences.
+            $legacySignerPath = Join-Path $env:RUNNER_TEMP 'Sign-And-Verify-MicBridgeScripts.ps1'
+            $legacySigner = @'
+          param([string]$PackagePath,[string]$Thumbprint)
+          $ErrorActionPreference = 'Stop'
+          Set-StrictMode -Version Latest
+          $signingCert = Get-Item -LiteralPath ("Cert:\CurrentUser\My\" + $Thumbprint)
+          if ($null -eq $signingCert -or -not $signingCert.HasPrivateKey) { throw 'Pinned signing certificate/private key is unavailable to Windows PowerShell 5.1.' }
+          
+          $strictUtf8 = [Text.UTF8Encoding]::new($false,$true)
+          $strictUtf16Le = [Text.UnicodeEncoding]::new($false,$true,$true)
+          $utf16LeBom = [Text.UnicodeEncoding]::new($false,$true,$true)
+          
+          function Read-MBSigningScriptText {
+            param([byte[]]$Bytes,[string]$Name)
+            if ($Bytes.Length -ge 2 -and $Bytes[0] -eq 0xFF -and $Bytes[1] -eq 0xFE) {
+              if ((($Bytes.Length - 2) % 2) -ne 0) { throw "Malformed UTF-16LE byte count: $Name" }
+              $decodedText = $strictUtf16Le.GetString($Bytes,2,$Bytes.Length - 2)
+              $encodingName = 'UTF-16LE-BOM'
+            }
+            elseif ($Bytes.Length -ge 2 -and $Bytes[0] -eq 0xFE -and $Bytes[1] -eq 0xFF) {
+              throw "UTF-16BE is not a supported packaged script encoding: $Name"
+            }
+            else {
+              $offset = 0
+              if ($Bytes.Length -ge 3 -and $Bytes[0] -eq 0xEF -and $Bytes[1] -eq 0xBB -and $Bytes[2] -eq 0xBF) { $offset = 3 }
+              $decodedText = $strictUtf8.GetString($Bytes,$offset,$Bytes.Length - $offset)
+              $encodingName = if ($offset -eq 3) { 'UTF-8-BOM' } else { 'UTF-8' }
+            }
+            return [pscustomobject]@{ Text=$decodedText; SourceEncoding=$encodingName }
+          }
+          
+          # Exercise the exact decoder used below with Arabic text under every supported encoding.
+          $fixtureRoot = Join-Path $env:TEMP ('MicBridgeAPO-encoding-fixtures-' + [guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $fixtureRoot -Force | Out-Null
+          try {
+            $arabicFixture = "MicBridge · حالة الأجهزة" + [Environment]::NewLine + "حالة APO: لم يتم تطبيقه أو تأكيد تشغيله" + [Environment]::NewLine
+            $utf8PlainBytes = $strictUtf8.GetBytes($arabicFixture)
+            $utf8BomBytes = [byte[]](@(0xEF,0xBB,0xBF) + $utf8PlainBytes)
+            $utf16LeBytes = [byte[]]($strictUtf16Le.GetPreamble() + $strictUtf16Le.GetBytes($arabicFixture))
+            $fixtures = @(
+              [pscustomobject]@{ Name='fixture-utf8.ps1'; Bytes=$utf8PlainBytes; ExpectedEncoding='UTF-8' },
+              [pscustomobject]@{ Name='fixture-utf8-bom.ps1'; Bytes=$utf8BomBytes; ExpectedEncoding='UTF-8-BOM' },
+              [pscustomobject]@{ Name='fixture-utf16le.ps1'; Bytes=$utf16LeBytes; ExpectedEncoding='UTF-16LE-BOM' }
+            )
+            foreach ($fixture in $fixtures) {
+              $decodedFixture = Read-MBSigningScriptText -Bytes $fixture.Bytes -Name $fixture.Name
+              if ($decodedFixture.SourceEncoding -ne $fixture.ExpectedEncoding -or $decodedFixture.Text -cne $arabicFixture) {
+                throw "Arabic source-encoding fixture decode failed: $($fixture.Name)"
+              }
+              $fixturePath = Join-Path $fixtureRoot $fixture.Name
+              [IO.File]::WriteAllText($fixturePath,$decodedFixture.Text,$utf16LeBom)
+              $normalizedFixture = [IO.File]::ReadAllBytes($fixturePath)
+              if ($normalizedFixture.Length -lt 2 -or $normalizedFixture[0] -ne 0xFF -or $normalizedFixture[1] -ne 0xFE) {
+                throw "Arabic fixture did not normalize to UTF-16LE BOM: $($fixture.Name)"
+              }
+              $fixtureRoundTrip = $strictUtf16Le.GetString($normalizedFixture,2,$normalizedFixture.Length - 2)
+              if ($fixtureRoundTrip -cne $arabicFixture) { throw "Arabic fixture text changed during normalization: $($fixture.Name)" }
+            }
+            $utf16Be = [Text.UnicodeEncoding]::new($true,$true,$true)
+            $utf16BeBytes = [byte[]]($utf16Be.GetPreamble() + $utf16Be.GetBytes($arabicFixture))
+            $rejectedUtf16Be = $false
+            try { $null = Read-MBSigningScriptText -Bytes $utf16BeBytes -Name 'fixture-utf16be.ps1' }
+            catch { if ($_.Exception.Message -like '*UTF-16BE is not a supported*') { $rejectedUtf16Be = $true } else { throw } }
+            if (-not $rejectedUtf16Be) { throw 'UTF-16BE fixture was not explicitly rejected.' }
+            Write-Host 'ARABIC ENCODING FIXTURES PASSED: UTF-8, UTF-8 BOM, UTF-16LE BOM round-trip exactly; UTF-16BE rejected.'
+          }
+          finally {
+            if (Test-Path -LiteralPath $fixtureRoot) { Remove-Item -LiteralPath $fixtureRoot -Recurse -Force }
+          }
+          
+          $scriptFiles = @(Get-ChildItem -LiteralPath $PackagePath -File -Recurse -Force |
+            Where-Object { $_.Extension -in @('.ps1','.psm1') } | Sort-Object FullName)
+          if ($scriptFiles.Count -eq 0) { throw 'No PowerShell scripts were found for Authenticode signing.' }
+          
+          foreach ($scriptFile in $scriptFiles) {
+            # Detect the actual byte-order mark before decoding. The UI staging step
+            # already emits UTF-16LE+BOM; other repository scripts are UTF-8 (with or
+            # without BOM). Never decode UTF-16 bytes as UTF-8: that corrupts Arabic.
+            $bytes = [IO.File]::ReadAllBytes($scriptFile.FullName)
+            $decoded = Read-MBSigningScriptText -Bytes $bytes -Name $scriptFile.Name
+            $text = $decoded.Text
+            $sourceEncoding = $decoded.SourceEncoding
+          
+            # Write a deterministic Windows PowerShell 5.1-friendly representation.
+            # Compare decoded text, not normalized bytes, so line endings and Arabic
+            # characters remain exactly as present in the source text.
+            [IO.File]::WriteAllText($scriptFile.FullName,$text,$utf16LeBom)
+            $normalized = [IO.File]::ReadAllBytes($scriptFile.FullName)
+            if ($normalized.Length -lt 2 -or $normalized[0] -ne 0xFF -or $normalized[1] -ne 0xFE) { throw "UTF-16LE BOM missing: $($scriptFile.Name)" }
+            $roundTrip = $strictUtf16Le.GetString($normalized,2,$normalized.Length - 2)
+            if ($roundTrip -cne $text) { throw "UTF-16LE normalization changed script text (source=$sourceEncoding): $($scriptFile.Name)" }
+            Write-Host ("SCRIPT ENCODING NORMALIZED: file={0}; source={1}; output=UTF-16LE-BOM; textRoundTrip=exact" -f $scriptFile.Name,$sourceEncoding)
+          
+            $setResult = Set-AuthenticodeSignature -FilePath $scriptFile.FullName -Certificate $signingCert -HashAlgorithm SHA256 -ErrorAction Stop
+            $verifyResult = Get-AuthenticodeSignature -FilePath $scriptFile.FullName
+            $acceptable = {
+              param($signature)
+              if ($null -eq $signature.SignerCertificate -or $signature.SignerCertificate.Thumbprint -ne $Thumbprint) { return $false }
+              if ($signature.Status -eq [Management.Automation.SignatureStatus]::Valid) { return $true }
+              return (
+                $signature.Status -eq [Management.Automation.SignatureStatus]::UnknownError -and
+                [string]$signature.StatusMessage -match '^A certificate chain processed, but terminated in a root certificate which is not trusted by the trust provider\.?$'
+              )
+            }
+            Write-Host ("WINPS51 AUTHENTICODE: file={0}; set={1}; verify={2}; signer={3}" -f $scriptFile.Name,$setResult.Status,$verifyResult.Status,$verifyResult.SignerCertificate.Thumbprint)
+            if (-not (& $acceptable $setResult) -or -not (& $acceptable $verifyResult)) {
+              throw "Windows PowerShell 5.1 Authenticode verification failed: file=$($scriptFile.FullName); set=$($setResult.Status); verify=$($verifyResult.Status); message=$($verifyResult.StatusMessage)"
+            }
+          }
+          
+          # Negative control: a modified signed script must fail digest verification.
+          $tamperPath = Join-Path $env:TEMP 'MicBridgeAPO-authenticode-tamper-test.ps1'
+          try {
+            $testScript = $scriptFiles | Where-Object { $_.Name -eq 'MicBridgeDeviceManager.ps1' } | Select-Object -First 1
+            if ($null -eq $testScript) { $testScript = $scriptFiles[0] }
+            $tamperBytes = [IO.File]::ReadAllBytes($testScript.FullName)
+            if ($tamperBytes.Length -lt 2) { throw 'Signed script is unexpectedly too short for tamper testing.' }
+            $tamperBytes[0] = $tamperBytes[0] -bxor 1
+            [IO.File]::WriteAllBytes($tamperPath,$tamperBytes)
+            $tamperResult = Get-AuthenticodeSignature -FilePath $tamperPath
+            if ($tamperResult.Status -ne [Management.Automation.SignatureStatus]::HashMismatch) {
+              throw "Windows PowerShell 5.1 negative control failed: status=$($tamperResult.Status); message=$($tamperResult.StatusMessage)"
+            }
+            Write-Host 'WINDOWS POWERSHELL 5.1 NEGATIVE CONTROL PASSED: modified signed content rejected as HashMismatch.'
+          }
+          finally {
+            if (Test-Path -LiteralPath $tamperPath) { Remove-Item -LiteralPath $tamperPath -Force }
+          }
+          Write-Host "WINDOWS POWERSHELL 5.1 SIGNATURES VERIFIED: count=$($scriptFiles.Count); pinnedSigner=$Thumbprint; normalized=UTF-16LE-BOM"
+          '@
+            try {
+              # Windows PowerShell 5.1 misreads UTF-8 without BOM when the script contains Arabic.
+              # Write the temporary signer as UTF-16LE with BOM so PS 5.1 decodes it deterministically.
+              [IO.File]::WriteAllText($legacySignerPath,$legacySigner,[Text.UnicodeEncoding]::new($false,$true,$true))
+              $windowsPowerShell = Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'
+              & $windowsPowerShell -NoProfile -ExecutionPolicy Bypass -File $legacySignerPath -PackagePath $package -Thumbprint $thumb
+              if ($LASTEXITCODE -ne 0) { throw "Windows PowerShell 5.1 signing and verification exited with code $LASTEXITCODE." }
+            }
+            finally {
+              if (Test-Path -LiteralPath $legacySignerPath) { Remove-Item -LiteralPath $legacySignerPath -Force }
+            }
+
+            $records = @()
+            $files = @(Get-ChildItem -LiteralPath $package -File -Recurse -Force | Sort-Object FullName)
+            if ($files.Count -eq 0) { throw 'Staged package is empty.' }
+            foreach ($file in $files) {
+              if (($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw "Reparse-point file refused: $($file.FullName)" }
+              $relative = [IO.Path]::GetRelativePath($package,$file.FullName).Replace('\','/')
+              $records += [pscustomobject]@{ RelativePath=$relative; Sha256=(Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash }
+            }
+            $version = $packageVersion
+            $releaseGuid = [guid]::NewGuid()
+            $installTransactionGuid = [guid]::NewGuid()
+            Import-Module (Join-Path $PWD 'MicBridgeAPO/MicBridgeAPO/tools/MicBridge.ComponentManifestPublisher.psm1') -Force
+            # The application component covers the complete staged application payload.
+            # Keep the APO binary in its own component so APO receipt protection can
+            # exclude it independently during a future coordinated update.
+            $apoComponentFiles = @('MicBridgeAPO.dll')
+            $applicationComponentFiles = @(
+              Get-ChildItem -LiteralPath $package -File -Recurse -Force |
+                ForEach-Object { [IO.Path]::GetRelativePath($package,$_.FullName).Replace('\','/') } |
+                Where-Object { -not [string]::Equals($_,'MicBridgeAPO.dll',[StringComparison]::OrdinalIgnoreCase) } |
+                Sort-Object -Unique
+            )
+            foreach ($requiredApplicationFile in @('install.ps1','MicBridgeUI.ps1','MicBridgeDeviceManager.ps1','tools/MicBridge.ApplicationFileTransaction.psm1','tools/MicBridge.ApplicationInstallReceipt.psm1','tools/MicBridge.ApplicationUpdatePreflight.psm1','tools/MicBridge.ApplicationUpdateCoordinator.psm1')) {
+              if (@($applicationComponentFiles | Where-Object { [string]::Equals($_,$requiredApplicationFile,[StringComparison]::OrdinalIgnoreCase) }).Count -ne 1) {
+                throw "Required application component file missing: $requiredApplicationFile"
+              }
+            }
+            foreach ($componentFile in @($applicationComponentFiles + $apoComponentFiles)) {
+              $componentPath = Join-Path $package $componentFile
+              if (-not (Test-Path -LiteralPath $componentPath -PathType Leaf)) { throw "Required component payload file missing: $componentFile" }
+            }
+            if (@($applicationComponentFiles | Where-Object { [string]::Equals($_,'MicBridgeAPO.dll',[StringComparison]::OrdinalIgnoreCase) }).Count -ne 0) {
+              throw 'The APO binary must not be included in the application component manifest.'
+            }
+            $appComponent = New-MBComponentManifest -PackageRoot $package -ComponentId 'MicBridgeAPO.Application' -RelativePaths $applicationComponentFiles -ProductVersion $version -ComponentVersion $version -ReleaseId $releaseGuid -InstallTransactionId $installTransactionGuid -SigningCertificate $cert
+            $apoComponent = New-MBComponentManifest -PackageRoot $package -ComponentId 'MicBridgeAPO.APO' -RelativePaths $apoComponentFiles -ProductVersion $version -ComponentVersion $version -ReleaseId $releaseGuid -InstallTransactionId $installTransactionGuid -SigningCertificate $cert
+            Import-Module (Join-Path $PWD 'MicBridgeAPO/MicBridgeAPO/tools/MicBridge.ComponentManifest.psm1') -Force
+            foreach ($component in @(@{Result=$appComponent;Id='MicBridgeAPO.Application'},@{Result=$apoComponent;Id='MicBridgeAPO.APO'})) {
+              $componentCheck = Test-MBComponentManifest -ManifestPath $component.Result.ManifestPath -SignaturePath $component.Result.SignaturePath -InstallDirectory $package -TrustedSignerThumbprints @($thumb) -ExpectedComponentId $component.Id
+              if (-not $componentCheck.ComponentManifestVerified -or -not $componentCheck.ComponentFilesVerified -or $componentCheck.ReleaseId -ne $releaseGuid.ToString('D') -or $componentCheck.InstallTransactionId -ne $installTransactionGuid.ToString('D') -or $componentCheck.OwnershipProven -or $componentCheck.IsExecutionAuthorized) { throw "Component manifest post-sign verification failed: $($component.Id)" }
+              Close-MBComponentManifestLeases -Verification $componentCheck
+            }
+            if ($appComponent.ComponentTransactionId -eq $apoComponent.ComponentTransactionId) { throw 'Application and APO component transaction IDs must be independent.' }
+            $records = @()
+            $files = @(Get-ChildItem -LiteralPath $package -File -Recurse -Force | Sort-Object FullName)
+            foreach ($file in $files) {
+              if (($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw "Reparse-point file refused: $($file.FullName)" }
+              $relative = [IO.Path]::GetRelativePath($package,$file.FullName).Replace('\','/')
+              $records += [pscustomobject]@{ RelativePath=$relative; Sha256=(Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash }
+            }
+            $releaseId = $releaseGuid.ToString('D')
+            $manifest = [ordered]@{ SchemaVersion=1; ProductId='MicBridgeAPO'; ProductVersion=$version; InstallTransactionId=$installTransactionGuid.ToString('D'); ReleaseId=$releaseId; Files=@($records); ComRegistrations=@() }
+            $manifestBytes = [Text.UTF8Encoding]::new($false).GetBytes((ConvertTo-Json -InputObject ([pscustomobject]$manifest) -Compress -Depth 8))
+            $manifestPath = Join-Path $package 'install-manifest.json'
+            $signaturePath = Join-Path $package 'install-manifest.p7s'
+            [IO.File]::WriteAllBytes($manifestPath,$manifestBytes)
+            $cms = [Security.Cryptography.Pkcs.SignedCms]::new([Security.Cryptography.Pkcs.ContentInfo]::new($manifestBytes),$false)
+            $cmsSigner = [Security.Cryptography.Pkcs.CmsSigner]::new([Security.Cryptography.Pkcs.SubjectIdentifierType]::IssuerAndSerialNumber,$cert)
+            $cmsSigner.IncludeOption = [Security.Cryptography.X509Certificates.X509IncludeOption]::EndCertOnly
+            $cms.ComputeSignature($cmsSigner)
+            [IO.File]::WriteAllBytes($signaturePath,$cms.Encode())
+
+            Import-Module (Join-Path $PWD 'MicBridgeAPO/MicBridgeAPO/tools/MicBridge.InstallProvenanceManifest.psm1') -Force
+            $result = Test-MBInstallProvenanceManifest -ManifestPath $manifestPath -SignaturePath $signaturePath -InstallDirectory $package -TrustedSignerThumbprints @($thumb)
+            if (-not $result.SignatureVerified -or -not $result.ManifestVerified -or -not $result.FileProvenanceVerified -or $result.SignerThumbprint -ne $thumb -or $result.VerifiedFiles.Count -ne $records.Count -or $result.OwnershipProven -or $result.ComOwnershipProven -or $result.IsExecutionAuthorized) { throw 'Post-sign verification failed or returned unsafe capabilities.' }
+            Write-Host "SIGNED RELEASE VERIFIED: $version; files=$($records.Count); signer=$thumb"
+          }
+          finally {
+            if ($null -ne $publicCert) { $publicCert.Dispose() }
+            if ($null -ne $cert) { $cert.Dispose() }
+            if ($certImported -and (Test-Path -LiteralPath $certStorePath)) { Remove-Item -LiteralPath $certStorePath -Force -ErrorAction SilentlyContinue }
+            if ($null -ne $securePfxPassword) { $securePfxPassword.Dispose() }
+            if ($null -ne $raw) { [Array]::Clear($raw,0,$raw.Length) }
+            if (Test-Path -LiteralPath $pfxPath) { Remove-Item -LiteralPath $pfxPath -Force }
+            Remove-Item Env:MB_RELEASE_SIGNING_PFX_BASE64 -ErrorAction SilentlyContinue
+            Remove-Item Env:MB_RELEASE_SIGNING_PFX_PASSWORD -ErrorAction SilentlyContinue
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MicBridgeAPO-Signed-Release-${{ github.ref_name }}
+          path: MicBridgeAPO-Package/**
+          if-no-files-found: error
+          retention-days: 90

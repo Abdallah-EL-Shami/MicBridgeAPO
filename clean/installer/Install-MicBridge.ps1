@@ -13,6 +13,40 @@ function Test-MBElevated {
     $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
     return ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
+function New-MBDesktopShortcut([string]$InstallDirectory) {
+    $desktopPath = [Environment]::GetFolderPath([Environment+SpecialFolder]::Desktop)
+    if ([string]::IsNullOrWhiteSpace($desktopPath) -or
+        -not (Test-Path -LiteralPath $desktopPath -PathType Container)) {
+        throw "The current user's Desktop folder is unavailable; MicBridge APO shortcut was not created."
+    }
+
+    $uiScript = Join-Path $InstallDirectory 'MicBridgeDeviceManager.ps1'
+    if (-not (Test-Path -LiteralPath $uiScript -PathType Leaf)) {
+        throw 'Installed MicBridge device manager script is missing; cannot create Desktop shortcut.'
+    }
+
+    $shortcutPath = Join-Path $desktopPath 'MicBridge APO.lnk'
+    $shell = $null
+    $shortcut = $null
+    try {
+        $shell = New-Object -ComObject WScript.Shell
+        $shortcut = $shell.CreateShortcut($shortcutPath)
+        $shortcut.TargetPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+        $shortcut.Arguments = '-NoProfile -File "' + $uiScript + '"'
+        $shortcut.WorkingDirectory = $InstallDirectory
+        $shortcut.IconLocation = (Join-Path $InstallDirectory 'MicBridgeClean.exe') + ',0'
+        $shortcut.Description = 'MicBridge APO Device Manager'
+        $shortcut.Save()
+    } finally {
+        if ($null -ne $shortcut) {
+            [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($shortcut)
+        }
+        if ($null -ne $shell) {
+            [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($shell)
+        }
+    }
+    return $shortcutPath
+}
 function Ensure-MBLogsDirectory {
     $productData = Join-Path $env:ProgramData 'MicBridgeAPO'
     if (-not (Test-Path -LiteralPath $productData -PathType Container)) {
@@ -140,9 +174,12 @@ JitterBufferMs=40
     [void]$controlAcl.AddAccessRule($controlRule)
     Set-Acl -LiteralPath $controlIni -AclObject $controlAcl -ErrorAction Stop
 
+    $desktopShortcut = New-MBDesktopShortcut -InstallDirectory $target
+
     Write-Output 'MicBridgeAPO first installation completed.'
     Write-Output 'Legacy MicBridge.ini and control.ini defaults created only when absent; runtime status is published per Endpoint by the APO.'
     Write-Output ('Standard Users Modify access is scoped to: '+$logsDirectory)
+    Write-Output ('Desktop shortcut created: '+$desktopShortcut)
     Write-Output 'No APO endpoint was attached and no COM/Registry registration was changed.'
     Write-Output ('Launch with: powershell.exe -NoProfile -File "'+(Join-Path $target 'MicBridgeDeviceManager.ps1')+'"')
 } catch {

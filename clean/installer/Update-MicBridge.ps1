@@ -51,6 +51,38 @@ function Write-MBUpgradeLog([string]$Level,[string]$Message) {
     }
 }
 
+function New-MBDesktopShortcut([string]$InstallDirectory) {
+    $desktopPath = [Environment]::GetFolderPath([Environment+SpecialFolder]::Desktop)
+    if ([string]::IsNullOrWhiteSpace($desktopPath) -or
+        -not (Test-Path -LiteralPath $desktopPath -PathType Container)) {
+        throw "The current user's Desktop folder is unavailable; MicBridge APO shortcut was not updated."
+    }
+    $uiScript = Join-Path $InstallDirectory 'MicBridgeDeviceManager.ps1'
+    if (-not (Test-Path -LiteralPath $uiScript -PathType Leaf)) {
+        throw 'Installed MicBridge device manager script is missing; cannot update Desktop shortcut.'
+    }
+    $shortcutPath = Join-Path $desktopPath 'MicBridge APO.lnk'
+    $shell = $null
+    $shortcut = $null
+    try {
+        $shell = New-Object -ComObject WScript.Shell
+        $shortcut = $shell.CreateShortcut($shortcutPath)
+        $shortcut.TargetPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+        $shortcut.Arguments = '-NoProfile -File "' + $uiScript + '"'
+        $shortcut.WorkingDirectory = $InstallDirectory
+        $shortcut.IconLocation = (Join-Path $InstallDirectory 'MicBridgeClean.exe') + ',0'
+        $shortcut.Description = 'MicBridge APO Device Manager'
+        $shortcut.Save()
+    } finally {
+        if ($null -ne $shortcut) {
+            [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($shortcut)
+        }
+        if ($null -ne $shell) {
+            [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($shell)
+        }
+    }
+    return $shortcutPath
+}
 function Get-MBCanonicalPath([string]$Path) {
     return [IO.Path]::GetFullPath($Path).TrimEnd([IO.Path]::DirectorySeparatorChar,[IO.Path]::AltDirectorySeparatorChar)
 }
@@ -240,5 +272,8 @@ if(-not [string]::IsNullOrWhiteSpace($PackageRoot)) {
     }
     $result=Invoke-MBInPlaceUpdate -Source $PackageRoot -Destination $InstallRoot -NoProcessStop:$SkipProcessStop
     if(-not $result.Success) { throw 'In-place update failed.' }
+    $desktopShortcut = New-MBDesktopShortcut -InstallDirectory (Get-MBCanonicalPath $InstallRoot)
+    Write-MBUpgradeLog 'INFO' ("Update.DesktopShortcutCreated path='{0}'." -f $desktopShortcut)
+    Write-Output ('Desktop shortcut created/updated: '+$desktopShortcut)
     Write-Output ('Updated '+$result.UpdatedFiles+' application files. APO links, COM registration, ProgramData settings and device state were not modified; ProgramData Logs were initialized/updated.')
 }

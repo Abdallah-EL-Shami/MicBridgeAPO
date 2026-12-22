@@ -1,4 +1,4 @@
-# MicBridge Capture Device Manager - read-only discovery prototype
+﻿# MicBridge Capture Device Manager - read-only discovery prototype
 # Windows PowerShell 5.1; discovery and selection do not modify the system.
 $ErrorActionPreference = 'Stop'
 
@@ -563,8 +563,7 @@ $deviceTab.Text = 'اختيار الأجهزة'
 $deviceTab.BackColor = [Drawing.Color]::FromArgb(8,14,27)
 $deviceTab.UseVisualStyleBackColor = $false
 $statusTab = New-Object Windows.Forms.TabPage
-$statusTab.AutoScroll = $true
-$statusTab.AutoScrollMinSize = New-Object Drawing.Size(0,875)
+$statusTab.AutoScroll = $false
 $statusTab.Text = 'الحالة'
 $statusTab.BackColor = [Drawing.Color]::FromArgb(8,14,27)
 $statusTab.UseVisualStyleBackColor = $false
@@ -824,19 +823,47 @@ $headsetIcon.Add_Paint({
 })
 $iconCircle.Controls.Add($headsetIcon)
 
-$refresh = New-Object Windows.Forms.Label
-$refresh.Text = '⟳  تحديث القائمة'
-$refresh.Location = [Drawing.Point]::new(18,820)
-$refresh.Size = New-Object Drawing.Size(170,28)
+$script:refreshHover = $false
+$refresh = New-Object Windows.Forms.Panel
+$refresh.Location = [Drawing.Point]::new(18,817)
+$refresh.Size = New-Object Drawing.Size(158,34)
 $refresh.Anchor = 'Bottom,Left'
-$refresh.Font = New-Object Drawing.Font('Segoe UI Symbol',9)
-$refresh.BackColor = [Drawing.Color]::Transparent
-$refresh.ForeColor = [Drawing.Color]::FromArgb(110,177,255)
-$refresh.TextAlign = [Drawing.ContentAlignment]::MiddleLeft
+$refresh.BackColor = [Drawing.Color]::FromArgb(18,43,69)
 $refresh.Cursor = [Windows.Forms.Cursors]::Hand
-$refresh.Add_MouseEnter({ if ($refresh.Enabled) { $refresh.ForeColor = [Drawing.Color]::FromArgb(160,205,255) } })
-$refresh.Add_MouseLeave({ if ($refresh.Enabled) { $refresh.ForeColor = [Drawing.Color]::FromArgb(110,177,255) } })
-$refresh.Add_EnabledChanged({ $refresh.ForeColor = if ($refresh.Enabled) { [Drawing.Color]::FromArgb(110,177,255) } else { [Drawing.Color]::FromArgb(80,95,115) } })
+New-RoundedRegion $refresh 10
+$refresh.Add_Paint({
+    param($sender,$paintArgs)
+    $g = $paintArgs.Graphics
+    $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $rect = [Drawing.Rectangle]::new(1,1,($sender.Width - 3),($sender.Height - 3))
+    $c1 = if (-not $sender.Enabled) { [Drawing.Color]::FromArgb(35,45,60) } elseif ($script:refreshHover) { [Drawing.Color]::FromArgb(25,91,145) } else { [Drawing.Color]::FromArgb(18,65,108) }
+    $c2 = if (-not $sender.Enabled) { [Drawing.Color]::FromArgb(27,36,50) } elseif ($script:refreshHover) { [Drawing.Color]::FromArgb(17,65,111) } else { [Drawing.Color]::FromArgb(13,43,75) }
+    $brush = New-Object Drawing.Drawing2D.LinearGradientBrush($rect,$c1,$c2,[Drawing.Drawing2D.LinearGradientMode]::Vertical)
+    $path = New-Object Drawing.Drawing2D.GraphicsPath
+    $d = 20
+    $path.AddArc($rect.Left,$rect.Top,$d,$d,180,90)
+    $path.AddArc($rect.Right-$d,$rect.Top,$d,$d,270,90)
+    $path.AddArc($rect.Right-$d,$rect.Bottom-$d,$d,$d,0,90)
+    $path.AddArc($rect.Left,$rect.Bottom-$d,$d,$d,90,90)
+    $path.CloseFigure()
+    $g.FillPath($brush,$path)
+    $edge = if ($sender.Enabled) { [Drawing.Color]::FromArgb(75,142,205) } else { [Drawing.Color]::FromArgb(65,77,94) }
+    $pen = New-Object Drawing.Pen($edge,1)
+    $g.DrawPath($pen,$path)
+    $iconPen = New-Object Drawing.Pen($(if ($sender.Enabled) { [Drawing.Color]::FromArgb(151,205,255) } else { [Drawing.Color]::FromArgb(105,119,137) }),1.8)
+    $iconPen.StartCap = [Drawing.Drawing2D.LineCap]::Round
+    $iconPen.EndCap = [Drawing.Drawing2D.LineCap]::Round
+    $g.DrawArc($iconPen,11,9,15,15,35,285)
+    $g.DrawLine($iconPen,22,8,27,9)
+    $g.DrawLine($iconPen,27,9,25,14)
+    $textBrush = New-Object Drawing.SolidBrush($(if ($sender.Enabled) { [Drawing.Color]::FromArgb(190,220,255) } else { [Drawing.Color]::FromArgb(110,125,145) }))
+    $font = New-Object Drawing.Font('Segoe UI',9,[Drawing.FontStyle]::Regular)
+    $g.DrawString('تحديث القائمة',$font,$textBrush,34,8)
+    $font.Dispose(); $textBrush.Dispose(); $iconPen.Dispose(); $pen.Dispose(); $path.Dispose(); $brush.Dispose()
+})
+$refresh.Add_MouseEnter({ $script:refreshHover = $true; $refresh.Invalidate() })
+$refresh.Add_MouseLeave({ $script:refreshHover = $false; $refresh.Invalidate() })
+$refresh.Add_EnabledChanged({ $refresh.Invalidate() })
 $deviceTab.Controls.Add($refresh)
 
 $deviceCountBar = New-Object Windows.Forms.Panel
@@ -1160,7 +1187,7 @@ function Show-TransientNotice([string]$message) {
 }
 
 $apply = New-Object Windows.Forms.Button
-$apply.Text = '✓  تطبيق المعالجة على الجهاز'
+$apply.Text = 'تطبيق المعالجة على الجهاز'
 $apply.Location = [Drawing.Point]::new(18,604)
 $apply.Size = New-Object Drawing.Size(638,54)
 $apply.Anchor = 'Bottom,Left,Right'
@@ -1224,7 +1251,28 @@ $apply.Add_Paint({
     $pen.Dispose()
     $path.Dispose()
     $flags = [Windows.Forms.TextFormatFlags]::HorizontalCenter -bor [Windows.Forms.TextFormatFlags]::VerticalCenter -bor [Windows.Forms.TextFormatFlags]::RightToLeft -bor [Windows.Forms.TextFormatFlags]::NoPadding
-    [Windows.Forms.TextRenderer]::DrawText($g,$sender.Text,$sender.Font,$rect,$textColor,$flags)
+    $buttonLabel = [string]$sender.Text
+    if ($buttonLabel -eq 'تطبيق المعالجة على الجهاز' -or $buttonLabel -eq 'إزالة APO من هذا الميكروفون') {
+        # Draw Apply/Detach symbols as vector paths; avoid font-dependent glyphs.
+        $labelRect = [Drawing.Rectangle]::new($rect.X,$rect.Y,($rect.Width-52),$rect.Height)
+        [Windows.Forms.TextRenderer]::DrawText($g,$buttonLabel,$sender.Font,$labelRect,$textColor,$flags)
+        $symbolPen = New-Object Drawing.Pen($textColor,3.0)
+        $symbolPen.StartCap = [Drawing.Drawing2D.LineCap]::Round
+        $symbolPen.EndCap = [Drawing.Drawing2D.LineCap]::Round
+        $symbolX = $sender.Width - 36
+        $symbolY = [int]($sender.Height / 2)
+        if ($buttonLabel -eq 'تطبيق المعالجة على الجهاز') {
+            $g.DrawLine($symbolPen,($symbolX-7),$symbolY,($symbolX-2),($symbolY+5))
+            $g.DrawLine($symbolPen,($symbolX-2),($symbolY+5),($symbolX+8),($symbolY-7))
+        } else {
+            $g.DrawArc($symbolPen,($symbolX-9),($symbolY-9),18,18,35,285)
+            $g.DrawLine($symbolPen,($symbolX+6),($symbolY-9),($symbolX+10),($symbolY-3))
+            $g.DrawLine($symbolPen,($symbolX+6),($symbolY-9),($symbolX+1),($symbolY-7))
+        }
+        $symbolPen.Dispose()
+    } else {
+        [Windows.Forms.TextRenderer]::DrawText($g,$buttonLabel,$sender.Font,$rect,$textColor,$flags)
+    }
 })
 $deviceTab.Controls.Add($apply)
 
@@ -1383,6 +1431,10 @@ function Refresh-Devices {
             $deviceIcon.Location = [Drawing.Point]::new(18,20)
             $deviceIcon.Size = New-Object Drawing.Size(34,34)
             $deviceIcon.BackColor = [Drawing.Color]::Transparent
+            # Match the reference's distinct headset and microphone silhouettes.
+            # The icon classification is visual only; endpoint identity and behavior
+            # continue to come from the MMDevice endpoint ID.
+            $deviceIcon.Tag = if ([string]$device.Name -match '(?i)headset|bluetooth|hands[- ]free|earphone') { 'headset' } else { 'microphone' }
             $deviceIcon.Add_Paint({
                 param($sender,$paintArgs)
                 $isSelected = ($sender.Parent.Tag -eq $true)
@@ -1393,13 +1445,21 @@ function Refresh-Devices {
                 $accentPen.EndCap = [Drawing.Drawing2D.LineCap]::Round
                 $paintArgs.Graphics.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
                 $paintArgs.Graphics.FillEllipse($circleBrush,1,1,31,31)
-                $paintArgs.Graphics.DrawArc($accentPen,13,5,8,8,180,180)
-                $paintArgs.Graphics.DrawLine($accentPen,13,9,13,19)
-                $paintArgs.Graphics.DrawLine($accentPen,21,9,21,19)
-                $paintArgs.Graphics.DrawArc($accentPen,13,15,8,8,0,180)
-                $paintArgs.Graphics.DrawArc($accentPen,9,12,16,17,0,180)
-                $paintArgs.Graphics.DrawLine($accentPen,17,29,17,32)
-                $paintArgs.Graphics.DrawLine($accentPen,11,32,23,32)
+                if ([string]$sender.Tag -eq 'headset') {
+                    $paintArgs.Graphics.DrawArc($accentPen,7,5,20,21,180,180)
+                    $paintArgs.Graphics.DrawLine($accentPen,7,15,7,23)
+                    $paintArgs.Graphics.DrawLine($accentPen,27,15,27,23)
+                    $paintArgs.Graphics.DrawArc($accentPen,5,17,6,9,270,180)
+                    $paintArgs.Graphics.DrawArc($accentPen,23,17,6,9,90,180)
+                } else {
+                    $paintArgs.Graphics.DrawArc($accentPen,13,5,8,8,180,180)
+                    $paintArgs.Graphics.DrawLine($accentPen,13,9,13,19)
+                    $paintArgs.Graphics.DrawLine($accentPen,21,9,21,19)
+                    $paintArgs.Graphics.DrawArc($accentPen,13,15,8,8,0,180)
+                    $paintArgs.Graphics.DrawArc($accentPen,9,12,16,17,0,180)
+                    $paintArgs.Graphics.DrawLine($accentPen,17,29,17,32)
+                    $paintArgs.Graphics.DrawLine($accentPen,11,32,23,32)
+                }
                 $accentPen.Dispose(); $circleBrush.Dispose()
             })
             $card.Controls.Add($deviceIcon)
@@ -1602,7 +1662,24 @@ $deviceTab.Controls.Add($progress)
 # allowing the footer actions to drift below the visible page.
 $script:layoutDevicePage = {
     $pageHeight = [int]$deviceTab.ClientSize.Height
-    if ($pageHeight -lt 1) { return }
+    $pageWidth = [int]$deviceTab.ClientSize.Width
+    if ($pageHeight -lt 1 -or $pageWidth -lt 37) { return }
+
+    # Derive the shared content width from the actual TabPage client area.
+    # The old fixed 638px width assumed the TabControl's outer width was also
+    # the inner page width; WinForms page insets made the verification card and
+    # Apply button extend beyond the usable right edge on some layouts.
+    $contentWidth = [Math]::Max(1,$pageWidth - 36)
+    foreach ($control in @($header,$deviceCountBar,$list,$notice,$progress)) {
+        if ($null -ne $control) { $control.Width = $contentWidth }
+    }
+    $verificationCard.Width = $contentWidth
+    $apply.Width = $contentWidth
+    $title.Width = [Math]::Max(1,$contentWidth - 118)
+    $subtitle.Width = [Math]::Max(1,$contentWidth - 118)
+    $verificationCardTitle.Width = [Math]::Max(1,$contentWidth - 102)
+    $verificationCardSubtitle.Width = [Math]::Max(1,$contentWidth - 102)
+
     $refreshY = [Math]::Max(0,$pageHeight - 34)
     $applyY = [Math]::Max(210,$refreshY - 54 - 10)
     $verificationY = [Math]::Max(210,$applyY - 80 - 12)
@@ -1787,7 +1864,7 @@ function Get-MBEndpointMicBridgePresence([string]$EndpointId) {
 # Derive the Apply button from a fresh read-back of the selected endpoint.
 # A remembered result is never sufficient to claim that APO is still installed.
 function Update-ApplyButtonState {
-    $apply.Text = '✓  تطبيق المعالجة على الجهاز'
+    $apply.Text = 'تطبيق المعالجة على الجهاز'
     $apply.BackColor = [Drawing.Color]::FromArgb(20,139,101)
     $apply.ForeColor = [Drawing.Color]::White
     $apply.Visible = $false
@@ -1807,7 +1884,7 @@ function Update-ApplyButtonState {
             RegistryDeviceId=$binding.RegistryDeviceId
             Detail=$binding.Detail
         }
-        $apply.Text = '↶  إزالة APO من هذا الميكروفون'
+        $apply.Text = 'إزالة APO من هذا الميكروفون'
         $apply.BackColor = [Drawing.Color]::FromArgb(139,67,61)
         $apply.ForeColor = [Drawing.Color]::FromArgb(255,239,235)
         $apply.Visible = $true
@@ -2176,6 +2253,16 @@ function Add-StatusIcon($parent,[int]$x,[int]$y,[int]$size,[string]$kind,[Drawin
                 $g.DrawLine($p,8,17,8,5); $g.DrawLine($p,4,9,8,5); $g.DrawLine($p,12,9,8,5)
                 $g.DrawLine($p,18,5,18,17); $g.DrawLine($p,14,13,18,17); $g.DrawLine($p,22,13,18,17)
             }
+            'upload' {
+                $g.DrawLine($p,13,21,13,5)
+                $g.DrawLine($p,6,12,13,5); $g.DrawLine($p,20,12,13,5)
+                $g.DrawLine($p,5,21,21,21)
+            }
+            'download' {
+                $g.DrawLine($p,13,5,13,21)
+                $g.DrawLine($p,6,14,13,21); $g.DrawLine($p,20,14,13,21)
+                $g.DrawLine($p,5,5,21,5)
+            }
             'signal' {
                 $g.FillRectangle($b,3,16,4,5); $g.FillRectangle($b,9,12,4,9)
                 $g.FillRectangle($b,15,8,4,13); $g.FillRectangle($b,21,3,4,18)
@@ -2222,6 +2309,7 @@ $lblSubtitle.Text = 'مراقبة الاتصال والمعالجة الصوتي
 
 $script:waveActive = $false
 $stateCard = New-Card 18 102 638 215
+$stateCard.BackColor = [Drawing.Color]::FromArgb(20,39,49)
 $stateCard.Add_Paint({
     param($sender,$paintArgs)
     $g = $paintArgs.Graphics
@@ -2330,28 +2418,37 @@ $connectedLabel.Text = 'متصل'
 $connectedBadge.Controls.Add($connectedLabel)
 $stateCard.Controls.Add($connectedBadge)
 
-$ioCard = New-Card 18 381 310 82
-$ioIcon = Add-StatusIcon $ioCard 14 27 26 'transfer' ([Drawing.Color]::FromArgb(78,190,255))
+# Dedicated viewport: only endpoint details and telemetry scroll.
+$telemetryPanel = New-Object Windows.Forms.Panel
+$telemetryPanel.Location = [Drawing.Point]::new(18,435)
+$telemetryPanel.Size = New-Object Drawing.Size(638,390)
+$telemetryPanel.BackColor = [Drawing.Color]::FromArgb(8,14,27)
+$telemetryPanel.AutoScroll = $true
+$telemetryPanel.AutoScrollMinSize = New-Object Drawing.Size(0,334)
+$statusTab.Controls.Add($telemetryPanel)
+
+$ioCard = New-Card 18 58 310 82
+$ioIcon = Add-StatusIcon $ioCard 14 27 26 'upload' ([Drawing.Color]::FromArgb(78,190,255))
 $lblIoTitle = New-CardLabel $ioCard 48 7 250 22 'heading'
 $lblIoTitle.Text = 'الإرسال: الميكروفون (TX)'
 $lblIo = New-CardLabel $ioCard 48 34 250 30 'value'
 $lblIo.Text = 'بانتظار بيانات الإرسال'
 
-$qualityCard = New-Card 346 381 310 82
-$qualityIcon = Add-StatusIcon $qualityCard 14 27 26 'transfer' ([Drawing.Color]::FromArgb(78,190,255))
+$qualityCard = New-Card 346 58 310 82
+$qualityIcon = Add-StatusIcon $qualityCard 14 27 26 'download' ([Drawing.Color]::FromArgb(78,190,255))
 $lblQualityTitle = New-CardLabel $qualityCard 48 7 250 22 'heading'
 $lblQualityTitle.Text = 'الاستقبال: ReaStream (RX)'
 $lblQuality = New-CardLabel $qualityCard 48 34 250 30 'value'
 $lblQuality.Text = 'بانتظار بيانات الاستقبال'
 
-$latCard = New-Card 18 475 310 82
+$latCard = New-Card 18 152 310 82
 $latIcon = Add-StatusIcon $latCard 14 27 26 'headset' ([Drawing.Color]::FromArgb(100,180,245))
 $lblLatTitle = New-CardLabel $latCard 48 7 250 22 'heading'
 $lblLatTitle.Text = 'جاهزية APO وتدفق الصوت'
 $lblLat = New-CardLabel $latCard 48 34 250 30 'value'
 $lblLat.Text = 'بانتظار حالة المحرك'
 
-$cpuCard = New-Card 346 475 310 82
+$cpuCard = New-Card 346 152 310 82
 $cpuIcon = Add-StatusIcon $cpuCard 14 27 26 'signal' ([Drawing.Color]::FromArgb(105,190,255))
 $lblCpuTitle = New-CardLabel $cpuCard 48 7 250 22 'heading'
 $lblCpuTitle.Text = 'جودة الاتصال:'
@@ -2362,24 +2459,24 @@ $script:cpuToolTip.AutoPopDelay = 12000
 $script:cpuToolTip.InitialDelay = 500
 $script:cpuToolTip.ReshowDelay = 150
 
-$formatCard = New-Card 18 569 638 58
+$formatCard = New-Card 18 246 638 58
 $formatIcon = Add-StatusIcon $formatCard 16 17 26 'wave' ([Drawing.Color]::FromArgb(78,190,255))
 $lblFmtTitle = New-CardLabel $formatCard 52 4 550 18 'muted'
 $lblFmtTitle.Text = 'تنسيق الصوت'
 $lblFmt = New-CardLabel $formatCard 52 22 550 27 'value'
 $lblFmt.Text = '—'
 
-$lblWarn = New-CardLabel $statusTab 18 633 638 24 'muted'
+$lblWarn = New-CardLabel $telemetryPanel 18 310 638 24 'muted'
 $lblWarn.ForeColor = [Drawing.Color]::FromArgb(255,184,112)
 $lblWarn.Text = ''
 $lblWarn.BackColor = [Drawing.Color]::Transparent
 
 $endpointCard = New-Object Windows.Forms.Panel
-$endpointCard.Location = [Drawing.Point]::new(18,321)
+$endpointCard.Location = [Drawing.Point]::new(18,0)
 $endpointCard.Size = New-Object Drawing.Size(638,46)
 $endpointCard.BackColor = [Drawing.Color]::FromArgb(22,32,51)
 Set-RoundedCorners $endpointCard 12
-$statusTab.Controls.Add($endpointCard)
+$telemetryPanel.Controls.Add($endpointCard)
 $endpointIcon = Add-StatusIcon $endpointCard 12 10 26 'headset' ([Drawing.Color]::FromArgb(125,190,255))
 $endpointTitle = New-Object Windows.Forms.Label
 $endpointTitle.Location = [Drawing.Point]::new(48,1)
@@ -2400,6 +2497,35 @@ $lblEndpoint.Text = 'بانتظار بيانات الجهاز من المحرك'
 $endpointCard.Controls.Add($lblEndpoint)
 $endpointAppliedMark = Add-StatusIcon $endpointCard 594 11 24 'check' ([Drawing.Color]::FromArgb(75,220,160))
 $endpointAppliedMark.Visible = $false
+
+# Reparent endpoint and metric cards into the dedicated scroll viewport.
+foreach ($card in @($ioCard,$qualityCard,$latCard,$cpuCard,$formatCard)) {
+    [void]$statusTab.Controls.Remove($card)
+    $telemetryPanel.Controls.Add($card)
+}
+[void]$statusTab.Controls.Remove($endpointCard)
+$telemetryPanel.Controls.Add($endpointCard)
+
+$script:layoutStatusPage = {
+    $pageHeight = [int]$statusTab.ClientSize.Height
+    $pageWidth = [int]$statusTab.ClientSize.Width
+    if ($pageHeight -lt 1 -or $pageWidth -lt 37) { return }
+    $contentWidth = [Math]::Max(1,$pageWidth - 36)
+    $telemetryPanel.Width = $contentWidth
+    $telemetryPanel.Height = [Math]::Max(1,$pageHeight - 481)
+    $controlCard.Width = $contentWidth
+    $endpointCard.Width = $contentWidth
+    $ioCard.Width = [Math]::Max(1,[int](($contentWidth - 26) / 2))
+    $qualityCard.Width = $ioCard.Width
+    $qualityCard.Left = 18 + $ioCard.Width + 26
+    $latCard.Width = $ioCard.Width
+    $cpuCard.Width = $ioCard.Width
+    $cpuCard.Left = $qualityCard.Left
+    $formatCard.Width = $contentWidth
+    $lblWarn.Width = $contentWidth
+}.GetNewClosure()
+$statusTab.Add_Resize({ if ($null -ne $script:layoutStatusPage) { & $script:layoutStatusPage } })
+
 
 function Update-EndpointCard([string]$EndpointId,[bool]$IsFresh) {
     $displayName = ''
@@ -2450,12 +2576,15 @@ $lblLastUpdate.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
 $lblLastUpdate.TextAlign = 'MiddleRight'
 $lblLastUpdate.Text = 'آخر تحديث: بانتظار بيانات المحرك'
 $footerCard.Controls.Add($lblLastUpdate)
+if ($null -ne $script:layoutStatusPage) { & $script:layoutStatusPage }
 
 $controlCard = New-Object Windows.Forms.Panel
-$controlCard.Location = [Drawing.Point]::new(18,671)
+# Global bypass stays in the first status viewport, immediately below the
+# main state card. Telemetry follows it and may scroll on shorter windows.
+$controlCard.Location = [Drawing.Point]::new(18,329)
 $controlCard.Size = New-Object Drawing.Size(638,94)
 $controlCard.BackColor = [Drawing.Color]::FromArgb(22,32,51)
-$controlCard.Anchor = 'Bottom,Left,Right'
+$controlCard.Anchor = 'Top,Left,Right'
 Set-RoundedCorners $controlCard 14
 $statusTab.Controls.Add($controlCard)
 
@@ -2585,6 +2714,31 @@ function Refresh-Ui {
     if ($controlEnabled) { $btn.Text = 'إيقاف المعالجة وتمرير الصوت الأصلي' } else { $btn.Text = 'تشغيل المعالجة' }
     $btn.Invalidate()
     $selectedEndpointId = if ($script:selectedIds.Count -eq 1) { [string]@($script:selectedIds)[0] } else { '' }
+    if ([string]::IsNullOrWhiteSpace($selectedEndpointId)) {
+        # No selection is a neutral UI state, not a stale-runtime warning.
+        # Do not read a previous endpoint's status file when no endpoint is selected.
+        $connectedBadge.Visible = $false
+        $script:waveActive = $false
+        $script:runtimeApoFresh = $false
+        $script:runtimeApoEndpointId = ''
+        $script:runtimeApoLocked = $false
+        $script:runtimeApoProcessObserved = $false
+        $script:runtimeApoNotDisabled = $false
+        $stateIcon.Tag = 'BYPASS'
+        $stateIcon.Invalidate()
+        $lblState.Text = 'الحالة: لم يتم اختيار ميكروفون'
+        $lblState.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
+        $lblStateDetail.Text = 'اختر ميكروفوناً من تبويب اختيار الأجهزة لعرض حالة APO وتدفق الصوت'
+        Update-EndpointCard '' $false
+        $lblLastUpdate.Text = 'آخر تحديث: لا يوجد جهاز محدد'
+        $lblWarn.Text = ''
+        $lblIo.Text = 'لا توجد بيانات TX'
+        $lblQuality.Text = 'لا توجد بيانات RX'
+        $lblLat.Text = 'بانتظار اختيار ميكروفون'
+        $lblCpu.Text = 'لا توجد جلسة نشطة'
+        $lblFmt.Text = '—'
+        return
+    }
     $h = if (-not [string]::IsNullOrWhiteSpace($selectedEndpointId)) {
         Read-Status -EndpointId $selectedEndpointId
     } else {
