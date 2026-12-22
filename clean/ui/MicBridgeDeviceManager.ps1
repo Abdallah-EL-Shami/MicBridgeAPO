@@ -1188,7 +1188,7 @@ function Show-TransientNotice([string]$message) {
 }
 
 $apply = New-Object Windows.Forms.Button
-$apply.Text = '✓  تطبيق المعالجة على الجهاز'
+$apply.Text = 'تطبيق المعالجة على الجهاز'
 $apply.Location = [Drawing.Point]::new(18,604)
 $apply.Size = New-Object Drawing.Size(638,54)
 $apply.Anchor = 'Bottom,Left,Right'
@@ -1252,7 +1252,21 @@ $apply.Add_Paint({
     $pen.Dispose()
     $path.Dispose()
     $flags = [Windows.Forms.TextFormatFlags]::HorizontalCenter -bor [Windows.Forms.TextFormatFlags]::VerticalCenter -bor [Windows.Forms.TextFormatFlags]::RightToLeft -bor [Windows.Forms.TextFormatFlags]::NoPadding
-    [Windows.Forms.TextRenderer]::DrawText($g,$sender.Text,$sender.Font,$rect,$textColor,$flags)
+    if ([string]$sender.Text -eq 'تطبيق المعالجة على الجهاز') {
+        # Draw the apply check as a crisp vector mark instead of a font glyph.
+        $labelRect = [Drawing.Rectangle]::new($rect.X,$rect.Y,($rect.Width-52),$rect.Height)
+        [Windows.Forms.TextRenderer]::DrawText($g,$sender.Text,$sender.Font,$labelRect,$textColor,$flags)
+        $checkPen = New-Object Drawing.Pen($textColor,3.0)
+        $checkPen.StartCap = [Drawing.Drawing2D.LineCap]::Round
+        $checkPen.EndCap = [Drawing.Drawing2D.LineCap]::Round
+        $checkX = $sender.Width - 36
+        $checkY = [int]($sender.Height / 2)
+        $g.DrawLine($checkPen,($checkX-7),$checkY,($checkX-2),($checkY+5))
+        $g.DrawLine($checkPen,($checkX-2),($checkY+5),($checkX+8),($checkY-7))
+        $checkPen.Dispose()
+    } else {
+        [Windows.Forms.TextRenderer]::DrawText($g,$sender.Text,$sender.Font,$rect,$textColor,$flags)
+    }
 })
 $deviceTab.Controls.Add($apply)
 
@@ -1827,7 +1841,7 @@ function Get-MBEndpointMicBridgePresence([string]$EndpointId) {
 # Derive the Apply button from a fresh read-back of the selected endpoint.
 # A remembered result is never sufficient to claim that APO is still installed.
 function Update-ApplyButtonState {
-    $apply.Text = '✓  تطبيق المعالجة على الجهاز'
+    $apply.Text = 'تطبيق المعالجة على الجهاز'
     $apply.BackColor = [Drawing.Color]::FromArgb(20,139,101)
     $apply.ForeColor = [Drawing.Color]::White
     $apply.Visible = $false
