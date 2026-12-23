@@ -6,15 +6,16 @@ button{font:inherit}
 .window{
   width:min(690px,100%);
   min-height:930px;
-  border:3px solid transparent;
+  border:2px solid transparent;
   border-radius:24px;
   background:
     linear-gradient(#091722,#091722) padding-box,
-    linear-gradient(115deg,#b8e4ff 0%,#398ff0 20%,#1555a8 48%,#67b8ff 76%,#1b63bd 100%) border-box;
+    linear-gradient(115deg,#f4fdff 0%,#00a8ff 13%,#073bff 29%,#071b55 47%,#00d5ff 66%,#e8fbff 79%,#0754ff 91%,#f4fdff 100%) border-box;
   box-shadow:
-    0 0 0 1px rgba(70,151,245,.22),
-    0 0 12px rgba(48,139,245,.38),
-    0 0 28px rgba(30,111,224,.28),
+    0 0 0 1px rgba(67,173,255,.48),
+    0 0 10px rgba(0,190,255,.78),
+    0 0 24px rgba(0,92,255,.62),
+    0 0 42px rgba(0,191,255,.34),
     0 28px 90px #0009;
   overflow:hidden
 }
@@ -560,8 +561,8 @@ body{overflow:hidden}
     linear-gradient(115deg,#a9ffd0 0%,#238d59 24%,#155238 52%,#70e8a5 78%,#1c7048 100%) border-box;
 }
 
-/* Final hard override: keep the window frame exactly 3px on every viewport. */
+/* Final hard override: keep the high-contrast luminous frame exactly 2px on every viewport. */
 .window{
-  border-width:3px !important;
+  border-width:2px !important;
   border-style:solid !important;
 }
