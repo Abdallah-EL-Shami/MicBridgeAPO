@@ -1210,11 +1210,25 @@ body{overflow:hidden}
 }
 
 
-/* Keep the Status-tab BYPASS row anchored in its original bottom position.
-   The processing card sits immediately above that fixed row with a 2px gap. */
-#status-panel .processing-control-card{
-  margin-bottom:-5px !important; /* 62px row, 48px pill: 7px centering offset, so -5px leaves 2px gap */
+/* Anchor the BYPASS row and place the processing card directly above its pill.
+   Absolute positioning prevents flex auto-margins from cancelling card movement. */
+#status-panel{
+  position:relative !important;
 }
 #status-panel .status-bottom-actions{
-  margin-top:auto !important;
+  position:absolute !important;
+  right:2px !important;
+  bottom:0 !important;
+  left:2px !important;
+  margin:0 !important;
+  z-index:2 !important;
+}
+#status-panel .processing-control-card{
+  position:absolute !important;
+  right:0 !important;
+  bottom:64px !important; /* 62px BYPASS row + 2px gap */
+  left:0 !important;
+  width:100% !important;
+  margin:0 !important;
+  z-index:1 !important;
 }
