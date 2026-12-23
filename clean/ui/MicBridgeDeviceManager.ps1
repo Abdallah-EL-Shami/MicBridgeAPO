@@ -2604,13 +2604,13 @@ $stateIcon.Add_Paint({
     $micPen = New-Object Drawing.Pen($micAccent,3.2)
     $micPen.StartCap = [Drawing.Drawing2D.LineCap]::Round
     $micPen.EndCap = [Drawing.Drawing2D.LineCap]::Round
-    $g.DrawArc($micPen,21,10,14,22,180,180)
-    $g.DrawLine($micPen,21,21,21,25)
-    $g.DrawLine($micPen,35,21,35,25)
+    # Solid microphone capsule matching the filled microphone silhouette used on device cards.
+    $micBrush = New-Object Drawing.SolidBrush($micAccent)
+    $g.FillEllipse($micBrush,22,8,12,24)
     $g.DrawArc($micPen,17,15,22,22,0,180)
     $g.DrawLine($micPen,28,37,28,42)
     $g.DrawLine($micPen,22,42,34,42)
-    $glowPen.Dispose(); $ringPen.Dispose(); $ringPen2.Dispose(); $micPen.Dispose()
+    $glowPen.Dispose(); $ringPen.Dispose(); $ringPen2.Dispose(); $micPen.Dispose(); $micBrush.Dispose()
 }) 
 $stateCard.Controls.Add($stateIcon)
 $lblState = New-CardLabel $stateCard 202 42 360 42 'value'
