@@ -479,3 +479,17 @@ body{overflow:hidden}
   .app-shell{height:calc(92vh - 62px);padding-bottom:3px;}
 }
 #devices-panel .device-bottom-actions{margin-top:auto;margin-bottom:0;flex:none;}
+
+
+/* Increase the vertical separation above the bottom action row and
+   keep Refresh vertically centered against the BYPASS capsule. */
+#devices-panel .device-bottom-actions{
+  margin-top:24px !important;
+  align-items:center !important;
+}
+#devices-panel .device-bottom-actions .refresh-button,
+#devices-panel .device-bottom-actions .bypass-pill{
+  align-self:center !important;
+  margin-top:0 !important;
+  margin-bottom:0 !important;
+}
