@@ -5,7 +5,7 @@
    WINDOW / TITLE BAR / TAB NAVIGATION
    Geometry and visual specification:
    - Window: 39vw (max), 92vh high, 2px luminous frame, 24px corners.
-   - Title bar: fixed 62px.
+   - Title bar: fixed 50px (effective original cascade value).
    - Content region: viewport height minus the 62px title-bar reference,
      with 7px top inset and 3px bottom inset.
    - Tabs: centered 561px capsule, 68px high (62px on narrow screens),
@@ -42,10 +42,10 @@ body{
 .titlebar{
   position:relative;
   display:flex;
-  flex:0 0 62px;
+  flex:0 0 50px;
   align-items:center;
   justify-content:flex-start;
-  height:62px;
+  height:50px;
   padding:0 25px;
   direction:ltr;
   border-bottom:1px solid #1c3545;
@@ -74,7 +74,7 @@ body{
   position:relative;width:13px;height:1.5px;overflow:hidden;
   font-size:0;line-height:0;transform:none;background:#c7d7e2;
 }
-.close-control span{font-size:25px;transform:translateY(-1px);line-height:1}
+.close-control span{font-size:25px;transform:none;line-height:1}
 .minimize-control:hover{background:rgba(145,177,199,.16);color:#fff}
 .minimize-control:hover span{background:#fff}
 .close-control:hover{background:#c42b35;color:#fff}
