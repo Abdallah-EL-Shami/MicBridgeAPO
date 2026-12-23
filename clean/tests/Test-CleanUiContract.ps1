@@ -62,6 +62,7 @@ $required = @(
     '$script:activeUiTabIndex = 1',
     '$deviceTab.Location = [Drawing.Point]::new(0,82)',
     '$statusTab.Location = [Drawing.Point]::new(0,82)',
+    '$page.Location = [Drawing.Point]::new(0,82)',
     '$stateCard.Location = [Drawing.Point]::new(18,4)',
     '$telemetryPanel.Location = [Drawing.Point]::new(18,235)',
     '$telemetryPanel.Height = 345',
