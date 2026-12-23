@@ -559,3 +559,9 @@ body{overflow:hidden}
       #142731 100%) padding-box,
     linear-gradient(115deg,#a9ffd0 0%,#238d59 24%,#155238 52%,#70e8a5 78%,#1c7048 100%) border-box;
 }
+
+/* Final hard override: keep the window frame exactly 3px on every viewport. */
+.window{
+  border-width:3px !important;
+  border-style:solid !important;
+}
