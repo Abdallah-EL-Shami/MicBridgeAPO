@@ -755,7 +755,7 @@ $layoutTabShell = {
     $tabHeader.Location = [Drawing.Point]::new([int](($tabs.ClientSize.Width-$headerWidth)/2),0)
     $pageHeight = [Math]::Max(0,($tabs.ClientSize.Height-82))
     foreach ($page in @($deviceTab,$statusTab)) {
-        $page.Location = [Drawing.Point]::new(0,66)
+        $page.Location = [Drawing.Point]::new(0,82)
         $page.Size = [Drawing.Size]::new($tabs.ClientSize.Width,$pageHeight)
     }
     $tabHeader.Invalidate()
