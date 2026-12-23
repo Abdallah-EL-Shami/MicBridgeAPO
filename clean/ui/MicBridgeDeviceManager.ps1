@@ -104,12 +104,15 @@ namespace MicBridge {
         protected override void OnPaint(PaintEventArgs e) {
             Color surface = Parent != null ? Parent.BackColor : Color.FromArgb(22, 32, 51);
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            int side = 18;
-            int x = (Width - side) / 2;
-            int y = (Height - side) / 2;
-            Rectangle box = new Rectangle(x, y, side, side);
+            e.Graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            // Scale the checkbox geometry from the actual client area. The same
+            // proportions govern the rounded box and tick at every control size.
+            float side = Math.Max(1.0f, Math.Min(Width, Height) * 0.60f);
+            float x = (Width - side) / 2.0f;
+            float y = (Height - side) / 2.0f;
+            RectangleF box = new RectangleF(x, y, side, side);
             using (GraphicsPath path = new GraphicsPath()) {
-                int d = 5;
+                float d = side * 0.28f;
                 path.AddArc(box.Left, box.Top, d, d, 180, 90);
                 path.AddArc(box.Right - d, box.Top, d, d, 270, 90);
                 path.AddArc(box.Right - d, box.Bottom - d, d, d, 0, 90);
@@ -129,11 +132,13 @@ namespace MicBridge {
                 using (Pen pen = new Pen(border, 1.25f)) e.Graphics.DrawPath(pen, path);
             }
             if (Checked) {
-                using (Pen tick = new Pen(Enabled ? Color.FromArgb(235, 255, 247) : Color.FromArgb(145, 160, 155), 2.2f)) {
+                using (Pen tick = new Pen(Enabled ? Color.FromArgb(235, 255, 247) : Color.FromArgb(145, 160, 155), Math.Max(1.0f, side * 0.12f))) {
                     tick.StartCap = LineCap.Round;
                     tick.EndCap = LineCap.Round;
-                    e.Graphics.DrawLines(tick, new Point[] {
-                        new Point(x + 4, y + 9), new Point(x + 7, y + 12), new Point(x + 14, y + 5)
+                    e.Graphics.DrawLines(tick, new PointF[] {
+                        new PointF(x + side * 0.22f, y + side * 0.50f),
+                        new PointF(x + side * 0.41f, y + side * 0.68f),
+                        new PointF(x + side * 0.78f, y + side * 0.28f)
                     });
                 }
             }

@@ -61,6 +61,10 @@ $required = @(
     '$tabs.Controls.Add($statusTab)',
     '$tabs.Controls.Add($tabHeader)',
     '$layoutTabShell',
+    'float side = Math.Max(1.0f, Math.Min(Width, Height) * 0.60f)',
+    'float d = side * 0.28f',
+    'Math.Max(1.0f, side * 0.12f)',
+    'new PointF(x + side * 0.22f, y + side * 0.50f)'
     '$stateCard = New-Object Windows.Forms.Panel',
     '$path.AddArc($surface.Left,$surface.Top,$diameter,$diameter,180,90)',
     '$g.FillPath($fill,$path)',
