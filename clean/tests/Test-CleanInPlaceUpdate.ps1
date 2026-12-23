@@ -93,6 +93,26 @@ try {
     }
     [IO.Directory]::Delete($sourceJunction)
 
+    # A junction nested in the package must be rejected before its external
+    # target is enumerated. Verify the external sentinel and installed binary.
+    $outsidePackage=Join-Path $root 'outside-package-target'
+    New-Item -ItemType Directory -Path $outsidePackage -Force | Out-Null
+    $outsideSentinel=Join-Path $outsidePackage 'must-not-be-read-or-changed.txt'
+    Set-Content -LiteralPath $outsideSentinel -Value 'external-content'
+    $nestedJunction=Join-Path $package 'modules\audio\external-link'
+    New-Item -ItemType Junction -Path $nestedJunction -Target $outsidePackage -ErrorAction Stop | Out-Null
+    $nestedJunctionRejected=$false
+    try { Invoke-MBInPlaceUpdate -Source $package -Destination $install -NoProcessStop | Out-Null }
+    catch { $nestedJunctionRejected=($_.Exception.Message -like '*Package contains a reparse point*') }
+    if(-not $nestedJunctionRejected) { throw 'Updater did not reject a nested package junction.' }
+    if((Get-Content -LiteralPath $outsideSentinel -Raw).Trim() -ne 'external-content') {
+        throw 'Nested junction traversal changed the external target content.'
+    }
+    if((Get-FileHash -LiteralPath (Join-Path $install 'MicBridgeClean.exe') -Algorithm SHA256).Hash -ne $before) {
+        throw 'Rejecting a nested package junction modified the installed binary.'
+    }
+    [IO.Directory]::Delete($nestedJunction)
+
     # Replace the canonical target with a junction and prove it is rejected
     # before the target tree can be moved or changed.
     $realInstall=Join-Path $programFiles 'MicBridgeAPO-real'
