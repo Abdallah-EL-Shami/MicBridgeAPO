@@ -2495,18 +2495,21 @@ function Add-StatusIcon($parent,[int]$x,[int]$y,[int]$size,[string]$kind,[Drawin
     return $icon
 }
 $script:waveActive = $false
-$stateCard = New-Card 18 102 638 215
-$stateCard.BackColor = [Drawing.Color]::FromArgb(20,39,49)
+# Pilot the GraphicsPath surface on this card only. Keep the panel rectangular;
+# paint its rounded face, gradient, outline and glow independently (no Region clipping).
+$stateCard = New-Object Windows.Forms.Panel
+$stateCard.Location = [Drawing.Point]::new(18,102)
+$stateCard.Size = New-Object Drawing.Size(638,215)
+$stateCard.BackColor = $statusTab.BackColor
+$stateCard.Padding = New-Object Windows.Forms.Padding(12)
+$statusTab.Controls.Add($stateCard)
+if ($null -ne $doubleBufferedProperty) { [void]$doubleBufferedProperty.SetValue($stateCard,$true,$null) }
 $stateCard.Add_Paint({
     param($sender,$paintArgs)
     $g = $paintArgs.Graphics
     $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
-    $base = $sender.BackColor
-    $dark = [Drawing.Color]::FromArgb([Math]::Max(0,$base.R-8),[Math]::Max(0,$base.G-8),[Math]::Max(0,$base.B-5))
-    $rect = [Drawing.Rectangle]::new(0,0,$sender.Width-1,$sender.Height-1)
-    $brush = New-Object Drawing.Drawing2D.LinearGradientBrush($rect,$base,$dark,0.0)
-    $g.FillRectangle($brush,$rect)
-    $brush.Dispose()
+    $g.PixelOffsetMode = [Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+    $g.Clear($statusTab.BackColor)
     $accent = switch ([string]$stateIcon.Tag) {
         'PROCESSING' { [Drawing.Color]::FromArgb(95,65,239,190) }
         'FALLBACK' { [Drawing.Color]::FromArgb(90,255,184,112) }
@@ -2514,9 +2517,32 @@ $stateCard.Add_Paint({
         'DISABLED' { [Drawing.Color]::FromArgb(65,160,170,185) }
         default { [Drawing.Color]::FromArgb(70,125,190,255) }
     }
-    $border = New-Object Drawing.Pen($accent,1.0)
-    Draw-RoundedRect $g $border 0 0 ($sender.Width-1) ($sender.Height-1) 14
+    $surface = [Drawing.RectangleF]::new(4,4,($sender.Width-9),($sender.Height-9))
+    $radius = 15.0
+    $diameter = [Math]::Min(($radius * 2),[Math]::Min($surface.Width,$surface.Height))
+    $path = New-Object Drawing.Drawing2D.GraphicsPath
+    $path.AddArc($surface.Left,$surface.Top,$diameter,$diameter,180,90)
+    $path.AddArc(($surface.Right-$diameter),$surface.Top,$diameter,$diameter,270,90)
+    $path.AddArc(($surface.Right-$diameter),($surface.Bottom-$diameter),$diameter,$diameter,0,90)
+    $path.AddArc($surface.Left,($surface.Bottom-$diameter),$diameter,$diameter,90,90)
+    $path.CloseFigure()
+    $fillRect = [Drawing.RectangleF]::new($surface.X,$surface.Y,$surface.Width,$surface.Height)
+    $topColor = [Drawing.Color]::FromArgb(20,39,49)
+    $bottomColor = [Drawing.Color]::FromArgb(12,27,39)
+    $fill = New-Object Drawing.Drawing2D.LinearGradientBrush($fillRect,$topColor,$bottomColor,[Drawing.Drawing2D.LinearGradientMode]::Vertical)
+    $g.FillPath($fill,$path)
+    $fill.Dispose()
+    if ($stateIcon.Tag -eq 'PROCESSING') {
+        $glowPen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(34,65,239,190),6.0)
+        $glowPen.LineJoin = [Drawing.Drawing2D.LineJoin]::Round
+        $g.DrawPath($glowPen,$path)
+        $glowPen.Dispose()
+    }
+    $border = New-Object Drawing.Pen($accent,1.35)
+    $border.LineJoin = [Drawing.Drawing2D.LineJoin]::Round
+    $g.DrawPath($border,$path)
     $border.Dispose()
+    $path.Dispose()
     if ($script:waveActive) {
         $wavePen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(90,78,190,255),1.4)
         $wavePen.StartCap = [Drawing.Drawing2D.LineCap]::Round
@@ -2591,15 +2617,17 @@ $lblStateDetail.Text = 'يتم تحديث البيانات تلقائياً'
 $connectedBadge = New-Object Windows.Forms.Panel
 $connectedBadge.Location = [Drawing.Point]::new(500,12)
 $connectedBadge.Size = New-Object Drawing.Size(112,34)
-$connectedBadge.BackColor = [Drawing.Color]::FromArgb(25,82,68)
+$connectedBadge.BackColor = [Drawing.Color]::FromArgb(24,43,67)
 Set-RoundedCorners $connectedBadge 12
 $connectedBadge.Visible = $false
-$connectedIcon = Add-StatusIcon $connectedBadge 6 6 22 'check' ([Drawing.Color]::FromArgb(75,230,170))
+# This badge reports engine connectivity only; it is deliberately not a green
+# success check. APO runtime success is represented by endpointAppliedMark.
+$connectedIcon = Add-StatusIcon $connectedBadge 6 6 22 'info' ([Drawing.Color]::FromArgb(125,183,245))
 $connectedLabel = New-Object Windows.Forms.Label
 $connectedLabel.Location = [Drawing.Point]::new(31,4)
 $connectedLabel.Size = New-Object Drawing.Size(73,26)
 $connectedLabel.Font = $script:headingFont
-$connectedLabel.ForeColor = [Drawing.Color]::FromArgb(105,240,185)
+$connectedLabel.ForeColor = [Drawing.Color]::FromArgb(151,183,220)
 $connectedLabel.TextAlign = 'MiddleCenter'
 $connectedLabel.Text = 'متصل'
 $connectedBadge.Controls.Add($connectedLabel)

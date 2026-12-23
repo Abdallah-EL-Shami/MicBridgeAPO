@@ -60,7 +60,15 @@ $required = @(
     '$tabs.Controls.Add($deviceTab)',
     '$tabs.Controls.Add($statusTab)',
     '$tabs.Controls.Add($tabHeader)',
-    '$layoutTabShell'
+    '$layoutTabShell',
+    '$stateCard = New-Object Windows.Forms.Panel',
+    '$path.AddArc($surface.Left,$surface.Top,$diameter,$diameter,180,90)',
+    '$g.FillPath($fill,$path)',
+    '$g.DrawPath($border,$path)',
+    '$connectedIcon = Add-StatusIcon $connectedBadge 6 6 22 ''info'' ([Drawing.Color]::FromArgb(125,183,245))',
+    '$script:waveActive = (($h[''state''] -eq ''PROCESSING'') -and $sendOk -and $receiveOk)',
+    '$script:runtimeApoLocked = ([string]$h[''apoReady''] -eq ''1'')',
+    '[string]$h[''inputReady''] -eq ''1'' -and $runtimeProcessCalls -gt 0'
 )
 if ($source -notmatch '\u0627\u0644\u062d\u0627\u0644\u0629\u003a\u0020\u0627\u0644\u0645\u0639\u0627\u0644\u062c\u0629\u0020\u0642\u064a\u062f\u0020\u0627\u0644\u0627\u0633\u062a\u0642\u0631\u0627\u0631') { throw 'RECOVERING status label is missing from the UI.' }
 
