@@ -2604,12 +2604,13 @@ $stateIcon.Add_Paint({
     $micPen = New-Object Drawing.Pen($micAccent,3.2)
     $micPen.StartCap = [Drawing.Drawing2D.LineCap]::Round
     $micPen.EndCap = [Drawing.Drawing2D.LineCap]::Round
-    # Solid microphone capsule matching the filled microphone silhouette used on device cards.
+    # Filled capsule uses the same narrow rounded microphone silhouette as device cards,
+    # centered on the status rings; only the outer cradle and stand remain stroked.
     $micBrush = New-Object Drawing.SolidBrush($micAccent)
-    $g.FillEllipse($micBrush,22,8,12,24)
-    $g.DrawArc($micPen,17,15,22,22,0,180)
-    $g.DrawLine($micPen,28,37,28,42)
-    $g.DrawLine($micPen,22,42,34,42)
+    $g.FillEllipse($micBrush,24,14,8,18)
+    $g.DrawArc($micPen,20,21,16,18,0,180)
+    $g.DrawLine($micPen,28,39,28,43)
+    $g.DrawLine($micPen,22,43,34,43)
     $glowPen.Dispose(); $ringPen.Dispose(); $ringPen2.Dispose(); $micPen.Dispose(); $micBrush.Dispose()
 }) 
 $stateCard.Controls.Add($stateIcon)
