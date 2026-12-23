@@ -3,7 +3,21 @@
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 50% 0%,#17334a 0,#091722 48%,#050d14 100%);font-family:'Cairo','Segoe UI',sans-serif;color:var(--text)}
 button{font:inherit}
-.window{width:min(690px,100%);min-height:930px;border:1px solid rgba(62,143,245,.55);border-radius:24px;background:#091722;box-shadow:0 0 0 1px rgba(54,126,218,.13),0 0 28px rgba(30,111,224,.22),0 28px 90px #0009;overflow:hidden}
+.window{
+  width:min(690px,100%);
+  min-height:930px;
+  border:3px solid transparent;
+  border-radius:24px;
+  background:
+    linear-gradient(#091722,#091722) padding-box,
+    linear-gradient(115deg,#b8e4ff 0%,#398ff0 20%,#1555a8 48%,#67b8ff 76%,#1b63bd 100%) border-box;
+  box-shadow:
+    0 0 0 1px rgba(70,151,245,.22),
+    0 0 12px rgba(48,139,245,.38),
+    0 0 28px rgba(30,111,224,.28),
+    0 28px 90px #0009;
+  overflow:hidden
+}
 .titlebar{height:62px;padding:0 25px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #1c3545;background:linear-gradient(180deg,#102332,#0b1b27)}
 .brand{display:flex;align-items:center;gap:10px;direction:ltr}.brand-mark{width:28px;height:28px;border-radius:9px;background:linear-gradient(145deg,#328cff,#174a9a);display:grid;place-items:center;box-shadow:0 0 13px #267ff477}.brand-mark svg{width:18px;fill:none;stroke:white;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.brand-name{font-size:15px;font-weight:800;letter-spacing:.2px}.version{font:600 10px 'Segoe UI',sans-serif;color:#8da9c0;background:#1b3445;padding:4px 7px;border-radius:6px}.window-caption{font-size:12px;color:#9bb0bd}.window-dot{width:9px;height:9px;border-radius:50%;background:#2d83f4;box-shadow:0 0 10px #2d83f4}
 .app-shell{padding:28px 34px 24px;min-height:868px}
