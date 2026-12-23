@@ -958,3 +958,27 @@ body{overflow:hidden}
     max-width:none !important;
   }
 }
+
+
+/* Connected capsule: rounded, half-dome volume with a dark radial center
+   and lighter green edges on every side. */
+#status-panel .connected-pill{
+  background:
+    radial-gradient(ellipse 68% 82% at 50% 48%,
+      rgba(3,48,35,.98) 0%,
+      rgba(5,75,48,.96) 34%,
+      rgba(12,119,68,.94) 64%,
+      rgba(91,235,151,.98) 100%),
+    linear-gradient(180deg,
+      rgba(218,255,231,.42) 0%,
+      rgba(255,255,255,0) 34%,
+      rgba(0,28,22,.28) 100%) !important;
+  border:1px solid rgba(157,255,190,.96) !important;
+  box-shadow:
+    0 0 10px rgba(62,255,145,.48),
+    0 0 23px rgba(30,220,110,.30),
+    inset 0 2px 5px rgba(239,255,245,.68),
+    inset 0 0 0 1px rgba(220,255,231,.16),
+    inset 0 -7px 11px rgba(0,34,24,.52),
+    0 5px 9px rgba(0,0,0,.34) !important;
+}
