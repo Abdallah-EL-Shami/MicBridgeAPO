@@ -561,3 +561,9 @@ body{overflow:hidden}
   border-width:2px !important;
   border-style:solid !important;
 }
+
+
+/* Remove all exterior blue glow from the window; retain only the neutral depth shadow. */
+.window{
+  box-shadow:0 28px 90px rgba(0,0,0,.6) !important;
+}
