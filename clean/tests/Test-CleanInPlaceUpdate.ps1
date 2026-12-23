@@ -133,6 +133,32 @@ try {
     }
     [IO.Directory]::Delete($nestedJunction)
 
+    # Symbolic-link directories and files must be rejected before their
+    # targets are traversed or copied into the staged package.
+    $directoryLink=Join-Path $package 'modules\audio\external-directory-link'
+    New-Item -ItemType SymbolicLink -Path $directoryLink -Target $outsidePackage -ErrorAction Stop | Out-Null
+    $directoryLinkRejected=$false
+    try { Invoke-MBInPlaceUpdate -Source $package -Destination $install -NoProcessStop | Out-Null }
+    catch { $directoryLinkRejected=($_.Exception.Message -like '*Package contains a reparse point*') }
+    if(-not $directoryLinkRejected) { throw 'Updater did not reject a nested directory symbolic link.' }
+    if((Get-Content -LiteralPath $outsideSentinel -Raw).Trim() -ne 'external-content') {
+        throw 'Directory symbolic-link rejection changed external target content.'
+    }
+    [IO.Directory]::Delete($directoryLink)
+
+    $outsideFile=Join-Path $outsidePackage 'external-file-target.txt'
+    Set-Content -LiteralPath $outsideFile -Value 'external-file-content'
+    $fileLink=Join-Path $package 'modules\audio\external-file-link.dat'
+    New-Item -ItemType SymbolicLink -Path $fileLink -Target $outsideFile -ErrorAction Stop | Out-Null
+    $fileLinkRejected=$false
+    try { Invoke-MBInPlaceUpdate -Source $package -Destination $install -NoProcessStop | Out-Null }
+    catch { $fileLinkRejected=($_.Exception.Message -like '*Package contains a reparse point*') }
+    if(-not $fileLinkRejected) { throw 'Updater did not reject a nested file symbolic link.' }
+    if((Get-Content -LiteralPath $outsideFile -Raw).Trim() -ne 'external-file-content') {
+        throw 'File symbolic-link rejection changed external target content.'
+    }
+    [IO.File]::Delete($fileLink)
+
     # Replace the canonical target with a junction and prove it is rejected
     # before the target tree can be moved or changed.
     $realInstall=Join-Path $programFiles 'MicBridgeAPO-real'
@@ -147,6 +173,25 @@ try {
     }
     [IO.Directory]::Delete($install)
     Move-Item -LiteralPath $realInstall -Destination $install -ErrorAction Stop
+
+    # Hold the installed executable without FILE_SHARE_DELETE. Windows must
+    # reject the directory rename; the original tree must remain untouched.
+    $lockedExecutable=Join-Path $install 'MicBridgeClean.exe'
+    $lockedStream=[IO.File]::Open($lockedExecutable,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::ReadWrite)
+    try {
+        $lockedUpdateFailed=$false
+        try { Invoke-MBInPlaceUpdate -Source $package -Destination $install -NoProcessStop | Out-Null }
+        catch { $lockedUpdateFailed=$true }
+        if(-not $lockedUpdateFailed) { throw 'Updater unexpectedly replaced an installation while its executable was locked.' }
+        if((Get-Content -LiteralPath $lockedExecutable -Raw).Trim() -ne 'updated-binary') {
+            throw 'A failed update with a locked executable changed the installed file.'
+        }
+        if(@(Get-ChildItem -LiteralPath $programFiles -Directory -Filter '.MicBridgeAPO-update-backup-*').Count -ne 0) {
+            throw 'A failed locked-file update left an unexpected backup directory.'
+        }
+    } finally {
+        $lockedStream.Dispose()
+    }
 
     Reset-MBInstallTree
     # The rollback scenario uses a freshly recreated original tree. Capture
