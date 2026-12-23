@@ -1411,3 +1411,23 @@ body{overflow:hidden}
   transform:scaleY(.8) !important;
   transform-origin:center center !important;
 }
+
+
+/* 2026-12-23: enforce horizontal 5px and vertical 3px grid spacing; keep lower row fixed */
+#status-panel .status-interstitial-grid{
+  display:grid !important;
+  grid-template-columns:repeat(2,minmax(0,1fr)) !important;
+  grid-template-rows:repeat(2,minmax(0,1fr)) !important;
+  column-gap:5px !important;
+  row-gap:3px !important;
+  gap:3px 5px !important;
+}
+#status-panel .status-interstitial-grid > .status-interstitial-card{
+  transform:scaleY(.8) !important;
+  transform-origin:center center !important;
+}
+#status-panel .status-interstitial-grid > .status-interstitial-card:nth-child(3),
+#status-panel .status-interstitial-grid > .status-interstitial-card:nth-child(4){
+  transform:translateY(0) scaleY(.8) !important;
+  transform-origin:center center !important;
+}
