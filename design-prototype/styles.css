@@ -725,3 +725,73 @@ body{overflow:hidden}
   padding:7px 16px !important;
   flex:none !important;
 }
+
+
+/* Status card: restore 25% height from the reduced 145px baseline. */
+#status-panel .status-card{
+  height:181px !important;
+  min-height:181px !important;
+  padding:0 !important;
+  position:relative !important;
+  display:block !important;
+  overflow:hidden !important;
+  flex:none !important;
+}
+
+/* Microphone visual placed near the upper-left edge of the status card. */
+#status-panel .status-mic-visual{
+  position:absolute;
+  top:10px;
+  left:12px;
+  width:124px;
+  height:124px;
+  display:grid;
+  place-items:center;
+  color:#79f0ad;
+  filter:drop-shadow(0 0 9px rgba(43,255,132,.55));
+}
+#status-panel .status-mic-ring{
+  position:absolute;
+  display:block;
+  border-radius:50%;
+  pointer-events:none;
+}
+#status-panel .status-mic-ring-outer{
+  inset:0;
+  border:2px solid transparent;
+  background:linear-gradient(145deg,#c5ffd9 0%,#38ed83 38%,#079b50 72%,#b2ffd0 100%) border-box;
+  -webkit-mask:linear-gradient(#fff 0 0) padding-box,linear-gradient(#fff 0 0);
+  -webkit-mask-composite:xor;
+  mask:linear-gradient(#fff 0 0) padding-box,linear-gradient(#fff 0 0);
+  mask-composite:exclude;
+  box-shadow:0 0 13px rgba(43,255,132,.78),0 0 29px rgba(22,224,105,.62),0 0 48px rgba(18,198,91,.35),inset 0 0 15px rgba(109,255,164,.36);
+}
+#status-panel .status-mic-ring-inner{
+  inset:20px;
+  border:3px solid transparent;
+  background:linear-gradient(135deg,#e0ffe9 0%,#57f59a 42%,#0fba62 76%,#b5ffd0 100%) border-box;
+  -webkit-mask:linear-gradient(#fff 0 0) padding-box,linear-gradient(#fff 0 0);
+  -webkit-mask-composite:xor;
+  mask:linear-gradient(#fff 0 0) padding-box,linear-gradient(#fff 0 0);
+  mask-composite:exclude;
+  box-shadow:0 0 12px rgba(63,255,139,.9),0 0 25px rgba(23,229,107,.72),inset 0 0 12px rgba(140,255,177,.42);
+}
+#status-panel .status-mic-visual svg{
+  position:relative;
+  z-index:1;
+  width:68px;
+  height:68px;
+  fill:none;
+  stroke:currentColor;
+  stroke-width:1.65;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+  filter:drop-shadow(0 0 5px rgba(96,255,154,.95)) drop-shadow(0 0 12px rgba(36,222,110,.72));
+}
+#status-panel .status-mic-visual svg rect{fill:currentColor}
+@media(max-width:560px){
+  #status-panel .status-card{height:181px !important;min-height:181px !important}
+  #status-panel .status-mic-visual{width:112px;height:112px;top:9px;left:9px}
+  #status-panel .status-mic-visual svg{width:62px;height:62px}
+  #status-panel .status-mic-ring-inner{inset:18px}
+}
