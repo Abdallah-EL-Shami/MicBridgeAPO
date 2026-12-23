@@ -148,3 +148,22 @@ body{
   }
   .app-shell{padding:20px 16px;min-height:0;height:auto;overflow-y:auto}
 }
+
+
+/* Compact spacing and enlarged microphone icons */
+.app-shell{padding-top:7px}
+.tabs{margin-bottom:7px}
+.selection-summary{margin-bottom:0}
+.device-card{padding:3px}
+.device-list{padding:1px 1px 4px}
+.device-row{min-height:112px}
+.device-row .device-symbol{width:82px;height:82px;flex:none;overflow:visible}
+.device-row .device-symbol svg{width:87.5px;height:87.5px;max-width:none;max-height:none}
+@media(max-width:560px){
+  .app-shell{padding-top:7px}
+  .tabs{margin-bottom:7px}
+  .device-card{padding:3px}
+  .device-row{min-height:104px}
+  .device-row .device-symbol{width:70px;height:70px}
+  .device-row .device-symbol svg{width:87.5px;height:87.5px}
+}
