@@ -90,7 +90,12 @@ function Assert-MBDesktopShortcut([string]$InstallDirectory) {
         $expectedPowerShell = Join-Path (Join-Path (Join-Path $env:SystemRoot 'System32') 'WindowsPowerShell') 'v1.0/powershell.exe'
         if (-not [string]::Equals([IO.Path]::GetFullPath($link.TargetPath),[IO.Path]::GetFullPath($expectedPowerShell),[StringComparison]::OrdinalIgnoreCase)) { throw 'Desktop shortcut target was not refreshed to Windows PowerShell 5.1.' }
         if (-not [string]::Equals([IO.Path]::GetFullPath($link.WorkingDirectory),[IO.Path]::GetFullPath($InstallDirectory),[StringComparison]::OrdinalIgnoreCase)) { throw 'Desktop shortcut working directory was not refreshed.' }
-        if ($link.Arguments.IndexOf($expectedUi,[StringComparison]::OrdinalIgnoreCase) -lt 0) { throw 'Desktop shortcut does not launch the installed UI script.' }
+        $argumentMatch = [regex]::Match([string]$link.Arguments,'(?i)-File\s+"(?<path>[^"]+\.ps1)"')
+        if (-not $argumentMatch.Success) { throw 'Desktop shortcut does not contain a quoted PowerShell UI script argument.' }
+        $shortcutUiPath = $argumentMatch.Groups['path'].Value
+        if (-not [string]::Equals([IO.Path]::GetFileName($shortcutUiPath),[IO.Path]::GetFileName($expectedUi),[StringComparison]::OrdinalIgnoreCase)) { throw 'Desktop shortcut does not target the MicBridge device manager script.' }
+        if (-not (Test-Path -LiteralPath $shortcutUiPath -PathType Leaf)) { throw 'Desktop shortcut UI script argument does not resolve to an installed file.' }
+        if (-not [string]::Equals([IO.Path]::GetFullPath((Split-Path -Parent $shortcutUiPath)),[IO.Path]::GetFullPath($link.WorkingDirectory),[StringComparison]::OrdinalIgnoreCase)) { throw 'Desktop shortcut UI script argument is outside its installed working directory.' }
         $actualIcon = ([string]$link.IconLocation) -replace ',0$',''
         if (-not [string]::Equals([IO.Path]::GetFullPath($actualIcon),[IO.Path]::GetFullPath($expectedIcon),[StringComparison]::OrdinalIgnoreCase)) { throw 'Desktop shortcut icon does not point to the installed MicBridge APO icon.' }
     } finally {
