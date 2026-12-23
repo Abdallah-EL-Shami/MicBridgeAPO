@@ -130,23 +130,37 @@ function Stop-MBInstalledProcesses([string]$Root) {
 }
 function Get-MBTreeManifest([string]$Root) {
     $rootPath=Get-MBCanonicalPath $Root
-    $items=@(Get-ChildItem -LiteralPath $rootPath -Recurse -Force -ErrorAction Stop)
+    $rootItem=Get-Item -LiteralPath $rootPath -Force -ErrorAction Stop
+    if(($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw ('Package root is a reparse point: '+$rootPath)
+    }
+
+    # Enumerate one directory at a time. Never use -Recurse: a child directory
+    # is pushed onto the work stack only after its attributes prove it is not
+    # a junction, symbolic link, or other reparse point.
     $manifest=New-Object 'System.Collections.Generic.List[object]'
-    foreach($item in $items) {
-        if(($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
-            throw ('Package contains a reparse point: '+$item.FullName)
-        }
-        [string]$relative=$item.FullName.Substring($rootPath.Length).TrimStart([char[]]@([char]92,[char]47))
-        if([string]::IsNullOrWhiteSpace($relative) -or
-           [IO.Path]::IsPathRooted($relative) -or
-           $relative -match '(^|[\\/])\.\.([\\/]|$)') {
-            throw ('Package contains an unsafe relative path: '+$relative)
-        }
-        if($item.PSIsContainer) {
-            $manifest.Add([pscustomobject]@{ RelativePath=$relative; IsDirectory=$true; Length=0; Hash=$null })
-        } else {
-            $hash=(Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256 -ErrorAction Stop).Hash
-            $manifest.Add([pscustomobject]@{ RelativePath=$relative; IsDirectory=$false; Length=[long]$item.Length; Hash=$hash })
+    $pending=New-Object 'System.Collections.Generic.Stack[string]'
+    $pending.Push($rootPath)
+    while($pending.Count -gt 0) {
+        $currentDirectory=$pending.Pop()
+        $children=@(Get-ChildItem -LiteralPath $currentDirectory -Force -ErrorAction Stop)
+        foreach($item in $children) {
+            if(($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+                throw ('Package contains a reparse point; traversal stopped before entering it: '+$item.FullName)
+            }
+            [string]$relative=$item.FullName.Substring($rootPath.Length).TrimStart([char[]]@([char]92,[char]47))
+            if([string]::IsNullOrWhiteSpace($relative) -or
+               [IO.Path]::IsPathRooted($relative) -or
+               $relative -match '(^|[\\/])\.\.([\\/]|$)') {
+                throw ('Package contains an unsafe relative path: '+$relative)
+            }
+            if($item.PSIsContainer) {
+                $manifest.Add([pscustomobject]@{ RelativePath=$relative; IsDirectory=$true; Length=0; Hash=$null })
+                $pending.Push($item.FullName)
+            } else {
+                $hash=(Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256 -ErrorAction Stop).Hash
+                $manifest.Add([pscustomobject]@{ RelativePath=$relative; IsDirectory=$false; Length=[long]$item.Length; Hash=$hash })
+            }
         }
     }
     if(@($manifest | Where-Object { -not $_.IsDirectory }).Count -eq 0) {
