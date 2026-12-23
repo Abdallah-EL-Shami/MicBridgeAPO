@@ -1232,3 +1232,30 @@ body{overflow:hidden}
   margin:0 !important;
   z-index:1 !important;
 }
+
+
+/* Four equal placeholder cards between the applied-microphone and processing cards. */
+#status-panel .status-interstitial-grid{
+  width:100%;
+  height:100%;
+  min-height:0;
+  flex:1 1 0;
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  grid-template-rows:minmax(0,1fr);
+  gap:2px;
+  margin:2px 0;
+  box-sizing:border-box;
+}
+#status-panel .status-interstitial-card{
+  min-width:0;
+  min-height:0;
+  border:1px solid rgba(77,132,151,.58);
+  border-radius:12px;
+  background:linear-gradient(145deg,#142731 0%,#10232e 100%);
+  box-shadow:inset 0 1px 0 rgba(210,241,248,.04);
+}
+@media(max-width:560px){
+  #status-panel .status-interstitial-grid{gap:2px;margin:2px 0}
+  #status-panel .status-interstitial-card{border-radius:9px}
+}
