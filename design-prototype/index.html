@@ -35,9 +35,28 @@
         <div class="devices-intro-card">
           <div class="headphone-visual" aria-hidden="true">
             <span class="headphone-ring headphone-ring-outer"></span>
-            <span class="headphone-ring headphone-ring-middle"></span>
             <span class="headphone-ring headphone-ring-inner"></span>
-            <svg viewBox="0 0 64 64"><path d="M10 34v-5a22 22 0 0 1 44 0v5"/><path d="M10 33h8a5 5 0 0 1 5 5v10a5 5 0 0 1-5 5h-3a5 5 0 0 1-5-5V33Zm44 0h-8a5 5 0 0 0-5 5v10a5 5 0 0 0 5 5h3a5 5 0 0 0 5-5V33Z"/></svg>
+            <svg viewBox="0 0 64 64">
+              <defs>
+                <linearGradient id="headphoneMetal" x1="8" y1="8" x2="55" y2="55" gradientUnits="userSpaceOnUse">
+                  <stop offset="0" stop-color="#9bd8ff"/>
+                  <stop offset=".42" stop-color="#398ff4"/>
+                  <stop offset="1" stop-color="#1451a7"/>
+                </linearGradient>
+                <linearGradient id="headphoneCushion" x1="10" y1="28" x2="26" y2="53" gradientUnits="userSpaceOnUse">
+                  <stop offset="0" stop-color="#70c5ff"/>
+                  <stop offset=".5" stop-color="#247bd7"/>
+                  <stop offset="1" stop-color="#103d79"/>
+                </linearGradient>
+              </defs>
+              <path d="M10 34v-5a22 22 0 0 1 44 0v5" fill="none" stroke="#0b3261" stroke-width="8" stroke-linecap="round"/>
+              <path d="M10 32v-3a22 22 0 0 1 44 0v3" fill="none" stroke="url(#headphoneMetal)" stroke-width="5.5" stroke-linecap="round"/>
+              <path d="M10 32h7.5a5 5 0 0 1 5 5v11a5 5 0 0 1-5 5H15a5 5 0 0 1-5-5V32Z" fill="#103d79" opacity=".9"/>
+              <path d="M54 32h-7.5a5 5 0 0 0-5 5v11a5 5 0 0 0 5 5H49a5 5 0 0 0 5-5V32Z" fill="#103d79" opacity=".9"/>
+              <path d="M9 31h8a5 5 0 0 1 5 5v10a5 5 0 0 1-5 5h-3a5 5 0 0 1-5-5V31Z" fill="url(#headphoneCushion)" stroke="#83caff" stroke-width="1.4"/>
+              <path d="M55 31h-8a5 5 0 0 0-5 5v10a5 5 0 0 0 5 5h3a5 5 0 0 0 5-5V31Z" fill="url(#headphoneCushion)" stroke="#83caff" stroke-width="1.4"/>
+              <path d="M12.5 34v12M51.5 34v12" stroke="#c2e8ff" stroke-opacity=".7" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
           </div>
           <div class="intro-copy">
             <p class="eyebrow">AUDIO INPUT</p>
@@ -47,7 +66,10 @@
         </div>
 
         <div class="selection-summary" aria-live="polite">
-          <strong>أجهزة الالتقاط المكتشفة</strong>
+          <div class="detected-heading">
+            <strong>أجهزة الالتقاط المكتشفة</strong>
+            <span class="detected-total-pill" id="detected-count">3</span>
+          </div>
           <div class="selection-count">
             <span>تم تحديد</span>
             <span class="selected-count-pill" id="selected-count">0 جهاز</span>

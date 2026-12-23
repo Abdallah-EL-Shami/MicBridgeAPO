@@ -49,3 +49,21 @@ button{font:inherit}
 .selection-count>span:first-child{font-size:11px;color:#91a9b7}
 .selected-count-pill{min-width:70px;padding:6px 13px;border:1px solid #2867a5;border-radius:999px;background:linear-gradient(180deg,#1a4b78,#123557);color:#bfe0ff;text-align:center;font-size:11px;font-weight:800;box-shadow:0 0 12px #1978cf33}
 @media(max-width:560px){.devices-intro-card{min-height:150px;padding:16px;gap:10px}.headphone-visual{width:104px;height:104px}.intro-copy h1{font-size:18px}.intro-copy .subheading{font-size:10px}.selection-summary{padding:11px 12px}.selection-summary>strong{font-size:11px}.selection-count{gap:6px}}
+
+/* Discovered device total and device-row alignment */
+.detected-heading{display:flex;align-items:center;gap:10px;direction:rtl;min-width:0}
+.detected-heading>strong{font-size:13px;font-weight:800;color:#e4eff6;white-space:nowrap}
+.detected-total-pill{width:29px;height:29px;display:inline-grid;place-items:center;border-radius:999px;border:1px solid #367fbd;background:linear-gradient(145deg,#236da9,#123b66);color:#e3f3ff;font:800 12px 'Segoe UI',sans-serif;box-shadow:0 0 12px #1978cf33;flex:none}
+.device-row{direction:rtl}
+.device-row .fake-check{order:1}
+.device-row .device-state{order:2;margin-inline-start:0;margin-inline-end:1px}
+.device-row .device-copy{order:3;text-align:left;padding-inline-start:10px}
+.device-row .device-copy strong,.device-row .device-copy small{text-align:left}
+.device-row .device-symbol{order:4;margin-inline-start:8px}
+.device-state{gap:5px}
+.device-state i{order:0}
+.headphone-visual{filter:drop-shadow(0 7px 13px #0875d744)}
+.headphone-ring-outer{inset:0;border:2px solid transparent;background:linear-gradient(145deg,#8bd4ff,#237fe9 55%,#1550a8) border-box;mask:linear-gradient(#fff 0 0) padding-box,linear-gradient(#fff 0 0);mask-composite:exclude;box-shadow:0 0 18px #2588f055,inset 0 0 13px #2588f022}
+.headphone-ring-inner{inset:21px;border:4px solid transparent;background:linear-gradient(135deg,#a5e1ff,#348ef4 48%,#174da4) border-box;mask:linear-gradient(#fff 0 0) padding-box,linear-gradient(#fff 0 0);mask-composite:exclude;box-shadow:0 0 20px #2788f077,inset 0 0 12px #2788f033}
+.headphone-visual svg{position:relative;width:59px;height:59px;fill:none;stroke:none;filter:drop-shadow(0 3px 5px #061d3d99) drop-shadow(0 0 8px #3297ff66)}
+@media(max-width:560px){.detected-heading{gap:7px}.detected-heading>strong{font-size:10px}.detected-total-pill{width:25px;height:25px}.device-row .device-copy{padding-inline-start:3px}.device-row .device-symbol{margin-inline-start:2px}.device-state{font-size:9px}}

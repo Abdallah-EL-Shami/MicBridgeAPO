@@ -41,6 +41,9 @@
     const count = document.getElementById('selected-count');
     if (count) count.textContent = selected + (selected === 1 ? ' جهاز' : ' أجهزة');
   }
+  const detectedCount = document.getElementById('detected-count');
+  const detectedDevices = document.querySelectorAll('#device-list .device-row').length;
+  if (detectedCount) detectedCount.textContent = String(detectedDevices);
   deviceInputs.forEach(input => input.addEventListener('change', updateSelection));
   updateSelection();
 
