@@ -82,17 +82,30 @@ try {
     }
 
     Reset-MBInstallTree
+    $publicationState=[pscustomobject]@{ MoveCount=0; PublicationInjected=$false }
     $publicationFault={
         param([string]$From,[string]$To)
-        if($From -like '*update-stage-*' -and $To -eq $install) { throw 'Injected stage publication failure.' }
+        $publicationState.MoveCount++
+        if($publicationState.MoveCount -eq 2) {
+            $publicationState.PublicationInjected=$true
+            throw 'Injected stage publication failure.'
+        }
         [IO.Directory]::Move($From,$To)
     }.GetNewClosure()
     $publicationFailed=$false
     try {
         Invoke-MBInPlaceUpdate -Source $package -Destination $install -NoProcessStop -MoveDirectory $publicationFault | Out-Null
     } catch { $publicationFailed=$true }
-    if(-not $publicationFailed) { throw 'Injected publication failure was not surfaced.' }
+    if(-not $publicationState.PublicationInjected -or -not $publicationFailed) {
+        throw 'Injected publication failure was not executed and surfaced.'
+    }
+    foreach($relative in @('legacy-only.txt','old-subtree\\stale.bin','MicBridgeClean.exe')) {
+        if(-not (Test-Path -LiteralPath (Join-Path $install $relative) -PathType Leaf)) {
+            throw ('Rollback omitted original installation content: '+$relative)
+        }
+    }
     if((Get-Content -LiteralPath (Join-Path $install 'legacy-only.txt') -Raw).Trim() -ne 'must-be-removed' -or
+       (Get-Content -LiteralPath (Join-Path $install 'old-subtree\\stale.bin') -Raw).Trim() -ne 'must-also-be-removed' -or
        (Get-Content -LiteralPath (Join-Path $install 'MicBridgeClean.exe') -Raw).Trim() -ne 'original-binary') {
         throw 'Updater did not restore the complete original directory after publication failure.'
     }
@@ -100,17 +113,27 @@ try {
         throw 'Updater retained a backup after successful full-directory rollback.'
     }
 
+    $restoreState=[pscustomobject]@{ MoveCount=0; PublicationInjected=$false; RestoreInjected=$false }
     $restoreFault={
         param([string]$From,[string]$To)
-        if($From -like '*update-stage-*' -and $To -eq $install) { throw 'Injected stage publication failure.' }
-        if($From -like '*update-backup-*' -and $To -eq $install) { throw 'Injected original-directory restoration failure.' }
+        $restoreState.MoveCount++
+        if($restoreState.MoveCount -eq 2) {
+            $restoreState.PublicationInjected=$true
+            throw 'Injected stage publication failure.'
+        }
+        if($restoreState.MoveCount -eq 3) {
+            $restoreState.RestoreInjected=$true
+            throw 'Injected original-directory restoration failure.'
+        }
         [IO.Directory]::Move($From,$To)
     }.GetNewClosure()
     $restoreFailed=$false
     try {
         Invoke-MBInPlaceUpdate -Source $package -Destination $install -NoProcessStop -MoveDirectory $restoreFault | Out-Null
     } catch { $restoreFailed=$true }
-    if(-not $restoreFailed) { throw 'Injected full-directory restoration failure was not surfaced.' }
+    if(-not $restoreState.PublicationInjected -or -not $restoreState.RestoreInjected -or -not $restoreFailed) {
+        throw 'Injected publication and restoration failures were not both executed and surfaced.'
+    }
     $backups=@(Get-ChildItem -LiteralPath $programFiles -Directory -Filter '.MicBridgeAPO-update-backup-*')
     if($backups.Count -ne 1) { throw 'Updater did not retain exactly one full backup after failed restoration.' }
     foreach($relative in @('legacy-only.txt','old-subtree\stale.bin','MicBridgeClean.exe')) {
