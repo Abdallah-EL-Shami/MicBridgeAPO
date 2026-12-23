@@ -47,7 +47,7 @@ $required = @(
     '$card.Width = $deviceCardWidth',
     '$deviceName = $card.Controls[''deviceName'']',
     '$deviceIdentity = $card.Controls[''deviceIdentity'']',
-    '$deviceState = $card.Controls[''deviceState']',
+    '$deviceState = $card.Controls[''deviceState'']',
     '$tabs.Size = New-Object Drawing.Size(712,($form.ClientSize.Height - 70))',
     '$tabs = New-Object Windows.Forms.TabControl',
     '$tabs.Add_DrawItem',
