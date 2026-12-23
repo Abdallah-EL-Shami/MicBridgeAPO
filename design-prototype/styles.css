@@ -609,3 +609,54 @@ body{overflow:hidden}
 @media(max-width:560px){
   .window-control{width:36px}
 }
+
+
+/* Headphone illustration: luminous outer and inner halo rings */
+.headphone-ring-outer{
+  box-shadow:0 0 12px rgba(38,139,255,.72),0 0 26px rgba(27,111,244,.55),inset 0 0 12px rgba(55,157,255,.34);
+  border-color:rgba(94,183,255,.78);
+}
+.headphone-ring-inner{
+  box-shadow:0 0 9px rgba(52,157,255,.78),0 0 18px rgba(26,112,245,.48),inset 0 0 9px rgba(55,157,255,.32);
+  border-color:rgba(105,193,255,.9);
+}
+
+/* One shared global BYPASS control remains visible across both tabs */
+.shared-bypass-row{
+  flex:none;
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  min-height:52px;
+  margin:-1px 0 7px;
+  padding:0 2px;
+}
+.shared-bypass{
+  min-width:260px;
+  min-height:48px;
+  padding:6px 18px;
+}
+#devices-panel .device-bottom-actions .bypass-pill{display:none}
+#devices-panel .device-bottom-actions .refresh-button{margin-right:auto;margin-left:0}
+#status-panel .status-card{margin-top:0}
+#status-panel .prototype-note{margin-top:12px}
+@media(max-width:560px){
+  .shared-bypass-row{min-height:48px;margin-bottom:5px}
+  .shared-bypass{min-width:0;width:62%;min-height:44px;padding:5px 8px}
+  .shared-bypass strong{font-size:11px}
+  .shared-bypass span{font-size:8px;white-space:normal;text-align:center}
+}
+
+/* Center the minimize glyph on the same horizontal centerline as the close X */
+.minimize-control span{
+  position:relative;
+  width:13px;
+  height:1.5px;
+  overflow:hidden;
+  font-size:0;
+  line-height:0;
+  transform:none;
+  background:#c7d7e2;
+}
+.minimize-control:hover span{background:#fff}
+.close-control span{transform:none;line-height:1}
