@@ -128,19 +128,56 @@ function Stop-MBInstalledProcesses([string]$Root) {
         catch { throw ('MicBridge process did not exit before update: PID '+$process.ProcessId) }
     }
 }
+function Get-MBTreeManifest([string]$Root) {
+    $rootPath=Get-MBCanonicalPath $Root
+    $items=@(Get-ChildItem -LiteralPath $rootPath -Recurse -Force -ErrorAction Stop)
+    $manifest=New-Object 'System.Collections.Generic.List[object]'
+    foreach($item in $items) {
+        if(($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw ('Package contains a reparse point: '+$item.FullName)
+        }
+        $relative=$item.FullName.Substring($rootPath.Length).TrimStart('\','/')
+        if([string]::IsNullOrWhiteSpace($relative) -or
+           [IO.Path]::IsPathRooted($relative) -or
+           $relative -match '(^|[\\/])\.\.([\\/]|$)') {
+            throw ('Package contains an unsafe relative path: '+$relative)
+        }
+        if($item.PSIsContainer) {
+            $manifest.Add([pscustomobject]@{ RelativePath=$relative; IsDirectory=$true; Length=0; Hash=$null })
+        } else {
+            $hash=(Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256 -ErrorAction Stop).Hash
+            $manifest.Add([pscustomobject]@{ RelativePath=$relative; IsDirectory=$false; Length=[long]$item.Length; Hash=$hash })
+        }
+    }
+    if(@($manifest | Where-Object { -not $_.IsDirectory }).Count -eq 0) {
+        throw 'Update package contains no files.'
+    }
+    return ,$manifest.ToArray()
+}
+function Assert-MBTreeMatchesManifest([string]$Root,[object[]]$Manifest) {
+    $actual=Get-MBTreeManifest -Root $Root
+    if($actual.Count -ne $Manifest.Count) { throw 'Published directory entry count does not match the verified package.' }
+    $expectedByPath=@{}
+    foreach($entry in $Manifest) { $expectedByPath[$entry.RelativePath.ToLowerInvariant()]=$entry }
+    foreach($entry in $actual) {
+        $key=$entry.RelativePath.ToLowerInvariant()
+        if(-not $expectedByPath.ContainsKey($key)) { throw ('Unexpected published path: '+$entry.RelativePath) }
+        $expected=$expectedByPath[$key]
+        if($entry.IsDirectory -ne $expected.IsDirectory) { throw ('Published entry type mismatch: '+$entry.RelativePath) }
+        if(-not $entry.IsDirectory -and ($entry.Length -ne $expected.Length -or $entry.Hash -ne $expected.Hash)) {
+            throw ('Published SHA-256 verification failed: '+$entry.RelativePath)
+        }
+    }
+}
 function Invoke-MBInPlaceUpdate {
     [CmdletBinding()]
     param(
         [string]$Source,
         [string]$Destination,
         [switch]$NoProcessStop,
-        [scriptblock]$MoveFile = {
-            param([string]$LiteralPath,[string]$Destination,[switch]$Force)
-            if($Force) {
-                Move-Item -LiteralPath $LiteralPath -Destination $Destination -Force -ErrorAction Stop
-            } else {
-                Move-Item -LiteralPath $LiteralPath -Destination $Destination -ErrorAction Stop
-            }
+        [scriptblock]$MoveDirectory = {
+            param([string]$From,[string]$To)
+            [IO.Directory]::Move($From,$To)
         }
     )
     Write-MBUpgradeLog 'INFO' ("Update.Start source='{0}' destination='{1}'." -f $Source,$Destination)
@@ -151,119 +188,104 @@ function Invoke-MBInPlaceUpdate {
     $programFiles=Get-MBCanonicalPath $env:ProgramFiles
     $programData=Get-MBCanonicalPath $env:ProgramData
     if(-not [string]::Equals($targetPath,(Join-Path $programFiles 'MicBridgeAPO'),[StringComparison]::OrdinalIgnoreCase)) {
-        throw 'Update target must be exactly Program Files\\MicBridgeAPO.'
+        throw 'Update target must be exactly Program Files\MicBridgeAPO.'
     }
     if((Test-MBPathInside $sourcePath $targetPath) -or (Test-MBPathInside $targetPath $sourcePath)) {
         throw 'Package and installation directories must be separate.'
     }
     if([string]::Equals($targetPath,$programData,[StringComparison]::OrdinalIgnoreCase) -or
-       (Test-MBPathInside $targetPath $programData)) { throw 'ProgramData is never an update target.' }
+       (Test-MBPathInside $targetPath $programData) -or
+       (Test-MBPathInside $programData $targetPath)) { throw 'ProgramData is never an update target or staging location.' }
     [void](Ensure-MBLogsDirectory)
 
-    $files=@(Get-ChildItem -LiteralPath $sourcePath -File -Recurse -Force -ErrorAction Stop)
-    if($files.Count -eq 0) { throw 'Update package contains no files.' }
-    Write-MBUpgradeLog 'INFO' ("Update.Preflight accepted package. FileCount={0}; installRoot='{1}'." -f $files.Count,$targetPath)
-    $allowedPackageFiles=@('MicBridgeAPO.dll','MicBridgeClean.exe','MicBridgeDeviceManager.ps1','Update-MicBridge.ps1','Install-MicBridge.ps1','Uninstall-MicBridge.ps1')
-    foreach($file in $files) {
-        if(($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw ('Package contains a reparse point: '+$file.FullName) }
-        $relative=$file.FullName.Substring($sourcePath.Length).TrimStart('\')
-        if([string]::IsNullOrWhiteSpace($relative) -or $relative.Contains('\') -or $allowedPackageFiles -notcontains $relative) {
-            throw ('Update package contains an unexpected path or file: '+$relative)
-        }
-    }
-    foreach($requiredFile in $allowedPackageFiles) {
-        if(@($files | Where-Object { [string]::Equals($_.Name,$requiredFile,[StringComparison]::OrdinalIgnoreCase) }).Count -ne 1) {
-            throw ('Update package is incomplete or contains a duplicate: '+$requiredFile)
-        }
-    }
-    $directories=@(Get-ChildItem -LiteralPath $sourcePath -Directory -Recurse -Force -ErrorAction Stop)
-    foreach($directory in $directories) {
-        if(($directory.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw ('Package contains a reparse directory: '+$directory.FullName) }
-    }
+    $sourceItem=Get-Item -LiteralPath $sourcePath -Force -ErrorAction Stop
+    if(($sourceItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'Package root must not be a reparse point.' }
+    $manifest=@(Get-MBTreeManifest -Root $sourcePath)
+    $fileCount=@($manifest | Where-Object { -not $_.IsDirectory }).Count
+    $directoryCount=@($manifest | Where-Object { $_.IsDirectory }).Count
+    Write-MBUpgradeLog 'INFO' ("Update.Preflight accepted complete tree. Files={0}; Directories={1}; installRoot='{2}'." -f $fileCount,$directoryCount,$targetPath)
 
     $parent=Split-Path -Parent $targetPath
     $stage=Join-Path $parent ('.MicBridgeAPO-update-stage-'+[guid]::NewGuid().ToString('N'))
     $backup=Join-Path $parent ('.MicBridgeAPO-update-backup-'+[guid]::NewGuid().ToString('N'))
-    $changed=New-Object 'System.Collections.Generic.List[string]'
+    $oldMoved=$false
+    $newPublished=$false
     $preserveBackup=$false
+    $rollbackComplete=$true
     try {
         New-Item -ItemType Directory -Path $stage -ErrorAction Stop | Out-Null
-        New-Item -ItemType Directory -Path $backup -ErrorAction Stop | Out-Null
-        Write-MBUpgradeLog 'INFO' ("Update.Staging started. Stage='{0}'." -f $stage)
-        foreach($file in $files) {
-            $relative=$file.FullName.Substring($sourcePath.Length).TrimStart('\\')
-            $staged=Join-Path $stage $relative
-            $stagedParent=Split-Path -Parent $staged
-            if(-not (Test-Path -LiteralPath $stagedParent -PathType Container)) { New-Item -ItemType Directory -Path $stagedParent -Force | Out-Null }
-            Copy-Item -LiteralPath $file.FullName -Destination $staged -ErrorAction Stop
-            if((Get-Item -LiteralPath $staged).Length -ne $file.Length) { throw ('Staging size verification failed: '+$relative) }
+        Write-MBUpgradeLog 'INFO' ("Update.Staging started. Stage='{0}'. SHA256 verification enabled." -f $stage)
+        foreach($entry in $manifest) {
+            $stagedPath=Join-Path $stage $entry.RelativePath
+            if($entry.IsDirectory) {
+                New-Item -ItemType Directory -Path $stagedPath -Force -ErrorAction Stop | Out-Null
+            } else {
+                $sourceFile=Join-Path $sourcePath $entry.RelativePath
+                $stagedParent=Split-Path -Parent $stagedPath
+                if(-not (Test-Path -LiteralPath $stagedParent -PathType Container)) {
+                    New-Item -ItemType Directory -Path $stagedParent -Force -ErrorAction Stop | Out-Null
+                }
+                Copy-Item -LiteralPath $sourceFile -Destination $stagedPath -ErrorAction Stop
+                $stagedItem=Get-Item -LiteralPath $stagedPath -Force -ErrorAction Stop
+                $stagedHash=(Get-FileHash -LiteralPath $stagedPath -Algorithm SHA256 -ErrorAction Stop).Hash
+                if($stagedItem.Length -ne $entry.Length -or $stagedHash -ne $entry.Hash) {
+                    throw ('Staging SHA-256 verification failed: '+$entry.RelativePath)
+                }
+            }
         }
+        Assert-MBTreeMatchesManifest -Root $stage -Manifest $manifest
+        Write-MBUpgradeLog 'INFO' ("Update.StagingVerified files={0}; directories={1}." -f $fileCount,$directoryCount)
         if(-not $NoProcessStop) { Stop-MBInstalledProcesses -Root $targetPath }
 
-        foreach($file in $files) {
-            $relative=$file.FullName.Substring($sourcePath.Length).TrimStart('\\')
-            $destinationFile=Join-Path $targetPath $relative
-            $stagedFile=Join-Path $stage $relative
-            $destinationParent=Split-Path -Parent $destinationFile
-            if(-not (Test-Path -LiteralPath $destinationParent -PathType Container)) { New-Item -ItemType Directory -Path $destinationParent -Force | Out-Null }
-            if(Test-Path -LiteralPath $destinationFile -PathType Leaf) {
-                $backupFile=Join-Path $backup $relative
-                $backupParent=Split-Path -Parent $backupFile
-                if(-not (Test-Path -LiteralPath $backupParent -PathType Container)) { New-Item -ItemType Directory -Path $backupParent -Force | Out-Null }
-                & $MoveFile -LiteralPath $destinationFile -Destination $backupFile
-            }
-            try { & $MoveFile -LiteralPath $stagedFile -Destination $destinationFile }
-            catch {
-                $backupFile=Join-Path $backup $relative
-                if(Test-Path -LiteralPath $backupFile -PathType Leaf) {
-                    try {
-                        & $MoveFile -LiteralPath $backupFile -Destination $destinationFile -Force
-                    } catch {
-                        # Never delete the only surviving copy of an original
-                        # application file when immediate restoration fails.
-                        $preserveBackup=$true
-                        Write-MBUpgradeLog 'ERROR' ("Update.ImmediateRestore failed; original retained at '{0}'." -f $backupFile)
-                        Write-Warning ('Immediate restore failed for '+$relative+'. Original file remains in '+$backupFile+': '+$_.Exception.Message)
-                    }
-                }
-                throw
-            }
-            [void]$changed.Add($relative)
-            Write-MBUpgradeLog 'INFO' ("Update.FilePublished name='{0}'." -f $relative)
+        # The two directories are siblings on the same volume. Rename the old
+        # tree as one unit, then publish the already verified complete new tree.
+        & $MoveDirectory $targetPath $backup
+        $oldMoved=$true
+        Write-MBUpgradeLog 'INFO' ("Update.OriginalDirectoryBackedUp path='{0}'." -f $backup)
+        & $MoveDirectory $stage $targetPath
+        $newPublished=$true
+        Assert-MBTreeMatchesManifest -Root $targetPath -Manifest $manifest
+        Write-MBUpgradeLog 'INFO' ("Update.Complete files={0}; directories={1}; installRoot='{2}'; ProgramDataSettingsAndStatePreserved=true; ProgramDataLogsUpdated=true; ApoBindingsModified=false; ComRegistrationModified=false." -f $fileCount,$directoryCount,$targetPath)
+        return [pscustomobject]@{
+            Success=$true; UpdatedFiles=$fileCount; UpdatedDirectories=$directoryCount
+            InstallRoot=$targetPath; ProgramDataSettingsModified=$false; ProgramDataStateModified=$false
+            ProgramDataLogsInitialized=$true; ApoBindingsModified=$false; ComRegistrationModified=$false
         }
-        Write-MBUpgradeLog 'INFO' ("Update.Complete updatedFiles={0}; installRoot='{1}'; ProgramDataSettingsAndStatePreserved=true; ProgramDataLogsUpdated=true; ApoBindingsModified=false; ComRegistrationModified=false." -f $changed.Count,$targetPath)
-        return [pscustomobject]@{ Success=$true; UpdatedFiles=$changed.Count; InstallRoot=$targetPath; ProgramDataSettingsModified=$false; ProgramDataStateModified=$false; ProgramDataLogsInitialized=$true; ApoBindingsModified=$false; ComRegistrationModified=$false }
     } catch {
-        Write-MBUpgradeLog 'ERROR' ("Update.Failed error='{0}'." -f $_.Exception.Message)
-        Write-MBUpgradeLog 'WARN' 'Update.Rollback started.'
-        $rollbackComplete=$true
-        for($i=$changed.Count-1;$i -ge 0;$i--) {
-            $relative=$changed[$i]
-            $destinationFile=Join-Path $targetPath $relative
-            if(Test-Path -LiteralPath $destinationFile -PathType Leaf) {
-                try { Remove-Item -LiteralPath $destinationFile -Force -ErrorAction Stop }
-                catch { $rollbackComplete=$false; Write-Warning ('Rollback could not remove '+$relative+': '+$_.Exception.Message) }
+        $updateError=$_.Exception.Message
+        Write-MBUpgradeLog 'ERROR' ("Update.Failed error='{0}'." -f $updateError)
+        if($oldMoved) {
+            try {
+                if(Test-Path -LiteralPath $targetPath) {
+                    Remove-Item -LiteralPath $targetPath -Recurse -Force -ErrorAction Stop
+                }
+                if(-not (Test-Path -LiteralPath $backup -PathType Container)) {
+                    throw 'The complete original installation backup is missing.'
+                }
+                & $MoveDirectory $backup $targetPath
+                $oldMoved=$false
+                $newPublished=$false
+                Write-MBUpgradeLog 'INFO' 'Update.Rollback completed; complete original installation directory restored.'
+            } catch {
+                $rollbackComplete=$false
+                $preserveBackup=$true
+                Write-MBUpgradeLog 'ERROR' ("Update.Rollback incomplete; original installation preserved at '{0}'. RestoreError='{1}'." -f $backup,$_.Exception.Message)
+                Write-Warning ('Full-directory rollback failed. Preserve the original backup at '+$backup+'. '+$_.Exception.Message)
             }
-            $backupFile=Join-Path $backup $relative
-            if(Test-Path -LiteralPath $backupFile -PathType Leaf) {
-                $destinationParent=Split-Path -Parent $destinationFile
-                if(-not (Test-Path -LiteralPath $destinationParent -PathType Container)) { New-Item -ItemType Directory -Path $destinationParent -Force | Out-Null }
-                try { & $MoveFile -LiteralPath $backupFile -Destination $destinationFile -Force }
-                catch { $rollbackComplete=$false; Write-Warning ('Rollback could not restore '+$relative+': '+$_.Exception.Message) }
-            }
-        }
-        if($rollbackComplete) {
-            Write-MBUpgradeLog 'INFO' 'Update.Rollback completed; original application files restored.'
         }
         if(-not $rollbackComplete) {
-            Write-MBUpgradeLog 'ERROR' ("Update.Rollback incomplete; original files preserved at '{0}'." -f $backup)
-            $preserveBackup=$true
-            Write-Warning ('Rollback was incomplete. Original files were preserved in: '+$backup)
+            throw ("Update failed: {0}. Full original backup retained at: {1}" -f $updateError,$backup)
         }
         throw
     } finally {
-        if(Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue }
-        if(-not $preserveBackup -and (Test-Path -LiteralPath $backup)) { Remove-Item -LiteralPath $backup -Recurse -Force -ErrorAction SilentlyContinue }
+        if(Test-Path -LiteralPath $stage) {
+            Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        if($oldMoved -and $preserveBackup) {
+            Write-MBUpgradeLog 'ERROR' ("Update.BackupRetained path='{0}'." -f $backup)
+        } elseif(Test-Path -LiteralPath $backup) {
+            Remove-Item -LiteralPath $backup -Recurse -Force -ErrorAction SilentlyContinue
+        }
     }
 }
 if(-not [string]::IsNullOrWhiteSpace($PackageRoot)) {
