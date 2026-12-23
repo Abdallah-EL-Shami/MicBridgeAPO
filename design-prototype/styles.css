@@ -1347,3 +1347,29 @@ body{overflow:hidden}
 }
 #status-panel .processing-control-card{z-index:1 !important}
 #status-panel .status-bottom-actions{z-index:2 !important}
+
+
+/* 2026-12-23: requested processing-card and 2x2 grid refinements */
+#status-panel .processing-control-card{
+  height:122.175px !important;
+  min-height:122.175px !important;
+  flex-basis:122.175px !important;
+}
+#status-panel .status-interstitial-grid{
+  top:276.5px !important;
+  bottom:189.175px !important;
+  gap:5px !important;
+}
+#status-panel .status-interstitial-card{
+  border-radius:24px !important;
+}
+@media(max-width:560px){
+  #status-panel .processing-control-card{
+    height:122.175px !important;
+    min-height:122.175px !important;
+    flex-basis:122.175px !important;
+  }
+  #status-panel .status-interstitial-card{
+    border-radius:18px !important;
+  }
+}
