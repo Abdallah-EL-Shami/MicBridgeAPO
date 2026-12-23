@@ -128,6 +128,58 @@ function Stop-MBInstalledProcesses([string]$Root) {
         catch { throw ('MicBridge process did not exit before update: PID '+$process.ProcessId) }
     }
 }
+function Get-MBTreeAclManifest([string]$Root) {
+    $rootPath=Get-MBCanonicalPath $Root
+    $rootItem=Get-Item -LiteralPath $rootPath -Force -ErrorAction Stop
+    if(($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw ('Installation tree contains a reparse-point root: '+$rootPath)
+    }
+    $manifest=New-Object 'System.Collections.Generic.List[object]'
+    $rootAcl=Get-Acl -LiteralPath $rootPath -ErrorAction Stop
+    $manifest.Add([pscustomobject]@{
+        RelativePath=''; IsDirectory=$true
+        AccessSddl=$rootAcl.GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]::Access)
+    })
+    $pending=New-Object 'System.Collections.Generic.Stack[string]'
+    $pending.Push($rootPath)
+    while($pending.Count -gt 0) {
+        $currentDirectory=$pending.Pop()
+        foreach($item in @(Get-ChildItem -LiteralPath $currentDirectory -Force -ErrorAction Stop)) {
+            if(($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+                throw ('Installation tree contains a reparse point; ACL capture stopped before entering it: '+$item.FullName)
+            }
+            $relative=$item.FullName.Substring($rootPath.Length).TrimStart([char[]]@([char]92,[char]47))
+            $itemAcl=Get-Acl -LiteralPath $item.FullName -ErrorAction Stop
+            $manifest.Add([pscustomobject]@{
+                RelativePath=$relative; IsDirectory=[bool]$item.PSIsContainer
+                AccessSddl=$itemAcl.GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]::Access)
+            })
+            if($item.PSIsContainer) { $pending.Push($item.FullName) }
+        }
+    }
+    return $manifest.ToArray()
+}
+function Restore-MBTreeAclManifest([string]$Root,[object[]]$Manifest) {
+    $rootPath=Get-MBCanonicalPath $Root
+    $ordered=@($Manifest | Where-Object { $_.RelativePath -eq '' }) +
+        @($Manifest | Where-Object { $_.RelativePath -ne '' -and $_.IsDirectory } |
+            Sort-Object @{Expression={($_.RelativePath -split '[\\/]').Count}},RelativePath) +
+        @($Manifest | Where-Object { -not $_.IsDirectory } | Sort-Object RelativePath)
+    foreach($entry in $ordered) {
+        $path=$rootPath
+        if(-not [string]::IsNullOrEmpty($entry.RelativePath)) { $path=Join-Path $rootPath $entry.RelativePath }
+        if(-not (Test-Path -LiteralPath $path)) { continue }
+        $item=Get-Item -LiteralPath $path -Force -ErrorAction Stop
+        if(($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw ('Published staging tree unexpectedly contains a reparse point: '+$path)
+        }
+        if([bool]$item.PSIsContainer -ne [bool]$entry.IsDirectory) { continue }
+        if($entry.IsDirectory) { $acl=New-Object System.Security.AccessControl.DirectorySecurity }
+        else { $acl=New-Object System.Security.AccessControl.FileSecurity }
+        $acl.SetSecurityDescriptorSddlForm([string]$entry.AccessSddl,[Security.AccessControl.AccessControlSections]::Access)
+        Set-Acl -LiteralPath $path -AclObject $acl -ErrorAction Stop
+    }
+}
 function Get-MBTreeManifest([string]$Root) {
     $rootPath=Get-MBCanonicalPath $Root
     $rootItem=Get-Item -LiteralPath $rootPath -Force -ErrorAction Stop
@@ -225,6 +277,8 @@ function Invoke-MBInPlaceUpdate {
     [void](Ensure-MBLogsDirectory)
 
     $manifest=@(Get-MBTreeManifest -Root $sourcePath)
+    # Capture the existing installation DACLs before staging or renaming.
+    $aclManifest=@(Get-MBTreeAclManifest -Root $targetPath)
     $fileCount=@($manifest | Where-Object { -not $_.IsDirectory }).Count
     $directoryCount=@($manifest | Where-Object { $_.IsDirectory }).Count
     Write-MBUpgradeLog 'INFO' ("Update.Preflight accepted complete tree. Files={0}; Directories={1}; installRoot='{2}'." -f $fileCount,$directoryCount,$targetPath)
@@ -258,7 +312,8 @@ function Invoke-MBInPlaceUpdate {
             }
         }
         Assert-MBTreeMatchesManifest -Root $stage -Manifest $manifest
-        Write-MBUpgradeLog 'INFO' ("Update.StagingVerified files={0}; directories={1}." -f $fileCount,$directoryCount)
+        Restore-MBTreeAclManifest -Root $stage -Manifest $aclManifest
+        Write-MBUpgradeLog 'INFO' ("Update.StagingVerified files={0}; directories={1}; existingDaclEntriesRestored={2}." -f $fileCount,$directoryCount,$aclManifest.Count)
         if(-not $NoProcessStop) { Stop-MBInstalledProcesses -Root $targetPath }
 
         # The two directories are siblings on the same volume. Rename the old
