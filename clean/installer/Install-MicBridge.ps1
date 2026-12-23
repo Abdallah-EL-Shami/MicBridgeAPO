@@ -97,7 +97,16 @@ if([string]::Equals($source,$target,[StringComparison]::OrdinalIgnoreCase) -or
 if(-not (Test-Path -LiteralPath $source -PathType Container)) { throw 'Package directory does not exist.' }
 $sourceItem=Get-Item -LiteralPath $source -Force -ErrorAction Stop
 if(($sourceItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'Package root must not be a reparse point.' }
-if(Test-Path -LiteralPath $target) { throw 'MicBridgeAPO is already installed; use Update-MicBridge.ps1 for an existing installation.' }
+if(Test-Path -LiteralPath $target) {
+    $packageUpdater=Join-Path $source 'Update-MicBridge.ps1'
+    if(-not (Test-Path -LiteralPath $packageUpdater -PathType Leaf)) {
+        throw 'An existing MicBridgeAPO installation was detected, but the package updater is missing.'
+    }
+    # The installer remains the single entry point. Run the updater from the
+    # incoming package (not the old installed copy that is about to be replaced).
+    & $packageUpdater -PackageRoot $source -InstallRoot $target
+    return
+}
 $allowed=@('MicBridgeAPO.dll','MicBridgeClean.exe','MicBridgeDeviceManager.ps1','Update-MicBridge.ps1','Install-MicBridge.ps1','Uninstall-MicBridge.ps1')
 $files=@(Get-ChildItem -LiteralPath $source -File -Recurse -Force -ErrorAction Stop)
 if($files.Count -ne $allowed.Count) { throw 'First-install package must contain exactly six approved files.' }
