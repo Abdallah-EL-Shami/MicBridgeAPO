@@ -2575,15 +2575,15 @@ $stateCard.Add_Paint({
     }
 })
 $stateIcon = New-Object Windows.Forms.Panel
-$stateIcon.Location = [Drawing.Point]::new(24,28)
-$stateIcon.Size = New-Object Drawing.Size(150,150)
+$stateIcon.Location = [Drawing.Point]::new(24,8)
+$stateIcon.Size = New-Object Drawing.Size(180,180)
 $stateIcon.BackColor = [Drawing.Color]::Transparent
 $stateIcon.Tag = 'PROCESSING'
 $stateIcon.Add_Paint({
     param($sender,$paintArgs)
     $g = $paintArgs.Graphics
     $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
-    $g.ScaleTransform(2.2,2.2)
+    $g.ScaleTransform(3.1,3.1)
     # The rings glow green while active; the microphone remains cyan.
     # When the full audio path is inactive, both become neutral gray.
     if ($script:waveActive) {
