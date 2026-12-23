@@ -795,3 +795,77 @@ body{overflow:hidden}
   #status-panel .status-mic-visual svg{width:62px;height:62px}
   #status-panel .status-mic-ring-inner{inset:18px}
 }
+
+
+/* Raised translucent green connection capsule; its lower edge meets the ring centerline. */
+#status-panel .connected-pill{
+  position:absolute;
+  left:150px;
+  top:52px;
+  height:40px;
+  min-width:154px;
+  box-sizing:border-box;
+  display:flex;
+  flex-direction:row;
+  align-items:center;
+  justify-content:space-between;
+  gap:13px;
+  padding:4px 7px 4px 18px;
+  direction:ltr;
+  border:1px solid rgba(126,255,177,.9);
+  border-radius:999px;
+  background:
+    linear-gradient(100deg,rgba(12,100,63,.94) 0%,rgba(8,49,58,.76) 48%,rgba(28,190,103,.94) 100%),
+    linear-gradient(180deg,rgba(93,174,255,.25),rgba(3,27,49,.2));
+  color:#fff;
+  box-shadow:
+    0 0 10px rgba(53,255,139,.52),
+    0 0 23px rgba(30,220,110,.34),
+    inset 0 2px 5px rgba(232,255,241,.42),
+    inset 0 -5px 9px rgba(0,30,24,.48),
+    0 4px 8px rgba(0,0,0,.32);
+}
+#status-panel .connected-label{
+  color:#fff;
+  font-size:15px;
+  font-weight:800;
+  line-height:1;
+  white-space:nowrap;
+  direction:rtl;
+  text-shadow:0 1px 3px rgba(0,0,0,.55),0 0 8px rgba(221,255,233,.24);
+}
+#status-panel .connected-check{
+  position:relative;
+  width:30px;
+  height:30px;
+  flex:none;
+  border-radius:50%;
+  background:radial-gradient(circle at 32% 25%,#c9ffdc 0%,#82f5aa 38%,#35d879 72%,#0c8748 100%);
+  border:1px solid rgba(218,255,231,.92);
+  box-shadow:0 0 9px rgba(89,255,154,.88),0 0 19px rgba(40,217,121,.58),inset 0 2px 6px rgba(245,255,248,.78);
+}
+#status-panel .connected-check:after{
+  content:"";
+  position:absolute;
+  width:12px;
+  height:7px;
+  left:8px;
+  top:8px;
+  border-left:3px solid #12352a;
+  border-bottom:3px solid #12352a;
+  transform:rotate(-45deg);
+  filter:drop-shadow(0 0 1px #eafff0);
+}
+@media(max-width:560px){
+  #status-panel .connected-pill{
+    left:128px;
+    top:43px;
+    min-width:132px;
+    height:36px;
+    gap:8px;
+    padding:3px 5px 3px 13px;
+  }
+  #status-panel .connected-label{font-size:13px}
+  #status-panel .connected-check{width:27px;height:27px}
+  #status-panel .connected-check:after{left:7px;top:7px}
+}
