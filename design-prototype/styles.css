@@ -316,7 +316,13 @@ body{overflow:hidden}
   #devices-panel .device-row{height:62px;min-height:62px;padding:3px 8px}
   #devices-panel .device-copy strong{font-size:18px;line-height:1.5}
   #devices-panel .device-symbol{width:42px;height:42px;margin-left:11px}
-  #devices-panel .device-symbol svg{width:35px;height:35px;max-width:35px;max-height:35px}
+  #devices-panel .device-symbol svg{
+  width:39px;height:39px;max-width:39px;max-height:39px;
+  transform:none;
+  fill:none;
+}
+#devices-panel .device-symbol svg path{fill:none}
+#devices-panel .device-symbol svg rect{fill:currentColor}
   #devices-panel .verification-card{min-height:66px;margin:6px 2px 3px;padding:7px 11px}
   #devices-panel .verification-orb{width:32px;height:32px}
   #devices-panel .verification-copy strong{font-size:11px}
