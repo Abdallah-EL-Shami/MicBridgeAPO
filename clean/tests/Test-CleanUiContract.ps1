@@ -41,6 +41,8 @@ $required = @(
     '$tabs.Size = New-Object Drawing.Size(712,($form.ClientSize.Height - 70))',
     '$tabs = New-Object Windows.Forms.TabControl',
     '$tabs.Add_DrawItem',
+    '$gearRadii = [single[]]@(10.2,10.2,13.5,13.5)',
+    '$gearPath.AddEllipse([single]($iconX-3.6),[single]($iconY-3.6),[single]7.2,[single]7.2)',
     '$logoFill = New-Object Drawing.Drawing2D.LinearGradientBrush',
     '$logoRim = New-Object Drawing.Pen',
     '$logoGlow = New-Object Drawing.Pen',

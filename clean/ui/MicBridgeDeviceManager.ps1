@@ -686,7 +686,8 @@ $tabs.Add_DrawItem({
     } elseif ($page.Text -eq 'اختيار الأجهزة') {
         $gearPath = New-Object Drawing.Drawing2D.GraphicsPath([Drawing.Drawing2D.FillMode]::Alternate)
         $gearPoints = New-Object 'System.Collections.Generic.List[Drawing.PointF]'
-        $gearRadii = [single[]]@(12.0,12.0,16.0,16.0)
+        # Eight compact teeth and a proportionally smaller hub match the reference cog silhouette.
+        $gearRadii = [single[]]@(10.2,10.2,13.5,13.5)
         for ($i = 0; $i -lt 32; $i++) {
             $angle = ((-90.0 + ($i * 11.25)) * [Math]::PI / 180.0)
             $radius = $gearRadii[$i % 4]
@@ -696,7 +697,7 @@ $tabs.Add_DrawItem({
             )))
         }
         $gearPath.AddPolygon($gearPoints.ToArray())
-        $gearPath.AddEllipse([single]($iconX-4.4),[single]($iconY-4.4),[single]8.8,[single]8.8)
+        $gearPath.AddEllipse([single]($iconX-3.6),[single]($iconY-3.6),[single]7.2,[single]7.2)
         $gearBrush = New-Object Drawing.SolidBrush($iconColor)
         $g.FillPath($gearBrush,$gearPath)
         $gearBrush.Dispose()
