@@ -106,17 +106,27 @@
           </div>
         </div>
 
-        <div class="device-actions">
-          <button class="refresh-button" id="refresh-button" type="button">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.5 7A7 7 0 1 0 17 11M16.5 3v4h-4"/></svg>
-            <span>تحديث</span>
-          </button>
-          <button class="apply-button" id="apply-button" type="button" hidden>تطبيق على الميكروفون</button>
+        <div class="verification-card" id="verification-card" hidden aria-live="polite">
+          <div class="verification-copy">
+            <strong>تم التحقق بنجاح</strong>
+            <span>الجهاز جاهز للتطبيق</span>
+          </div>
+          <span class="verification-orb" aria-hidden="true"></span>
         </div>
 
-        <div class="bypass-card">
-          <div class="bypass-copy"><strong>التجاوز العام</strong><small>إيقاف المعالجة مؤقتًا لجميع الأجهزة</small></div>
-          <button class="switch" id="bypass-switch" type="button" role="switch" aria-checked="false" aria-label="التجاوز العام"><span></span></button>
+        <div class="apply-row">
+          <button class="apply-button" id="apply-button" type="button" hidden>تطبيق المعالجة على الجهاز</button>
+        </div>
+
+        <div class="device-bottom-actions">
+          <button class="refresh-button" id="refresh-button" type="button">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.5 7A7 7 0 1 0 17 11M16.5 3v4h-4"/></svg>
+            <span>تحديث القائمة</span>
+          </button>
+          <button class="bypass-pill" id="bypass-switch" type="button" aria-pressed="false">
+            <strong>BYPASS</strong>
+            <span>إيقاف المعالجة مؤقتًا لجميع الأجهزة</span>
+          </button>
         </div>
         <p class="prototype-note">نموذج واجهة تفاعلي — لا يغيّر إعدادات الصوت الفعلية.</p>
       </section>

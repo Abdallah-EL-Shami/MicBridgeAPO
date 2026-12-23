@@ -67,3 +67,44 @@ button{font:inherit}
 .headphone-ring-inner{inset:21px;border:4px solid transparent;background:linear-gradient(135deg,#a5e1ff,#348ef4 48%,#174da4) border-box;mask:linear-gradient(#fff 0 0) padding-box,linear-gradient(#fff 0 0);mask-composite:exclude;box-shadow:0 0 20px #2788f077,inset 0 0 12px #2788f033}
 .headphone-visual svg{position:relative;width:59px;height:59px;fill:none;stroke:none;filter:drop-shadow(0 3px 5px #061d3d99) drop-shadow(0 0 8px #3297ff66)}
 @media(max-width:560px){.detected-heading{gap:7px}.detected-heading>strong{font-size:10px}.detected-total-pill{width:25px;height:25px}.device-row .device-copy{padding-inline-start:3px}.device-row .device-symbol{margin-inline-start:2px}.device-state{font-size:9px}}
+
+/* Requested selected-device, verification and global bypass presentation */
+.tabs{direction:ltr}
+.device-row:has(input:checked){border:1px solid #65edaa;background:linear-gradient(110deg,#122e2b,#142e36 70%,#17352f);box-shadow:0 0 0 1px #65edaa55,0 0 17px #42df9650,inset 0 0 18px #38d88b12}
+.device-row .device-symbol{width:54px;height:54px;background:transparent;border:0;border-radius:0;box-shadow:none;color:#62aefb;transition:color .18s,filter .18s,transform .18s}
+.device-row .device-symbol svg{width:35px;height:35px;fill:currentColor;stroke:currentColor;filter:drop-shadow(0 0 5px currentColor)}
+.device-row:has(input:checked) .device-symbol{color:#78f2b2;filter:drop-shadow(0 0 9px #45ed9a99);transform:scale(1.12)}
+.device-row:has(input:checked) .device-copy strong{color:#e5fff2}
+.device-row:has(input:checked) .fake-check{border-color:#6aefad;box-shadow:0 0 8px #47dc91aa}
+.verification-card{min-height:91px;margin:14px 2px 8px;padding:16px 19px;display:flex;align-items:center;justify-content:flex-start;gap:20px;direction:ltr;border:1px solid transparent;border-radius:15px;background:linear-gradient(115deg,rgba(24,91,62,.43),rgba(17,63,51,.28) 55%,rgba(26,91,63,.4)) padding-box,linear-gradient(110deg,#a0ffc8,#2caa70 48%,#164f3c) border-box;box-shadow:0 8px 22px #0003,inset 0 1px 0 #d5ffe522,inset 0 -8px 20px #27a86c12}
+.verification-card[hidden]{display:none}
+.verification-copy{display:grid;gap:3px;direction:rtl;text-align:right}
+.verification-copy strong{font-size:14px;font-weight:800;color:#9bffc4;text-shadow:0 0 12px #52dc91aa}
+.verification-copy span{font-size:12px;font-weight:600;color:#fff}
+.verification-orb{width:43px;height:43px;flex:none;border-radius:50%;background:radial-gradient(circle at 50% 50%,#d6ffe6 0%,#8affb6 43%,#36d879 76%,#15964e 100%);box-shadow:0 0 10px #6cffaa,0 0 23px #35df8066,inset 0 2px 6px #effff7aa}
+.apply-row{display:flex;justify-content:center;align-items:center;min-height:54px;margin:0 0 9px}
+.apply-button{border-radius:999px;min-width:245px;padding:11px 24px;background:linear-gradient(180deg,#398ff8,#1b5bb7);border:1px solid #75b8ff;box-shadow:0 0 17px #267ee655;font-size:12px}
+.apply-button[hidden]{display:none}
+.device-bottom-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:79px;margin:5px 2px 14px;direction:ltr}
+.device-bottom-actions .refresh-button{order:0;white-space:nowrap;color:#8ebbe6}
+.bypass-pill{order:1;min-width:260px;min-height:62px;padding:8px 18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:1px solid #5b8da8;border-radius:999px;background:rgba(14,39,53,.35);color:#f2f8fc;cursor:pointer;transition:background .2s,border-color .2s,box-shadow .2s,transform .2s}
+.bypass-pill strong{font:800 14px 'Segoe UI',sans-serif;letter-spacing:1.4px;color:#fff}
+.bypass-pill span{font-size:10px;font-weight:600;color:#d9e6ed;white-space:nowrap}
+.bypass-pill:hover{border-color:#9bc9e4;background:rgba(24,63,82,.38)}
+.bypass-pill:active{transform:scale(.985)}
+.bypass-pill.is-on{background:linear-gradient(145deg,rgba(106,19,34,.88),rgba(65,12,25,.92));border:1px solid #ff7b88;color:white;box-shadow:0 0 0 1px #ff5c6b33 inset,0 0 12px #f23f5b88,0 0 26px #e72e4e44}
+.bypass-pill.is-on strong{color:#fff}
+.bypass-pill.is-on span{color:#ffe2e5}
+.bypass-pill:focus-visible{outline:2px solid #ff9aa4;outline-offset:3px}
+@media(max-width:560px){
+ .device-bottom-actions{gap:4px}
+ .bypass-pill{min-width:0;flex:1;padding:7px 8px;min-height:58px}
+ .bypass-pill strong{font-size:12px}
+ .bypass-pill span{font-size:8px;white-space:normal;text-align:center}
+ .device-bottom-actions .refresh-button{font-size:10px;padding:8px 5px}
+ .verification-card{min-height:78px;padding:12px;gap:12px}
+ .verification-orb{width:36px;height:36px}
+ .verification-copy strong{font-size:12px}
+ .verification-copy span{font-size:10px}
+ .apply-button{min-width:210px}
+}

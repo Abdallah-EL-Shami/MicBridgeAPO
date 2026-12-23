@@ -35,9 +35,11 @@
 
   const applyButton = document.getElementById('apply-button');
   const deviceInputs = [...document.querySelectorAll('input[name="device"]:not(:disabled)')];
+  const verificationCard = document.getElementById('verification-card');
   function updateSelection() {
     const selected = deviceInputs.filter(input => input.checked).length;
     applyButton.hidden = selected === 0;
+    verificationCard.hidden = selected === 0;
     const count = document.getElementById('selected-count');
     if (count) count.textContent = selected + (selected === 1 ? ' جهاز' : ' أجهزة');
   }
@@ -50,7 +52,7 @@
   const bypassButtons = [...document.querySelectorAll('[data-bypass], #bypass-switch')];
   function setBypass(value) {
     bypassButtons.forEach(button => {
-      button.setAttribute('aria-checked', String(value));
+      button.setAttribute(button.classList.contains('bypass-pill') ? 'aria-pressed' : 'aria-checked', String(value));
       button.classList.toggle('is-on', value);
     });
     document.querySelectorAll('.bypass-copy small').forEach(label => {
@@ -58,8 +60,10 @@
     });
   }
   bypassButtons.forEach(button => button.addEventListener('click', () => {
-    const next = button.getAttribute('aria-checked') !== 'true';
-    setBypass(next);
+    const current = button.classList.contains('bypass-pill')
+      ? button.getAttribute('aria-pressed') === 'true'
+      : button.getAttribute('aria-checked') === 'true';
+    setBypass(!current);
   }));
 
   const refresh = document.getElementById('refresh-button');
@@ -78,7 +82,7 @@
   applyButton.addEventListener('click', () => {
     const selected = deviceInputs.filter(input => input.checked).map(input => input.value);
     if (!selected.length) return;
-    applyButton.textContent = 'تم الاختيار (محاكاة)';
-    window.setTimeout(() => { applyButton.textContent = 'تطبيق على الميكروفون'; }, 1300);
+    applyButton.textContent = 'تم التطبيق (محاكاة)';
+    window.setTimeout(() => { applyButton.textContent = 'تطبيق المعالجة على الجهاز'; }, 1300);
   });
 })();
