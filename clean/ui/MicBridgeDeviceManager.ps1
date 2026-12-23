@@ -765,6 +765,8 @@ if ($null -ne $doubleBufferedProperty) {
     [void]$doubleBufferedProperty.SetValue($statusTab,$true,$null)
 }
 $tabHeader.Font = New-Object Drawing.Font('Segoe UI Semibold',11)
+Write-UiLog -Stage 'UI.Tabs.NativeTheme' -Outcome 'REPLACED' -Detail 'Native TabControl renderer removed; custom single-capsule header is active.'
+Write-UiLog -Stage 'UI.Tabs.CapsuleHeader' -Outcome 'READY' -Detail 'Two tab views share one custom capsule header.'
 & $script:layoutTabShell
 
 function New-RoundedRegion($control, [int]$radius) {
