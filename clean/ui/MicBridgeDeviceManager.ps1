@@ -416,7 +416,7 @@ function Set-DeviceCardSelectionVisual($Card,[bool]$Selected) {
 $appVersion = '0.1.1-dev'
 
 $form = New-Object Windows.Forms.Form
-$form.Text = ('MicBridge · ' + $appVersion)
+$form.Text = ('MicBridge APO · ' + $appVersion)
 $workingArea = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
 $initialHeight = [Math]::Min(970,[Math]::Max(600,$workingArea.Height - 40))
 $form.Size = New-Object Drawing.Size(728, $initialHeight)
