@@ -501,7 +501,7 @@ body{overflow:hidden}
   border-radius:17.25px;
   border:2px solid transparent;
   background:
-    linear-gradient(145deg,rgba(54,139,98,.30) 0%,rgba(19,70,53,.24) 48%,rgba(82,171,119,.25) 100%) padding-box,
+    linear-gradient(180deg,rgba(11,75,48,.82) 0%,rgba(16,69,47,.66) 42%,rgba(18,58,45,.34) 72%,rgba(20,39,49,0) 100%) padding-box,
     linear-gradient(115deg,#a9ffd0 0%,#238d59 24%,#155238 52%,#70e8a5 78%,#1c7048 100%) border-box;
   box-shadow:
     0 0 0 1px rgba(109,244,166,.12),
