@@ -536,7 +536,17 @@ $brandIcon.Add_Paint({
 })
 $titleBar.Controls.Add($brandIcon)
 $minButton = New-Object Windows.Forms.Label
-$minButton.Text = '—'; $minButton.Size = New-Object Drawing.Size(42,32)
+$minButton.Text = ''; $minButton.Size = New-Object Drawing.Size(42,32)
+$minButton.Add_Paint({
+    param($sender,$paintArgs)
+    $g = $paintArgs.Graphics
+    $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $pen = New-Object Drawing.Pen($sender.ForeColor,1.8)
+    $pen.StartCap = [Drawing.Drawing2D.LineCap]::Round
+    $pen.EndCap = [Drawing.Drawing2D.LineCap]::Round
+    $g.DrawLine($pen,13,16,29,16)
+    $pen.Dispose()
+})
 $minButton.Location = [Drawing.Point]::new(628,8)
 $minButton.BackColor = [Drawing.Color]::FromArgb(10,18,34)
 $minButton.ForeColor = [Drawing.Color]::FromArgb(170,190,220)
@@ -547,7 +557,18 @@ $minButton.Add_MouseLeave({ $minButton.BackColor = [Drawing.Color]::FromArgb(10,
 $minButton.Add_Click({ $form.WindowState = 'Minimized' })
 $titleBar.Controls.Add($minButton)
 $closeButton = New-Object Windows.Forms.Label
-$closeButton.Text = '×'; $closeButton.Size = New-Object Drawing.Size(42,32)
+$closeButton.Text = ''; $closeButton.Size = New-Object Drawing.Size(42,32)
+$closeButton.Add_Paint({
+    param($sender,$paintArgs)
+    $g = $paintArgs.Graphics
+    $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $pen = New-Object Drawing.Pen($sender.ForeColor,1.9)
+    $pen.StartCap = [Drawing.Drawing2D.LineCap]::Round
+    $pen.EndCap = [Drawing.Drawing2D.LineCap]::Round
+    $g.DrawLine($pen,15,10,27,22)
+    $g.DrawLine($pen,27,10,15,22)
+    $pen.Dispose()
+})
 $closeButton.Location = [Drawing.Point]::new(674,8)
 $closeButton.BackColor = [Drawing.Color]::FromArgb(10,18,34)
 $closeButton.ForeColor = [Drawing.Color]::FromArgb(190,205,230)
