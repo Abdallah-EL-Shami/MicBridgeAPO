@@ -636,7 +636,7 @@ $tabHeader.Add_Paint({
 
     $trackRect = [Drawing.Rectangle]::new(0,0,($headerWidth-1),($headerHeight-1))
     $trackPath = New-Object Drawing.Drawing2D.GraphicsPath
-    $trackD = [Math]::Min(30,[Math]::Min($trackRect.Width,$trackRect.Height))
+    $trackD = [Math]::Min($headerHeight,[Math]::Min($trackRect.Width,$trackRect.Height))
     $trackPath.AddArc($trackRect.Left,$trackRect.Top,$trackD,$trackD,180,90)
     $trackPath.AddArc(($trackRect.Right-$trackD),$trackRect.Top,$trackD,$trackD,270,90)
     $trackPath.AddArc(($trackRect.Right-$trackD),($trackRect.Bottom-$trackD),$trackD,$trackD,0,90)
@@ -655,9 +655,9 @@ $tabHeader.Add_Paint({
             [Drawing.Rectangle]::new($halfWidth,0,($headerWidth-$halfWidth),$headerHeight)
         }
         $selected = ($script:activeUiTabIndex -eq $index)
-        $pillRect = [Drawing.Rectangle]::new(($bounds.Left+5),($bounds.Top+5),($bounds.Width-10),($bounds.Height-10))
+        $pillRect = [Drawing.Rectangle]::new(($bounds.Left+1),($bounds.Top+1),($bounds.Width-2),($bounds.Height-2))
         $pillPath = New-Object Drawing.Drawing2D.GraphicsPath
-        $pillD = [Math]::Min(26,[int]$pillRect.Height)
+        $pillD = [Math]::Min([int]$pillRect.Height,[int]$pillRect.Width)
         $pillPath.AddArc($pillRect.Left,$pillRect.Top,$pillD,$pillD,90,180)
         $pillPath.AddArc(($pillRect.Right-$pillD),$pillRect.Top,$pillD,$pillD,270,180)
         $pillPath.CloseFigure()
@@ -679,7 +679,7 @@ $tabHeader.Add_Paint({
         }
         $pillPath.Dispose()
 
-        $iconX = if ($index -eq 0) { $bounds.Left + 31 } else { $bounds.Right - 31 }
+        $iconX = $bounds.Left + 86
         $iconY = $bounds.Top + [int]($bounds.Height / 2)
         $iconColor = if ($selected) { [Drawing.Color]::White } else { [Drawing.Color]::FromArgb(151,165,185) }
         if ($index -eq 0) {
@@ -718,9 +718,9 @@ $tabHeader.Add_Paint({
         }
 
         $tabText = if ($index -eq 0) { 'الحالة' } else { 'اختيار الأجهزة' }
-        $textRect = if ($index -eq 0) { [Drawing.RectangleF]::new(($bounds.Left+58),$bounds.Top,($bounds.Width-68),$bounds.Height) } else { [Drawing.RectangleF]::new(($bounds.Left+10),$bounds.Top,($bounds.Width-58),$bounds.Height) }
+        $textRect = [Drawing.RectangleF]::new(($bounds.Left+110),$bounds.Top,112,$bounds.Height)
         $format = New-Object Drawing.StringFormat
-        $format.Alignment = [Drawing.StringAlignment]::Far
+        $format.Alignment = [Drawing.StringAlignment]::Center
         $format.LineAlignment = [Drawing.StringAlignment]::Center
         $format.FormatFlags = [Drawing.StringFormatFlags]::DirectionRightToLeft
         $textColor = if ($selected) { [Drawing.Color]::White } else { [Drawing.Color]::FromArgb(151,165,185) }
