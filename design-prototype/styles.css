@@ -1,26 +1,144 @@
-@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap');
 :root{color-scheme:dark;--bg:#07131c;--panel:#0b1b27;--card:#142731;--muted:#8da2ae;--text:#edf5fa;--blue:#2f86f6;--blue2:#174d9e;--green:#35d69b}
-*{box-sizing:border-box}
-body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 50% 0%,#17334a 0,#091722 48%,#050d14 100%);font-family:'Cairo','Segoe UI',sans-serif;color:var(--text)}
-button{font:inherit}
+
+/* ==========================================================================
+   WINDOW / TITLE BAR / TAB NAVIGATION
+   Geometry and visual specification:
+   - Window: 39vw (max), 92vh high, 2px luminous frame, 24px corners.
+   - Title bar: fixed 50px.
+   - Content region: viewport height minus the 62px title-bar reference,
+     with 7px top inset and 3px bottom inset.
+   - Tabs: centered 561px capsule, 68px high (62px on narrow screens),
+     7px separation from the active panel.
+   Keep this section as the single source of truth for the application shell.
+   ========================================================================== */
+html,body{height:100%;min-height:0}
+body{
+  margin:0;
+  display:grid;
+  place-items:center;
+  padding:4vh 24px;
+  box-sizing:border-box;
+  overflow:hidden;
+  background:radial-gradient(ellipse at 50% 0%,#17334a 0,#091722 48%,#050d14 100%);
+  font-family:'Cairo','Segoe UI',sans-serif;
+  color:var(--text);
+}
 .window{
-  width:min(690px,100%);
-  min-height:930px;
+  display:flex;
+  flex: none;
+  flex-direction:column;
+  width:min(39vw,calc(100vw - 48px));
+  height:92vh;
+  min-height:0;
+  aspect-ratio:auto;
+  overflow:hidden;
   border:2px solid transparent;
   border-radius:24px;
-  background: linear-gradient(#091722, #091722) padding-box, linear-gradient(57deg, #0037ff 0%, #00a8ff 13%, #073bff 29%, #071b55 47%, #00a3ff 66%, #00007c 79%, #0754ff 91%, #050938 100%) border-box;
+  background:linear-gradient(#091722,#091722) padding-box,
+    linear-gradient(57deg,#0037ff 0%,#00a8ff 13%,#073bff 29%,#071b55 47%,#00a3ff 66%,#00007c 79%,#0754ff 91%,#050938 100%) border-box;
   box-shadow:none;
-  overflow:hidden
 }
-.titlebar{height:62px;padding:0 25px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #1c3545;background:linear-gradient(180deg,#102332,#0b1b27)}
-.brand{display:flex;align-items:center;gap:10px;direction:ltr}.brand-mark{width:28px;height:28px;border-radius:9px;background:linear-gradient(145deg,#328cff,#174a9a);display:grid;place-items:center;box-shadow:0 0 13px #267ff477}.brand-mark svg{width:18px;fill:none;stroke:white;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.brand-name{font-size:15px;font-weight:800;letter-spacing:.2px}.version{font:600 10px 'Segoe UI',sans-serif;color:#8da9c0;background:#1b3445;padding:4px 7px;border-radius:6px}.window-caption{font-size:12px;color:#9bb0bd}.window-dot{width:9px;height:9px;border-radius:50%;background:#2d83f4;box-shadow:0 0 10px #2d83f4}
-.app-shell{padding:28px 34px 24px;min-height:868px}
-.tabs{width:min(561px,100%);height:68px;margin:0 auto 28px;padding:5px;display:grid;grid-template-columns:1fr 1fr;gap:5px;border:1px solid #19394f;border-radius:19px;background:#07131d;box-shadow:inset 0 2px 8px #0006}
-.tab{border:0;border-radius:14px;background:transparent;color:#91a5b2;display:flex;align-items:center;justify-content:center;gap:13px;cursor:pointer;font-size:15px;font-weight:700;transition:background .18s,color .18s,box-shadow .18s,transform .18s}
-.tab:hover{background:#102638;color:#e4f1fb}.tab:focus-visible,.switch:focus-visible,.refresh-button:focus-visible,.apply-button:focus-visible{outline:2px solid #7ab8ff;outline-offset:3px}
-.tab.is-active{color:white;background:linear-gradient(180deg,#348cf8 0%,#1954aa 100%);box-shadow:0 0 0 1px #6aaaff66 inset,0 0 17px #227cf277,0 4px 10px #0006}
-.tab:active{transform:scale(.985)}.tab-icon{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}.wave-icon{stroke-width:2}
-.panel{animation:appear .2s ease both}.panel[hidden]{display:none}@keyframes appear{from{opacity:.35;transform:translateY(5px)}to{opacity:1;transform:none}}
+.titlebar{
+  position:relative;
+  display:flex;
+  flex:0 0 50px;
+  align-items:center;
+  justify-content:flex-start;
+  height:50px;
+  padding:0 25px;
+  direction:ltr;
+  border-bottom:1px solid #1c3545;
+  background:linear-gradient(180deg,#102332,#0b1b27);
+}
+.brand{display:flex;align-items:center;gap:10px;direction:ltr;margin-left:0}
+.brand-mark{
+  width:28px;height:28px;flex:none;
+  display:grid;place-items:center;
+  border-radius:9px;
+  background:linear-gradient(145deg,#328cff,#174a9a);
+  box-shadow:0 0 13px #267ff477;
+}
+.brand-mark svg{width:18px;fill:none;stroke:white;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.brand-name{font-size:15px;font-weight:800;letter-spacing:.2px}
+.version{padding:4px 7px;border-radius:6px;background:#1b3445;color:#8da9c0;font:600 10px 'Segoe UI',sans-serif}
+.window-caption,.window-dot{display:none}
+.window-controls{display:flex;align-items:stretch;align-self:stretch;gap:2px;margin-inline-start:auto;direction:ltr}
+.window-control{
+  width:42px;height:100%;display:grid;place-items:center;padding:0;
+  border:0;border-radius:0;background:transparent;color:#c7d7e2;
+  cursor:pointer;transition:background .15s ease,color .15s ease;
+}
+.window-control span{display:block;font-family:'Segoe UI',sans-serif;font-weight:400;line-height:1}
+.minimize-control span{
+  position:relative;width:13px;height:1.5px;overflow:hidden;
+  font-size:0;line-height:0;transform:none;background:#c7d7e2;
+}
+.close-control span{transform:none;line-height:1}
+.minimize-control:hover{background:rgba(145,177,199,.16);color:#fff}
+.minimize-control:hover span{background:#fff}
+.close-control:hover{background:#c42b35;color:#fff}
+.window-control:focus-visible{outline:1px solid #8fc7ff;outline-offset:-3px}
+.window-control:active{filter:brightness(.82)}
+.app-shell{
+  display:flex;flex:1 1 auto;flex-direction:column;
+  min-height:0;height:calc(92vh - 62px);
+  padding:7px 24px 3px;
+  overflow:hidden;overscroll-behavior:contain;
+  scrollbar-width:none;
+}
+.app-shell::-webkit-scrollbar{display:none}
+.tabs{
+  display:grid;flex:none;
+  grid-template-columns:1fr 1fr;gap:5px;
+  width:min(561px,100%);height:68px;
+  margin:0 auto 7px;padding:5px;
+  direction:ltr;
+  border:1px solid #1d4561;border-radius:999px;
+  background:#06131e;
+  box-shadow:inset 0 2px 9px #0008,0 0 13px #1672ce12;
+}
+.tab{
+  display:flex;align-items:center;justify-content:center;gap:13px;
+  border:0;border-radius:999px;background:transparent;
+  color:#91a5b2;cursor:pointer;
+  font-size:15px;font-weight:700;
+  transition:background .18s,color .18s,box-shadow .18s,transform .18s;
+}
+.tab:hover{background:#102638;color:#e4f1fb}
+.tab.is-active{
+  color:white;
+  background:linear-gradient(180deg,#348cf8 0%,#1954aa 100%);
+  box-shadow:0 0 0 1px #6aaaff66 inset,0 0 17px #227cf277,0 4px 10px #0006;
+}
+.tab:active{transform:scale(.985)}
+.tab-icon{width:25px;height:25px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.wave-icon{stroke-width:2}
+.panel{animation:appear .2s ease both}
+.panel[hidden]{display:none}
+@keyframes appear{from{opacity:.35;transform:translateY(5px)}to{opacity:1;transform:none}}
+@media(max-width:560px){
+  body{padding:4vh 12px}
+  .window{width:calc(100vw - 24px);height:92vh;border-radius:24px}
+  .titlebar{padding:0 15px}
+  .window-control{width:36px}
+  .app-shell{height:calc(92vh - 62px);padding:7px 12px 3px}
+  .tabs{height:62px}
+  .tab{font-size:13px;gap:8px}
+}
+
+*{box-sizing:border-box}
+
+button{font:inherit}
+
+
+
+
+
+
+.tab:focus-visible,.switch:focus-visible,.refresh-button:focus-visible,.apply-button:focus-visible{outline:2px solid #7ab8ff;outline-offset:3px}
+
+
+@keyframes appear{from{opacity:.35;transform:translateY(5px)}to{opacity:1;transform:none}}
 .section-heading{display:flex;align-items:center;justify-content:space-between;margin:0 2px 23px}.eyebrow{margin:0 0 4px;color:#4c9dff;font:700 10px 'Segoe UI',sans-serif;letter-spacing:1.6px;direction:ltr;text-align:right}.section-heading h1{font-size:22px;line-height:1.4;margin:0 0 4px;font-weight:800}.subheading{margin:0;color:#91a5b1;font-size:12px}.count-pill,.status-pill{display:flex;align-items:center;gap:7px;padding:7px 11px;border-radius:20px;background:#102938;color:#a9bdc8;font-size:11px;white-space:nowrap}.count-pill i,.status-pill i{width:7px;height:7px;border-radius:50%;background:#34d69a;box-shadow:0 0 8px #34d69a}
 .device-card{background:#0e202c;border:1px solid #203b4b;border-radius:17px;padding:12px;box-shadow:0 9px 24px #0002}.device-list{display:grid;gap:8px;max-height:440px;overflow:auto;padding:1px 2px 8px;scrollbar-width:thin;scrollbar-color:#315d78 #0c1b25}.device-list::-webkit-scrollbar{width:7px}.device-list::-webkit-scrollbar-track{background:#0c1b25;border-radius:8px}.device-list::-webkit-scrollbar-thumb{background:#315d78;border-radius:8px}
 .device-row{min-height:91px;display:flex;align-items:center;gap:12px;padding:14px 13px;border-radius:12px;background:#142731;border:1px solid #294554;cursor:pointer;transition:border-color .16s,background .16s}.device-row:has(input:checked){border-color:#398cf1;background:#142e40;box-shadow:inset 0 0 0 1px #398cf133}.device-row.is-disabled{opacity:.42;cursor:not-allowed}.device-row input{position:absolute;opacity:0;pointer-events:none}.fake-check{width:19px;height:19px;flex:none;border:1.5px solid #658090;border-radius:4px;background:#0c1c27;position:relative}.device-row input:checked+.fake-check{background:#287ce2;border-color:#5ba3ff}.device-row input:checked+.fake-check:after{content:'';position:absolute;width:8px;height:4px;border-left:2px solid white;border-bottom:2px solid white;transform:rotate(-45deg);left:4px;top:5px}.device-row:focus-within{outline:2px solid #75b5ff;outline-offset:2px}
@@ -32,14 +150,14 @@ button{font:inherit}
 .status-card{position:relative;overflow:hidden;border:1px solid #284653;border-radius:18px;background:linear-gradient(160deg,#142731,#10232e);padding:27px 25px 20px;text-align:center;box-shadow:0 12px 30px #0002}.status-visual{height:180px;width:180px;margin:0 auto 13px;position:relative;display:grid;place-items:center}.ring{position:absolute;border-radius:50%;border:1px solid #2475c9}.ring-outer{inset:0;box-shadow:0 0 24px #1672ce22,inset 0 0 22px #1672ce12}.ring-inner{inset:18px;border-color:#3189e8;box-shadow:0 0 18px #287fe944}.mic-disc{width:94px;height:94px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 35% 25%,#2775ba,#123c60 75%);border:1px solid #4a9be0;box-shadow:0 0 30px #2386e966,inset 0 0 18px #64b6ff33}.mic-disc svg{width:39px;height:39px;fill:#e5f4ff;stroke:#e5f4ff;stroke-width:1.1;stroke-linecap:round;stroke-linejoin:round}.status-label{font-size:11px;color:#8ca5b4;margin:0 0 2px}.status-card h2{font-size:19px;direction:ltr;margin:0 0 10px}.processing-badge{display:inline-flex;align-items:center;gap:7px;padding:5px 11px;border:1px solid #226c57;border-radius:20px;background:#10372f;color:#62e1b1;font:700 10px 'Segoe UI',sans-serif;letter-spacing:.6px}.processing-badge i{width:6px;height:6px;border-radius:50%;background:#43e2aa;box-shadow:0 0 8px #43e2aa}
 .signal-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:22px}.signal{border:1px solid #2b4b5a;border-radius:10px;padding:10px 12px;display:grid;grid-template-columns:1fr auto;gap:5px;text-align:left}.signal span{font:700 11px 'Segoe UI',sans-serif;color:#80a4ba}.signal strong{font-size:10px;color:#54d9a9}.meter{grid-column:1/-1;height:4px;background:#203c4b;border-radius:5px;overflow:hidden}.meter i{display:block;width:78%;height:100%;border-radius:5px;background:linear-gradient(90deg,#1f80df,#49d6a6);box-shadow:0 0 8px #35b8d4}
 .checks-card{margin:15px 0 18px;padding:7px 16px;border:1px solid #24404e;border-radius:13px;background:#10222d}.check-row{height:43px;display:flex;align-items:center;gap:10px;border-bottom:1px solid #203845;font-size:11px;color:#c4d2da}.check-row:last-child{border-bottom:0}.check-mark{width:18px;height:18px;display:grid;place-items:center;border-radius:50%;background:#123e36;color:#51d9aa;font-size:12px}.check-row strong{margin-inline-start:auto;color:#54d6a8;font:700 10px 'Segoe UI',sans-serif}.status-bypass{margin-top:0}
-@media(max-width:560px){body{padding:0}.window{min-height:100vh;border-radius:0;width:100%;border-left:0;border-right:0}.app-shell{padding:20px 16px}.titlebar{padding:0 15px}.window-caption{display:none}.section-heading h1{font-size:19px}.device-row{gap:9px;padding:11px 9px}.device-copy strong{font-size:11px}.device-state{font-size:9px}.tabs{height:62px}.tab{font-size:13px;gap:8px}}
+@media(max-width:560px){.section-heading h1{font-size:19px}.device-row{gap:9px;padding:11px 9px}.device-copy strong{font-size:11px}.device-state{font-size:9px}}
 
 /* Requested visual corrections: left-aligned brand, capsule tabs and device intro */
-.titlebar{direction:ltr;justify-content:flex-start}
-.window-caption,.window-dot{display:none}
-.brand{direction:ltr;margin-left:0}
-.tabs{border-radius:999px;border-color:#1d4561;background:#06131e;padding:5px;box-shadow:inset 0 2px 9px #0008,0 0 13px #1672ce12}
-.tab{border-radius:999px}
+
+
+
+
+
 .devices-intro-card{min-height:184px;margin:0 0 18px;padding:22px 25px;display:flex;align-items:center;justify-content:space-between;gap:22px;direction:ltr;border:1px solid #23465b;border-radius:19px;background:linear-gradient(115deg,#102a3b 0%,#0d202d 58%,#102431 100%);box-shadow:0 10px 28px #0003,inset 0 1px 0 #ffffff08}
 .intro-copy{direction:rtl;text-align:right;flex:1;min-width:0}
 .intro-copy .eyebrow{text-align:right;margin-bottom:7px;font-size:11px;letter-spacing:2px;color:#55a8ff}
@@ -77,7 +195,7 @@ button{font:inherit}
 @media(max-width:560px){.detected-heading{gap:7px}.detected-heading>strong{font-size:10px}.detected-total-pill{width:25px;height:25px}.device-row .device-copy{padding-inline-start:3px}.device-row .device-symbol{margin-inline-start:2px}.device-state{font-size:9px}}
 
 /* Requested selected-device, verification and global bypass presentation */
-.tabs{direction:ltr}
+
 .device-row:has(input:checked){border:1px solid #65edaa;background:linear-gradient(110deg,#122e2b,#142e36 70%,#17352f);box-shadow:0 0 0 1px #65edaa55,0 0 17px #42df9650,inset 0 0 18px #38d88b12}
 .device-row .device-symbol{width:54px;height:54px;background:transparent;border:0;border-radius:0;box-shadow:none;color:#62aefb;transition:color .18s,filter .18s,transform .18s}
 .device-row .device-symbol svg{width:35px;height:35px;fill:currentColor;stroke:currentColor;filter:drop-shadow(0 0 5px currentColor)}
@@ -117,50 +235,23 @@ button{font:inherit}
  .apply-button{min-width:210px}
 }
 /* Window sizing: 92% viewport height and 39% viewport width */
-body{
-  min-height:100vh;
-  padding:4vh 24px;
-  box-sizing:border-box;
-}
-.window{
-  display:flex;
-  flex-direction:column;
-  width:min(39vw,calc(100vw - 48px));
-  height:92vh;
-  min-height:0;
-  aspect-ratio:auto;
-  flex:none;
-}
-.titlebar{flex:0 0 62px}
-.app-shell{
-  flex:1 1 auto;
-  min-height:0;
-  height:auto;
-  overflow-y:auto;
-  overscroll-behavior:contain;
-  scrollbar-width:thin;
-  scrollbar-color:#315d78 #091722;
-}
-.app-shell::-webkit-scrollbar{width:7px}
-.app-shell::-webkit-scrollbar-track{background:#091722}
-.app-shell::-webkit-scrollbar-thumb{background:#315d78;border-radius:8px}
+
+
+
+
+
+
+
 @media(max-width:560px){
-  body{padding:4vh 12px}
-  .window{
-    width:calc(100vw - 24px);
-    height:92vh;
-    min-height:0;
-    aspect-ratio:auto;
-    border:3px solid transparent;
-    border-radius:24px;
-  }
-  .app-shell{padding:20px 16px;min-height:0;height:auto;overflow-y:auto}
+  
+  
+  
 }
 
 
 /* Compact spacing and enlarged microphone icons */
-.app-shell{padding-top:7px}
-.tabs{margin-bottom:7px}
+
+
 .selection-summary{margin-bottom:0}
 .device-card{padding:3px}
 .device-list{padding:1px 1px 4px}
@@ -168,8 +259,8 @@ body{
 .device-row .device-symbol{width:82px;height:82px;flex:none;overflow:visible}
 .device-row .device-symbol svg{width:87.5px;height:87.5px;max-width:none;max-height:none}
 @media(max-width:560px){
-  .app-shell{padding-top:7px}
-  .tabs{margin-bottom:7px}
+  
+  
   .device-card{padding:3px}
   .device-row{min-height:104px}
   .device-row .device-symbol{width:70px;height:70px}
@@ -178,13 +269,13 @@ body{
 
 
 /* Requested cleanup and compact device cards/title bar */
-.titlebar{height:50px;flex-basis:50px}
+
 .device-card{padding:3px}
 .device-row{min-height:78px;padding:4px 10px}
 .device-row .device-symbol{width:62px;height:62px}
 .device-row .device-symbol svg{width:87.5px;height:87.5px}
 @media(max-width:560px){
-  .titlebar{height:50px;flex-basis:50px}
+  
   .device-row{min-height:73px;padding:3px 8px}
   .device-row .device-symbol{width:58px;height:58px}
   .device-row .device-symbol svg{width:87.5px;height:87.5px}
@@ -217,19 +308,11 @@ body{
 
 /* Layout correction: keep the full device workflow inside the window */
 html,body{height:100%;min-height:0}
-body{overflow:hidden}
-.window{height:92vh;min-height:0;overflow:hidden}
-.app-shell{
-  display:flex;
-  flex-direction:column;
-  min-height:0;
-  height:calc(92vh - 50px);
-  padding:7px 24px 8px;
-  overflow:hidden;
-  scrollbar-width:none;
-}
-.app-shell::-webkit-scrollbar{display:none}
-.tabs{flex:none;margin-bottom:7px}
+
+
+
+
+
 #devices-panel{
   display:flex;
   flex:1 1 auto;
@@ -315,7 +398,7 @@ body{overflow:hidden}
 #status-panel[hidden]{display:none}
 
 @media(max-width:560px){
-  .app-shell{padding:7px 12px 8px;height:calc(92vh - 50px)}
+  
   #devices-panel .devices-intro-card{min-height:125px;padding:10px 13px;margin-bottom:8px}
   #devices-panel .headphone-visual{width:94px;height:94px}
   #devices-panel .intro-copy h1{font-size:17px}
@@ -405,7 +488,7 @@ body{overflow:hidden}
 #devices-panel .apply-row{height:60px;min-height:60px}
 #devices-panel .apply-button{height:60px;font-size:17px}
 #devices-panel .device-bottom-actions{padding-bottom:0;margin-bottom:0}
-.app-shell{padding-bottom:0}
+
 @media(max-width:560px){
   #devices-panel .device-state{font-size:9px}
   #devices-panel .fake-check{width:24px;height:24px}
@@ -473,18 +556,18 @@ body{overflow:hidden}
 /* Reduce the gap below the bottom action controls by 60% */
 #devices-panel .device-bottom-actions{margin-bottom:0;padding-bottom:0;}
 #devices-panel{padding-bottom:0;}
-.app-shell{padding-bottom:0;}
-.window{padding-bottom:0;}
+
+
 
 
 /* Anchor the device action row to the actual lower edge of the app content.
    The content area now accounts for the 62px title bar, and its bottom inset
    is reduced from 8px to 3px (about 60%). */
 @media(min-width:561px){
-  .app-shell{height:calc(92vh - 62px);padding-bottom:3px;}
+  
 }
 @media(max-width:560px){
-  .app-shell{height:calc(92vh - 62px);padding-bottom:3px;}
+  
 }
 #devices-panel .device-bottom-actions{margin-top:auto;margin-bottom:0;flex:none;}
 
@@ -555,59 +638,30 @@ body{overflow:hidden}
 }
 
 /* Final hard override: keep the high-contrast luminous frame exactly 2px on every viewport. */
-.window{
-  border-width:2px !important;
-  border-style:solid !important;
-}
+
 
 
 /* Remove all exterior blue glow from the window; retain only the neutral depth shadow. */
-.window{
-  box-shadow:0 28px 90px rgba(0,0,0,.6) !important;
-}
+
 
 
 /* Final explicit removal of the window box shadow. */
-.window{box-shadow:none !important;}
+
 
 
 /* Windows-style title-bar caption controls (visual prototype only) */
-.titlebar{position:relative}
-.window-controls{
-  display:flex;
-  align-items:stretch;
-  align-self:stretch;
-  gap:2px;
-  margin-inline-start:auto;
-  direction:ltr;
-}
-.window-control{
-  width:42px;
-  height:100%;
-  display:grid;
-  place-items:center;
-  padding:0;
-  border:0;
-  border-radius:0;
-  background:transparent;
-  color:#c7d7e2;
-  cursor:pointer;
-  transition:background .15s ease,color .15s ease;
-}
-.window-control span{
-  display:block;
-  font-family:'Segoe UI',sans-serif;
-  font-weight:400;
-  line-height:1;
-}
-.minimize-control span{font-size:23px;transform:translateY(-5px)}
-.close-control span{font-size:25px;transform:translateY(-1px)}
-.minimize-control:hover{background:rgba(145,177,199,.16);color:#fff}
-.close-control:hover{background:#c42b35;color:#fff}
-.window-control:focus-visible{outline:1px solid #8fc7ff;outline-offset:-3px}
-.window-control:active{filter:brightness(.82)}
+
+
+
+
+
+
+
+
+
+
 @media(max-width:560px){
-  .window-control{width:36px}
+  
 }
 
 
@@ -642,18 +696,9 @@ body{overflow:hidden}
 }
 
 /* Center the minimize glyph on the same horizontal centerline as the close X */
-.minimize-control span{
-  position:relative;
-  width:13px;
-  height:1.5px;
-  overflow:hidden;
-  font-size:0;
-  line-height:0;
-  transform:none;
-  background:#c7d7e2;
-}
-.minimize-control:hover span{background:#fff}
-.close-control span{transform:none;line-height:1}
+
+
+
 
 
 /* Final fixed bottom alignment: BYPASS occupies the same bottom row on both tabs. */
