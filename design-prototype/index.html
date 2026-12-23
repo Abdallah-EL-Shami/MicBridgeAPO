@@ -135,25 +135,9 @@
       </section>
 
       <section class="panel" id="status-panel" role="tabpanel" aria-labelledby="status-tab" hidden>
-        <article class="status-card">
-          <div class="status-visual">
-            <div class="ring ring-outer"></div><div class="ring ring-inner"></div>
-            <div class="mic-disc"><svg viewBox="0 0 36 36" aria-hidden="true"><path d="M18 4.5a5 5 0 0 0-5 5v9a5 5 0 0 0 10 0v-9a5 5 0 0 0-5-5Z"/><path d="M8.5 17v1.5a9.5 9.5 0 0 0 19 0V17M18 28v4m-5 0h10"/></svg></div>
-          </div>
-          <p class="status-label">الميكروفون المحدد</p>
-          <h2>AT2040USB</h2>
-          <span class="processing-badge"><i></i> PROCESSING</span>
-          <div class="signal-row">
-            <div class="signal"><span>TX</span><strong>نشط</strong><div class="meter"><i></i></div></div>
-            <div class="signal"><span>RX</span><strong>نشط</strong><div class="meter"><i></i></div></div>
-          </div>
-        </article>
+        <article class="status-card" aria-label="بطاقة الحالة"></article>
 
-        <div class="checks-card">
-          <div class="check-row"><span class="check-mark">✓</span><span>كائن APO موجود ومهيأ</span><strong>OK</strong></div>
-          <div class="check-row"><span class="check-mark">✓</span><span>LockForProcess</span><strong>OK</strong></div>
-          <div class="check-row"><span class="check-mark">✓</span><span>الميكروفون داخل APOProcess</span><strong>OK</strong></div>
-        </div>
+        <div class="checks-card" aria-label="بطاقة التحقق"></div>
 
         <div class="status-bottom-actions">
           <button class="bypass-pill" id="bypass-switch-status" type="button" aria-pressed="false">
