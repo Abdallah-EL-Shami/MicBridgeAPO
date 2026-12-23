@@ -1,10 +1,7 @@
 name: signed-release
-# Automatic signing is restricted to version tags; ordinary branch pushes never trigger this workflow.
-# Manual dispatch is retained for controlled recovery.
+# This workflow is manual-only. Pushing a version tag (including v*) must not trigger signing.
+# Manual dispatch is retained for explicitly controlled signing.
 on:
-  push:
-    tags:
-      - 'v*'
   workflow_dispatch:
 permissions:
   contents: read
