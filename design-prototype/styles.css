@@ -1373,3 +1373,29 @@ body{overflow:hidden}
     border-radius:18px !important;
   }
 }
+
+
+/* 2026-12-23: requested processing-card and 2x2 grid refinements (verified spacing correction) */
+#status-panel .processing-control-card{
+  height:122.175px !important;
+  min-height:122.175px !important;
+  flex-basis:122.175px !important;
+}
+#status-panel .status-interstitial-grid{
+  top:276.5px !important;       /* 181 + 90.5 + 5px gap */
+  bottom:191.175px !important;  /* 122.175 + 64 + 5px gap */
+  gap:5px !important;
+}
+#status-panel .status-interstitial-card{
+  border-radius:24px !important;
+}
+@media(max-width:560px){
+  #status-panel .processing-control-card{
+    height:122.175px !important;
+    min-height:122.175px !important;
+    flex-basis:122.175px !important;
+  }
+  #status-panel .status-interstitial-card{
+    border-radius:18px !important;
+  }
+}
