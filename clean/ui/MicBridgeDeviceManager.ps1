@@ -1565,6 +1565,7 @@ function Refresh-Devices {
             $card.Controls.Add($check)
 
             $name = New-Object Windows.Forms.Label
+            $name.Name = 'deviceName'
             $name.Location = [Drawing.Point]::new(62,10)
             $name.Size = New-Object Drawing.Size(388,27)
             $name.Text = [string]$device.Name
@@ -1574,6 +1575,7 @@ function Refresh-Devices {
             $card.Controls.Add($name)
 
             $identity = New-Object Windows.Forms.Label
+            $identity.Name = 'deviceIdentity'
             $identity.Location = [Drawing.Point]::new(62,39)
             $identity.Size = New-Object Drawing.Size(388,25)
             $identity.Text = [string]$device.Id
@@ -1582,6 +1584,7 @@ function Refresh-Devices {
             $identity.TextAlign = 'MiddleRight'
             $identity.AutoEllipsis = $true
             $deviceState = New-Object Windows.Forms.Label
+            $deviceState.Name = 'deviceState'
             $deviceState.Location = [Drawing.Point]::new(503,39)
             $deviceState.Size = New-Object Drawing.Size(75,25)
             $deviceState.TextAlign = 'MiddleRight'
@@ -1713,6 +1716,28 @@ $script:layoutDevicePage = {
     }
     $verificationCard.Width = $contentWidth
     $apply.Width = $contentWidth
+
+    # Fit each device row to the available list viewport rather than retaining
+    # the prototype's fixed 638px width. The list reserves space for its
+    # vertical scrollbar, so keep a small inner allowance.
+    $deviceCardWidth = [Math]::Max(1,$contentWidth - 12)
+    $deviceStateX = [Math]::Max(1,$deviceCardWidth - 135)
+    $selectedBadgeX = [Math]::Max(1,$deviceCardWidth - 162)
+    foreach ($deviceCard in @($script:deviceCards)) {
+        $card = $deviceCard.CheckBox.Parent
+        if ($null -eq $card -or $card.IsDisposed) { continue }
+        $card.Width = $deviceCardWidth
+        $deviceCheck = $deviceCard.CheckBox
+        $deviceCheck.Left = [Math]::Max(1,$deviceCardWidth - 45)
+        $deviceName = $card.Controls['deviceName']
+        if ($null -ne $deviceName) { $deviceName.Width = [Math]::Max(1,$deviceCardWidth - 250) }
+        $deviceIdentity = $card.Controls['deviceIdentity']
+        if ($null -ne $deviceIdentity) { $deviceIdentity.Width = [Math]::Max(1,$deviceCardWidth - 250) }
+        $deviceState = $card.Controls['deviceState']
+        if ($null -ne $deviceState) { $deviceState.Left = $deviceStateX }
+        $selectedBadge = $card.Controls['selectedBadge']
+        if ($null -ne $selectedBadge) { $selectedBadge.Left = $selectedBadgeX }
+    }
     $title.Width = [Math]::Max(1,$contentWidth - 118)
     $subtitle.Width = [Math]::Max(1,$contentWidth - 118)
     $verificationCardTitle.Width = [Math]::Max(1,$contentWidth - 102)
