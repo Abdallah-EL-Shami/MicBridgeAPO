@@ -621,30 +621,24 @@ body{overflow:hidden}
   border-color:rgba(105,193,255,.9);
 }
 
-/* One shared global BYPASS control remains visible across both tabs */
-.shared-bypass-row{
-  flex:none;
-  display:flex;
-  justify-content:flex-end;
-  align-items:center;
-  min-height:52px;
-  margin:-1px 0 7px;
-  padding:0 2px;
-}
-.shared-bypass{
-  min-width:260px;
-  min-height:48px;
-  padding:6px 18px;
-}
-#devices-panel .device-bottom-actions .bypass-pill{display:none}
+/* Keep BYPASS at the bottom in both tabs, matching its original device-tab position */
+#devices-panel .device-bottom-actions .bypass-pill{display:flex}
+#devices-panel .device-bottom-actions{justify-content:space-between;align-items:center}
 #devices-panel .device-bottom-actions .refresh-button{margin-right:auto;margin-left:0}
-#status-panel .status-card{margin-top:0}
-#status-panel .prototype-note{margin-top:12px}
+#devices-panel .device-bottom-actions .bypass-pill{margin-left:auto;margin-right:0}
+#status-panel{display:flex;flex-direction:column;min-height:0}
+#status-panel[hidden]{display:none}
+#status-panel .status-bottom-actions{
+  display:flex;justify-content:flex-end;align-items:center;
+  min-height:62px;height:62px;margin-top:auto;padding:0 2px;flex:none;
+}
+#status-panel .status-bottom-actions .bypass-pill{min-width:260px;min-height:48px}
+#status-panel .prototype-note{margin-top:8px}
 @media(max-width:560px){
-  .shared-bypass-row{min-height:48px;margin-bottom:5px}
-  .shared-bypass{min-width:0;width:62%;min-height:44px;padding:5px 8px}
-  .shared-bypass strong{font-size:11px}
-  .shared-bypass span{font-size:8px;white-space:normal;text-align:center}
+  #status-panel .status-bottom-actions{height:56px;min-height:56px}
+  #status-panel .status-bottom-actions .bypass-pill{min-width:0;width:58%;min-height:48px;padding:5px 7px}
+  #status-panel .status-bottom-actions .bypass-pill strong{font-size:11px}
+  #status-panel .status-bottom-actions .bypass-pill span{font-size:8px;white-space:normal;text-align:center}
 }
 
 /* Center the minimize glyph on the same horizontal centerline as the close X */
