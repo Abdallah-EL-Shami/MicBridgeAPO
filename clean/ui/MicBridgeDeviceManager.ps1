@@ -496,8 +496,8 @@ $form.Add_Resize({
     $path.Dispose()
 })
 $titleBar = New-Object Windows.Forms.Panel
-$titleBar.Location = [Drawing.Point]::new(0,0)
-$titleBar.Size = New-Object Drawing.Size(728,48)
+$titleBar.Location = [Drawing.Point]::new(4,4)
+$titleBar.Size = New-Object Drawing.Size(720,44)
 $titleBar.BackColor = [Drawing.Color]::FromArgb(10,18,34)
 $form.Controls.Add($titleBar)
 $titleText = New-Object Windows.Forms.Label
