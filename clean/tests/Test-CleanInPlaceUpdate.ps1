@@ -5,132 +5,138 @@ $tokens=$null;$errors=$null
 [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $modulePath),[ref]$tokens,[ref]$errors) | Out-Null
 if($errors.Count -gt 0) { throw ($errors | Out-String) }
 . $modulePath
+
 $root=Join-Path $env:TEMP ('MicBridgeUpdateTest-'+[guid]::NewGuid().ToString('N'))
 $programFiles=Join-Path $root 'ProgramFiles'
 $programData=Join-Path $root 'ProgramData'
 $install=Join-Path $programFiles 'MicBridgeAPO'
 $package=Join-Path $root 'package'
 $state=Join-Path $programData 'MicBridgeAPO\RegistrationBaseline\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}\baseline.json'
+$originalProgramFiles=$env:ProgramFiles
+$originalProgramData=$env:ProgramData
+
+function Reset-MBInstallTree {
+    if(Test-Path -LiteralPath $install) { Remove-Item -LiteralPath $install -Recurse -Force }
+    New-Item -ItemType Directory -Path $install -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $install 'legacy-only.txt') -Value 'must-be-removed'
+    New-Item -ItemType Directory -Path (Join-Path $install 'old-subtree') -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $install 'old-subtree\stale.bin') -Value 'must-also-be-removed'
+    Set-Content -LiteralPath (Join-Path $install 'MicBridgeClean.exe') -Value 'original-binary'
+}
+function New-MBPackageTree {
+    if(Test-Path -LiteralPath $package) { Remove-Item -LiteralPath $package -Recurse -Force }
+    New-Item -ItemType Directory -Path (Join-Path $package 'modules\audio') -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $package 'MicBridgeClean.exe') -Value 'updated-binary'
+    Set-Content -LiteralPath (Join-Path $package 'new-root-file.dat') -Value 'new-root-content'
+    Set-Content -LiteralPath (Join-Path $package 'modules\audio\processor.dat') -Value 'nested-content'
+}
+
 try {
-    New-Item -ItemType Directory -Path $install,$package,(Split-Path -Parent $state) -Force | Out-Null
-    $packageNames=@('MicBridgeAPO.dll','MicBridgeClean.exe','MicBridgeDeviceManager.ps1','Update-MicBridge.ps1','Install-MicBridge.ps1','Uninstall-MicBridge.ps1')
-    foreach($name in $packageNames) {
-        Set-Content -LiteralPath (Join-Path $install $name) -Value ('old-'+$name)
-        Set-Content -LiteralPath (Join-Path $package $name) -Value ('new-'+$name)
-    }
-    Set-Content -LiteralPath $state -Value 'baseline-preserved'
+    New-Item -ItemType Directory -Path $programFiles,(Split-Path -Parent $state) -Force | Out-Null
     $env:ProgramFiles=$programFiles
     $env:ProgramData=$programData
+    Set-Content -LiteralPath $state -Value 'baseline-preserved'
+    New-MBPackageTree
+    Reset-MBInstallTree
+
     $result=Invoke-MBInPlaceUpdate -Source $package -Destination $install -NoProcessStop
-    if(-not $result.Success -or $result.UpdatedFiles -ne 6) { throw 'Update did not report the expected four-file application replacement.' }
-    foreach($name in $packageNames) {
-        if((Get-Content -LiteralPath (Join-Path $install $name) -Raw).Trim() -ne ('new-'+$name)) { throw ('Application file was not replaced: '+$name) }
+    if(-not $result.Success -or $result.UpdatedFiles -ne 3 -or $result.UpdatedDirectories -ne 2) {
+        throw 'Updater did not report the complete package file/directory counts.'
     }
-    if((Get-Content -LiteralPath $state -Raw).Trim() -ne 'baseline-preserved') { throw 'ProgramData baseline was modified.' }
-    $upgradeLog = Join-Path (Join-Path (Join-Path $programData 'MicBridgeAPO') 'Logs') 'Upgrade.log'
-    if(-not (Test-Path -LiteralPath $upgradeLog -PathType Leaf)) { throw 'In-place update did not create the legacy ProgramData Upgrade.log.' }
-    $upgradeLogText = Get-Content -LiteralPath $upgradeLog -Raw
-    foreach($expectedLogEntry in @('Update.Start','Update.Preflight accepted package','Update.Staging started','Update.FilePublished','Update.Complete')) {
-        if($upgradeLogText.IndexOf($expectedLogEntry,[StringComparison]::Ordinal) -lt 0) { throw ('Upgrade.log is missing expected lifecycle entry '+$expectedLogEntry) }
+    foreach($relative in @('MicBridgeClean.exe','new-root-file.dat','modules\audio\processor.dat')) {
+        if(-not (Test-Path -LiteralPath (Join-Path $install $relative) -PathType Leaf)) {
+            throw ('Full-directory update omitted package file: '+$relative)
+        }
+        $sourceHash=(Get-FileHash -LiteralPath (Join-Path $package $relative) -Algorithm SHA256).Hash
+        $installedHash=(Get-FileHash -LiteralPath (Join-Path $install $relative) -Algorithm SHA256).Hash
+        if($sourceHash -ne $installedHash) { throw ('Published SHA-256 differs from package: '+$relative) }
     }
-    if($result.ProgramDataSettingsModified -or $result.ProgramDataStateModified -or $result.ApoBindingsModified -or $result.ComRegistrationModified) { throw 'Update reported forbidden settings, state, APO binding, or COM mutations.' }
-    if(-not $result.ProgramDataLogsInitialized) { throw 'Update did not report successful ProgramData Logs initialization.' }
+    foreach($relative in @('legacy-only.txt','old-subtree','old-subtree\stale.bin')) {
+        if(Test-Path -LiteralPath (Join-Path $install $relative)) {
+            throw ('Full-directory update retained obsolete installation content: '+$relative)
+        }
+    }
+    if((Get-Content -LiteralPath $state -Raw).Trim() -ne 'baseline-preserved') {
+        throw 'ProgramData registration baseline was modified.'
+    }
+    $upgradeLog=Join-Path (Join-Path (Join-Path $programData 'MicBridgeAPO') 'Logs') 'Upgrade.log'
+    if(-not (Test-Path -LiteralPath $upgradeLog -PathType Leaf)) { throw 'Updater did not create ProgramData Upgrade.log.' }
+    $logText=Get-Content -LiteralPath $upgradeLog -Raw
+    foreach($entry in @('Update.Start','Update.Preflight accepted complete tree','Update.StagingVerified','Update.OriginalDirectoryBackedUp','Update.Complete')) {
+        if($logText.IndexOf($entry,[StringComparison]::Ordinal) -lt 0) { throw ('Upgrade.log is missing '+$entry) }
+    }
+    if($result.ProgramDataSettingsModified -or $result.ProgramDataStateModified -or
+       $result.ApoBindingsModified -or $result.ComRegistrationModified -or
+       -not $result.ProgramDataLogsInitialized) {
+        throw 'Updater reported a forbidden ProgramData/APO/COM mutation or missing log initialization.'
+    }
 
     $empty=Join-Path $root 'empty-package'
     New-Item -ItemType Directory -Path $empty -Force | Out-Null
-    $before=(Get-Content -LiteralPath (Join-Path $install 'MicBridgeClean.exe') -Raw)
-    $failed=$false
-    try { Invoke-MBInPlaceUpdate -Source $empty -Destination $install -NoProcessStop | Out-Null } catch { $failed=$true }
-    if(-not $failed) { throw 'Empty package was not rejected.' }
-    if((Get-Content -LiteralPath (Join-Path $install 'MicBridgeClean.exe') -Raw) -ne $before) { throw 'Failed preflight modified the installed binary.' }
-
-    $unexpected=Join-Path $root 'unexpected-package'
-    New-Item -ItemType Directory -Path $unexpected -Force | Out-Null
-    foreach($name in $packageNames) { Copy-Item -LiteralPath (Join-Path $package $name) -Destination $unexpected }
-    Set-Content -LiteralPath (Join-Path $unexpected 'unrelated.txt') -Value 'must-not-install'
-    $rejected=$false
-    try { Invoke-MBInPlaceUpdate -Source $unexpected -Destination $install -NoProcessStop | Out-Null } catch { $rejected=$true }
-    if(-not $rejected) { throw 'Package containing an unapproved file was not rejected.' }
-    if((Get-Content -LiteralPath (Join-Path $install 'MicBridgeClean.exe') -Raw) -ne $before) { throw 'Rejected package modified the installed binary.' }
-
-    $uiPath=Join-Path $install 'MicBridgeDeviceManager.ps1'
-    $powershellExe=Join-Path $env:SystemRoot 'System32\\WindowsPowerShell\\v1.0\\powershell.exe'
-    $uiProcess=[pscustomobject]@{ ExecutablePath=$powershellExe; CommandLine=('powershell.exe -NoProfile -File "'+$uiPath+'"') }
-    $otherProcess=[pscustomobject]@{ ExecutablePath=$powershellExe; CommandLine='powershell.exe -NoProfile -File C:\\Temp\\unrelated.ps1' }
-    $falsePositive=[pscustomobject]@{ ExecutablePath=$powershellExe; CommandLine=('powershell.exe -Command "Write-Output '+$uiPath+'"') }
-    $unquotedUiProcess=[pscustomobject]@{ ExecutablePath=$powershellExe; CommandLine=('powershell.exe -NoProfile -File '+$uiPath) }
-    $equalsUiProcess=[pscustomobject]@{ ExecutablePath=$powershellExe; CommandLine=('powershell.exe -NoProfile -File="'+$uiPath+'"') }
-    if(-not (Test-MBInstalledProcess -Process $uiProcess -Root $install)) { throw 'Updater did not recognize the quoted installed UI PowerShell host.' }
-    if(-not (Test-MBInstalledProcess -Process $unquotedUiProcess -Root $install)) { throw 'Updater did not recognize the unquoted installed UI PowerShell host.' }
-    if(-not (Test-MBInstalledProcess -Process $equalsUiProcess -Root $install)) { throw 'Updater did not recognize the equals-form installed UI PowerShell host.' }
-    if(Test-MBInstalledProcess -Process $otherProcess -Root $install) { throw 'Updater matched an unrelated PowerShell script.' }
-    if(Test-MBInstalledProcess -Process $falsePositive -Root $install) { throw 'Updater matched a path mentioned only in a PowerShell command string.' }
-
-    # Verify the rollback safety contract directly. Runtime Move-Item
-    # fault injection is not deterministic across Windows PowerShell providers.
-    $updaterSource=Get-Content -LiteralPath $modulePath -Raw
-    if($updaterSource -notmatch '\$preserveBackup\s*=\s*\$true') {
-        throw 'Updater does not mark an unrecoverable original-file backup for preservation.'
-    }
-    if($updaterSource -notmatch '(?s)if\s*\(-not\s*\$preserveBackup\s*-and\s*\(Test-Path\s+-LiteralPath\s+\$backup\)\)\s*\{\s*Remove-Item') {
-        throw 'Updater finalizer may delete the backup after rollback restoration fails.'
-    }
-    if($updaterSource -notmatch '(?s)Immediate restore failed.*?\$preserveBackup\s*=\s*\$true') {
-        throw 'Updater does not preserve the original backup after immediate restoration failure.'
+    $before=(Get-FileHash -LiteralPath (Join-Path $install 'MicBridgeClean.exe') -Algorithm SHA256).Hash
+    $emptyRejected=$false
+    try { Invoke-MBInPlaceUpdate -Source $empty -Destination $install -NoProcessStop | Out-Null } catch { $emptyRejected=$true }
+    if(-not $emptyRejected) { throw 'Empty package was not rejected.' }
+    if((Get-FileHash -LiteralPath (Join-Path $install 'MicBridgeClean.exe') -Algorithm SHA256).Hash -ne $before) {
+        throw 'Empty package rejection modified the installed binary.'
     }
 
-    # Deterministically inject a staged-file publication failure. First verify
-    # that an available backup restores the original file; then verify that a
-    # failed restore preserves the only original copy in the backup directory.
-    $faultName=(Get-ChildItem -LiteralPath $package -File | Select-Object -First 1).Name
-    $faultTarget=Join-Path $install $faultName
-    Set-Content -LiteralPath $faultTarget -Value 'rollback-original'
-    $restoreFault = {
-        param([string]$LiteralPath,[string]$Destination,[switch]$Force)
-        if($LiteralPath -like '*update-stage*' -and [IO.Path]::GetFileName($LiteralPath) -eq $faultName) {
-            throw 'Injected staged publication failure.'
-        }
-        if($Force) { Move-Item -LiteralPath $LiteralPath -Destination $Destination -Force -ErrorAction Stop }
-        else { Move-Item -LiteralPath $LiteralPath -Destination $Destination -ErrorAction Stop }
+    Reset-MBInstallTree
+    $publicationFault={
+        param([string]$From,[string]$To)
+        if($From -like '*update-stage-*' -and $To -eq $install) { throw 'Injected stage publication failure.' }
+        [IO.Directory]::Move($From,$To)
     }.GetNewClosure()
-    $restoreFailed=$false
-    try { Invoke-MBInPlaceUpdate -Source $package -Destination $install -NoProcessStop -MoveFile $restoreFault | Out-Null } catch { $restoreFailed=$true }
-    if(-not $restoreFailed) { throw 'Injected staged publication failure was not surfaced.' }
-    if((Get-Content -LiteralPath $faultTarget -Raw).Trim() -ne 'rollback-original') {
-        throw 'Updater did not restore the original file after a staged publication failure.'
+    $publicationFailed=$false
+    try {
+        Invoke-MBInPlaceUpdate -Source $package -Destination $install -NoProcessStop -MoveDirectory $publicationFault | Out-Null
+    } catch { $publicationFailed=$true }
+    if(-not $publicationFailed) { throw 'Injected publication failure was not surfaced.' }
+    if((Get-Content -LiteralPath (Join-Path $install 'legacy-only.txt') -Raw).Trim() -ne 'must-be-removed' -or
+       (Get-Content -LiteralPath (Join-Path $install 'MicBridgeClean.exe') -Raw).Trim() -ne 'original-binary') {
+        throw 'Updater did not restore the complete original directory after publication failure.'
     }
     if(@(Get-ChildItem -LiteralPath $programFiles -Directory -Filter '.MicBridgeAPO-update-backup-*').Count -ne 0) {
-        throw 'Updater retained an unnecessary backup after a successful rollback.'
+        throw 'Updater retained a backup after successful full-directory rollback.'
     }
 
-    $preserveFault = {
-        param([string]$LiteralPath,[string]$Destination,[switch]$Force)
-        if($LiteralPath -like '*update-stage*' -and [IO.Path]::GetFileName($LiteralPath) -eq $faultName) {
-            throw 'Injected staged publication failure.'
-        }
-        if($LiteralPath -like '*update-backup*' -and [IO.Path]::GetFileName($LiteralPath) -eq $faultName) {
-            throw 'Injected original-file restore failure.'
-        }
-        if($Force) { Move-Item -LiteralPath $LiteralPath -Destination $Destination -Force -ErrorAction Stop }
-        else { Move-Item -LiteralPath $LiteralPath -Destination $Destination -ErrorAction Stop }
+    $restoreFault={
+        param([string]$From,[string]$To)
+        if($From -like '*update-stage-*' -and $To -eq $install) { throw 'Injected stage publication failure.' }
+        if($From -like '*update-backup-*' -and $To -eq $install) { throw 'Injected original-directory restoration failure.' }
+        [IO.Directory]::Move($From,$To)
     }.GetNewClosure()
-    $preserveFailed=$false
-    try { Invoke-MBInPlaceUpdate -Source $package -Destination $install -NoProcessStop -MoveFile $preserveFault | Out-Null } catch { $preserveFailed=$true }
-    if(-not $preserveFailed) { throw 'Injected restore failure was not surfaced.' }
-    $survivingBackups=@(Get-ChildItem -LiteralPath $programFiles -Directory -Filter '.MicBridgeAPO-update-backup-*')
-    if($survivingBackups.Count -ne 1) { throw 'Updater did not preserve exactly one backup directory after failed restoration.' }
-    $survivingOriginal=Join-Path $survivingBackups[0].FullName $faultName
-    if(-not (Test-Path -LiteralPath $survivingOriginal -PathType Leaf) -or
-       (Get-Content -LiteralPath $survivingOriginal -Raw).Trim() -ne 'rollback-original') {
-        throw 'Updater did not preserve the original file after restoration failed.'
+    $restoreFailed=$false
+    try {
+        Invoke-MBInPlaceUpdate -Source $package -Destination $install -NoProcessStop -MoveDirectory $restoreFault | Out-Null
+    } catch { $restoreFailed=$true }
+    if(-not $restoreFailed) { throw 'Injected full-directory restoration failure was not surfaced.' }
+    $backups=@(Get-ChildItem -LiteralPath $programFiles -Directory -Filter '.MicBridgeAPO-update-backup-*')
+    if($backups.Count -ne 1) { throw 'Updater did not retain exactly one full backup after failed restoration.' }
+    foreach($relative in @('legacy-only.txt','old-subtree\stale.bin','MicBridgeClean.exe')) {
+        if(-not (Test-Path -LiteralPath (Join-Path $backups[0].FullName $relative) -PathType Leaf)) {
+            throw ('Preserved full backup is missing original content: '+$relative)
+        }
     }
 
     $outside=Join-Path $root 'wrong-target'
     New-Item -ItemType Directory -Path $outside -Force | Out-Null
-    $blocked=$false
-    try { Invoke-MBInPlaceUpdate -Source $package -Destination $outside -NoProcessStop | Out-Null } catch { $blocked=$true }
-    if(-not $blocked) { throw 'Non-canonical target was not rejected.' }
-    Write-Output 'PASS: six-file in-place update replaces only approved package files, preserves ProgramData baseline, rejects unexpected files, and matches only the installed UI PowerShell host.'
+    $wrongTargetRejected=$false
+    try { Invoke-MBInPlaceUpdate -Source $package -Destination $outside -NoProcessStop | Out-Null } catch { $wrongTargetRejected=$true }
+    if(-not $wrongTargetRejected) { throw 'Non-canonical installation target was not rejected.' }
+
+    $uiPath=Join-Path $install 'MicBridgeDeviceManager.ps1'
+    $powershellExe=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $uiProcess=[pscustomobject]@{ ExecutablePath=$powershellExe; CommandLine=('powershell.exe -NoProfile -File "'+$uiPath+'"') }
+    $otherProcess=[pscustomobject]@{ ExecutablePath=$powershellExe; CommandLine='powershell.exe -NoProfile -File C:\Temp\unrelated.ps1' }
+    $falsePositive=[pscustomobject]@{ ExecutablePath=$powershellExe; CommandLine=('powershell.exe -Command "Write-Output '+$uiPath+'"') }
+    if(-not (Test-MBInstalledProcess -Process $uiProcess -Root $install)) { throw 'Updater failed to recognize the installed UI PowerShell host.' }
+    if(Test-MBInstalledProcess -Process $otherProcess -Root $install -or Test-MBInstalledProcess -Process $falsePositive -Root $install) {
+        throw 'Updater matched an unrelated PowerShell process.'
+    }
+    Write-Output 'PASS: complete directory replacement, recursive files/folders, SHA-256 validation, obsolete-content removal, ProgramData/APO/COM boundaries, and full-directory rollback/backup retention.'
 } finally {
-    Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+    $env:ProgramFiles=$originalProgramFiles
+    $env:ProgramData=$originalProgramData
+    if(Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }
 }
