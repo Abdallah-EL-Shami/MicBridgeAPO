@@ -1435,7 +1435,14 @@ body{overflow:hidden}
 
 
 
-/* 2026-12-23: align the upper row to the grid gap without overlap */
+
+
+/* 2026-12-23: make visible inter-row gap exactly match 3px grid gap */
+#status-panel .status-interstitial-grid{
+  grid-template-rows:repeat(2,minmax(0,1fr)) !important;
+  row-gap:3px !important;
+  column-gap:5px !important;
+}
 #status-panel .status-interstitial-grid > .status-interstitial-card:nth-child(1),
 #status-panel .status-interstitial-grid > .status-interstitial-card:nth-child(2){
   transform:scaleY(.8) !important;
@@ -1444,5 +1451,5 @@ body{overflow:hidden}
 #status-panel .status-interstitial-grid > .status-interstitial-card:nth-child(3),
 #status-panel .status-interstitial-grid > .status-interstitial-card:nth-child(4){
   transform:scaleY(.8) !important;
-  transform-origin:center center !important;
+  transform-origin:center top !important;
 }
