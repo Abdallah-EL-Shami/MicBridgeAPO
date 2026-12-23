@@ -1433,11 +1433,13 @@ body{overflow:hidden}
 }
 
 
-/* 2026-12-23: move upper card row down to create a true 3px visible row gap */
+
+
+/* 2026-12-23: align the upper row to the grid gap without overlap */
 #status-panel .status-interstitial-grid > .status-interstitial-card:nth-child(1),
 #status-panel .status-interstitial-grid > .status-interstitial-card:nth-child(2){
-  transform:translateY(25%) scaleY(.8) !important;
-  transform-origin:center center !important;
+  transform:scaleY(.8) !important;
+  transform-origin:center bottom !important;
 }
 #status-panel .status-interstitial-grid > .status-interstitial-card:nth-child(3),
 #status-panel .status-interstitial-grid > .status-interstitial-card:nth-child(4){
