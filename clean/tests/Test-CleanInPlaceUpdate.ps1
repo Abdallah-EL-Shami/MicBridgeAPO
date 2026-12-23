@@ -149,6 +149,11 @@ try {
     Move-Item -LiteralPath $realInstall -Destination $install -ErrorAction Stop
 
     Reset-MBInstallTree
+    # The rollback scenario uses a freshly recreated original tree. Capture
+    # its DACLs now, rather than comparing against the earlier successful
+    # update fixture that Reset-MBInstallTree deliberately replaced.
+    $expectedRootDacl=(Get-Acl -LiteralPath $install -ErrorAction Stop).GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]::Access)
+    $expectedExeDacl=(Get-Acl -LiteralPath (Join-Path $install 'MicBridgeClean.exe') -ErrorAction Stop).GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]::Access)
     $publicationState=[pscustomobject]@{ MoveCount=0; PublicationInjected=$false }
     $publicationFault={
         param([string]$From,[string]$To)
