@@ -26,7 +26,7 @@ foreach ($path in @($installerPath,$uninstallerPath,$updaterPath)) {
 Assert-Contains $installer "Join-Path `$env:ProgramFiles 'MicBridgeAPO'" 'First install must target Program Files\\MicBridgeAPO.'
 Assert-Contains $installer 'exactly six approved files' 'First install must enforce the six-file allowlist.'
 Assert-Contains $installer "`$packageUpdater=Join-Path `$source 'Update-MicBridge.ps1'" 'Existing installations must dispatch to the updater supplied in the incoming package.'
-Assert-Contains $installer '& `$packageUpdater -PackageRoot `$source -InstallRoot `$target' 'Installer must delegate existing installations to the incoming package updater.'
+Assert-Contains $installer '& $packageUpdater -PackageRoot $source -InstallRoot $target' 'Installer must delegate existing installations to the incoming package updater.'
 if ($installer.Contains('MicBridgeAPO is already installed; use Update-MicBridge.ps1')) { throw 'Installer must not reject an existing installation.' }
 Assert-Contains $installer '[IO.Directory]::Move($stage,$target)' 'First install must publish only after staging.'
 Assert-Contains $installer 'Ensure-MBLogsDirectory' 'First install must initialize the shared Logs directory.'
