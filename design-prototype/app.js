@@ -49,20 +49,18 @@
   deviceInputs.forEach(input => input.addEventListener('change', updateSelection));
   updateSelection();
 
-  const bypassButtons = [...document.querySelectorAll('[data-bypass], #bypass-switch')];
+  const bypassButtons = [...document.querySelectorAll('#bypass-switch, #bypass-switch-status')];
   function setBypass(value) {
     bypassButtons.forEach(button => {
-      button.setAttribute(button.classList.contains('bypass-pill') ? 'aria-pressed' : 'aria-checked', String(value));
+      button.setAttribute('aria-pressed', String(value));
       button.classList.toggle('is-on', value);
     });
-    document.querySelectorAll('.bypass-copy small').forEach(label => {
-      label.textContent = value ? 'التجاوز مفعّل — المعالجة متوقفة مؤقتًا' : 'التحكم في المعالجة على مستوى التطبيق';
+    document.querySelectorAll('.bypass-pill span').forEach(label => {
+      label.textContent = value ? 'التجاوز مفعّل — المعالجة متوقفة مؤقتًا' : 'إيقاف المعالجة مؤقتًا لجميع الأجهزة';
     });
   }
   bypassButtons.forEach(button => button.addEventListener('click', () => {
-    const current = button.classList.contains('bypass-pill')
-      ? button.getAttribute('aria-pressed') === 'true'
-      : button.getAttribute('aria-checked') === 'true';
+    const current = button.getAttribute('aria-pressed') === 'true';
     setBypass(!current);
   }));
 
