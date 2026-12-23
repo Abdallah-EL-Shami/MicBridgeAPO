@@ -710,3 +710,18 @@ body{overflow:hidden}
     min-height:48px !important;
   }
 }
+
+
+/* Empty status cards: retain their frames while reducing the upper card by 60%. */
+#status-panel .status-card{
+  box-sizing:border-box;
+  height:145px !important;
+  min-height:145px !important;
+  padding:0 !important;
+  flex:none !important;
+}
+#status-panel .checks-card{
+  min-height:0 !important;
+  padding:7px 16px !important;
+  flex:none !important;
+}
