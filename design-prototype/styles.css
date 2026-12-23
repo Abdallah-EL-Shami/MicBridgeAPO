@@ -444,3 +444,13 @@ body{overflow:hidden}
     height:30px;
   }
 }
+
+
+/* Align the vertical center of the BYPASS capsule with the refresh label */
+#devices-panel .device-bottom-actions{
+  align-items:center;
+}
+#devices-panel .device-bottom-actions .refresh-button,
+#devices-panel .device-bottom-actions .bypass-pill{
+  align-self:center;
+}
