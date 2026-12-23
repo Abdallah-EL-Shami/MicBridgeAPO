@@ -982,3 +982,104 @@ body{overflow:hidden}
     inset 0 -7px 11px rgba(0,34,24,.52),
     0 5px 9px rgba(0,0,0,.34) !important;
 }
+
+
+/* Applied-device card: occupy half of the status panel and show the active
+   microphone, its device name, and an enlarged copy of the connected check. */
+#status-panel .checks-card{
+  box-sizing:border-box !important;
+  flex:0 0 50% !important;
+  height:50% !important;
+  min-height:300px !important;
+  margin-top:18px !important;
+  padding:22px 28px !important;
+  display:flex !important;
+  align-items:center !important;
+  justify-content:space-between !important;
+  gap:18px !important;
+  border:1px solid rgba(77,132,151,.58) !important;
+  border-radius:18px !important;
+  background:linear-gradient(145deg,#142731 0%,#10232e 100%) !important;
+  box-shadow:0 12px 28px rgba(0,0,0,.22),inset 0 1px 0 rgba(210,241,248,.04) !important;
+}
+#status-panel .checks-mic-visual{
+  width:104px;
+  height:104px;
+  flex:0 0 104px;
+  display:grid;
+  place-items:center;
+  color:#79f0ad;
+  filter:drop-shadow(0 0 9px rgba(43,255,132,.48));
+}
+#status-panel .checks-mic-visual svg{
+  width:76px;
+  height:76px;
+  fill:none;
+  stroke:currentColor;
+  stroke-width:1.65;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+}
+#status-panel .checks-mic-visual svg rect{fill:currentColor}
+#status-panel .applied-device-copy{
+  min-width:0;
+  flex:1;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:12px;
+  text-align:center;
+}
+#status-panel .applied-device-copy strong{
+  color:#fff;
+  font-size:clamp(20px,3vw,29px);
+  line-height:1.55;
+  font-weight:800;
+}
+#status-panel .applied-device-copy span{
+  color:#79f0ad;
+  font:800 22px 'Segoe UI',sans-serif;
+  letter-spacing:.5px;
+  direction:ltr;
+  text-shadow:0 0 12px rgba(66,232,139,.25);
+}
+#status-panel .applied-device-check{
+  width:60px;
+  height:60px;
+  flex:0 0 60px;
+  position:relative;
+  border-radius:50%;
+  background:radial-gradient(circle at 32% 25%,#c9ffdc 0%,#82f5aa 38%,#35d879 72%,#0c8748 100%);
+  border:2px solid rgba(218,255,231,.94);
+  box-shadow:0 0 18px rgba(89,255,154,.78),0 0 30px rgba(40,217,121,.48),inset 0 3px 10px rgba(245,255,248,.78);
+}
+#status-panel .applied-device-check span{
+  position:absolute;
+  width:24px;
+  height:14px;
+  left:16px;
+  top:17px;
+  border-left:6px solid #12352a;
+  border-bottom:6px solid #12352a;
+  border-radius:1px;
+  transform:rotate(-45deg);
+  filter:drop-shadow(0 0 1px #eafff0);
+}
+@media(max-width:560px){
+  #status-panel .checks-card{
+    flex-basis:50% !important;
+    height:50% !important;
+    min-height:230px !important;
+    margin-top:14px !important;
+    padding:16px 12px !important;
+    gap:8px !important;
+  }
+  #status-panel .checks-mic-visual{width:64px;height:64px;flex-basis:64px}
+  #status-panel .checks-mic-visual svg{width:54px;height:54px}
+  #status-panel .applied-device-copy{gap:8px}
+  #status-panel .applied-device-copy strong{font-size:17px}
+  #status-panel .applied-device-copy span{font-size:17px}
+  #status-panel .applied-device-check{width:48px;height:48px;flex-basis:48px}
+  #status-panel .applied-device-check span{width:19px;height:11px;left:12px;top:13px;border-left-width:5px;border-bottom-width:5px}
+}
