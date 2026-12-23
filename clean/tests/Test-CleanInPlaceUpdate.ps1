@@ -154,7 +154,7 @@ try {
     $otherProcess=[pscustomobject]@{ ExecutablePath=$powershellExe; CommandLine='powershell.exe -NoProfile -File C:\Temp\unrelated.ps1' }
     $falsePositive=[pscustomobject]@{ ExecutablePath=$powershellExe; CommandLine=('powershell.exe -Command "Write-Output '+$uiPath+'"') }
     if(-not (Test-MBInstalledProcess -Process $uiProcess -Root $install)) { throw 'Updater failed to recognize the installed UI PowerShell host.' }
-    if(Test-MBInstalledProcess -Process $otherProcess -Root $install -or Test-MBInstalledProcess -Process $falsePositive -Root $install) {
+    if((Test-MBInstalledProcess -Process $otherProcess -Root $install) -or (Test-MBInstalledProcess -Process $falsePositive -Root $install)) {
         throw 'Updater matched an unrelated PowerShell process.'
     }
     Write-Output 'PASS: complete directory replacement, recursive files/folders, SHA-256 validation, obsolete-content removal, ProgramData/APO/COM boundaries, and full-directory rollback/backup retention.'
