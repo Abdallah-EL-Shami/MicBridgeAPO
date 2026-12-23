@@ -1083,3 +1083,80 @@ body{overflow:hidden}
   #status-panel .applied-device-check{width:48px;height:48px;flex-basis:48px}
   #status-panel .applied-device-check span{width:19px;height:11px;left:12px;top:13px;border-left-width:5px;border-bottom-width:5px}
 }
+
+
+/* Refine applied-device card relative to the status card above:
+   half its 181px height, left/right icon placement, 25% smaller check,
+   and matching white/green device-name typography. */
+#status-panel .checks-card{
+  direction:ltr !important;
+  flex:0 0 90.5px !important;
+  height:90.5px !important;
+  min-height:90.5px !important;
+  margin-top:18px !important;
+  padding:8px 22px !important;
+  gap:12px !important;
+}
+#status-panel .checks-mic-visual{
+  order:0;
+  margin-right:auto;
+}
+#status-panel .applied-device-copy{
+  order:1;
+}
+#status-panel .applied-device-check{
+  order:2;
+  width:45px !important;
+  height:45px !important;
+  flex:0 0 45px !important;
+}
+#status-panel .applied-device-check span{
+  width:18px !important;
+  height:10px !important;
+  left:12px !important;
+  top:12px !important;
+  border-left-width:4.5px !important;
+  border-bottom-width:4.5px !important;
+}
+#status-panel .applied-device-copy strong{
+  font-size:22px !important;
+}
+#status-panel .applied-device-copy span{
+  font-size:22px !important;
+}
+@media(max-width:560px){
+  #status-panel .checks-card{
+    flex-basis:90.5px !important;
+    height:90.5px !important;
+    min-height:90.5px !important;
+    margin-top:14px !important;
+    padding:8px 10px !important;
+    gap:7px !important;
+  }
+  #status-panel .checks-mic-visual{
+    width:54px !important;
+    height:54px !important;
+    flex:0 0 54px !important;
+  }
+  #status-panel .checks-mic-visual svg{
+    width:46px !important;
+    height:46px !important;
+  }
+  #status-panel .applied-device-copy strong,
+  #status-panel .applied-device-copy span{
+    font-size:17px !important;
+  }
+  #status-panel .applied-device-check{
+    width:36px !important;
+    height:36px !important;
+    flex-basis:36px !important;
+  }
+  #status-panel .applied-device-check span{
+    width:15px !important;
+    height:8px !important;
+    left:9px !important;
+    top:10px !important;
+    border-left-width:4px !important;
+    border-bottom-width:4px !important;
+  }
+}
