@@ -185,6 +185,18 @@ function Invoke-MBInPlaceUpdate {
     $targetPath=Get-MBCanonicalPath $Destination
     if(-not (Test-Path -LiteralPath $sourcePath -PathType Container)) { throw 'Update package directory does not exist.' }
     if(-not (Test-Path -LiteralPath $targetPath -PathType Container)) { throw 'Target installation directory does not exist; update never performs first installation.' }
+
+    # Validate both directory roots before logging, staging, stopping processes,
+    # or moving either tree. A root junction/symlink would redirect the update.
+    $sourceItem=Get-Item -LiteralPath $sourcePath -Force -ErrorAction Stop
+    if(($sourceItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw 'Package root must not be a reparse point.'
+    }
+    $targetItem=Get-Item -LiteralPath $targetPath -Force -ErrorAction Stop
+    if(($targetItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw 'Installation target must not be a reparse point.'
+    }
+
     $programFiles=Get-MBCanonicalPath $env:ProgramFiles
     $programData=Get-MBCanonicalPath $env:ProgramData
     if(-not [string]::Equals($targetPath,(Join-Path $programFiles 'MicBridgeAPO'),[StringComparison]::OrdinalIgnoreCase)) {
@@ -198,8 +210,6 @@ function Invoke-MBInPlaceUpdate {
        (Test-MBPathInside $programData $targetPath)) { throw 'ProgramData is never an update target or staging location.' }
     [void](Ensure-MBLogsDirectory)
 
-    $sourceItem=Get-Item -LiteralPath $sourcePath -Force -ErrorAction Stop
-    if(($sourceItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'Package root must not be a reparse point.' }
     $manifest=@(Get-MBTreeManifest -Root $sourcePath)
     $fileCount=@($manifest | Where-Object { -not $_.IsDirectory }).Count
     $directoryCount=@($manifest | Where-Object { $_.IsDirectory }).Count
