@@ -932,3 +932,29 @@ body{overflow:hidden}
   #status-panel .status-message strong{font-size:17px}
   #status-panel .status-message span{font-size:9px;white-space:normal}
 }
+
+
+/* Reverse the status-card layout: connection capsule on the right,
+   processing copy on the left, with the copy raised slightly. */
+#status-panel .connected-pill{
+  left:auto !important;
+  right:14px !important;
+}
+#status-panel .status-message{
+  left:150px !important;
+  right:180px !important;
+  top:42px !important;
+  max-width:none !important;
+}
+@media(max-width:560px){
+  #status-panel .connected-pill{
+    left:auto !important;
+    right:8px !important;
+  }
+  #status-panel .status-message{
+    left:145px !important;
+    right:8px !important;
+    top:73px !important;
+    max-width:none !important;
+  }
+}
