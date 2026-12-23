@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="Interactive visual prototype for MicBridgeAPO Windows Forms UI">
   <title>MicBridgeAPO — UI Prototype</title>
-  <link rel="stylesheet" href="./styles.css?v=20261223-applied-device-card-3">
+  <link rel="stylesheet" href="./styles.css?v=20261223-processing-controls-1">
 </head>
 <body>
   <main class="window" aria-label="MicBridgeAPO interface prototype">
@@ -173,6 +173,20 @@
             <span></span>
           </span>
         </div>
+
+        <article class="processing-control-card" aria-label="التحكم بالمعالجة">
+          <h2>التحكم بالمعالجة</h2>
+          <button class="processing-stop-button" id="stop-processing-button" type="button">
+            <span class="processing-stop-label">إيقاف المعالجة لهذا المايك وتمرير الصوت الأصلي</span>
+            <svg class="processing-pause-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M8 5v14M16 5v14" />
+            </svg>
+          </button>
+          <p class="processing-info">
+            <span class="processing-info-icon" aria-hidden="true">i</span>
+            <span>عند الايقاف يستمر صوت الميكروفون الخام بلا مؤثرات</span>
+          </p>
+        </article>
 
         <div class="status-bottom-actions">
           <button class="bypass-pill" id="bypass-switch-status" type="button" aria-pressed="false">
