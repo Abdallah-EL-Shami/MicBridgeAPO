@@ -108,3 +108,42 @@ button{font:inherit}
  .verification-copy span{font-size:10px}
  .apply-button{min-width:210px}
 }
+/* Keep the original window proportions while fitting 90% of viewport height */
+body{
+  min-height:100vh;
+  padding:5vh 24px;
+  box-sizing:border-box;
+}
+.window{
+  display:flex;
+  flex-direction:column;
+  width:min(690px, calc(90vh * 690 / 930), calc(100vw - 48px));
+  height:90vh;
+  min-height:0;
+  aspect-ratio:690 / 930;
+  flex:none;
+}
+.titlebar{flex:0 0 62px}
+.app-shell{
+  flex:1 1 auto;
+  min-height:0;
+  height:auto;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+  scrollbar-color:#315d78 #091722;
+}
+.app-shell::-webkit-scrollbar{width:7px}
+.app-shell::-webkit-scrollbar-track{background:#091722}
+.app-shell::-webkit-scrollbar-thumb{background:#315d78;border-radius:8px}
+@media(max-width:560px){
+  body{padding:5vh 12px}
+  .window{
+    width:min(calc(90vh * 690 / 930),calc(100vw - 24px));
+    height:90vh;
+    min-height:0;
+    border:1px solid rgba(62,143,245,.55);
+    border-radius:24px;
+  }
+  .app-shell{padding:20px 16px;min-height:0;height:auto;overflow-y:auto}
+}
