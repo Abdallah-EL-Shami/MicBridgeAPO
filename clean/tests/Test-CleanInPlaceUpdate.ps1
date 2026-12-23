@@ -91,7 +91,7 @@ try {
     if((Get-FileHash -LiteralPath (Join-Path $install 'MicBridgeClean.exe') -Algorithm SHA256).Hash -ne $before) {
         throw 'Rejecting a source-root junction modified the installed binary.'
     }
-    Remove-Item -LiteralPath $sourceJunction -Force
+    [IO.Directory]::Delete($sourceJunction)
 
     # Replace the canonical target with a junction and prove it is rejected
     # before the target tree can be moved or changed.
@@ -105,7 +105,7 @@ try {
     if((Get-FileHash -LiteralPath (Join-Path $realInstall 'MicBridgeClean.exe') -Algorithm SHA256).Hash -ne $before) {
         throw 'Rejecting a target-root junction modified the real installation directory.'
     }
-    Remove-Item -LiteralPath $install -Force
+    [IO.Directory]::Delete($install)
     Move-Item -LiteralPath $realInstall -Destination $install -ErrorAction Stop
 
     Reset-MBInstallTree
