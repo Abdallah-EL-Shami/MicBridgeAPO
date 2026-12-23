@@ -10,15 +10,13 @@
 <body>
   <main class="window" aria-label="MicBridgeAPO interface prototype">
     <header class="titlebar">
-      <div class="brand">
+      <div class="brand" aria-label="MicBridgeAPO">
         <span class="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3m-4 0h8"/></svg>
         </span>
         <span class="brand-name">MicBridgeAPO</span>
         <span class="version">v1.0.0</span>
       </div>
-      <span class="window-caption">إدارة معالجة الميكروفون</span>
-      <span class="window-dot" aria-hidden="true"></span>
     </header>
 
     <section class="app-shell">
@@ -34,13 +32,26 @@
       </nav>
 
       <section class="panel" id="devices-panel" role="tabpanel" aria-labelledby="devices-tab">
-        <div class="section-heading">
-          <div>
+        <div class="devices-intro-card">
+          <div class="headphone-visual" aria-hidden="true">
+            <span class="headphone-ring headphone-ring-outer"></span>
+            <span class="headphone-ring headphone-ring-middle"></span>
+            <span class="headphone-ring headphone-ring-inner"></span>
+            <svg viewBox="0 0 64 64"><path d="M10 34v-5a22 22 0 0 1 44 0v5"/><path d="M10 33h8a5 5 0 0 1 5 5v10a5 5 0 0 1-5 5h-3a5 5 0 0 1-5-5V33Zm44 0h-8a5 5 0 0 0-5 5v10a5 5 0 0 0 5 5h3a5 5 0 0 0 5-5V33Z"/></svg>
+          </div>
+          <div class="intro-copy">
             <p class="eyebrow">AUDIO INPUT</p>
             <h1>اختيار أجهزة التسجيل</h1>
             <p class="subheading">اختر الميكروفون الذي تريد تفعيل المعالجة عليه.</p>
           </div>
-          <span class="count-pill"><i></i> 3 أجهزة</span>
+        </div>
+
+        <div class="selection-summary" aria-live="polite">
+          <strong>أجهزة الالتقاط المكتشفة</strong>
+          <div class="selection-count">
+            <span>تم تحديد</span>
+            <span class="selected-count-pill" id="selected-count">0 جهاز</span>
+          </div>
         </div>
 
         <div class="device-card">

@@ -36,7 +36,10 @@
   const applyButton = document.getElementById('apply-button');
   const deviceInputs = [...document.querySelectorAll('input[name="device"]:not(:disabled)')];
   function updateSelection() {
-    applyButton.hidden = !deviceInputs.some(input => input.checked);
+    const selected = deviceInputs.filter(input => input.checked).length;
+    applyButton.hidden = selected === 0;
+    const count = document.getElementById('selected-count');
+    if (count) count.textContent = selected + (selected === 1 ? ' جهاز' : ' أجهزة');
   }
   deviceInputs.forEach(input => input.addEventListener('change', updateSelection));
   updateSelection();
