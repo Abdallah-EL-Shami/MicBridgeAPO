@@ -39,6 +39,26 @@ try {
     New-MBPackageTree
     Reset-MBInstallTree
 
+    # Add narrow explicit ACE markers to the existing root and executable.
+    $testSid=[Security.Principal.WindowsIdentity]::GetCurrent().User
+    $installRootAcl=Get-Acl -LiteralPath $install -ErrorAction Stop
+    $rootMarker=New-Object Security.AccessControl.FileSystemAccessRule(
+        $testSid,[Security.AccessControl.FileSystemRights]::ReadAndExecute,
+        [Security.AccessControl.InheritanceFlags]::None,
+        [Security.AccessControl.PropagationFlags]::None,
+        [Security.AccessControl.AccessControlType]::Allow)
+    [void]$installRootAcl.AddAccessRule($rootMarker)
+    Set-Acl -LiteralPath $install -AclObject $installRootAcl -ErrorAction Stop
+    $installedExe=Join-Path $install 'MicBridgeClean.exe'
+    $exeAcl=Get-Acl -LiteralPath $installedExe -ErrorAction Stop
+    $exeMarker=New-Object Security.AccessControl.FileSystemAccessRule(
+        $testSid,[Security.AccessControl.FileSystemRights]::ReadAndExecute,
+        [Security.AccessControl.AccessControlType]::Allow)
+    [void]$exeAcl.AddAccessRule($exeMarker)
+    Set-Acl -LiteralPath $installedExe -AclObject $exeAcl -ErrorAction Stop
+    $expectedRootDacl=(Get-Acl -LiteralPath $install -ErrorAction Stop).GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]::Access)
+    $expectedExeDacl=(Get-Acl -LiteralPath $installedExe -ErrorAction Stop).GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]::Access)
+
     $result=Invoke-MBInPlaceUpdate -Source $package -Destination $install -NoProcessStop
     if(-not $result.Success -or $result.UpdatedFiles -ne 3 -or $result.UpdatedDirectories -ne 2) {
         throw 'Updater did not report the complete package file/directory counts.'
@@ -146,6 +166,11 @@ try {
     if(-not $publicationState.PublicationInjected -or -not $publicationFailed) {
         throw 'Injected publication failure was not executed and surfaced.'
     }
+    $actualRootDacl=(Get-Acl -LiteralPath $install -ErrorAction Stop).GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]::Access)
+    $actualExeDacl=(Get-Acl -LiteralPath (Join-Path $install 'MicBridgeClean.exe') -ErrorAction Stop).GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]::Access)
+    if($actualRootDacl -ne $expectedRootDacl) { throw 'Updater did not preserve the original installation-root DACL exactly.' }
+    if($actualExeDacl -ne $expectedExeDacl) { throw 'Updater did not preserve the existing executable DACL exactly.' }
+
     foreach($relative in @('legacy-only.txt','old-subtree\\stale.bin','MicBridgeClean.exe')) {
         if(-not (Test-Path -LiteralPath (Join-Path $install $relative) -PathType Leaf)) {
             throw ('Rollback omitted original installation content: '+$relative)
