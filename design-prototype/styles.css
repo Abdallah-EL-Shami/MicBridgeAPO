@@ -157,7 +157,7 @@ body{
     height:92vh;
     min-height:0;
     aspect-ratio:auto;
-    border:1px solid rgba(62,143,245,.55);
+    border:3px solid transparent;
     border-radius:24px;
   }
   .app-shell{padding:20px 16px;min-height:0;height:auto;overflow-y:auto}
