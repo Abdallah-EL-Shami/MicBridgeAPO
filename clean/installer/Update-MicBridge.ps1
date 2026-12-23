@@ -136,7 +136,7 @@ function Get-MBTreeManifest([string]$Root) {
         if(($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
             throw ('Package contains a reparse point: '+$item.FullName)
         }
-        $relative=$item.FullName.Substring($rootPath.Length).TrimStart('\','/')
+        [string]$relative=$item.FullName.Substring($rootPath.Length).TrimStart([char[]]@([char]92,[char]47))
         if([string]::IsNullOrWhiteSpace($relative) -or
            [IO.Path]::IsPathRooted($relative) -or
            $relative -match '(^|[\\/])\.\.([\\/]|$)') {
@@ -152,10 +152,10 @@ function Get-MBTreeManifest([string]$Root) {
     if(@($manifest | Where-Object { -not $_.IsDirectory }).Count -eq 0) {
         throw 'Update package contains no files.'
     }
-    return ,$manifest.ToArray()
+    return $manifest.ToArray()
 }
 function Assert-MBTreeMatchesManifest([string]$Root,[object[]]$Manifest) {
-    $actual=Get-MBTreeManifest -Root $Root
+    $actual=@(Get-MBTreeManifest -Root $Root)
     if($actual.Count -ne $Manifest.Count) { throw 'Published directory entry count does not match the verified package.' }
     $expectedByPath=@{}
     foreach($entry in $Manifest) { $expectedByPath[$entry.RelativePath.ToLowerInvariant()]=$entry }
