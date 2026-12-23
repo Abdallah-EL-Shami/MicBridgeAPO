@@ -25,6 +25,9 @@ foreach ($path in @($installerPath,$uninstallerPath,$updaterPath)) {
 
 Assert-Contains $installer "Join-Path `$env:ProgramFiles 'MicBridgeAPO'" 'First install must target Program Files\\MicBridgeAPO.'
 Assert-Contains $installer 'exactly six approved files' 'First install must enforce the six-file allowlist.'
+Assert-Contains $installer "`$packageUpdater=Join-Path `$source 'Update-MicBridge.ps1'" 'Existing installations must dispatch to the updater supplied in the incoming package.'
+Assert-Contains $installer '& `$packageUpdater -PackageRoot `$source -InstallRoot `$target' 'Installer must delegate existing installations to the incoming package updater.'
+if ($installer.Contains('MicBridgeAPO is already installed; use Update-MicBridge.ps1')) { throw 'Installer must not reject an existing installation.' }
 Assert-Contains $installer '[IO.Directory]::Move($stage,$target)' 'First install must publish only after staging.'
 Assert-Contains $installer 'Ensure-MBLogsDirectory' 'First install must initialize the shared Logs directory.'
 Assert-Contains $installer 'Standard Users Modify access is scoped to:' 'First install must scope standard-user write access to Logs.'
@@ -144,6 +147,27 @@ try {
     New-Item -ItemType Directory -Path $state -Force | Out-Null
     Set-Content -LiteralPath (Join-Path $state 'baseline.json') -Value 'baseline-preserved-until-cli-success'
     Set-Content -LiteralPath (Join-Path $logs 'MicBridge-UI.log') -Value 'legacy-log-retained'
+
+    # Re-enter through the installer with an existing installation. The incoming
+    # package deliberately has a nested new file; an obsolete installed file must
+    # disappear, while ProgramData settings, device state, and logs remain intact.
+    Set-Content -LiteralPath (Join-Path $installRoot 'obsolete-old-file.dat') -Value 'remove-on-update'
+    $newComponentDirectory=Join-Path $package 'new-component'
+    New-Item -ItemType Directory -Path $newComponentDirectory -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $newComponentDirectory 'component.dat') -Value 'incoming-nested-component'
+    & $installerPath -PackageRoot $package -InstallRoot $installRoot
+    if(Test-Path -LiteralPath (Join-Path $installRoot 'obsolete-old-file.dat')) {
+        throw 'Installer did not route the existing installation through complete-directory update.'
+    }
+    if((Get-Content -LiteralPath (Join-Path $installRoot 'new-component/component.dat') -Raw).Trim() -ne 'incoming-nested-component') {
+        throw 'Installer-dispatched update did not publish the nested incoming package file.'
+    }
+    if((Get-Content -LiteralPath (Join-Path $bridgeIni) -Raw) -notmatch 'SendId=APO_MIC_RAW' -or
+       (Get-Content -LiteralPath (Join-Path $productData 'control.ini') -Raw) -notmatch 'Enabled=1' -or
+       (Get-Content -LiteralPath (Join-Path $state 'baseline.json') -Raw).Trim() -ne 'baseline-preserved-until-cli-success' -or
+       (Get-Content -LiteralPath (Join-Path $logs 'MicBridge-UI.log') -Raw).Trim() -ne 'legacy-log-retained') {
+        throw 'Installer-dispatched update modified or lost ProgramData settings, device state, or logs.'
+    }
 
     $fakeCli = Join-Path $installRoot 'MicBridgeClean.exe'
     $fakeSource = @'
