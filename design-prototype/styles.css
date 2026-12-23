@@ -108,19 +108,19 @@ button{font:inherit}
  .verification-copy span{font-size:10px}
  .apply-button{min-width:210px}
 }
-/* Keep the original window proportions while fitting 90% of viewport height */
+/* Window sizing: 92% viewport height and 39% viewport width */
 body{
   min-height:100vh;
-  padding:5vh 24px;
+  padding:4vh 24px;
   box-sizing:border-box;
 }
 .window{
   display:flex;
   flex-direction:column;
-  width:min(690px, calc(90vh * 690 / 930), calc(100vw - 48px));
-  height:90vh;
+  width:min(39vw,calc(100vw - 48px));
+  height:92vh;
   min-height:0;
-  aspect-ratio:690 / 930;
+  aspect-ratio:auto;
   flex:none;
 }
 .titlebar{flex:0 0 62px}
@@ -137,11 +137,12 @@ body{
 .app-shell::-webkit-scrollbar-track{background:#091722}
 .app-shell::-webkit-scrollbar-thumb{background:#315d78;border-radius:8px}
 @media(max-width:560px){
-  body{padding:5vh 12px}
+  body{padding:4vh 12px}
   .window{
-    width:min(calc(90vh * 690 / 930),calc(100vw - 24px));
-    height:90vh;
+    width:calc(100vw - 24px);
+    height:92vh;
     min-height:0;
+    aspect-ratio:auto;
     border:1px solid rgba(62,143,245,.55);
     border-radius:24px;
   }
