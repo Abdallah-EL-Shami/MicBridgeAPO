@@ -467,3 +467,15 @@ body{overflow:hidden}
 #devices-panel{padding-bottom:0;}
 .app-shell{padding-bottom:0;}
 .window{padding-bottom:0;}
+
+
+/* Anchor the device action row to the actual lower edge of the app content.
+   The content area now accounts for the 62px title bar, and its bottom inset
+   is reduced from 8px to 3px (about 60%). */
+@media(min-width:561px){
+  .app-shell{height:calc(92vh - 62px);padding-bottom:3px;}
+}
+@media(max-width:560px){
+  .app-shell{height:calc(92vh - 62px);padding-bottom:3px;}
+}
+#devices-panel .device-bottom-actions{margin-top:auto;margin-bottom:0;flex:none;}
