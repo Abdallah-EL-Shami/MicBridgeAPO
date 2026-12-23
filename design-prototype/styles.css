@@ -167,3 +167,17 @@ body{
   .device-row .device-symbol{width:70px;height:70px}
   .device-row .device-symbol svg{width:87.5px;height:87.5px}
 }
+
+
+/* Requested cleanup and compact device cards/title bar */
+.titlebar{height:50px;flex-basis:50px}
+.device-card{padding:3px}
+.device-row{min-height:78px;padding:4px 10px}
+.device-row .device-symbol{width:62px;height:62px}
+.device-row .device-symbol svg{width:87.5px;height:87.5px}
+@media(max-width:560px){
+  .titlebar{height:50px;flex-basis:50px}
+  .device-row{min-height:73px;padding:3px 8px}
+  .device-row .device-symbol{width:58px;height:58px}
+  .device-row .device-symbol svg{width:87.5px;height:87.5px}
+}
