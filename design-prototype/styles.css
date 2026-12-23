@@ -869,3 +869,66 @@ body{overflow:hidden}
   #status-panel .connected-check{width:27px;height:27px}
   #status-panel .connected-check:after{left:7px;top:7px}
 }
+
+
+/* Status card: center the connection label and add the active-processing copy. */
+#status-panel .connected-pill{
+  justify-content:center;
+  padding:4px 42px 4px 18px;
+}
+#status-panel .connected-label{
+  position:absolute;
+  left:50%;
+  top:50%;
+  transform:translate(-50%,-50%);
+  text-align:center;
+}
+#status-panel .connected-check{
+  position:absolute;
+  right:6px;
+  top:50%;
+  transform:translateY(-50%);
+}
+#status-panel .status-message{
+  position:absolute;
+  left:292px;
+  top:54px;
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  gap:5px;
+  max-width:calc(100% - 310px);
+  text-align:left;
+  direction:rtl;
+}
+#status-panel .status-message strong{
+  color:#72f0a8;
+  font-size:25px;
+  line-height:1.35;
+  font-weight:800;
+  text-shadow:0 0 12px rgba(61,231,137,.28);
+  white-space:nowrap;
+}
+#status-panel .status-message span{
+  color:#bdc8ce;
+  font-size:13px;
+  line-height:1.6;
+  white-space:nowrap;
+}
+@media(max-width:560px){
+  #status-panel .connected-pill{
+    left:128px;
+    top:43px;
+    min-width:132px;
+    height:36px;
+    padding:3px 36px 3px 12px;
+  }
+  #status-panel .status-message{
+    left:145px;
+    top:91px;
+    max-width:calc(100% - 158px);
+    gap:2px;
+  }
+  #status-panel .status-message strong{font-size:17px}
+  #status-panel .status-message span{font-size:9px;white-space:normal}
+}
