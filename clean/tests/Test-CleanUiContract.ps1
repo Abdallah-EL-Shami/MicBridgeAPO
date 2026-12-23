@@ -121,8 +121,8 @@ if ($source.Contains('$formatCard = New-Card')) {
 if ($source.Contains('$header = New-Card')) {
     throw 'The redundant status heading card must remain removed from the target status layout.'
 }
-if ($source.IndexOf('$controlCard.Location = [Drawing.Point]::new(18,680)',[StringComparison]::Ordinal) -lt 0 -or
-    $source.IndexOf('$telemetryPanel.Location = [Drawing.Point]::new(18,329)',[StringComparison]::Ordinal) -lt 0 -or
+if ($source.IndexOf('$controlCard.Location = [Drawing.Point]::new(18,597)',[StringComparison]::Ordinal) -lt 0 -or
+    $source.IndexOf('$telemetryPanel.Location = [Drawing.Point]::new(18,235)',[StringComparison]::Ordinal) -lt 0 -or
     $source.IndexOf('$telemetryPanel.AutoScroll = $false',[StringComparison]::Ordinal) -lt 0 -or
     -not $source.Contains('$controlHeading.Text =') -or
     -not $source.Contains('$controlHelper.Text =')) {
