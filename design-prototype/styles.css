@@ -532,3 +532,16 @@ body{overflow:hidden}
       rgba(20,39,49,0) 100%) padding-box,
     linear-gradient(115deg,#a9ffd0 0%,#238d59 24%,#155238 52%,#70e8a5 78%,#1c7048 100%) border-box;
 }
+
+
+/* Strong, unmistakable top-to-bottom verification-card fade.
+   The lower stop matches the surrounding navy card background exactly. */
+#devices-panel .verification-card{
+  background:
+    linear-gradient(180deg,
+      #0b4b30 0%,
+      #10452f 28%,
+      #123a2d 58%,
+      #142731 100%) padding-box,
+    linear-gradient(115deg,#a9ffd0 0%,#238d59 24%,#155238 52%,#70e8a5 78%,#1c7048 100%) border-box;
+}
