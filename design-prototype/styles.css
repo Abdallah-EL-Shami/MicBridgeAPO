@@ -654,3 +654,63 @@ body{overflow:hidden}
 }
 .minimize-control:hover span{background:#fff}
 .close-control span{transform:none;line-height:1}
+
+
+/* Final fixed bottom alignment: BYPASS occupies the same bottom row on both tabs. */
+#devices-panel,
+#status-panel{
+  display:flex;
+  flex-direction:column;
+  min-height:0;
+  height:100%;
+}
+#devices-panel[hidden],
+#status-panel[hidden]{display:none !important}
+#devices-panel .device-bottom-actions{
+  margin-top:auto !important;
+  margin-bottom:0 !important;
+  flex:0 0 62px !important;
+  min-height:62px !important;
+  height:62px !important;
+  display:flex !important;
+  align-items:center !important;
+  justify-content:space-between !important;
+}
+#status-panel .status-bottom-actions{
+  margin-top:auto !important;
+  margin-bottom:0 !important;
+  flex:0 0 62px !important;
+  min-height:62px !important;
+  height:62px !important;
+  display:flex !important;
+  align-items:center !important;
+  justify-content:flex-end !important;
+  padding:0 2px !important;
+}
+#status-panel .prototype-note{
+  flex:none !important;
+  margin:8px 0 0 !important;
+}
+#devices-panel .device-bottom-actions .bypass-pill,
+#status-panel .status-bottom-actions .bypass-pill{
+  width:260px !important;
+  min-width:260px !important;
+  height:48px !important;
+  min-height:48px !important;
+  flex:none !important;
+}
+@media(max-width:560px){
+  #devices-panel .device-bottom-actions,
+  #status-panel .status-bottom-actions{
+    flex-basis:56px !important;
+    min-height:56px !important;
+    height:56px !important;
+  }
+  #devices-panel .device-bottom-actions .bypass-pill,
+  #status-panel .status-bottom-actions .bypass-pill{
+    width:58% !important;
+    min-width:0 !important;
+    height:48px !important;
+    min-height:48px !important;
+  }
+}
