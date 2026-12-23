@@ -1,0 +1,2309 @@
+--- a/MicBridgeAPO/MicBridgeAPO/MicBridgeDeviceManager.ps1
++++ b/MicBridgeAPO/MicBridgeAPO/MicBridgeDeviceManager.ps1
+@@ -117,12 +117,12 @@
+         protected override void OnPaint(PaintEventArgs e) {
+             Color surface = Parent != null ? Parent.BackColor : Color.FromArgb(22, 32, 51);
+             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+-            int side = 18;
++            int side = Math.Max(12, Math.Min(Width, Height) - 2);
+             int x = (Width - side) / 2;
+             int y = (Height - side) / 2;
+             Rectangle box = new Rectangle(x, y, side, side);
+             using (GraphicsPath path = new GraphicsPath()) {
+-                int d = 5;
++                int d = Math.Max(5, side / 3);
+                 path.AddArc(box.Left, box.Top, d, d, 180, 90);
+                 path.AddArc(box.Right - d, box.Top, d, d, 270, 90);
+                 path.AddArc(box.Right - d, box.Bottom - d, d, d, 0, 90);
+@@ -139,14 +139,14 @@
+                     border = Color.FromArgb(75, 86, 103);
+                 }
+                 using (SolidBrush brush = new SolidBrush(fill)) e.Graphics.FillPath(brush, path);
+-                using (Pen pen = new Pen(border, 1.25f)) e.Graphics.DrawPath(pen, path);
++                using (Pen pen = new Pen(border, 1.6f)) e.Graphics.DrawPath(pen, path);
+             }
+             if (Checked) {
+                 using (Pen tick = new Pen(Enabled ? Color.FromArgb(235, 255, 247) : Color.FromArgb(145, 160, 155), 2.2f)) {
+                     tick.StartCap = LineCap.Round;
+                     tick.EndCap = LineCap.Round;
+                     e.Graphics.DrawLines(tick, new Point[] {
+-                        new Point(x + 4, y + 9), new Point(x + 7, y + 12), new Point(x + 14, y + 5)
++                        new Point(x + side * 22 / 100, y + side * 50 / 100), new Point(x + side * 40 / 100, y + side * 68 / 100), new Point(x + side * 78 / 100, y + side * 28 / 100)
+                     });
+                 }
+             }
+@@ -402,14 +402,15 @@
+ function Set-DeviceCardSelectionVisual($Card,[bool]$Selected) {
+     if ($null -eq $Card -or $Card.IsDisposed) { return }
+     $Card.Tag = $Selected
+-    if ($Selected) { $Card.BackColor = [Drawing.Color]::FromArgb(18,54,48) }
+-    else { $Card.BackColor = [Drawing.Color]::FromArgb(22,32,51) }
+     $badge = $Card.Controls['selectedBadge']
+     if ($null -ne $badge) {
+         $badge.Visible = $Selected
+-        $badge.Text = if ($Selected) { '✓  محدد' } else { '' }
+-    }
+-    $Card.Invalidate()
++        $badge.Text = ''
++    }
++    # While selected, the pill replaces the checkbox (same placement as the target design).
++    $box = $Card.Controls['deviceCheck']
++    if ($null -ne $box) { $box.Visible = (-not $Selected) }
++    $Card.Invalidate($true)
+ }
+ 
+ $manifestPath = Join-Path $PSScriptRoot 'install-manifest.json'
+@@ -497,215 +498,392 @@
+     $form.Region = New-Object Drawing.Region($path)
+     $path.Dispose()
+ })
++# ---------------------------------------------------------------------------
++# Shared visual helpers (UI only - no audio/registry/APO behaviour lives here).
++# ---------------------------------------------------------------------------
++function MBC([int]$r,[int]$g,[int]$b,[int]$a = 255) { return [Drawing.Color]::FromArgb($a,$r,$g,$b) }
++$script:uiBg = MBC 8 14 27
++$script:cardTop = MBC 25 36 60
++$script:cardBottom = MBC 17 27 46
++$script:cardBorder = MBC 46 66 102
++$script:okGreen = MBC 62 232 165
++$script:warnOrange = MBC 255 184 112
++$script:mutedText = MBC 150 168 196
++$script:softWhite = MBC 238 244 255
++$script:accentBlue = MBC 78 160 255
++
++function New-MBRoundPath([double]$x,[double]$y,[double]$w,[double]$h,[double]$r) {
++    $path = New-Object Drawing.Drawing2D.GraphicsPath
++    $w = [Math]::Max(1.0,$w); $h = [Math]::Max(1.0,$h)
++    $d = [Math]::Min([Math]::Min($r * 2.0,$w),$h)
++    if ($d -lt 1.0) {
++        $path.AddRectangle([Drawing.RectangleF]::new([single]$x,[single]$y,[single]$w,[single]$h))
++        return $path
++    }
++    $path.AddArc([single]$x,[single]$y,[single]$d,[single]$d,180,90)
++    $path.AddArc([single]($x + $w - $d),[single]$y,[single]$d,[single]$d,270,90)
++    $path.AddArc([single]($x + $w - $d),[single]($y + $h - $d),[single]$d,[single]$d,0,90)
++    $path.AddArc([single]$x,[single]($y + $h - $d),[single]$d,[single]$d,90,90)
++    $path.CloseFigure()
++    return $path
++}
++
++function New-MBPoints([double[]]$Values) {
++    $list = New-Object 'System.Collections.Generic.List[Drawing.PointF]'
++    for ($i = 0; $i -lt ($Values.Count - 1); $i += 2) {
++        $list.Add([Drawing.PointF]::new([single]$Values[$i],[single]$Values[$i + 1]))
++    }
++    return ,($list.ToArray())
++}
++
++# Anti-aliased rounded surface used by every card. Cards are NOT clipped with a
++# Region (that produced jagged corners and cut-off borders); the panel keeps the
++# page background colour and the rounded shape is painted on top of it.
++function Paint-MBSurface($Graphics,[int]$Width,[int]$Height,[double]$Radius,$Top,$Bottom,$Border,[double]$BorderWidth,$Glow) {
++    $Graphics.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
++    $Graphics.PixelOffsetMode = [Drawing.Drawing2D.PixelOffsetMode]::HighQuality
++    $inset = if ($null -ne $Glow -and $Glow.A -gt 0) { 3.5 } else { 1.5 }
++    $w = $Width - (2 * $inset) - 1
++    $h = $Height - (2 * $inset) - 1
++    if ($w -lt 4 -or $h -lt 4) { return }
++    $path = New-MBRoundPath $inset $inset $w $h $Radius
++    $rect = [Drawing.RectangleF]::new([single]$inset,[single]$inset,[single]$w,[single]$h)
++    $brush = New-Object Drawing.Drawing2D.LinearGradientBrush($rect,$Top,$Bottom,[Drawing.Drawing2D.LinearGradientMode]::Vertical)
++    $Graphics.FillPath($brush,$path)
++    $brush.Dispose()
++    if ($null -ne $Glow -and $Glow.A -gt 0) {
++        $glowPen = New-Object Drawing.Pen($Glow,6.0)
++        $glowPen.LineJoin = [Drawing.Drawing2D.LineJoin]::Round
++        $Graphics.DrawPath($glowPen,$path)
++        $glowPen.Dispose()
++    }
++    if ($null -ne $Border -and $Border.A -gt 0 -and $BorderWidth -gt 0) {
++        $borderPen = New-Object Drawing.Pen($Border,[single]$BorderWidth)
++        $borderPen.LineJoin = [Drawing.Drawing2D.LineJoin]::Round
++        $Graphics.DrawPath($borderPen,$path)
++        $borderPen.Dispose()
++    }
++    $path.Dispose()
++}
++
++$script:surfaceStyles = @{}
++function Set-MBSurface($Control,[double]$Radius,$Top,$Bottom,$Border,[double]$BorderWidth,$Glow) {
++    $script:surfaceStyles[$Control] = @{ Radius=$Radius; Top=$Top; Bottom=$Bottom; Border=$Border; BorderWidth=$BorderWidth; Glow=$Glow }
++    if ($null -ne $doubleBufferedProperty) { [void]$doubleBufferedProperty.SetValue($Control,$true,$null) }
++    $Control.Add_Paint({
++        param($sender,$paintArgs)
++        $s = $script:surfaceStyles[$sender]
++        if ($null -eq $s) { return }
++        Paint-MBSurface $paintArgs.Graphics $sender.Width $sender.Height $s.Radius $s.Top $s.Bottom $s.Border $s.BorderWidth $s.Glow
++    })
++    $Control.Add_Resize({ param($sender,$resizeArgs) $sender.Invalidate() })
++}
++
++# One icon set for the whole UI, drawn on a 24x24 grid and scaled to $Size.
++function Draw-MBIcon($Graphics,[string]$Kind,[double]$X,[double]$Y,[double]$Size,$Color,$Inner) {
++    $g = $Graphics
++    $saved = $g.Save()
++    $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
++    $g.PixelOffsetMode = [Drawing.Drawing2D.PixelOffsetMode]::HighQuality
++    $g.TranslateTransform([single]$X,[single]$Y)
++    $k = [single]($Size / 24.0)
++    $g.ScaleTransform($k,$k)
++    $pen = New-Object Drawing.Pen($Color,2.2)
++    $pen.StartCap = [Drawing.Drawing2D.LineCap]::Round
++    $pen.EndCap = [Drawing.Drawing2D.LineCap]::Round
++    $pen.LineJoin = [Drawing.Drawing2D.LineJoin]::Round
++    $brush = New-Object Drawing.SolidBrush($Color)
++    try {
++        switch ($Kind) {
++            'mic' {
++                $cap = New-MBRoundPath 8.5 1.5 7 12.5 3.5
++                $g.DrawPath($pen,$cap); $cap.Dispose()
++                $g.DrawArc($pen,[single]4.5,[single]6,[single]15,[single]13,0,180)
++                $g.DrawLine($pen,[single]12,[single]19,[single]12,[single]22.5)
++                $g.DrawLine($pen,[single]8,[single]22.5,[single]16,[single]22.5)
++            }
++            'headset' {
++                $g.DrawArc($pen,[single]4,[single]3,[single]16,[single]16,180,180)
++                $cupL = New-MBRoundPath 2.5 11 5 8.5 2.2
++                $cupR = New-MBRoundPath 16.5 11 5 8.5 2.2
++                $g.DrawPath($pen,$cupL); $g.DrawPath($pen,$cupR)
++                $cupL.Dispose(); $cupR.Dispose()
++            }
++            'tick' {
++                $pen.Width = 2.8
++                $g.DrawLines($pen,(New-MBPoints 4.5,12.5,9.5,17.5,19.5,6.5))
++            }
++            'checkCircle' {
++                $pen.Width = 2.0
++                $g.DrawEllipse($pen,[single]2,[single]2,[single]20,[single]20)
++                $g.DrawLines($pen,(New-MBPoints 7,12.5,10.5,16,17,8.5))
++            }
++            'checkFill' {
++                $g.FillEllipse($brush,[single]1,[single]1,[single]22,[single]22)
++                $innerColor = if ($null -ne $Inner -and $Inner.A -gt 0) { $Inner } else { [Drawing.Color]::FromArgb(8,40,30) }
++                $inkPen = New-Object Drawing.Pen($innerColor,2.6)
++                $inkPen.StartCap = [Drawing.Drawing2D.LineCap]::Round
++                $inkPen.EndCap = [Drawing.Drawing2D.LineCap]::Round
++                $inkPen.LineJoin = [Drawing.Drawing2D.LineJoin]::Round
++                $g.DrawLines($inkPen,(New-MBPoints 6.5,12.5,10.5,16.5,17.5,8))
++                $inkPen.Dispose()
++            }
++            'arrowUp' {
++                $pen.Width = 2.8
++                $g.DrawLine($pen,[single]12,[single]20,[single]12,[single]5)
++                $g.DrawLines($pen,(New-MBPoints 5.5,11.5,12,5,18.5,11.5))
++            }
++            'arrowDown' {
++                $pen.Width = 2.8
++                $g.DrawLine($pen,[single]12,[single]4,[single]12,[single]19)
++                $g.DrawLines($pen,(New-MBPoints 5.5,12.5,12,19,18.5,12.5))
++            }
++            'bars' {
++                $pen.Width = 2.6
++                $g.DrawLine($pen,[single]3.5,[single]10,[single]3.5,[single]14)
++                $g.DrawLine($pen,[single]8,[single]6,[single]8,[single]18)
++                $g.DrawLine($pen,[single]12.5,[single]3,[single]12.5,[single]21)
++                $g.DrawLine($pen,[single]17,[single]7,[single]17,[single]17)
++                $g.DrawLine($pen,[single]21.5,[single]10,[single]21.5,[single]14)
++            }
++            'signal' {
++                foreach ($bar in @(@(2.5,15,3.6,6.5),@(8,11,3.6,10.5),@(13.5,7,3.6,14.5),@(19,2.5,3.6,19))) {
++                    $barPath = New-MBRoundPath $bar[0] $bar[1] $bar[2] $bar[3] 1.2
++                    $g.FillPath($brush,$barPath); $barPath.Dispose()
++                }
++            }
++            'clock' {
++                $pen.Width = 2.0
++                $g.DrawEllipse($pen,[single]2.5,[single]2.5,[single]19,[single]19)
++                $g.DrawLines($pen,(New-MBPoints 12,7,12,12,15.5,14.2))
++            }
++            'refresh' {
++                $pen.Width = 2.2
++                $g.DrawArc($pen,[single]4,[single]4,[single]16,[single]16,40,270)
++                $head = New-MBPoints 20.6,8.8,14.9,8.6,19.4,3.2
++                $g.FillPolygon($brush,$head)
++            }
++            'info' {
++                $pen.Width = 2.0
++                $g.DrawEllipse($pen,[single]2,[single]2,[single]20,[single]20)
++                $g.FillEllipse($brush,[single]10.8,[single]6,[single]2.4,[single]2.4)
++                $g.DrawLine($pen,[single]12,[single]10.5,[single]12,[single]17)
++            }
++            'warn' {
++                $pen.Width = 2.0
++                $g.DrawLines($pen,(New-MBPoints 12,3,22,20.5,2,20.5,12,3))
++                $g.DrawLine($pen,[single]12,[single]9.5,[single]12,[single]14.5)
++                $g.FillEllipse($brush,[single]10.9,[single]16.4,[single]2.2,[single]2.2)
++            }
++            'pause' {
++                $barA = New-MBRoundPath 5.5 4 4.2 16 1.4
++                $barB = New-MBRoundPath 14.3 4 4.2 16 1.4
++                $g.FillPath($brush,$barA); $g.FillPath($brush,$barB)
++                $barA.Dispose(); $barB.Dispose()
++            }
++            'play' {
++                $g.FillPolygon($brush,(New-MBPoints 7,4,19,12,7,20))
++            }
++            'wave' {
++                $pen.Width = 2.4
++                $g.DrawLines($pen,(New-MBPoints 1.5,12,6,12,9,4.5,13,19.5,16.5,8,19,12,22.5,12))
++            }
++            'gear' {
++                $gearPath = New-Object Drawing.Drawing2D.GraphicsPath([Drawing.Drawing2D.FillMode]::Alternate)
++                $pts = New-Object 'System.Collections.Generic.List[Drawing.PointF]'
++                $radii = @(7.6,7.6,10.2,10.2)
++                for ($i = 0; $i -lt 32; $i++) {
++                    $angle = ((-90.0 + ($i * 11.25)) * [Math]::PI / 180.0)
++                    $radius = $radii[$i % 4]
++                    $pts.Add([Drawing.PointF]::new([single](12 + [Math]::Cos($angle) * $radius),[single](12 + [Math]::Sin($angle) * $radius)))
++                }
++                $gearPath.AddPolygon($pts.ToArray())
++                $gearPath.AddEllipse([single]8.6,[single]8.6,[single]6.8,[single]6.8)
++                $g.FillPath($brush,$gearPath)
++                $gearPath.Dispose()
++            }
++        }
++    } finally {
++        $pen.Dispose(); $brush.Dispose()
++        $g.Restore($saved)
++    }
++}
++
+ $titleBar = New-Object Windows.Forms.Panel
+-$titleBar.Location = [Drawing.Point]::new(0,0)
+-$titleBar.Size = New-Object Drawing.Size(690,48)
+-$titleBar.BackColor = [Drawing.Color]::FromArgb(10,18,34)
++$titleBar.Location = [Drawing.Point]::new(8,8)
++$titleBar.Size = New-Object Drawing.Size(674,52)
++$titleBar.BackColor = $script:uiBg
+ $form.Controls.Add($titleBar)
+ $titleText = New-Object Windows.Forms.Label
+ $titleText.Text = ('MicBridge APO · ' + $appVersion)
+-$titleText.Location = [Drawing.Point]::new(66,7)
+-$titleText.Size = New-Object Drawing.Size(500,34)
+-$titleText.Font = New-Object Drawing.Font('Segoe UI Semibold',11)
+-$titleText.ForeColor = [Drawing.Color]::FromArgb(235,243,255)
++$titleText.Location = [Drawing.Point]::new(70,9)
++$titleText.Size = New-Object Drawing.Size(420,34)
++$titleText.Font = New-Object Drawing.Font('Segoe UI Semibold',12)
++$titleText.ForeColor = $script:softWhite
++$titleText.BackColor = $script:uiBg
+ $titleText.TextAlign = 'MiddleLeft'
+ $titleBar.Controls.Add($titleText)
+ $brandIcon = New-Object Windows.Forms.Panel
+-$brandIcon.Location = [Drawing.Point]::new(18,6)
+-$brandIcon.Size = New-Object Drawing.Size(36,36)
+-$brandIcon.BackColor = [Drawing.Color]::FromArgb(10,18,34)
++$brandIcon.Location = [Drawing.Point]::new(22,8)
++$brandIcon.Size = New-Object Drawing.Size(38,38)
++$brandIcon.BackColor = $script:uiBg
+ $brandIcon.Add_Paint({
+     param($sender,$paintArgs)
+     $g = $paintArgs.Graphics
+     $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+-    $blue = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(12,92,210))
++    $blue = New-Object Drawing.Drawing2D.LinearGradientBrush([Drawing.Rectangle]::new(0,0,37,37),(MBC 40 128 255),(MBC 12 84 205),[Drawing.Drawing2D.LinearGradientMode]::Vertical)
+     $g.FillEllipse($blue,0,0,36,36); $blue.Dispose()
+-    $pen = New-Object Drawing.Pen([Drawing.Color]::White,2.0)
+-    $pen.StartCap = [Drawing.Drawing2D.LineCap]::Round; $pen.EndCap = [Drawing.Drawing2D.LineCap]::Round
+-    $pts = [Drawing.Point[]]@(([Drawing.Point]::new(5,18)),([Drawing.Point]::new(10,18)),([Drawing.Point]::new(13,10)),([Drawing.Point]::new(17,26)),([Drawing.Point]::new(21,14)),([Drawing.Point]::new(24,18)),([Drawing.Point]::new(30,18)))
+-    $g.DrawLines($pen,$pts); $pen.Dispose()
++    Draw-MBIcon $g 'wave' 7 7 22 ([Drawing.Color]::White) $null
+ })
+ $titleBar.Controls.Add($brandIcon)
++
+ $minButton = New-Object Windows.Forms.Label
+-$minButton.Text = '—'; $minButton.Size = New-Object Drawing.Size(42,32)
+-$minButton.Location = [Drawing.Point]::new(590,8)
+-$minButton.BackColor = [Drawing.Color]::FromArgb(10,18,34)
+-$minButton.ForeColor = [Drawing.Color]::FromArgb(170,190,220)
+-$minButton.Font = New-Object Drawing.Font('Segoe UI',15)
+-$minButton.TextAlign = 'MiddleCenter'; $minButton.Cursor = [Windows.Forms.Cursors]::Hand
+-$minButton.Add_MouseEnter({ $minButton.BackColor = [Drawing.Color]::FromArgb(35,55,82) })
+-$minButton.Add_MouseLeave({ $minButton.BackColor = [Drawing.Color]::FromArgb(10,18,34) })
++$minButton.Text = ''; $minButton.Size = New-Object Drawing.Size(44,34)
++$minButton.Location = [Drawing.Point]::new(566,9)
++$minButton.BackColor = $script:uiBg
++$minButton.ForeColor = MBC 190 205 228
++$minButton.Cursor = [Windows.Forms.Cursors]::Hand
++$minButton.Add_Paint({
++    param($sender,$paintArgs)
++    $g = $paintArgs.Graphics
++    $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
++    $pen = New-Object Drawing.Pen($sender.ForeColor,1.7)
++    $pen.StartCap = [Drawing.Drawing2D.LineCap]::Round; $pen.EndCap = [Drawing.Drawing2D.LineCap]::Round
++    $cx = [int]($sender.Width / 2); $cy = [int]($sender.Height / 2)
++    $g.DrawLine($pen,($cx - 7),$cy,($cx + 7),$cy)
++    $pen.Dispose()
++})
++$minButton.Add_MouseEnter({ $minButton.BackColor = MBC 28 42 66; $minButton.ForeColor = [Drawing.Color]::White })
++$minButton.Add_MouseLeave({ $minButton.BackColor = $script:uiBg; $minButton.ForeColor = MBC 190 205 228 })
+ $minButton.Add_Click({ $form.WindowState = 'Minimized' })
+ $titleBar.Controls.Add($minButton)
+ $closeButton = New-Object Windows.Forms.Label
+-$closeButton.Text = '×'; $closeButton.Size = New-Object Drawing.Size(42,32)
+-$closeButton.Location = [Drawing.Point]::new(636,8)
+-$closeButton.BackColor = [Drawing.Color]::FromArgb(10,18,34)
+-$closeButton.ForeColor = [Drawing.Color]::FromArgb(190,205,230)
+-$closeButton.Font = New-Object Drawing.Font('Segoe UI',18)
+-$closeButton.TextAlign = 'MiddleCenter'; $closeButton.Cursor = [Windows.Forms.Cursors]::Hand
+-$closeButton.Add_MouseEnter({ $closeButton.BackColor = [Drawing.Color]::FromArgb(150,48,62); $closeButton.ForeColor = [Drawing.Color]::White })
+-$closeButton.Add_MouseLeave({ $closeButton.BackColor = [Drawing.Color]::FromArgb(10,18,34); $closeButton.ForeColor = [Drawing.Color]::FromArgb(190,205,230) })
++$closeButton.Text = ''; $closeButton.Size = New-Object Drawing.Size(44,34)
++$closeButton.Location = [Drawing.Point]::new(616,9)
++$closeButton.BackColor = $script:uiBg
++$closeButton.ForeColor = MBC 190 205 228
++$closeButton.Cursor = [Windows.Forms.Cursors]::Hand
++$closeButton.Add_Paint({
++    param($sender,$paintArgs)
++    $g = $paintArgs.Graphics
++    $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
++    $pen = New-Object Drawing.Pen($sender.ForeColor,1.7)
++    $pen.StartCap = [Drawing.Drawing2D.LineCap]::Round; $pen.EndCap = [Drawing.Drawing2D.LineCap]::Round
++    $cx = [int]($sender.Width / 2); $cy = [int]($sender.Height / 2)
++    $g.DrawLine($pen,($cx - 6),($cy - 6),($cx + 6),($cy + 6))
++    $g.DrawLine($pen,($cx + 6),($cy - 6),($cx - 6),($cy + 6))
++    $pen.Dispose()
++})
++$closeButton.Add_MouseEnter({ $closeButton.BackColor = MBC 150 48 62; $closeButton.ForeColor = [Drawing.Color]::White })
++$closeButton.Add_MouseLeave({ $closeButton.BackColor = $script:uiBg; $closeButton.ForeColor = MBC 190 205 228 })
+ $closeButton.Add_Click({ $form.Close() })
+ $titleBar.Controls.Add($closeButton)
+ $titleBar.Add_MouseDown({ if ($_.Button -eq [Windows.Forms.MouseButtons]::Left) { [MicBridgeDeviceWindowDrag]::BeginDrag($form.Handle) } })
+ $titleText.Add_MouseDown({ if ($_.Button -eq [Windows.Forms.MouseButtons]::Left) { [MicBridgeDeviceWindowDrag]::BeginDrag($form.Handle) } })
+ $brandIcon.Add_MouseDown({ if ($_.Button -eq [Windows.Forms.MouseButtons]::Left) { [MicBridgeDeviceWindowDrag]::BeginDrag($form.Handle) } })
+ 
+-
+-# Unified two-tab shell. Keep the custom title bar on the form; all functional
+-# controls live inside their respective pages so both views share one window.
+-$tabs = New-Object Windows.Forms.TabControl
+-$tabs.Location = [Drawing.Point]::new(8,62)
+-$tabs.Size = New-Object Drawing.Size(674,($form.ClientSize.Height - 70))
+-$tabs.Anchor = 'Top,Bottom,Left,Right'
+-$tabs.Font = New-Object Drawing.Font('Segoe UI Semibold',11)
+-$tabs.RightToLeft = 'No'
+-$tabs.RightToLeftLayout = $false
+-$tabs.Appearance = [Windows.Forms.TabAppearance]::FlatButtons
+-$tabs.BackColor = [Drawing.Color]::FromArgb(8,14,27)
+-$deviceTab = New-Object Windows.Forms.TabPage
+-$deviceTab.AutoScroll = $false
+-$deviceTab.Text = 'اختيار الأجهزة'
+-$deviceTab.BackColor = [Drawing.Color]::FromArgb(8,14,27)
+-$deviceTab.UseVisualStyleBackColor = $false
+-$statusTab = New-Object Windows.Forms.TabPage
+-$statusTab.AutoScroll = $true
+-$statusTab.AutoScrollMinSize = New-Object Drawing.Size(0,875)
+-$statusTab.Text = 'الحالة'
+-$statusTab.BackColor = [Drawing.Color]::FromArgb(8,14,27)
+-$statusTab.UseVisualStyleBackColor = $false
+-[void]$tabs.TabPages.Add($statusTab)
+-[void]$tabs.TabPages.Add($deviceTab)
+-$form.Controls.Add($tabs)
+-if ($null -ne $doubleBufferedProperty) { [void]$doubleBufferedProperty.SetValue($tabs,$true,$null); [void]$doubleBufferedProperty.SetValue($deviceTab,$true,$null); [void]$doubleBufferedProperty.SetValue($statusTab,$true,$null) }
+-
+-# Custom tab headers: ECG waveform for Status and a solid gear for Device Selection.
+-# These are drawn directly by WinForms so the gear's center remains truly transparent.
+-$tabs.DrawMode = [Windows.Forms.TabDrawMode]::OwnerDrawFixed
+-$tabs.SizeMode = [Windows.Forms.TabSizeMode]::Fixed
+-$tabs.ItemSize = New-Object Drawing.Size(275,58)
+-$tabs.Padding = New-Object Drawing.Point(58,8)
+-# Disable the native themed TabControl renderer for this HWND. The native
+-# renderer otherwise paints its own pale frame/header strips behind OwnerDraw.
+-$applyTabNativeTheme = {
+-    try {
+-        $hr = [MicBridge.NativeTheme]::SetWindowTheme($tabs.Handle,[string]::Empty,[string]::Empty)
+-        Write-UiLog -Stage 'UI.Tabs.NativeTheme' -Outcome $(if ($hr -eq 0) { 'DISABLED' } else { 'HRESULT' }) -Detail ('HRESULT=0x{0:X8}' -f $hr)
+-        $tabs.Invalidate($true)
+-    } catch {
+-        Write-UiLog -Stage 'UI.Tabs.NativeTheme' -Outcome 'FAIL' -Detail $_.Exception.ToString()
+-    }
+-}.GetNewClosure()
+-$tabs.Add_HandleCreated($applyTabNativeTheme)
+-if ($tabs.IsHandleCreated) { & $applyTabNativeTheme }
+-
+-$tabs.Add_DrawItem({
+-    param($sender,$e)
+-    $page = $sender.TabPages[$e.Index]
+-    $bounds = $e.Bounds
+-    $g = $e.Graphics
++# Two-page shell. The native TabControl header was replaced by one custom pill
++# bar so the track, pills, icons and labels are drawn identically on every
++# Windows version (the native header kept leaking pale frames and fixed tab
++# sizes). $statusTab / $deviceTab keep their names; only the container changed.
++$script:activeTab = 0
++$script:pageTop = 134
++$tabBar = New-Object Windows.Forms.Panel
++$tabBar.Location = [Drawing.Point]::new(77,64)
++$tabBar.Size = New-Object Drawing.Size(536,64)
++$tabBar.BackColor = $script:uiBg
++$tabBar.Cursor = [Windows.Forms.Cursors]::Hand
++$form.Controls.Add($tabBar)
++$script:tabLabels = @('الحالة','اختيار الأجهزة')
++$script:tabFont = New-Object Drawing.Font('Segoe UI Semibold',12)
++
++$tabBar.Add_Paint({
++    param($sender,$paintArgs)
++    $g = $paintArgs.Graphics
+     $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+     $g.PixelOffsetMode = [Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+-
+-    # A single dark rounded track contains two visibly separate pill tabs.
+-    if ($e.Index -eq 0) {
+-        $first = $sender.GetTabRect(0)
+-        $second = $sender.GetTabRect(1)
+-        $left = [Math]::Min($first.Left,$second.Left) + 1
+-        $top = [Math]::Min($first.Top,$second.Top) + 1
+-        $right = [Math]::Max($first.Right,$second.Right) - 1
+-        $bottom = [Math]::Max($first.Bottom,$second.Bottom) - 1
+-        $track = [Drawing.Rectangle]::new($left,$top,($right-$left),($bottom-$top))
+-        $trackPath = New-Object Drawing.Drawing2D.GraphicsPath
+-        $trackD = [Math]::Min(30,[Math]::Min($track.Width,$track.Height))
+-        $trackPath.AddArc($track.Left,$track.Top,$trackD,$trackD,180,90)
+-        $trackPath.AddArc(($track.Right-$trackD),$track.Top,$trackD,$trackD,270,90)
+-        $trackPath.AddArc(($track.Right-$trackD),($track.Bottom-$trackD),$trackD,$trackD,0,90)
+-        $trackPath.AddArc($track.Left,($track.Bottom-$trackD),$trackD,$trackD,90,90)
+-        $trackPath.CloseFigure()
+-        $trackBrush = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(8,14,27))
+-        $g.FillPath($trackBrush,$trackPath)
+-        $trackBrush.Dispose()
+-        $trackPath.Dispose()
+-    }
+-
+-    $selected = ($sender.SelectedIndex -eq $e.Index)
+-    $pillRect = [Drawing.Rectangle]::new(($bounds.Left+5),($bounds.Top+5),($bounds.Width-10),($bounds.Height-10))
+-    $pillPath = New-Object Drawing.Drawing2D.GraphicsPath
+-    $pillD = [Math]::Min(26,[int]($pillRect.Height))
+-    $pillPath.AddArc($pillRect.Left,$pillRect.Top,$pillD,$pillD,90,180)
+-    $pillPath.AddArc(($pillRect.Right-$pillD),$pillRect.Top,$pillD,$pillD,270,180)
+-    $pillPath.CloseFigure()
+-
+-    if ($selected) {
+-        # Fill first, then draw the glow so the active edge remains visible.
+-        $gradient = New-Object Drawing.Drawing2D.LinearGradientBrush($pillRect,[Drawing.Color]::FromArgb(47,132,244),[Drawing.Color]::FromArgb(19,72,157),[Drawing.Drawing2D.LinearGradientMode]::Vertical)
+-        $g.FillPath($gradient,$pillPath)
+-        $gradient.Dispose()
+-        foreach ($glow in @(@{A=24;W=7.0},@{A=42;W=4.0},@{A=86;W=1.35})) {
+-            $glowPen = New-Object Drawing.Pen([Drawing.Color]::FromArgb($glow.A,63,153,255),[single]$glow.W)
+-            $glowPen.LineJoin = [Drawing.Drawing2D.LineJoin]::Round
+-            $g.DrawPath($glowPen,$pillPath)
+-            $glowPen.Dispose()
+-        }
++    $w = $sender.Width; $h = $sender.Height
++
++    # One dark rounded track holds both pills.
++    $track = New-MBRoundPath 0.5 0.5 ($w - 2) ($h - 2) (($h - 2) / 2)
++    $trackBrush = New-Object Drawing.SolidBrush((MBC 13 22 39))
++    $g.FillPath($trackBrush,$track); $trackBrush.Dispose()
++    $trackPen = New-Object Drawing.Pen((MBC 34 50 80),1.0)
++    $g.DrawPath($trackPen,$track); $trackPen.Dispose(); $track.Dispose()
++
++    $pillW = ($w - 16 - 4) / 2.0
++    $pillH = $h - 16
++    for ($i = 0; $i -lt 2; $i++) {
++        $selected = ($script:activeTab -eq $i)
++        $px = 8 + ($i * ($pillW + 4))
++        $pillPath = New-MBRoundPath $px 8 $pillW $pillH ($pillH / 2)
++        $pillRect = [Drawing.RectangleF]::new([single]$px,[single]8,[single]$pillW,[single]$pillH)
++        if ($selected) {
++            $fill = New-Object Drawing.Drawing2D.LinearGradientBrush($pillRect,(MBC 52 142 255),(MBC 20 78 190),[Drawing.Drawing2D.LinearGradientMode]::Vertical)
++            $g.FillPath($fill,$pillPath); $fill.Dispose()
++            foreach ($glow in @(@{A=26;W=6.0},@{A=60;W=3.0},@{A=130;W=1.3})) {
++                $glowPen = New-Object Drawing.Pen((MBC 90 168 255 $glow.A),[single]$glow.W)
++                $glowPen.LineJoin = [Drawing.Drawing2D.LineJoin]::Round
++                $g.DrawPath($glowPen,$pillPath); $glowPen.Dispose()
++            }
++        } else {
++            $fill = New-Object Drawing.SolidBrush((MBC 18 29 49))
++            $g.FillPath($fill,$pillPath); $fill.Dispose()
++        }
++        $pillPath.Dispose()
++
++        $textColor = if ($selected) { [Drawing.Color]::White } else { MBC 151 165 185 }
++        $label = [string]$script:tabLabels[$i]
++        $textW = [Windows.Forms.TextRenderer]::MeasureText($g,$label,$script:tabFont,[Drawing.Size]::new(400,40),([Windows.Forms.TextFormatFlags]::NoPadding)).Width
++        $iconSize = 26; $gap = 12
++        $groupW = $iconSize + $gap + $textW
++        $left = $px + (($pillW - $groupW) / 2.0)
++        $centerY = 8 + ($pillH / 2.0)
++        $kind = if ($i -eq 0) { 'wave' } else { 'gear' }
++        Draw-MBIcon $g $kind $left ($centerY - ($iconSize / 2.0)) $iconSize $textColor $null
++        $textRect = [Drawing.Rectangle]::new([int]($left + $iconSize + $gap),8,($textW + 6),[int]$pillH)
++        $flags = [Windows.Forms.TextFormatFlags]::Left -bor [Windows.Forms.TextFormatFlags]::VerticalCenter -bor [Windows.Forms.TextFormatFlags]::NoPadding -bor [Windows.Forms.TextFormatFlags]::RightToLeft
++        [Windows.Forms.TextRenderer]::DrawText($g,$label,$script:tabFont,$textRect,$textColor,$flags)
++    }
++})
++
++$statusTab = New-Object Windows.Forms.Panel
++$statusTab.Location = [Drawing.Point]::new(8,$script:pageTop)
++$statusTab.Size = New-Object Drawing.Size(674,($form.ClientSize.Height - $script:pageTop - 8))
++$statusTab.Anchor = 'Top,Bottom,Left,Right'
++$statusTab.AutoScroll = $true
++$statusTab.AutoScrollMinSize = New-Object Drawing.Size(0,744)
++$statusTab.BackColor = $script:uiBg
++$deviceTab = New-Object Windows.Forms.Panel
++$deviceTab.Location = [Drawing.Point]::new(8,$script:pageTop)
++$deviceTab.Size = New-Object Drawing.Size(674,($form.ClientSize.Height - $script:pageTop - 8))
++$deviceTab.Anchor = 'Top,Bottom,Left,Right'
++$deviceTab.AutoScroll = $false
++$deviceTab.BackColor = $script:uiBg
++$deviceTab.Visible = $false
++$form.Controls.Add($statusTab)
++$form.Controls.Add($deviceTab)
++if ($null -ne $doubleBufferedProperty) { foreach ($surface in @($tabBar,$deviceTab,$statusTab,$titleBar)) { [void]$doubleBufferedProperty.SetValue($surface,$true,$null) } }
++
++function Set-ActiveTab([int]$Index) {
++    $script:activeTab = $Index
++    if ($Index -eq 0) {
++        $deviceTab.Visible = $false
++        $statusTab.Visible = $true
+     } else {
+-        # Independent inactive pill: no pale outline and no rectangular fill.
+-        $inactiveBrush = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(13,25,43))
+-        $g.FillPath($inactiveBrush,$pillPath)
+-        $inactiveBrush.Dispose()
+-    }
+-    $pillPath.Dispose()
+-
+-    $iconX = $bounds.Right - 31
+-    $iconY = $bounds.Top + [int]($bounds.Height / 2)
+-    $iconColor = if ($selected) { [Drawing.Color]::White } else { [Drawing.Color]::FromArgb(151,165,185) }
+-    if ($page.Text -eq 'الحالة') {
+-        $wavePen = New-Object Drawing.Pen($iconColor,3.0)
+-        $wavePen.StartCap = [Drawing.Drawing2D.LineCap]::Round
+-        $wavePen.EndCap = [Drawing.Drawing2D.LineCap]::Round
+-        $wavePoints = [Drawing.Point[]]@(
+-            ([Drawing.Point]::new(($iconX-16),$iconY)),
+-            ([Drawing.Point]::new(($iconX-10),$iconY)),
+-            ([Drawing.Point]::new(($iconX-5),($iconY-10))),
+-            ([Drawing.Point]::new($iconX,($iconY+10))),
+-            ([Drawing.Point]::new(($iconX+5),($iconY-4))),
+-            ([Drawing.Point]::new(($iconX+10),$iconY)),
+-            ([Drawing.Point]::new(($iconX+16),$iconY))
+-        )
+-        $g.DrawLines($wavePen,$wavePoints)
+-        $wavePen.Dispose()
+-    } elseif ($page.Text -eq 'اختيار الأجهزة') {
+-        $gearPath = New-Object Drawing.Drawing2D.GraphicsPath([Drawing.Drawing2D.FillMode]::Alternate)
+-        $gearPoints = New-Object 'System.Collections.Generic.List[Drawing.PointF]'
+-        $gearRadii = [single[]]@(12.0,12.0,16.0,16.0)
+-        for ($i = 0; $i -lt 32; $i++) {
+-            $angle = ((-90.0 + ($i * 11.25)) * [Math]::PI / 180.0)
+-            $radius = $gearRadii[$i % 4]
+-            $gearPoints.Add(([Drawing.PointF]::new(
+-                [single]($iconX + ([Math]::Cos($angle) * $radius)),
+-                [single]($iconY + ([Math]::Sin($angle) * $radius))
+-            )))
+-        }
+-        $gearPath.AddPolygon($gearPoints.ToArray())
+-        $gearPath.AddEllipse([single]($iconX-4.4),[single]($iconY-4.4),[single]8.8,[single]8.8)
+-        $gearBrush = New-Object Drawing.SolidBrush($iconColor)
+-        $g.FillPath($gearBrush,$gearPath)
+-        $gearBrush.Dispose()
+-        $gearPath.Dispose()
+-    }
+-
+-    $textRect = [Drawing.RectangleF]::new(($bounds.Left+10),$bounds.Top,($bounds.Width-58),$bounds.Height)
+-    $format = New-Object Drawing.StringFormat
+-    $format.Alignment = [Drawing.StringAlignment]::Far
+-    $format.LineAlignment = [Drawing.StringAlignment]::Center
+-    $format.FormatFlags = [Drawing.StringFormatFlags]::DirectionRightToLeft
+-    $textColor = if ($selected) { [Drawing.Color]::White } else { [Drawing.Color]::FromArgb(151,165,185) }
+-    $textBrush = New-Object Drawing.SolidBrush($textColor)
+-    $g.DrawString($page.Text,$sender.Font,$textBrush,$textRect,$format)
+-    $textBrush.Dispose()
+-    $format.Dispose()
++        $statusTab.Visible = $false
++        $deviceTab.Visible = $true
++        if ($null -ne $script:layoutDevicePage) { & $script:layoutDevicePage }
++    }
++    $tabBar.Invalidate()
++}
++$tabBar.Add_MouseClick({
++    param($sender,$mouseArgs)
++    if ($mouseArgs.Button -ne [Windows.Forms.MouseButtons]::Left) { return }
++    $target = if ($mouseArgs.X -lt ($sender.Width / 2)) { 0 } else { 1 }
++    if ($target -ne $script:activeTab) { Set-ActiveTab $target }
+ })
++
+ 
+ function New-RoundedRegion($control, [int]$radius) {
+     $handler = {
+@@ -781,154 +959,140 @@
+         $script:apoStatusSummaryLabel.ForeColor = [Drawing.Color]::FromArgb(255,184,112)
+     }
+ }
++# ----- Device page: header card -------------------------------------------
+ $header = New-Object Windows.Forms.Panel
+-$header.Location = [Drawing.Point]::new(18,58)
+-$header.Size = New-Object Drawing.Size(638,88)
+-$header.BackColor = [Drawing.Color]::FromArgb(22,32,51)
+-New-RoundedRegion $header 18
++$header.Location = [Drawing.Point]::new(18,6)
++$header.Size = New-Object Drawing.Size(638,140)
++$header.BackColor = $script:uiBg
++Set-MBSurface $header 22 $script:cardTop $script:cardBottom $script:cardBorder 1.0 ([Drawing.Color]::Transparent)
+ $deviceTab.Controls.Add($header)
+ 
+-$title = New-Object Windows.Forms.Label
+-$title.Location = [Drawing.Point]::new(86,12)
+-$title.Size = New-Object Drawing.Size(520,30)
+-$title.Text = 'اختر الميكروفون'
+-$title.Font = New-Object Drawing.Font('Segoe UI Semibold',13)
+-$title.ForeColor = [Drawing.Color]::FromArgb(235,242,255)
+-$title.TextAlign = 'MiddleRight'
+-$header.Controls.Add($title)
+-
+-$subtitle = New-Object Windows.Forms.Label
+-$subtitle.Location = [Drawing.Point]::new(86,45)
+-$subtitle.Size = New-Object Drawing.Size(520,24)
+-$subtitle.Text = 'حدد جهاز الالتقاط الذي تريد استخدامه، ثم تحقق من صلاحيته قبل تطبيق المعالجة.'
+-$subtitle.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
+-$subtitle.TextAlign = 'MiddleRight'
+-$header.Controls.Add($subtitle)
+-
+ $iconCircle = New-Object Windows.Forms.Panel
+-$iconCircle.Location = [Drawing.Point]::new(20,16)
+-$iconCircle.Size = New-Object Drawing.Size(54,54)
+-$iconCircle.BackColor = [Drawing.Color]::FromArgb(22,64,112)
+-New-RoundedRegion $iconCircle 27
+-$header.Controls.Add($iconCircle)
+-$headsetIcon = New-Object Windows.Forms.Panel
+-$headsetIcon.Location = [Drawing.Point]::new(2,1)
+-$headsetIcon.Size = New-Object Drawing.Size(50,50)
+-$headsetIcon.BackColor = [Drawing.Color]::Transparent
+-$headsetIcon.Add_Paint({
++$iconCircle.Location = [Drawing.Point]::new(22,14)
++$iconCircle.Size = New-Object Drawing.Size(112,112)
++$iconCircle.BackColor = [Drawing.Color]::Transparent
++$iconCircle.Add_Paint({
+     param($sender,$paintArgs)
+     $g = $paintArgs.Graphics
+     $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+-    $pen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(125,190,255),3.2)
+-    $pen.StartCap = [Drawing.Drawing2D.LineCap]::Round
+-    $pen.EndCap = [Drawing.Drawing2D.LineCap]::Round
+-    $g.DrawArc($pen,12,7,26,27,180,180)
+-    $g.DrawLine($pen,12,20,12,31)
+-    $g.DrawLine($pen,38,20,38,31)
+-    $g.DrawArc($pen,8,23,9,12,270,180)
+-    $g.DrawArc($pen,33,23,9,12,90,180)
+-    $pen.Dispose()
++    foreach ($ring in @(@{I=1;A=18;W=3.0},@{I=5;A=34;W=2.4})) {
++        $p = New-Object Drawing.Pen((MBC 47 120 255 $ring.A),[single]$ring.W)
++        $g.DrawEllipse($p,$ring.I,$ring.I,(110 - (2 * $ring.I)),(110 - (2 * $ring.I)))
++        $p.Dispose()
++    }
++    $fill = New-Object Drawing.Drawing2D.LinearGradientBrush([Drawing.Rectangle]::new(10,10,92,92),(MBC 20 44 104),(MBC 12 28 70),[Drawing.Drawing2D.LinearGradientMode]::Vertical)
++    $g.FillEllipse($fill,10,10,92,92); $fill.Dispose()
++    $ringPen = New-Object Drawing.Pen((MBC 52 128 255),2.4)
++    $g.DrawEllipse($ringPen,10,10,92,92); $ringPen.Dispose()
++    Draw-MBIcon $g 'headset' 29 29 54 (MBC 62 146 255) $null
+ })
+-$iconCircle.Controls.Add($headsetIcon)
+-
++$header.Controls.Add($iconCircle)
++
++$title = New-Object Windows.Forms.Label
++$title.Location = [Drawing.Point]::new(152,26)
++$title.Size = New-Object Drawing.Size(470,44)
++$title.Text = 'اختر الميكروفون'
++$title.Font = New-Object Drawing.Font('Segoe UI Semibold',20)
++$title.ForeColor = $script:softWhite
++$title.BackColor = [Drawing.Color]::Transparent
++$title.TextAlign = 'MiddleLeft'
++$header.Controls.Add($title)
++
++$subtitle = New-Object Windows.Forms.Label
++$subtitle.Location = [Drawing.Point]::new(152,74)
++$subtitle.Size = New-Object Drawing.Size(460,50)
++$subtitle.Text = 'حدد جهاز الالتقاط الذي تريد استخدامه، ثم تحقق من صلاحيته قبل تطبيق المعالجة.'
++$subtitle.Font = New-Object Drawing.Font('Segoe UI',10.5)
++$subtitle.ForeColor = $script:mutedText
++$subtitle.BackColor = [Drawing.Color]::Transparent
++$subtitle.TextAlign = 'TopLeft'
++$header.Controls.Add($subtitle)
++
++# ----- Device page: footer (refresh action on the left, last update on the right)
+ $refresh = New-Object Windows.Forms.Label
+-$refresh.Text = '⟳  تحديث القائمة'
+-$refresh.Location = [Drawing.Point]::new(18,820)
+-$refresh.Size = New-Object Drawing.Size(170,28)
++$refresh.Text = 'تحديث القائمة'
++$refresh.Location = [Drawing.Point]::new(18,780)
++$refresh.Size = New-Object Drawing.Size(190,30)
+ $refresh.Anchor = 'Bottom,Left'
+-$refresh.Font = New-Object Drawing.Font('Segoe UI Symbol',9)
+-$refresh.BackColor = [Drawing.Color]::Transparent
+-$refresh.ForeColor = [Drawing.Color]::FromArgb(110,177,255)
++$refresh.Font = New-Object Drawing.Font('Segoe UI Semibold',10)
++$refresh.Padding = New-Object Windows.Forms.Padding(34,0,0,0)
++$refresh.BackColor = $script:uiBg
++$refresh.ForeColor = MBC 110 177 255
+ $refresh.TextAlign = [Drawing.ContentAlignment]::MiddleLeft
+ $refresh.Cursor = [Windows.Forms.Cursors]::Hand
+-$refresh.Add_MouseEnter({ if ($refresh.Enabled) { $refresh.ForeColor = [Drawing.Color]::FromArgb(160,205,255) } })
+-$refresh.Add_MouseLeave({ if ($refresh.Enabled) { $refresh.ForeColor = [Drawing.Color]::FromArgb(110,177,255) } })
+-$refresh.Add_EnabledChanged({ $refresh.ForeColor = if ($refresh.Enabled) { [Drawing.Color]::FromArgb(110,177,255) } else { [Drawing.Color]::FromArgb(80,95,115) } })
++$refresh.Add_Paint({
++    param($sender,$paintArgs)
++    Draw-MBIcon $paintArgs.Graphics 'refresh' 4 3 24 $sender.ForeColor $null
++})
++$refresh.Add_MouseEnter({ if ($refresh.Enabled) { $refresh.ForeColor = MBC 160 205 255 } })
++$refresh.Add_MouseLeave({ if ($refresh.Enabled) { $refresh.ForeColor = MBC 110 177 255 } })
++$refresh.Add_EnabledChanged({ $refresh.ForeColor = if ($refresh.Enabled) { MBC 110 177 255 } else { MBC 80 95 115 } })
+ $deviceTab.Controls.Add($refresh)
+ 
++$lblDevLastUpdate = New-Object Windows.Forms.Label
++$lblDevLastUpdate.Text = 'آخر تحديث: بانتظار بيانات المحرك'
++$lblDevLastUpdate.Location = [Drawing.Point]::new(396,780)
++$lblDevLastUpdate.Size = New-Object Drawing.Size(260,30)
++$lblDevLastUpdate.Anchor = 'Bottom,Right'
++$lblDevLastUpdate.Font = New-Object Drawing.Font('Segoe UI',9.5)
++$lblDevLastUpdate.Padding = New-Object Windows.Forms.Padding(0,0,34,0)
++$lblDevLastUpdate.BackColor = $script:uiBg
++$lblDevLastUpdate.ForeColor = $script:mutedText
++$lblDevLastUpdate.TextAlign = [Drawing.ContentAlignment]::MiddleRight
++$lblDevLastUpdate.Add_Paint({
++    param($sender,$paintArgs)
++    Draw-MBIcon $paintArgs.Graphics 'clock' ($sender.Width - 28) 4 22 (MBC 125 190 255) $null
++})
++$deviceTab.Controls.Add($lblDevLastUpdate)
++
++# ----- Device page: discovered-devices bar ----------------------------------
+ $deviceCountBar = New-Object Windows.Forms.Panel
+-$deviceCountBar.Location = [Drawing.Point]::new(18,158)
+-$deviceCountBar.Size = New-Object Drawing.Size(638,42)
+-$deviceCountBar.BackColor = [Drawing.Color]::FromArgb(16,27,45)
+-New-RoundedRegion $deviceCountBar 12
+-$deviceCountBar.Add_Paint({
+-    param($sender,$paintArgs)
+-    $g = $paintArgs.Graphics
+-    $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+-    $rect = [Drawing.Rectangle]::new(1,1,($sender.Width - 3),($sender.Height - 3))
+-    $path = New-Object Drawing.Drawing2D.GraphicsPath
+-    $radius = 12
+-    $diameter = $radius * 2
+-    $path.AddArc($rect.Left,$rect.Top,$diameter,$diameter,180,90)
+-    $path.AddArc(($rect.Right - $diameter),$rect.Top,$diameter,$diameter,270,90)
+-    $path.AddArc(($rect.Right - $diameter),($rect.Bottom - $diameter),$diameter,$diameter,0,90)
+-    $path.AddArc($rect.Left,($rect.Bottom - $diameter),$diameter,$diameter,90,90)
+-    $path.CloseFigure()
+-    $fill = New-Object Drawing.Drawing2D.LinearGradientBrush(
+-        $rect,
+-        [Drawing.Color]::FromArgb(24,40,66),
+-        [Drawing.Color]::FromArgb(13,23,41),
+-        [Drawing.Drawing2D.LinearGradientMode]::Vertical
+-    )
+-    $border = New-Object Drawing.Pen([Drawing.Color]::FromArgb(65,91,132),1.0)
+-    $g.FillPath($fill,$path)
+-    $g.DrawPath($border,$path)
+-    $border.Dispose()
+-    $fill.Dispose()
+-    $path.Dispose()
+-})
++$deviceCountBar.Location = [Drawing.Point]::new(18,154)
++$deviceCountBar.Size = New-Object Drawing.Size(638,48)
++$deviceCountBar.BackColor = $script:uiBg
++Set-MBSurface $deviceCountBar 16 $script:cardTop $script:cardBottom $script:cardBorder 1.0 ([Drawing.Color]::Transparent)
+ $deviceTab.Controls.Add($deviceCountBar)
+ $deviceSectionTitle = New-Object Windows.Forms.Label
+-$deviceSectionTitle.Location = [Drawing.Point]::new(18,6)
+-$deviceSectionTitle.Size = New-Object Drawing.Size(240,29)
++$deviceSectionTitle.Location = [Drawing.Point]::new(22,4)
++$deviceSectionTitle.Size = New-Object Drawing.Size(300,40)
+ $deviceSectionTitle.Text = 'أجهزة الالتقاط المكتشفة'
+-$deviceSectionTitle.Font = $script:headFont
+-$deviceSectionTitle.ForeColor = [Drawing.Color]::FromArgb(220,232,250)
+-$deviceSectionTitle.TextAlign = 'MiddleRight'
++$deviceSectionTitle.Font = New-Object Drawing.Font('Segoe UI Semibold',11.5)
++$deviceSectionTitle.ForeColor = $script:softWhite
++$deviceSectionTitle.BackColor = [Drawing.Color]::Transparent
++$deviceSectionTitle.TextAlign = 'MiddleLeft'
+ $deviceCountBar.Controls.Add($deviceSectionTitle)
++$countPill = New-Object Windows.Forms.Panel
++$countPill.Size = New-Object Drawing.Size(120,32)
++$countPill.Location = [Drawing.Point]::new(502,8)
++$countPill.BackColor = $script:uiBg
++Set-MBSurface $countPill 16 (MBC 28 52 96) (MBC 22 42 80) (MBC 44 78 138) 1.0 ([Drawing.Color]::Transparent)
++$deviceCountBar.Controls.Add($countPill)
+ $countLabel = New-Object Windows.Forms.Label
+-$countLabel.Location = [Drawing.Point]::new(265,6)
+-$countLabel.Size = New-Object Drawing.Size(235,29)
+-$countLabel.TextAlign = 'MiddleRight'
+-$countLabel.ForeColor = [Drawing.Color]::FromArgb(110,177,255)
+-$countLabel.Font = $script:smallFont
+-$deviceCountBar.Controls.Add($countLabel)
+-
++$countLabel.Dock = 'Fill'
++$countLabel.TextAlign = 'MiddleCenter'
++$countLabel.ForeColor = MBC 140 190 255
++$countLabel.BackColor = [Drawing.Color]::Transparent
++$countLabel.Font = New-Object Drawing.Font('Segoe UI Semibold',9.5)
++$countLabel.Add_TextChanged({
++    $measured = [Windows.Forms.TextRenderer]::MeasureText([string]$countLabel.Text,$countLabel.Font).Width
++    $pillWidth = [Math]::Min(440,[Math]::Max(80,($measured + 36)))
++    $countPill.Width = $pillWidth
++    $countPill.Left = 638 - 14 - $pillWidth
++    $countPill.Invalidate()
++})
++$countPill.Controls.Add($countLabel)
++
++# ----- Device page: list of capture devices ---------------------------------
++# The list is 17px wider than the cards so the (hover-only) native scrollbar
++# lives in the right margin instead of squeezing the cards.
+ $list = New-Object Windows.Forms.FlowLayoutPanel
+ $list.Location = [Drawing.Point]::new(18,210)
+-$list.Size = New-Object Drawing.Size(638,250)
++$list.Size = New-Object Drawing.Size(655,400)
+ $list.Anchor = 'Top,Bottom,Left,Right'
+ $list.AutoScroll = $true
+ $list.WrapContents = $false
+ $list.FlowDirection = 'TopDown'
+-$list.BackColor = [Drawing.Color]::FromArgb(8,14,27)
+-$list.Add_Paint({
+-    param($sender,$paintArgs)
+-    $g = $paintArgs.Graphics
+-    $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+-    $rect = [Drawing.Rectangle]::new(1,1,($sender.ClientSize.Width - 3),($sender.ClientSize.Height - 3))
+-    if ($rect.Width -le 0 -or $rect.Height -le 0) { return }
+-    $path = New-Object Drawing.Drawing2D.GraphicsPath
+-    $radius = 10
+-    $diameter = $radius * 2
+-    $path.AddArc($rect.Left,$rect.Top,$diameter,$diameter,180,90)
+-    $path.AddArc(($rect.Right - $diameter),$rect.Top,$diameter,$diameter,270,90)
+-    $path.AddArc(($rect.Right - $diameter),($rect.Bottom - $diameter),$diameter,$diameter,0,90)
+-    $path.AddArc($rect.Left,($rect.Bottom - $diameter),$diameter,$diameter,90,90)
+-    $path.CloseFigure()
+-    $fill = New-Object Drawing.Drawing2D.LinearGradientBrush(
+-        $rect,
+-        [Drawing.Color]::FromArgb(13,25,43),
+-        [Drawing.Color]::FromArgb(7,13,25),
+-        [Drawing.Drawing2D.LinearGradientMode]::Vertical
+-    )
+-    $border = New-Object Drawing.Pen([Drawing.Color]::FromArgb(43,65,96),1.0)
+-    $g.FillPath($fill,$path)
+-    $g.DrawPath($border,$path)
+-    $border.Dispose()
+-    $fill.Dispose()
+-    $path.Dispose()
+-})
++$list.BackColor = $script:uiBg
+ $deviceTab.Controls.Add($list)
+ if ($null -ne $doubleBufferedProperty) { [void]$doubleBufferedProperty.SetValue($list,$true,$null) }
+ 
+@@ -950,71 +1114,19 @@
+ })
+ $deviceListScrollBarTimer.Start()
+ 
++# ----- Device page: verification card ---------------------------------------
+ $verificationCard = New-Object Windows.Forms.Panel
+-$verificationCard.Location = [Drawing.Point]::new(18,492)
+-$verificationCard.Size = New-Object Drawing.Size(638,80)
++$verificationCard.Location = [Drawing.Point]::new(18,640)
++$verificationCard.Size = New-Object Drawing.Size(638,84)
+ $verificationCard.Anchor = 'Bottom,Left,Right'
+-$verificationCard.BackColor = [Drawing.Color]::FromArgb(23,39,57)
+-New-RoundedRegion $verificationCard 16
+-$verificationCard.Add_Paint({
+-    param($sender,$paintArgs)
+-    $state = if ($null -eq $script:lastVerificationResult) { 'Initial' } else { [string]$script:lastVerificationResult.Status }
+-    switch ($state) {
+-        'Verified' {
+-            $gradientStart = [Drawing.Color]::FromArgb(20,75,59)
+-            $gradientEnd = [Drawing.Color]::FromArgb(13,43,39)
+-            $borderColor = [Drawing.Color]::FromArgb(39,190,139)
+-        }
+-        'Verifying' {
+-            $gradientStart = [Drawing.Color]::FromArgb(24,61,91)
+-            $gradientEnd = [Drawing.Color]::FromArgb(15,35,61)
+-            $borderColor = [Drawing.Color]::FromArgb(65,145,230)
+-        }
+-        'Initial' {
+-            $gradientStart = [Drawing.Color]::FromArgb(27,43,63)
+-            $gradientEnd = [Drawing.Color]::FromArgb(17,29,47)
+-            $borderColor = [Drawing.Color]::FromArgb(55,75,105)
+-        }
+-        default {
+-            $gradientStart = [Drawing.Color]::FromArgb(82,39,52)
+-            $gradientEnd = [Drawing.Color]::FromArgb(45,25,38)
+-            $borderColor = [Drawing.Color]::FromArgb(190,75,91)
+-        }
+-    }
+-    $g = $paintArgs.Graphics
+-    $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+-    $rect = [Drawing.Rectangle]::new(2,2,($sender.Width - 5),($sender.Height - 5))
+-    $path = New-Object Drawing.Drawing2D.GraphicsPath
+-    $diameter = 28
+-    $path.AddArc($rect.Left,$rect.Top,$diameter,$diameter,180,90)
+-    $path.AddArc(($rect.Right - $diameter),$rect.Top,$diameter,$diameter,270,90)
+-    $path.AddArc(($rect.Right - $diameter),($rect.Bottom - $diameter),$diameter,$diameter,0,90)
+-    $path.AddArc($rect.Left,($rect.Bottom - $diameter),$diameter,$diameter,90,90)
+-    $path.CloseFigure()
+-    $brush = New-Object Drawing.Drawing2D.LinearGradientBrush($rect,$gradientStart,$gradientEnd,[Drawing.Drawing2D.LinearGradientMode]::Vertical)
+-    $g.FillPath($brush,$path)
+-    $brush.Dispose()
+-    $pen = New-Object Drawing.Pen($borderColor,1.5)
+-    $g.DrawPath($pen,$path)
+-    $pen.Dispose()
+-    $path.Dispose()
+-})
++$verificationCard.BackColor = $script:uiBg
++Set-MBSurface $verificationCard 20 (MBC 27 43 63) (MBC 17 29 47) (MBC 55 75 105) 1.5 ([Drawing.Color]::Transparent)
+ $deviceTab.Controls.Add($verificationCard)
+-$verificationIconCircle = New-Object Windows.Forms.Panel
+-$verificationIconCircle.Location = [Drawing.Point]::new(16,14)
+-$verificationIconCircle.Size = New-Object Drawing.Size(52,52)
+-$verificationIconCircle.BackColor = [Drawing.Color]::FromArgb(37,61,78)
+-New-RoundedRegion $verificationIconCircle 26
+-$verificationCard.Controls.Add($verificationIconCircle)
+-$verificationCardIcon = New-Object Windows.Forms.Label
+-$verificationCardIcon.Location = [Drawing.Point]::new(0,0)
+-$verificationCardIcon.Size = New-Object Drawing.Size(52,52)
++
++$verificationCardIcon = New-Object Windows.Forms.Panel
++$verificationCardIcon.Size = New-Object Drawing.Size(56,56)
++$verificationCardIcon.Location = [Drawing.Point]::new(190,14)
+ $verificationCardIcon.Tag = 'Initial'
+-            $verificationCardIcon.Invalidate()
+-$verificationCardIcon.Font = New-Object Drawing.Font('Segoe UI Symbol',25)
+-$verificationCardIcon.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
+-$verificationCardIcon.TextAlign = 'MiddleCenter'
+-$verificationCardIcon.Text = ''
+ $verificationCardIcon.BackColor = [Drawing.Color]::Transparent
+ $verificationCardIcon.Add_Paint({
+     param($sender,$paintArgs)
+@@ -1023,48 +1135,59 @@
+     $state = [string]$sender.Tag
+     switch ($state) {
+         'Verified' {
+-            $pen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(245,255,250),4.2)
+-            $pen.StartCap = [Drawing.Drawing2D.LineCap]::Round
+-            $pen.EndCap = [Drawing.Drawing2D.LineCap]::Round
+-            $g.DrawLines($pen,@(([Drawing.Point]::new(13,27)),([Drawing.Point]::new(22,36)),([Drawing.Point]::new(40,16))))
++            $fill = New-Object Drawing.SolidBrush((MBC 214 240 229))
++            $g.FillEllipse($fill,2,2,52,52); $fill.Dispose()
++            $pen = New-Object Drawing.Pen((MBC 18 84 62),4.2)
++            $pen.StartCap = [Drawing.Drawing2D.LineCap]::Round; $pen.EndCap = [Drawing.Drawing2D.LineCap]::Round; $pen.LineJoin = [Drawing.Drawing2D.LineJoin]::Round
++            $g.DrawLines($pen,(New-MBPoints 16,29,25,38,41,18))
+             $pen.Dispose()
+         }
+         'Verifying' {
+-            $brush = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(150,205,255))
+-            $g.FillEllipse($brush,22,22,8,8)
+-            $brush.Dispose()
+-        }
+-        'Error' {
+-            $pen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(255,220,225),4)
+-            $pen.StartCap = [Drawing.Drawing2D.LineCap]::Round
+-            $pen.EndCap = [Drawing.Drawing2D.LineCap]::Round
+-            $g.DrawLine($pen,18,18,34,34)
+-            $g.DrawLine($pen,34,18,18,34)
++            $fill = New-Object Drawing.SolidBrush((MBC 35 75 116))
++            $g.FillEllipse($fill,2,2,52,52); $fill.Dispose()
++            $pen = New-Object Drawing.Pen((MBC 150 205 255),3.6)
++            $pen.StartCap = [Drawing.Drawing2D.LineCap]::Round; $pen.EndCap = [Drawing.Drawing2D.LineCap]::Round
++            $g.DrawArc($pen,14,14,28,28,-90,270)
+             $pen.Dispose()
+         }
++        { $_ -eq 'Error' -or $_ -eq 'Failed' } {
++            $fill = New-Object Drawing.SolidBrush((MBC 119 45 58))
++            $g.FillEllipse($fill,2,2,52,52); $fill.Dispose()
++            $pen = New-Object Drawing.Pen((MBC 255 220 225),4.0)
++            $pen.StartCap = [Drawing.Drawing2D.LineCap]::Round; $pen.EndCap = [Drawing.Drawing2D.LineCap]::Round
++            $g.DrawLine($pen,19,19,37,37); $g.DrawLine($pen,37,19,19,37)
++            $pen.Dispose()
++        }
+         default {
+-            $pen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(151,169,198),2)
+-            $g.DrawEllipse($pen,17,17,18,18)
++            $fill = New-Object Drawing.SolidBrush((MBC 37 61 78))
++            $g.FillEllipse($fill,2,2,52,52); $fill.Dispose()
++            $pen = New-Object Drawing.Pen((MBC 151 169 198),2.4)
++            $g.DrawEllipse($pen,17,17,22,22)
+             $pen.Dispose()
+         }
+     }
+ })
+-$verificationIconCircle.Controls.Add($verificationCardIcon)
++$verificationCard.Controls.Add($verificationCardIcon)
++$verificationIconCircle = $verificationCardIcon
++
+ $verificationCardTitle = New-Object Windows.Forms.Label
+-$verificationCardTitle.Location = [Drawing.Point]::new(82,12)
+-$verificationCardTitle.Size = New-Object Drawing.Size(536,30)
++$verificationCardTitle.Location = [Drawing.Point]::new(268,14)
++$verificationCardTitle.Size = New-Object Drawing.Size(300,30)
+ $verificationCardTitle.Text = 'لم يتم التحقق بعد'
+-$verificationCardTitle.Font = $script:headFont
+-$verificationCardTitle.ForeColor = [Drawing.Color]::FromArgb(220,232,250)
+-$verificationCardTitle.TextAlign = 'MiddleRight'
++$verificationCardTitle.Font = New-Object Drawing.Font('Segoe UI Semibold',13.5)
++$verificationCardTitle.ForeColor = MBC 220 232 250
++$verificationCardTitle.BackColor = [Drawing.Color]::Transparent
++$verificationCardTitle.TextAlign = 'MiddleLeft'
++$verificationCardTitle.AutoEllipsis = $true
+ $verificationCard.Controls.Add($verificationCardTitle)
+ $verificationCardSubtitle = New-Object Windows.Forms.Label
+-$verificationCardSubtitle.Location = [Drawing.Point]::new(82,43)
+-$verificationCardSubtitle.Size = New-Object Drawing.Size(536,25)
++$verificationCardSubtitle.Location = [Drawing.Point]::new(268,46)
++$verificationCardSubtitle.Size = New-Object Drawing.Size(300,24)
+ $verificationCardSubtitle.Text = 'حدد ميكروفونًا لبدء فحص هويته وحالته'
+-$verificationCardSubtitle.Font = $script:smallFont
+-$verificationCardSubtitle.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
+-$verificationCardSubtitle.TextAlign = 'MiddleRight'
++$verificationCardSubtitle.Font = New-Object Drawing.Font('Segoe UI',10)
++$verificationCardSubtitle.ForeColor = $script:mutedText
++$verificationCardSubtitle.BackColor = [Drawing.Color]::Transparent
++$verificationCardSubtitle.TextAlign = 'MiddleLeft'
+ $verificationCardSubtitle.AutoEllipsis = $true
+ $verificationCard.Controls.Add($verificationCardSubtitle)
+ $script:verificationToolTip = New-Object Windows.Forms.ToolTip
+@@ -1072,29 +1195,43 @@
+ $script:verificationToolTip.InitialDelay = 450
+ $script:verificationToolTip.ReshowDelay = 150
+ 
++# Icon + two text lines are centred as one group inside the card.
++function Update-VerificationLayout {
++    $titleWidth = [Windows.Forms.TextRenderer]::MeasureText([string]$verificationCardTitle.Text,$verificationCardTitle.Font).Width
++    $subtitleWidth = [Windows.Forms.TextRenderer]::MeasureText([string]$verificationCardSubtitle.Text,$verificationCardSubtitle.Font).Width
++    $textWidth = [Math]::Min(380,([Math]::Max($titleWidth,$subtitleWidth) + 8))
++    $groupWidth = 56 + 22 + $textWidth
++    $left = [int][Math]::Max(16,(($verificationCard.Width - $groupWidth) / 2))
++    $verificationCardIcon.Location = [Drawing.Point]::new($left,[int](($verificationCard.Height - 56) / 2))
++    $verificationCardTitle.SetBounds(($left + 78),14,$textWidth,30)
++    $verificationCardSubtitle.SetBounds(($left + 78),46,$textWidth,24)
++}
++
++function Set-VerificationSurface($Top,$Bottom,$Border) {
++    $style = $script:surfaceStyles[$verificationCard]
++    if ($null -ne $style) { $style.Top = $Top; $style.Bottom = $Bottom; $style.Border = $Border }
++    $verificationCard.Invalidate()
++}
++
+ function Update-VerificationCard {
+     $result = $script:lastVerificationResult
+     $state = if ($null -eq $result) { 'Initial' } else { [string]$result.Status }
+     switch ($state) {
+         'Verifying' {
+-            $verificationCard.BackColor = [Drawing.Color]::FromArgb(20,43,70)
+-            $verificationIconCircle.BackColor = [Drawing.Color]::FromArgb(35,75,116)
++            Set-VerificationSurface (MBC 24 61 91) (MBC 15 35 61) (MBC 65 145 230)
+             $verificationCardIcon.Tag = 'Verifying'
+-            $verificationCardIcon.Invalidate()
+-            $verificationCardIcon.ForeColor = [Drawing.Color]::FromArgb(110,177,255)
+             $verificationCardTitle.Text = 'جارٍ التحقق من الجهاز'
+             $verificationCardSubtitle.Text = 'يتم فحص هوية الميكروفون وحالة تشغيله'
+-            $verificationCardTitle.ForeColor = [Drawing.Color]::FromArgb(220,236,255)
++            $verificationCardTitle.ForeColor = MBC 220 236 255
++            $verificationCardSubtitle.ForeColor = MBC 190 214 245
+         }
+         'Disconnected' {
+-            $verificationCard.BackColor = [Drawing.Color]::FromArgb(67,35,43)
+-            $verificationIconCircle.BackColor = [Drawing.Color]::FromArgb(115,48,58)
++            Set-VerificationSurface (MBC 82 39 52) (MBC 45 25 38) (MBC 190 75 91)
+             $verificationCardIcon.Tag = 'Failed'
+-            $verificationCardIcon.Invalidate()
+-            $verificationCardIcon.ForeColor = [Drawing.Color]::FromArgb(255,145,155)
+             $verificationCardTitle.Text = 'الميكروفون المحدد غير متصل'
+             $verificationCardSubtitle.Text = 'تم الاحتفاظ بالاختيار؛ ستُعاد قراءة حالة APO تلقائياً عند عودته'
+-            $verificationCardTitle.ForeColor = [Drawing.Color]::FromArgb(255,220,224)
++            $verificationCardTitle.ForeColor = MBC 255 220 224
++            $verificationCardSubtitle.ForeColor = MBC 255 190 198
+         }
+         'Verified' {
+             $verifiedEndpointMatches = $script:selectedIds.Count -eq 1 -and
+@@ -1109,52 +1246,48 @@
+                 $verificationCardTitle.Text = 'تم التحقق بنجاح'
+                 $verificationCardSubtitle.Text = 'الجهاز جاهز للتطبيق'
+             }
+-            $verificationCard.BackColor = [Drawing.Color]::FromArgb(18,54,48)
+-            $verificationIconCircle.BackColor = [Drawing.Color]::FromArgb(24,116,86)
++            Set-VerificationSurface (MBC 20 78 62) (MBC 13 52 44) (MBC 39 200 140)
+             $verificationCardIcon.Tag = 'Verified'
+-            $verificationCardIcon.Invalidate()
+-            $verificationCardIcon.ForeColor = [Drawing.Color]::FromArgb(235,255,246)
+-            $verificationCardTitle.ForeColor = [Drawing.Color]::FromArgb(65,224,174)
+-            $verificationCardSubtitle.ForeColor = [Drawing.Color]::FromArgb(245,248,255)
++            $verificationCardTitle.ForeColor = $script:okGreen
++            $verificationCardSubtitle.ForeColor = MBC 245 248 255
+         }
+         'Initial' {
+-            $verificationCard.BackColor = [Drawing.Color]::FromArgb(23,39,57)
+-            $verificationIconCircle.BackColor = [Drawing.Color]::FromArgb(37,61,78)
++            Set-VerificationSurface (MBC 27 43 63) (MBC 17 29 47) (MBC 55 75 105)
+             $verificationCardIcon.Tag = 'Initial'
+-            $verificationCardIcon.Text = ''
+-            $verificationCardIcon.Invalidate()
+-            $verificationCardIcon.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
+             $verificationCardTitle.Text = 'لم يتم التحقق بعد'
+             $verificationCardSubtitle.Text = 'حدد ميكروفونًا لبدء فحص هويته وحالته'
+-            $verificationCardTitle.ForeColor = [Drawing.Color]::FromArgb(220,232,250)
+-            $verificationCardSubtitle.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
++            $verificationCardTitle.ForeColor = MBC 220 232 250
++            $verificationCardSubtitle.ForeColor = $script:mutedText
+         }
+         default {
+-            $verificationCard.BackColor = [Drawing.Color]::FromArgb(62,31,42)
+-            $verificationIconCircle.BackColor = [Drawing.Color]::FromArgb(119,45,58)
++            Set-VerificationSurface (MBC 82 39 52) (MBC 45 25 38) (MBC 190 75 91)
+             $verificationCardIcon.Tag = 'Error'
+-            $verificationCardIcon.Invalidate()
+-            $verificationCardIcon.ForeColor = [Drawing.Color]::FromArgb(255,139,150)
+             $verificationCardTitle.Text = 'تعذّر التحقق من الجهاز'
+             $detail = [string]$result.Detail
+             if ([string]::IsNullOrWhiteSpace($detail)) { $detail = [string]$result.Status }
+             $verificationCardSubtitle.Text = $detail
+-            $verificationCardTitle.ForeColor = [Drawing.Color]::FromArgb(255,220,225)
+-            $verificationCardSubtitle.ForeColor = [Drawing.Color]::FromArgb(255,190,198)
+-        }
+-    }
++            $verificationCardTitle.ForeColor = MBC 255 220 225
++            $verificationCardSubtitle.ForeColor = MBC 255 190 198
++        }
++    }
++    $verificationCardIcon.Invalidate()
++    Update-VerificationLayout
+     if ($null -ne $script:verificationToolTip) {
+         $script:verificationToolTip.SetToolTip($verificationCardSubtitle,[string]$verificationCardSubtitle.Text)
+     }
+ }
+ 
++# ----- Device page: transient notice line + apply button --------------------
+ $notice = New-Object Windows.Forms.Label
+-$notice.Location = [Drawing.Point]::new(18,465)
+-$notice.Size = New-Object Drawing.Size(638,24)
+-$notice.Anchor = 'Top,Left,Right'
++$notice.Location = [Drawing.Point]::new(18,614)
++$notice.Size = New-Object Drawing.Size(638,22)
++$notice.Anchor = 'Bottom,Left,Right'
++$notice.Font = New-Object Drawing.Font('Segoe UI',9)
+ $notice.Text = 'اختر جهازاً للتحقق منه؛ لن تُطبّق المعالجة إلا بعد نجاح التحقق.'
+-$notice.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
+-$notice.TextAlign = 'MiddleRight'
++$notice.ForeColor = $script:mutedText
++$notice.BackColor = $script:uiBg
++$notice.TextAlign = 'MiddleCenter'
++$notice.AutoEllipsis = $true
+ $deviceTab.Controls.Add($notice)
+ 
+ $noticeTimer = New-Object Windows.Forms.Timer
+@@ -1168,72 +1301,58 @@
+ 
+ $apply = New-Object Windows.Forms.Button
+ $apply.Text = '✓  تطبيق المعالجة على الجهاز'
+-$apply.Location = [Drawing.Point]::new(18,604)
+-$apply.Size = New-Object Drawing.Size(638,54)
++$apply.Location = [Drawing.Point]::new(64,732)
++$apply.Size = New-Object Drawing.Size(546,58)
+ $apply.Anchor = 'Bottom,Left,Right'
+ $apply.Enabled = $false
+ $apply.FlatStyle = 'Flat'
+ $apply.FlatAppearance.BorderSize = 0
+ $apply.UseVisualStyleBackColor = $false
+-$apply.BackColor = [Drawing.Color]::FromArgb(20,139,101)
++$apply.BackColor = $script:uiBg
+ $apply.ForeColor = [Drawing.Color]::White
+-$apply.FlatAppearance.MouseOverBackColor = [Drawing.Color]::FromArgb(29,164,119)
+-$apply.FlatAppearance.MouseDownBackColor = [Drawing.Color]::FromArgb(14,111,80)
+-$apply.Font = New-Object Drawing.Font('Segoe UI Semibold',10)
+-New-RoundedRegion $apply 12
++$apply.FlatAppearance.MouseOverBackColor = $script:uiBg
++$apply.FlatAppearance.MouseDownBackColor = $script:uiBg
++$apply.Font = New-Object Drawing.Font('Segoe UI Semibold',12)
+ $apply.Tag = 'Normal'
+ $apply.Add_MouseEnter({ $apply.Tag = 'Hover'; $apply.Invalidate() })
+ $apply.Add_MouseLeave({ $apply.Tag = 'Normal'; $apply.Invalidate() })
+-$apply.Add_MouseDown({ param($sender,$args) if ($args.Button -eq [Windows.Forms.MouseButtons]::Left) { $apply.Tag = 'Pressed'; $apply.Invalidate() } })
++$apply.Add_MouseDown({ param($sender,$mouseArgs) if ($mouseArgs.Button -eq [Windows.Forms.MouseButtons]::Left) { $apply.Tag = 'Pressed'; $apply.Invalidate() } })
+ $apply.Add_MouseUp({ $apply.Tag = 'Hover'; $apply.Invalidate() })
+ $apply.Add_EnabledChanged({ $apply.Invalidate() })
+ $apply.Add_Paint({
+     param($sender,$paintArgs)
+     $g = $paintArgs.Graphics
+     $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+-    $rect = [Drawing.Rectangle]::new(1,1,($sender.Width - 3),($sender.Height - 3))
+-    if ($rect.Width -le 0 -or $rect.Height -le 0) { return }
+-    $path = New-Object Drawing.Drawing2D.GraphicsPath
+-    $radius = 12
+-    $diameter = $radius * 2
+-    $path.AddArc($rect.Left,$rect.Top,$diameter,$diameter,180,90)
+-    $path.AddArc(($rect.Right - $diameter),$rect.Top,$diameter,$diameter,270,90)
+-    $path.AddArc(($rect.Right - $diameter),($rect.Bottom - $diameter),$diameter,$diameter,0,90)
+-    $path.AddArc($rect.Left,($rect.Bottom - $diameter),$diameter,$diameter,90,90)
+-    $path.CloseFigure()
++    $g.Clear($script:uiBg)
+     $state = [string]$sender.Tag
+     if (-not $sender.Enabled) {
+-        $top = [Drawing.Color]::FromArgb(42,57,70)
+-        $bottom = [Drawing.Color]::FromArgb(29,40,52)
+-        $edge = [Drawing.Color]::FromArgb(62,82,96)
+-        $textColor = [Drawing.Color]::FromArgb(137,157,171)
++        $top = MBC 44 60 74; $bottom = MBC 31 43 56; $edge = MBC 62 82 96; $textColor = MBC 137 157 171
+     } elseif ($state -eq 'Pressed') {
+-        $top = [Drawing.Color]::FromArgb(12,105,77)
+-        $bottom = [Drawing.Color]::FromArgb(9,78,61)
+-        $edge = [Drawing.Color]::FromArgb(67,202,151)
+-        $textColor = [Drawing.Color]::FromArgb(7,35,29)
++        $top = MBC 46 190 126; $bottom = MBC 34 158 106; $edge = MBC 120 240 190; $textColor = MBC 6 38 28
+     } elseif ($state -eq 'Hover') {
+-        $top = [Drawing.Color]::FromArgb(38,177,128)
+-        $bottom = [Drawing.Color]::FromArgb(17,132,96)
+-        $edge = [Drawing.Color]::FromArgb(112,247,193)
+-        $textColor = [Drawing.Color]::FromArgb(7,35,29)
++        $top = MBC 118 246 186; $bottom = MBC 66 220 150; $edge = MBC 170 255 220; $textColor = MBC 6 38 28
+     } else {
+-        $top = [Drawing.Color]::FromArgb(28,158,113)
+-        $bottom = [Drawing.Color]::FromArgb(14,112,83)
+-        $edge = [Drawing.Color]::FromArgb(73,210,158)
+-        $textColor = [Drawing.Color]::FromArgb(7,35,29)
+-    }
++        $top = MBC 96 238 172; $bottom = MBC 52 208 140; $edge = MBC 150 250 205; $textColor = MBC 6 38 28
++    }
++    $path = New-MBRoundPath 2 2 ($sender.Width - 5) ($sender.Height - 5) (($sender.Height - 5) / 2)
++    $rect = [Drawing.RectangleF]::new(2,2,($sender.Width - 5),($sender.Height - 5))
+     $brush = New-Object Drawing.Drawing2D.LinearGradientBrush($rect,$top,$bottom,[Drawing.Drawing2D.LinearGradientMode]::Vertical)
+     $pen = New-Object Drawing.Pen($edge,1.2)
+     $g.FillPath($brush,$path)
+     $g.DrawPath($pen,$path)
+-    $brush.Dispose()
+-    $pen.Dispose()
+-    $path.Dispose()
+-    $flags = [Windows.Forms.TextFormatFlags]::HorizontalCenter -bor [Windows.Forms.TextFormatFlags]::VerticalCenter -bor [Windows.Forms.TextFormatFlags]::RightToLeft -bor [Windows.Forms.TextFormatFlags]::NoPadding
+-    [Windows.Forms.TextRenderer]::DrawText($g,$sender.Text,$sender.Font,$rect,$textColor,$flags)
++    $brush.Dispose(); $pen.Dispose(); $path.Dispose()
++    # The check mark is drawn as a vector icon after the label; strip any glyph prefix.
++    $label = ([string]$sender.Text) -replace '^[\u2713\u2714\s]+',''
++    $textWidth = [Windows.Forms.TextRenderer]::MeasureText($g,$label,$sender.Font,[Drawing.Size]::new(600,40),([Windows.Forms.TextFormatFlags]::NoPadding)).Width
++    $iconSize = 24; $gap = 12
++    $groupWidth = $textWidth + $gap + $iconSize
++    $left = [int](($sender.Width - $groupWidth) / 2)
++    $flags = [Windows.Forms.TextFormatFlags]::Left -bor [Windows.Forms.TextFormatFlags]::VerticalCenter -bor [Windows.Forms.TextFormatFlags]::NoPadding -bor [Windows.Forms.TextFormatFlags]::RightToLeft
++    [Windows.Forms.TextRenderer]::DrawText($g,$label,$sender.Font,[Drawing.Rectangle]::new($left,0,($textWidth + 4),$sender.Height),$textColor,$flags)
++    Draw-MBIcon $g 'tick' ($left + $textWidth + $gap) (($sender.Height - $iconSize) / 2.0) $iconSize $textColor $null
+ })
+ $deviceTab.Controls.Add($apply)
++
+ 
+ function Get-MBDeviceSnapshotSignature {
+     param([Parameter(Mandatory=$true)][object[]]$Devices)
+@@ -1348,72 +1467,39 @@
+         }
+         foreach ($device in @($devices | Where-Object { [uint32]$_.State -eq 1 })) {
+             $card = New-Object Windows.Forms.Panel
+-            $card.Size = New-Object Drawing.Size(600,76)
+-            $card.Margin = New-Object Windows.Forms.Padding(5,5,5,3)
+-            $card.BackColor = [Drawing.Color]::FromArgb(22,32,51)
+-            New-RoundedRegion $card 14
++            $card.Size = New-Object Drawing.Size(638,84)
++            $card.Margin = New-Object Windows.Forms.Padding(0,0,0,8)
++            $card.BackColor = $script:uiBg
++            if ($null -ne $doubleBufferedProperty) { [void]$doubleBufferedProperty.SetValue($card,$true,$null) }
+             $card.Add_Paint({
+                 param($sender,$paintArgs)
+                 $selected = ($sender.Tag -eq $true)
+-                $g = $paintArgs.Graphics
+-                $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+-                $rect = [Drawing.Rectangle]::new(2,2,($sender.Width - 5),($sender.Height - 5))
+-                $radius = 14
+-                $diameter = $radius * 2
+-                $outline = New-Object Drawing.Drawing2D.GraphicsPath
+-                $outline.AddArc($rect.Left,$rect.Top,$diameter,$diameter,180,90)
+-                $outline.AddArc(($rect.Right-$diameter),$rect.Top,$diameter,$diameter,270,90)
+-                $outline.AddArc(($rect.Right-$diameter),($rect.Bottom-$diameter),$diameter,$diameter,0,90)
+-                $outline.AddArc($rect.Left,($rect.Bottom-$diameter),$diameter,$diameter,90,90)
+-                $outline.CloseFigure()
+-                $fillStart = if ($selected) { [Drawing.Color]::FromArgb(25,72,59) } else { [Drawing.Color]::FromArgb(27,42,65) }
+-                $fillEnd = if ($selected) { [Drawing.Color]::FromArgb(15,43,43) } else { [Drawing.Color]::FromArgb(17,27,46) }
+-                $cardBrush = New-Object Drawing.Drawing2D.LinearGradientBrush($rect,$fillStart,$fillEnd,[Drawing.Drawing2D.LinearGradientMode]::Vertical)
+-                $g.FillPath($cardBrush,$outline)
+-                $cardBrush.Dispose()
+                 if ($selected) {
+-                    $glowPen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(34,65,224,174),5.0)
+-                    $g.DrawPath($glowPen,$outline)
+-                    $glowPen.Dispose()
++                    Paint-MBSurface $paintArgs.Graphics $sender.Width $sender.Height 20 (MBC 22 70 62) (MBC 14 44 44) (MBC 62 232 165) 1.8 (MBC 62 232 165 38)
++                } else {
++                    Paint-MBSurface $paintArgs.Graphics $sender.Width $sender.Height 20 (MBC 27 40 64) (MBC 18 28 48) (MBC 52 72 108) 1.0 ([Drawing.Color]::Transparent)
+                 }
+-                $borderColor = if ($selected) { [Drawing.Color]::FromArgb(65,224,174) } else { [Drawing.Color]::FromArgb(55,75,105) }
+-                $borderWidth = if ($selected) { 1.8 } else { 1.0 }
+-                $borderPen = New-Object Drawing.Pen($borderColor,$borderWidth)
+-                $g.DrawPath($borderPen,$outline)
+-                $borderPen.Dispose()
+-                $outline.Dispose()
+             })
+ 
+-            # Custom device icon matching the dark blue / active green card theme.
++            # Vector microphone / headset icon (no circle background), accent follows selection.
+             $deviceIcon = New-Object Windows.Forms.Panel
+             $deviceIcon.Name = 'deviceIcon'
+-            $deviceIcon.Location = [Drawing.Point]::new(18,20)
+-            $deviceIcon.Size = New-Object Drawing.Size(34,34)
++            $deviceIcon.Location = [Drawing.Point]::new(24,22)
++            $deviceIcon.Size = New-Object Drawing.Size(40,40)
+             $deviceIcon.BackColor = [Drawing.Color]::Transparent
++            $deviceIcon.Tag = $(if ([string]$device.Name -match '(?i)headset|headphone|bluetooth|earbud|airpods|سماع') { 'headset' } else { 'mic' })
+             $deviceIcon.Add_Paint({
+                 param($sender,$paintArgs)
+                 $isSelected = ($sender.Parent.Tag -eq $true)
+-                $accent = if ($isSelected) { [Drawing.Color]::FromArgb(65,224,174) } else { [Drawing.Color]::FromArgb(91,151,210) }
+-                $circleBrush = New-Object Drawing.SolidBrush($(if ($isSelected) { [Drawing.Color]::FromArgb(35,91,75) } else { [Drawing.Color]::FromArgb(29,55,86) }))
+-                $accentPen = New-Object Drawing.Pen($accent,2.0)
+-                $accentPen.StartCap = [Drawing.Drawing2D.LineCap]::Round
+-                $accentPen.EndCap = [Drawing.Drawing2D.LineCap]::Round
+-                $paintArgs.Graphics.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+-                $paintArgs.Graphics.FillEllipse($circleBrush,1,1,31,31)
+-                $paintArgs.Graphics.DrawArc($accentPen,13,5,8,8,180,180)
+-                $paintArgs.Graphics.DrawLine($accentPen,13,9,13,19)
+-                $paintArgs.Graphics.DrawLine($accentPen,21,9,21,19)
+-                $paintArgs.Graphics.DrawArc($accentPen,13,15,8,8,0,180)
+-                $paintArgs.Graphics.DrawArc($accentPen,9,12,16,17,0,180)
+-                $paintArgs.Graphics.DrawLine($accentPen,17,29,17,32)
+-                $paintArgs.Graphics.DrawLine($accentPen,11,32,23,32)
+-                $accentPen.Dispose(); $circleBrush.Dispose()
++                $accent = if ($isSelected) { MBC 62 232 165 } else { MBC 128 150 192 }
++                Draw-MBIcon $paintArgs.Graphics ([string]$sender.Tag) 3 3 34 $accent $null
+             })
+             $card.Controls.Add($deviceIcon)
+ 
+             $check = New-Object MicBridge.ThemedCheckBox
+-            $check.Location = [Drawing.Point]::new(555,18)
+-            $check.Size = New-Object Drawing.Size(30,34)
++            $check.Name = 'deviceCheck'
++            $check.Location = [Drawing.Point]::new(586,28)
++            $check.Size = New-Object Drawing.Size(28,28)
+             $check.Text = ''
+             $check.Appearance = [Windows.Forms.Appearance]::Normal
+             $check.FlatStyle = [Windows.Forms.FlatStyle]::Flat
+@@ -1489,76 +1575,77 @@
+             $card.Controls.Add($check)
+ 
+             $name = New-Object Windows.Forms.Label
+-            $name.Location = [Drawing.Point]::new(62,10)
+-            $name.Size = New-Object Drawing.Size(350,27)
++            $name.Name = 'deviceName'
++            $name.Location = [Drawing.Point]::new(84,13)
++            $name.Size = New-Object Drawing.Size(400,30)
+             $name.Text = [string]$device.Name
+-            $name.Font = $script:headFont
+-            $name.ForeColor = [Drawing.Color]::FromArgb(235,242,255)
+-            $name.TextAlign = 'MiddleRight'
++            $name.Font = New-Object Drawing.Font('Segoe UI Semibold',12)
++            $name.ForeColor = $script:softWhite
++            $name.BackColor = [Drawing.Color]::Transparent
++            $name.TextAlign = 'MiddleLeft'
++            $name.AutoEllipsis = $true
+             $card.Controls.Add($name)
+ 
+-            $identity = New-Object Windows.Forms.Label
+-            $identity.Location = [Drawing.Point]::new(62,39)
+-            $identity.Size = New-Object Drawing.Size(350,25)
+-            $identity.Text = [string]$device.Id
+-            $identity.Font = $script:smallFont
+-            $identity.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
+-            $identity.TextAlign = 'MiddleRight'
+-            $identity.AutoEllipsis = $true
++            # Sub line: device state + type (the endpoint id stays available as a tooltip).
+             $deviceState = New-Object Windows.Forms.Label
+-            $deviceState.Location = [Drawing.Point]::new(465,39)
+-            $deviceState.Size = New-Object Drawing.Size(75,25)
+-            $deviceState.TextAlign = 'MiddleRight'
++            $deviceState.Name = 'deviceState'
++            $deviceState.Location = [Drawing.Point]::new(84,45)
++            $deviceState.Size = New-Object Drawing.Size(400,24)
++            $deviceState.Font = New-Object Drawing.Font('Segoe UI',9.5)
++            $deviceState.BackColor = [Drawing.Color]::Transparent
++            $deviceState.TextAlign = 'MiddleLeft'
++            $deviceState.AutoEllipsis = $true
+             switch ([uint32]$device.State) {
+-                1 { $deviceState.Text = 'نشط'; $deviceState.ForeColor = [Drawing.Color]::FromArgb(65,224,174) }
+-                2 { $deviceState.Text = 'معطل'; $deviceState.ForeColor = [Drawing.Color]::FromArgb(255,184,112) }
+-                4 { $deviceState.Text = 'غير موجود'; $deviceState.ForeColor = [Drawing.Color]::FromArgb(245,125,135) }
+-                8 { $deviceState.Text = 'غير متصل'; $deviceState.ForeColor = [Drawing.Color]::FromArgb(245,125,135) }
+-                default { $deviceState.Text = 'حالة أخرى'; $deviceState.ForeColor = [Drawing.Color]::FromArgb(151,169,198) }
++                1 { $deviceState.Text = 'نشط • جهاز التقاط صوت'; $deviceState.ForeColor = $script:mutedText }
++                2 { $deviceState.Text = 'معطل • جهاز التقاط صوت'; $deviceState.ForeColor = [Drawing.Color]::FromArgb(255,184,112) }
++                4 { $deviceState.Text = 'غير موجود • جهاز التقاط صوت'; $deviceState.ForeColor = [Drawing.Color]::FromArgb(245,125,135) }
++                8 { $deviceState.Text = 'غير متصل • جهاز التقاط صوت'; $deviceState.ForeColor = [Drawing.Color]::FromArgb(245,125,135) }
++                default { $deviceState.Text = 'حالة أخرى • جهاز التقاط صوت'; $deviceState.ForeColor = $script:mutedText }
+             }
+             $card.Controls.Add($deviceState)
+ 
+             $tip = New-Object Windows.Forms.ToolTip
+-            $tip.SetToolTip($identity,[string]$device.Id)
+-            $card.Controls.Add($identity)
+-
++            $tip.SetToolTip($name,[string]$device.Id)
++            $tip.SetToolTip($deviceState,[string]$device.Id)
++
++            # Selected pill. It also acts as the click target for the (hidden while
++            # selected) checkbox so selection behaviour is unchanged.
+             $selectedBadge = New-Object Windows.Forms.Label
+             $selectedBadge.Name = 'selectedBadge'
+-            $selectedBadge.Location = [Drawing.Point]::new(438,8)
+-            $selectedBadge.Size = New-Object Drawing.Size(104,25)
+-            $selectedBadge.Font = $script:smallFont
+-            $selectedBadge.ForeColor = [Drawing.Color]::FromArgb(225,255,245)
+-            $selectedBadge.BackColor = [Drawing.Color]::FromArgb(24,116,86)
+-            $selectedBadge.TextAlign = 'MiddleCenter'
++            $selectedBadge.Location = [Drawing.Point]::new(496,22)
++            $selectedBadge.Size = New-Object Drawing.Size(120,40)
++            $selectedBadge.Font = New-Object Drawing.Font('Segoe UI Semibold',11)
++            $selectedBadge.ForeColor = [Drawing.Color]::FromArgb(6,40,30)
++            $selectedBadge.BackColor = [Drawing.Color]::Transparent
++            $selectedBadge.Cursor = [Windows.Forms.Cursors]::Hand
+             $selectedBadge.Visible = $false
++            $selectedBadge.Add_Click({
++                param($sender,$clickArgs)
++                $linkedCheck = $sender.Parent.Controls['deviceCheck']
++                if ($null -ne $linkedCheck -and $linkedCheck.Enabled) { $linkedCheck.Checked = -not $linkedCheck.Checked }
++            })
+             $selectedBadge.Add_Paint({
+                 param($sender,$paintArgs)
+                 $g = $paintArgs.Graphics
+                 $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+-                $r = [Drawing.Rectangle]::new(1,1,($sender.Width-3),($sender.Height-3))
+-                $d = $r.Height
+-                $p = New-Object Drawing.Drawing2D.GraphicsPath
+-                $p.AddArc($r.Left,$r.Top,$d,$d,90,180)
+-                $p.AddArc(($r.Right-$d),$r.Top,$d,$d,270,180)
+-                $p.CloseFigure()
+-                $b = New-Object Drawing.Drawing2D.LinearGradientBrush($r,[Drawing.Color]::FromArgb(43,224,169),[Drawing.Color]::FromArgb(12,158,111),[Drawing.Drawing2D.LinearGradientMode]::Horizontal)
++                $r = [Drawing.RectangleF]::new(1,1,($sender.Width - 3),($sender.Height - 3))
++                $p = New-MBRoundPath $r.X $r.Y $r.Width $r.Height ($r.Height / 2)
++                $b = New-Object Drawing.Drawing2D.LinearGradientBrush($r,(MBC 70 238 176),(MBC 36 200 140),[Drawing.Drawing2D.LinearGradientMode]::Vertical)
+                 $g.FillPath($b,$p)
+-                $pen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(120,120,255,205),1.0)
++                $pen = New-Object Drawing.Pen((MBC 150 255 215 150),1.0)
+                 $g.DrawPath($pen,$p)
+-                $checkX = $r.Left + 13
+-                $checkY = $r.Top + [int]($r.Height/2)
+-                $checkBrush = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(225,255,245))
+-                $g.FillEllipse($checkBrush,($checkX-9),($checkY-9),18,18)
+-                $tick = New-Object Drawing.Pen([Drawing.Color]::FromArgb(12,145,100),2.0)
+-                $tick.StartCap = [Drawing.Drawing2D.LineCap]::Round
+-                $tick.EndCap = [Drawing.Drawing2D.LineCap]::Round
+-                $g.DrawLines($tick,[Drawing.Point[]]@(([Drawing.Point]::new($checkX-4,$checkY)),([Drawing.Point]::new($checkX-1,$checkY+3)),([Drawing.Point]::new($checkX+5,$checkY-4))))
+-                $textRect = [Drawing.Rectangle]::new(($r.Left+27),$r.Top,($r.Width-31),$r.Height)
+-                $flags = [System.Windows.Forms.TextFormatFlags]::HorizontalCenter -bor [System.Windows.Forms.TextFormatFlags]::VerticalCenter -bor [System.Windows.Forms.TextFormatFlags]::RightToLeft -bor [System.Windows.Forms.TextFormatFlags]::NoPadding
+-                [Windows.Forms.TextRenderer]::DrawText($g,'محدد',$sender.Font,$textRect,[Drawing.Color]::White,$flags)
+-                $tick.Dispose(); $checkBrush.Dispose(); $pen.Dispose(); $b.Dispose(); $p.Dispose()
++                $pen.Dispose(); $b.Dispose(); $p.Dispose()
++                # dark check disc on the left, label on the right
++                $disc = New-Object Drawing.SolidBrush((MBC 10 96 70))
++                $g.FillEllipse($disc,10,8,22,22); $disc.Dispose()
++                $tick = New-Object Drawing.Pen((MBC 235 255 247),2.2)
++                $tick.StartCap = [Drawing.Drawing2D.LineCap]::Round; $tick.EndCap = [Drawing.Drawing2D.LineCap]::Round; $tick.LineJoin = [Drawing.Drawing2D.LineJoin]::Round
++                $g.DrawLines($tick,(New-MBPoints 15.5,19.5,19,23,26,15))
++                $tick.Dispose()
++                $textRect = [Drawing.Rectangle]::new(36,0,($sender.Width - 44),$sender.Height)
++                $flags = [Windows.Forms.TextFormatFlags]::HorizontalCenter -bor [Windows.Forms.TextFormatFlags]::VerticalCenter -bor [Windows.Forms.TextFormatFlags]::RightToLeft -bor [Windows.Forms.TextFormatFlags]::NoPadding
++                [Windows.Forms.TextRenderer]::DrawText($g,'محدد',$sender.Font,$textRect,(MBC 6 40 30),$flags)
+             })
+-            $selectedBadge.Visible = $false
+             $card.Controls.Add($selectedBadge)
+             Set-DeviceCardSelectionVisual -Card $card -Selected ([bool]$check.Checked)
+ 
+@@ -1611,8 +1698,8 @@
+     }
+ }
+ $progress = New-Object Windows.Forms.ProgressBar
+-$progress.Location = [Drawing.Point]::new(18,584)
+-$progress.Size = New-Object Drawing.Size(638,12)
++$progress.Location = [Drawing.Point]::new(64,794)
++$progress.Size = New-Object Drawing.Size(546,6)
+ $progress.Anchor = 'Bottom,Left,Right'
+ $progress.Style = 'Marquee'
+ $progress.MarqueeAnimationSpeed = 28
+@@ -1625,17 +1712,19 @@
+ $script:layoutDevicePage = {
+     $pageHeight = [int]$deviceTab.ClientSize.Height
+     if ($pageHeight -lt 1) { return }
+-    $refreshY = [Math]::Max(0,$pageHeight - 34)
+-    $applyY = [Math]::Max(210,$refreshY - 54 - 10)
+-    $verificationY = [Math]::Max(210,$applyY - 80 - 12)
+-    $refresh.Location = [Drawing.Point]::new(18,$refreshY)
+-    $apply.Location = [Drawing.Point]::new(18,$applyY)
++    $footerY = [Math]::Max(0,$pageHeight - 36)
++    $applyY = [Math]::Max(210,$footerY - 16 - 58)
++    $verificationY = [Math]::Max(210,$applyY - 10 - 84)
++    $noticeY = $verificationY - 24
++    $refresh.Location = [Drawing.Point]::new(18,$footerY)
++    $lblDevLastUpdate.Location = [Drawing.Point]::new(396,$footerY)
++    $apply.Location = [Drawing.Point]::new(64,$applyY)
++    $progress.Location = [Drawing.Point]::new(64,($applyY + 61))
+     $verificationCard.Location = [Drawing.Point]::new(18,$verificationY)
+-    $listHeight = [Math]::Max(120,$verificationY - 226)
+-    $list.Height = $listHeight
++    $notice.Location = [Drawing.Point]::new(18,$noticeY)
++    $list.Height = [Math]::Max(90,($noticeY - 4 - 210))
+ }
+ $deviceTab.Add_Resize({ if ($null -ne $script:layoutDevicePage) { & $script:layoutDevicePage } })
+-$deviceTab.Controls.Add($progress)
+ 
+ $verificationTimer = New-Object Windows.Forms.Timer
+ $verificationTimer.Interval = 100
+@@ -2115,9 +2204,8 @@
+     $p = New-Object Windows.Forms.Panel
+     $p.Location = [Drawing.Point]::new($x,$y)
+     $p.Size = New-Object Drawing.Size($w,$h)
+-    $p.BackColor = [Drawing.Color]::FromArgb(22,32,51)
+-    $p.Padding = New-Object Windows.Forms.Padding(12)
+-    Set-RoundedCorners $p 15
++    $p.BackColor = $script:uiBg
++    Set-MBSurface $p 20 $script:cardTop $script:cardBottom $script:cardBorder 1.0 ([Drawing.Color]::Transparent)
+     $statusTab.Controls.Add($p)
+     return $p
+ }
+@@ -2127,6 +2215,7 @@
+     $l.Size = New-Object Drawing.Size($w,$h)
+     $l.TextAlign = [Drawing.ContentAlignment]::MiddleRight
+     $l.ForeColor = [Drawing.Color]::FromArgb(235,242,255)
++    $l.BackColor = [Drawing.Color]::Transparent
+     switch ($fontKind) {
+         'heading' { $l.Font = $script:headingFont }
+         'value' { $l.Font = $script:valueFont }
+@@ -2160,121 +2249,89 @@
+     $icon.Tag = @{ Kind=$kind; Accent=$accent }
+     $icon.Add_Paint({
+         param($sender,$paintArgs)
+-        $g = $paintArgs.Graphics
+-        $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+         $meta = $sender.Tag
+-        $c = $meta.Accent
+-        $p = New-Object Drawing.Pen($c,2.0)
+-        $p.StartCap = [Drawing.Drawing2D.LineCap]::Round
+-        $p.EndCap = [Drawing.Drawing2D.LineCap]::Round
+-        $b = New-Object Drawing.SolidBrush($c)
+-        switch ($meta.Kind) {
+-            'transfer' {
+-                $g.DrawLine($p,8,17,8,5); $g.DrawLine($p,4,9,8,5); $g.DrawLine($p,12,9,8,5)
+-                $g.DrawLine($p,18,5,18,17); $g.DrawLine($p,14,13,18,17); $g.DrawLine($p,22,13,18,17)
+-            }
+-            'signal' {
+-                $g.FillRectangle($b,3,16,4,5); $g.FillRectangle($b,9,12,4,9)
+-                $g.FillRectangle($b,15,8,4,13); $g.FillRectangle($b,21,3,4,18)
+-            }
+-            'clock' {
+-                $g.DrawEllipse($p,3,3,20,20); $g.DrawLine($p,13,7,13,13); $g.DrawLine($p,13,13,18,16)
+-            }
+-            'cpu' {
+-                $g.DrawRectangle($p,6,6,14,14); $g.DrawLine($p,10,2,10,6); $g.DrawLine($p,16,2,16,6)
+-                $g.DrawLine($p,10,20,10,24); $g.DrawLine($p,16,20,16,24)
+-                $g.DrawLine($p,2,10,6,10); $g.DrawLine($p,2,16,6,16); $g.DrawLine($p,20,10,24,10); $g.DrawLine($p,20,16,24,16)
+-            }
+-            'wave' {
+-                $pts = [Drawing.Point[]]@(
+-                    ([Drawing.Point]::new(2,13)),([Drawing.Point]::new(6,13)),
+-                    ([Drawing.Point]::new(9,6)),([Drawing.Point]::new(12,20)),
+-                    ([Drawing.Point]::new(16,8)),([Drawing.Point]::new(19,13)),
+-                    ([Drawing.Point]::new(24,13))
+-                )
+-                $g.DrawLines($p,$pts)
+-            }
+-            'info' {
+-                $g.DrawEllipse($p,3,3,20,20); $g.FillEllipse($b,12,7,2.5,2.5); $g.DrawLine($p,13,11,13,18)
+-            }
+-            'headset' {
+-                $g.DrawArc($p,4,3,18,19,180,180); Draw-RoundedRect $g $p 3 12 5 8 2
+-                Draw-RoundedRect $g $p 18 12 5 8 2
+-            }
+-            'check' {
+-                $g.DrawEllipse($p,2,2,22,22); $g.DrawLines($p,[Drawing.Point[]]@(([Drawing.Point]::new(7,13)),([Drawing.Point]::new(11,17)),([Drawing.Point]::new(19,8))))
+-            }
+-        }
+-        $p.Dispose(); $b.Dispose()
++        Draw-MBIcon $paintArgs.Graphics ([string]$meta.Kind) 0 0 $sender.Width $meta.Accent (MBC 8 40 30)
+     })
+     $parent.Controls.Add($icon)
+     return $icon
+ }
+ 
+-$header = New-Card 18 16 638 74
+-$lblTitle = New-CardLabel $header 14 8 590 28 'heading'
+-$lblTitle.Text = 'حالة MicBridge'
+-$lblSubtitle = New-CardLabel $header 14 38 590 22 'muted'
+-$lblSubtitle.Text = 'مراقبة الاتصال والمعالجة الصوتية في الوقت الفعلي'
+-
++# Value + status dot used by the four metric tiles.
++function Add-StatusDot($parent,[int]$x,[int]$y,$sourceLabel) {
++    $dot = New-Object Windows.Forms.Panel
++    $dot.Location = [Drawing.Point]::new($x,$y)
++    $dot.Size = New-Object Drawing.Size(12,12)
++    $dot.BackColor = [Drawing.Color]::Transparent
++    $dot.Tag = $sourceLabel
++    $dot.Add_Paint({
++        param($sender,$paintArgs)
++        $g = $paintArgs.Graphics
++        $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
++        $source = $sender.Tag
++        $c = if ($null -ne $source) { $source.ForeColor } else { [Drawing.Color]::Gray }
++        $halo = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(50,$c.R,$c.G,$c.B))
++        $g.FillEllipse($halo,0,0,11,11); $halo.Dispose()
++        $core = New-Object Drawing.SolidBrush($c)
++        $g.FillEllipse($core,2,2,7,7); $core.Dispose()
++    })
++    $parent.Controls.Add($dot)
++    $sourceLabel.Add_ForeColorChanged({ $dot.Invalidate() }.GetNewClosure())
++    return $dot
++}
++function Set-StatTile($ValueLabel,$SubLabel,$ValueText,$SubText,$Color) {
++    $ValueLabel.Text = [string]$ValueText
++    $SubLabel.Text = [string]$SubText
++    $SubLabel.ForeColor = $Color
++}
++
++# ----- Status page: processing state card ------------------------------------
+ $script:waveActive = $false
+-$stateCard = New-Card 18 102 638 215
++$stateCard = New-Object Windows.Forms.Panel
++$stateCard.Location = [Drawing.Point]::new(18,6)
++$stateCard.Size = New-Object Drawing.Size(638,196)
++$stateCard.BackColor = $script:uiBg
++$statusTab.Controls.Add($stateCard)
++if ($null -ne $doubleBufferedProperty) { [void]$doubleBufferedProperty.SetValue($stateCard,$true,$null) }
+ $stateCard.Add_Paint({
+     param($sender,$paintArgs)
+     $g = $paintArgs.Graphics
+     $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+-    $base = $sender.BackColor
+-    $dark = [Drawing.Color]::FromArgb([Math]::Max(0,$base.R-8),[Math]::Max(0,$base.G-8),[Math]::Max(0,$base.B-5))
+-    $rect = [Drawing.Rectangle]::new(0,0,$sender.Width-1,$sender.Height-1)
+-    $brush = New-Object Drawing.Drawing2D.LinearGradientBrush($rect,$base,$dark,0.0)
+-    $g.FillRectangle($brush,$rect)
+-    $brush.Dispose()
+-    $accent = switch ([string]$stateIcon.Tag) {
+-        'PROCESSING' { [Drawing.Color]::FromArgb(95,65,239,190) }
+-        'FALLBACK' { [Drawing.Color]::FromArgb(90,255,184,112) }
+-        'BYPASS' { [Drawing.Color]::FromArgb(85,125,183,245) }
+-        'DISABLED' { [Drawing.Color]::FromArgb(65,160,170,185) }
+-        default { [Drawing.Color]::FromArgb(70,125,190,255) }
+-    }
+-    $border = New-Object Drawing.Pen($accent,1.0)
+-    Draw-RoundedRect $g $border 0 0 ($sender.Width-1) ($sender.Height-1) 14
+-    $border.Dispose()
++    switch ([string]$stateIcon.Tag) {
++        'PROCESSING' { $border = MBC 47 214 153 215; $glow = MBC 47 214 153 34 }
++        'FALLBACK' { $border = MBC 255 184 112 190; $glow = MBC 255 184 112 22 }
++        'BYPASS' { $border = MBC 125 183 245 170; $glow = [Drawing.Color]::Transparent }
++        'DISABLED' { $border = MBC 160 170 185 120; $glow = [Drawing.Color]::Transparent }
++        default { $border = MBC 90 150 230 150; $glow = [Drawing.Color]::Transparent }
++    }
++    Paint-MBSurface $g $sender.Width $sender.Height 24 (MBC 21 40 56) (MBC 14 27 44) $border 1.6 $glow
+     if ($script:waveActive) {
+-        $wavePen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(90,78,190,255),1.4)
+-        $wavePen.StartCap = [Drawing.Drawing2D.LineCap]::Round
+-        $wavePen.EndCap = [Drawing.Drawing2D.LineCap]::Round
+-        $wave = [Drawing.Point[]]@(
+-            ([Drawing.Point]::new(92,197)),([Drawing.Point]::new(112,197)),
+-            ([Drawing.Point]::new(124,191)),([Drawing.Point]::new(136,200)),
+-            ([Drawing.Point]::new(150,188)),([Drawing.Point]::new(164,197)),
+-            ([Drawing.Point]::new(180,197)),([Drawing.Point]::new(196,192)),
+-            ([Drawing.Point]::new(210,199)),([Drawing.Point]::new(224,190)),
+-            ([Drawing.Point]::new(238,197)),([Drawing.Point]::new(270,197)),
+-            ([Drawing.Point]::new(286,193)),([Drawing.Point]::new(300,199)),
+-            ([Drawing.Point]::new(314,188)),([Drawing.Point]::new(328,197)),
+-            ([Drawing.Point]::new(360,197)),([Drawing.Point]::new(376,192)),
+-            ([Drawing.Point]::new(390,199)),([Drawing.Point]::new(404,190)),
+-            ([Drawing.Point]::new(418,197)),([Drawing.Point]::new(452,197)),
+-            ([Drawing.Point]::new(468,193)),([Drawing.Point]::new(482,199)),
+-            ([Drawing.Point]::new(496,190)),([Drawing.Point]::new(510,197)),
+-            ([Drawing.Point]::new(544,197)),([Drawing.Point]::new(560,193)),
+-            ([Drawing.Point]::new(574,197)),([Drawing.Point]::new(610,197))
+-        )
+-        $g.DrawLines($wavePen,$wave)
+-        $wavePen.Dispose()
+-    
++        # Spectrum bars along the bottom edge, fading out toward both sides.
++        $count = 84
++        $x0 = 30.0; $x1 = $sender.Width - 30.0
++        $step = ($x1 - $x0) / $count
++        $baseline = $sender.Height - 14.0
++        $bar = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(200,70,150,255))
++        for ($i = 0; $i -lt $count; $i++) {
++            $t = $i / ($count - 1.0)
++            $envelope = [Math]::Sin([Math]::PI * $t)
++            $amp = [Math]::Abs([Math]::Sin($i * 0.62) * [Math]::Cos(($i * 0.21) + 0.7))
++            $barHeight = 3.0 + (30.0 * $envelope * (0.25 + (0.75 * $amp)))
++            $bar.Color = [Drawing.Color]::FromArgb([int](60 + (170 * $envelope)),70,150,255)
++            $g.FillRectangle($bar,[single]($x0 + ($i * $step)),[single]($baseline - $barHeight),[single]2.6,[single]$barHeight)
++        }
++        $bar.Dispose()
+     }
+ })
+ $stateIcon = New-Object Windows.Forms.Panel
+-$stateIcon.Location = [Drawing.Point]::new(24,28)
+-$stateIcon.Size = New-Object Drawing.Size(150,150)
++$stateIcon.Location = [Drawing.Point]::new(26,10)
++$stateIcon.Size = New-Object Drawing.Size(140,140)
+ $stateIcon.BackColor = [Drawing.Color]::Transparent
+ $stateIcon.Tag = 'PROCESSING'
+ $stateIcon.Add_Paint({
+     param($sender,$paintArgs)
+     $g = $paintArgs.Graphics
+     $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+-    $g.ScaleTransform(2.2,2.2)
++    $g.ScaleTransform(2.5,2.5)
+     # The rings glow green while active; the microphone remains cyan.
+     # When the full audio path is inactive, both become neutral gray.
+     if ($script:waveActive) {
+@@ -2286,117 +2343,169 @@
+         $micAccent = [Drawing.Color]::FromArgb(145,155,168)
+         $glow = [Drawing.Color]::FromArgb(0,145,155,168)
+     }
+-    $glowPen = New-Object Drawing.Pen($glow,4.0)
+-    $ringPen = New-Object Drawing.Pen($ringAccent,1.6)
+-    $ringPen2 = New-Object Drawing.Pen([Drawing.Color]::FromArgb(150,$ringAccent.R,$ringAccent.G,$ringAccent.B),0.8)
+-    $g.DrawEllipse($glowPen,2,2,52,52)
+-    $g.DrawEllipse($ringPen,6,6,44,44)
+-    $g.DrawEllipse($ringPen2,1,1,54,54)
+-    $micPen = New-Object Drawing.Pen($micAccent,3.2)
++    $glowPen = New-Object Drawing.Pen($glow,3.0)
++    $ringPen = New-Object Drawing.Pen($ringAccent,1.5)
++    $ringPen2 = New-Object Drawing.Pen([Drawing.Color]::FromArgb(150,$ringAccent.R,$ringAccent.G,$ringAccent.B),0.7)
++    $g.DrawEllipse($glowPen,3,3,50,50)
++    $g.DrawEllipse($ringPen,7,7,42,42)
++    $g.DrawEllipse($ringPen2,2,2,52,52)
++    $micPen = New-Object Drawing.Pen($micAccent,3.0)
+     $micPen.StartCap = [Drawing.Drawing2D.LineCap]::Round
+     $micPen.EndCap = [Drawing.Drawing2D.LineCap]::Round
+-    $g.DrawArc($micPen,21,10,14,22,180,180)
+-    $g.DrawLine($micPen,21,21,21,25)
+-    $g.DrawLine($micPen,35,21,35,25)
+-    $g.DrawArc($micPen,17,15,22,22,0,180)
+-    $g.DrawLine($micPen,28,37,28,42)
+-    $g.DrawLine($micPen,22,42,34,42)
++    $micPen.LineJoin = [Drawing.Drawing2D.LineJoin]::Round
++    $capsule = New-MBRoundPath 22 12 12 19 6
++    $g.DrawPath($micPen,$capsule); $capsule.Dispose()
++    $g.DrawArc($micPen,17,19,22,17,0,180)
++    $g.DrawLine($micPen,28,36,28,41)
++    $g.DrawLine($micPen,22,41,34,41)
+     $glowPen.Dispose(); $ringPen.Dispose(); $ringPen2.Dispose(); $micPen.Dispose()
+-}) 
++})
+ $stateCard.Controls.Add($stateIcon)
+-$lblState = New-CardLabel $stateCard 202 42 360 42 'value'
+-$lblState.Font = New-Object Drawing.Font('Segoe UI Semibold',20)
+-$lblState.Text = 'الحالة: جارٍ قراءة حالة الصوت'
++$lblState = New-Object Windows.Forms.Label
++$lblState.Location = [Drawing.Point]::new(190,36)
++$lblState.Size = New-Object Drawing.Size(300,56)
++$lblState.TextAlign = 'MiddleLeft'
++$lblState.BackColor = [Drawing.Color]::Transparent
++$lblState.AutoEllipsis = $true
++$lblState.Font = New-Object Drawing.Font('Segoe UI Semibold',22)
++$lblState.Text = 'جارٍ قراءة حالة الصوت'
+ $lblState.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
+-$lblStateDetail = New-CardLabel $stateCard 202 88 390 28 'muted'
++$stateCard.Controls.Add($lblState)
++$lblStateDetail = New-Object Windows.Forms.Label
++$lblStateDetail.Location = [Drawing.Point]::new(190,98)
++$lblStateDetail.Size = New-Object Drawing.Size(420,54)
++$lblStateDetail.TextAlign = 'TopLeft'
++$lblStateDetail.BackColor = [Drawing.Color]::Transparent
++$lblStateDetail.Font = New-Object Drawing.Font('Segoe UI',10.5)
++$lblStateDetail.ForeColor = $script:mutedText
+ $lblStateDetail.Text = 'يتم تحديث البيانات تلقائياً'
++$stateCard.Controls.Add($lblStateDetail)
+ $connectedBadge = New-Object Windows.Forms.Panel
+-$connectedBadge.Location = [Drawing.Point]::new(500,12)
+-$connectedBadge.Size = New-Object Drawing.Size(112,34)
+-$connectedBadge.BackColor = [Drawing.Color]::FromArgb(25,82,68)
+-Set-RoundedCorners $connectedBadge 12
++$connectedBadge.Location = [Drawing.Point]::new(502,22)
++$connectedBadge.Size = New-Object Drawing.Size(120,40)
++$connectedBadge.BackColor = [Drawing.Color]::Transparent
++$connectedBadge.Add_Paint({
++    param($sender,$paintArgs)
++    $g = $paintArgs.Graphics
++    $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
++    $r = [Drawing.RectangleF]::new(1,1,($sender.Width - 3),($sender.Height - 3))
++    $p = New-MBRoundPath $r.X $r.Y $r.Width $r.Height ($r.Height / 2)
++    $b = New-Object Drawing.Drawing2D.LinearGradientBrush($r,(MBC 18 82 66),(MBC 14 62 52),[Drawing.Drawing2D.LinearGradientMode]::Vertical)
++    $g.FillPath($b,$p); $b.Dispose()
++    $pen = New-Object Drawing.Pen((MBC 47 214 153),1.4)
++    $g.DrawPath($pen,$p); $pen.Dispose(); $p.Dispose()
++})
+ $connectedBadge.Visible = $false
+-$connectedIcon = Add-StatusIcon $connectedBadge 6 6 22 'check' ([Drawing.Color]::FromArgb(75,230,170))
++$connectedIcon = Add-StatusIcon $connectedBadge 86 8 24 'checkFill' ([Drawing.Color]::FromArgb(62,232,165))
+ $connectedLabel = New-Object Windows.Forms.Label
+-$connectedLabel.Location = [Drawing.Point]::new(31,4)
+-$connectedLabel.Size = New-Object Drawing.Size(73,26)
+-$connectedLabel.Font = $script:headingFont
++$connectedLabel.Location = [Drawing.Point]::new(8,5)
++$connectedLabel.Size = New-Object Drawing.Size(74,30)
++$connectedLabel.Font = New-Object Drawing.Font('Segoe UI Semibold',11)
+ $connectedLabel.ForeColor = [Drawing.Color]::FromArgb(105,240,185)
+-$connectedLabel.TextAlign = 'MiddleCenter'
++$connectedLabel.BackColor = [Drawing.Color]::Transparent
++$connectedLabel.TextAlign = 'MiddleRight'
+ $connectedLabel.Text = 'متصل'
+ $connectedBadge.Controls.Add($connectedLabel)
+ $stateCard.Controls.Add($connectedBadge)
+ 
+-$ioCard = New-Card 18 381 310 82
+-$ioIcon = Add-StatusIcon $ioCard 14 27 26 'transfer' ([Drawing.Color]::FromArgb(78,190,255))
+-$lblIoTitle = New-CardLabel $ioCard 48 7 250 22 'heading'
+-$lblIoTitle.Text = 'الإرسال: الميكروفون (TX)'
+-$lblIo = New-CardLabel $ioCard 48 34 250 30 'value'
+-$lblIo.Text = 'بانتظار بيانات الإرسال'
+-
+-$qualityCard = New-Card 346 381 310 82
+-$qualityIcon = Add-StatusIcon $qualityCard 14 27 26 'transfer' ([Drawing.Color]::FromArgb(78,190,255))
+-$lblQualityTitle = New-CardLabel $qualityCard 48 7 250 22 'heading'
+-$lblQualityTitle.Text = 'الاستقبال: ReaStream (RX)'
+-$lblQuality = New-CardLabel $qualityCard 48 34 250 30 'value'
+-$lblQuality.Text = 'بانتظار بيانات الاستقبال'
+-
+-$latCard = New-Card 18 475 310 82
+-$latIcon = Add-StatusIcon $latCard 14 27 26 'headset' ([Drawing.Color]::FromArgb(100,180,245))
+-$lblLatTitle = New-CardLabel $latCard 48 7 250 22 'heading'
+-$lblLatTitle.Text = 'جاهزية APO وتدفق الصوت'
+-$lblLat = New-CardLabel $latCard 48 34 250 30 'value'
++# ----- Status page: endpoint card ---------------------------------------------
++$endpointCard = New-Card 18 214 638 92
++$endpointIcon = Add-StatusIcon $endpointCard 26 22 48 'headset' ([Drawing.Color]::FromArgb(125,160,205))
++$endpointTitle = New-Object Windows.Forms.Label
++$endpointTitle.Location = [Drawing.Point]::new(96,12)
++$endpointTitle.Size = New-Object Drawing.Size(470,32)
++$endpointTitle.Font = New-Object Drawing.Font('Segoe UI Semibold',10.5)
++$endpointTitle.ForeColor = [Drawing.Color]::FromArgb(215,228,248)
++$endpointTitle.BackColor = [Drawing.Color]::Transparent
++$endpointTitle.TextAlign = 'MiddleLeft'
++$endpointTitle.Text = 'الجهاز المرتبط فعلياً بـ APO'
++$endpointCard.Controls.Add($endpointTitle)
++$lblEndpoint = New-Object Windows.Forms.Label
++$lblEndpoint.Location = [Drawing.Point]::new(96,44)
++$lblEndpoint.Size = New-Object Drawing.Size(470,32)
++$lblEndpoint.Font = New-Object Drawing.Font('Segoe UI Semibold',12)
++$lblEndpoint.ForeColor = $script:softWhite
++$lblEndpoint.BackColor = [Drawing.Color]::Transparent
++$lblEndpoint.TextAlign = 'MiddleLeft'
++$lblEndpoint.AutoEllipsis = $true
++$lblEndpoint.Text = 'بانتظار بيانات الجهاز من المحرك'
++$endpointCard.Controls.Add($lblEndpoint)
++$endpointAppliedMark = Add-StatusIcon $endpointCard 572 24 44 'checkFill' ([Drawing.Color]::FromArgb(52,214,150))
++$endpointAppliedMark.Visible = $false
++
++# ----- Status page: metric tiles ------------------------------------------------
++# Row 1: TX / RX packet counters (big value + status line with dot).
++$ioCard = New-Card 18 318 311 108
++$ioIcon = Add-StatusIcon $ioCard 20 32 44 'arrowUp' ([Drawing.Color]::FromArgb(62,232,165))
++$lblIoTitle = New-CardLabel $ioCard 76 10 208 26 'heading'
++$lblIoTitle.Text = 'إرسال الميكروفون'
++$lblIoTitle.ForeColor = [Drawing.Color]::FromArgb(205,218,238)
++$lblIo = New-CardLabel $ioCard 76 34 208 44 'value'
++$lblIo.Font = New-Object Drawing.Font('Segoe UI Semibold',22)
++$lblIo.Text = '—'
++$lblIoSub = New-CardLabel $ioCard 76 78 208 22 'muted'
++$lblIoSub.Font = New-Object Drawing.Font('Segoe UI',9.5)
++$lblIoSub.Text = 'بانتظار بيانات الإرسال'
++$dotIo = Add-StatusDot $ioCard 288 83 $lblIoSub
++
++$qualityCard = New-Card 345 318 311 108
++$qualityIcon = Add-StatusIcon $qualityCard 20 32 44 'arrowDown' ([Drawing.Color]::FromArgb(78,160,255))
++$lblQualityTitle = New-CardLabel $qualityCard 76 10 208 26 'heading'
++$lblQualityTitle.Text = 'استقبال ReaStream'
++$lblQualityTitle.ForeColor = [Drawing.Color]::FromArgb(205,218,238)
++$lblQuality = New-CardLabel $qualityCard 76 34 208 44 'value'
++$lblQuality.Font = New-Object Drawing.Font('Segoe UI Semibold',22)
++$lblQuality.Text = '—'
++$lblQualitySub = New-CardLabel $qualityCard 76 78 208 22 'muted'
++$lblQualitySub.Font = New-Object Drawing.Font('Segoe UI',9.5)
++$lblQualitySub.Text = 'بانتظار بيانات الاستقبال'
++$dotQuality = Add-StatusDot $qualityCard 288 83 $lblQualitySub
++
++# Row 2: APO flow / link quality (status text with dot).
++$latCard = New-Card 18 434 311 90
++$latIcon = Add-StatusIcon $latCard 20 23 44 'bars' ([Drawing.Color]::FromArgb(100,140,255))
++$lblLatTitle = New-CardLabel $latCard 76 12 208 26 'heading'
++$lblLatTitle.Text = 'مرور الصوت عبر APO'
++$lblLatTitle.ForeColor = [Drawing.Color]::FromArgb(205,218,238)
++$lblLat = New-CardLabel $latCard 76 40 208 34 'value'
++$lblLat.Font = New-Object Drawing.Font('Segoe UI Semibold',13)
++$lblLat.AutoEllipsis = $true
+ $lblLat.Text = 'بانتظار حالة المحرك'
+-
+-$cpuCard = New-Card 346 475 310 82
+-$cpuIcon = Add-StatusIcon $cpuCard 14 27 26 'signal' ([Drawing.Color]::FromArgb(105,190,255))
+-$lblCpuTitle = New-CardLabel $cpuCard 48 7 250 22 'heading'
+-$lblCpuTitle.Text = 'جودة الاتصال:'
+-$lblCpu = New-CardLabel $cpuCard 48 34 250 30 'value'
++$lblLat.ForeColor = $script:mutedText
++$dotLat = Add-StatusDot $latCard 288 51 $lblLat
++
++$cpuCard = New-Card 345 434 311 90
++$cpuIcon = Add-StatusIcon $cpuCard 20 23 44 'signal' ([Drawing.Color]::FromArgb(62,232,165))
++$lblCpuTitle = New-CardLabel $cpuCard 76 12 208 26 'heading'
++$lblCpuTitle.Text = 'جودة الاتصال'
++$lblCpuTitle.ForeColor = [Drawing.Color]::FromArgb(205,218,238)
++$lblCpu = New-CardLabel $cpuCard 76 40 208 34 'value'
++$lblCpu.Font = New-Object Drawing.Font('Segoe UI Semibold',13)
++$lblCpu.AutoEllipsis = $true
+ $lblCpu.Text = 'لا توجد جلسة نشطة'
++$lblCpu.ForeColor = $script:mutedText
++$dotCpu = Add-StatusDot $cpuCard 288 51 $lblCpu
+ $script:cpuToolTip = New-Object Windows.Forms.ToolTip
+ $script:cpuToolTip.AutoPopDelay = 12000
+ $script:cpuToolTip.InitialDelay = 500
+ $script:cpuToolTip.ReshowDelay = 150
+ 
+-$formatCard = New-Card 18 569 638 58
++# Audio-format card: not part of the target layout, kept (hidden) so the
++# engine telemetry label keeps being updated exactly as before.
++$formatCard = New-Card 18 536 638 58
+ $formatIcon = Add-StatusIcon $formatCard 16 17 26 'wave' ([Drawing.Color]::FromArgb(78,190,255))
+ $lblFmtTitle = New-CardLabel $formatCard 52 4 550 18 'muted'
+ $lblFmtTitle.Text = 'تنسيق الصوت'
+ $lblFmt = New-CardLabel $formatCard 52 22 550 27 'value'
+ $lblFmt.Text = '—'
+-
++$formatCard.Visible = $false
++
++# Engine warning text stays a real label (set by Refresh-Ui); the footer paints it.
+ $lblWarn = New-CardLabel $statusTab 18 633 638 24 'muted'
+ $lblWarn.ForeColor = [Drawing.Color]::FromArgb(255,184,112)
+ $lblWarn.Text = ''
+ $lblWarn.BackColor = [Drawing.Color]::Transparent
+-
+-$endpointCard = New-Object Windows.Forms.Panel
+-$endpointCard.Location = [Drawing.Point]::new(18,321)
+-$endpointCard.Size = New-Object Drawing.Size(638,46)
+-$endpointCard.BackColor = [Drawing.Color]::FromArgb(22,32,51)
+-Set-RoundedCorners $endpointCard 12
+-$statusTab.Controls.Add($endpointCard)
+-$endpointIcon = Add-StatusIcon $endpointCard 12 10 26 'headset' ([Drawing.Color]::FromArgb(125,190,255))
+-$endpointTitle = New-Object Windows.Forms.Label
+-$endpointTitle.Location = [Drawing.Point]::new(48,1)
+-$endpointTitle.Size = New-Object Drawing.Size(520,18)
+-$endpointTitle.Font = $script:mutedFont
+-$endpointTitle.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
+-$endpointTitle.TextAlign = 'MiddleRight'
+-$endpointTitle.Text = 'الجهاز المرتبط فعلياً بـ APO'
+-$endpointCard.Controls.Add($endpointTitle)
+-$lblEndpoint = New-Object Windows.Forms.Label
+-$lblEndpoint.Location = [Drawing.Point]::new(48,19)
+-$lblEndpoint.Size = New-Object Drawing.Size(520,24)
+-$lblEndpoint.Font = $script:valueFont
+-$lblEndpoint.ForeColor = [Drawing.Color]::FromArgb(220,232,250)
+-$lblEndpoint.TextAlign = 'MiddleRight'
+-$lblEndpoint.AutoEllipsis = $true
+-$lblEndpoint.Text = 'بانتظار بيانات الجهاز من المحرك'
+-$endpointCard.Controls.Add($lblEndpoint)
+-$endpointAppliedMark = Add-StatusIcon $endpointCard 594 11 24 'check' ([Drawing.Color]::FromArgb(75,220,160))
+-$endpointAppliedMark.Visible = $false
++$lblWarn.Visible = $false
+ 
+ function Update-EndpointCard([string]$EndpointId,[bool]$IsFresh) {
+     $displayName = ''
+@@ -2425,48 +2534,33 @@
+ $script:verificationSummaryLabel = $null
+ $script:apoStatusSummaryLabel = $null
+ 
+-
+-$footerCard = New-Object Windows.Forms.Panel
+-$footerCard.Location = [Drawing.Point]::new(18,841)
+-$footerCard.Size = New-Object Drawing.Size(638,24)
+-$footerCard.BackColor = [Drawing.Color]::FromArgb(18,27,44)
+-$footerCard.Anchor = 'Bottom,Left,Right'
+-Set-RoundedCorners $footerCard 8
+-$statusTab.Controls.Add($footerCard)
+-$lblLastUpdate = New-Object Windows.Forms.Label
+-$footerIcon = Add-StatusIcon $footerCard 10 0 22 'clock' ([Drawing.Color]::FromArgb(125,190,255))
+-$lblLastUpdate.Location = [Drawing.Point]::new(40,1)
+-$lblLastUpdate.Size = New-Object Drawing.Size(580,22)
+-$lblLastUpdate.Font = $script:mutedFont
+-$lblLastUpdate.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
+-$lblLastUpdate.TextAlign = 'MiddleRight'
+-$lblLastUpdate.Text = 'آخر تحديث: بانتظار بيانات المحرك'
+-$footerCard.Controls.Add($lblLastUpdate)
+-
++# ----- Status page: processing control card ---------------------------------------
+ $controlCard = New-Object Windows.Forms.Panel
+-$controlCard.Location = [Drawing.Point]::new(18,671)
+-$controlCard.Size = New-Object Drawing.Size(638,94)
+-$controlCard.BackColor = [Drawing.Color]::FromArgb(22,32,51)
+-$controlCard.Anchor = 'Bottom,Left,Right'
+-Set-RoundedCorners $controlCard 14
++$controlCard.Location = [Drawing.Point]::new(18,536)
++$controlCard.Size = New-Object Drawing.Size(638,150)
++$controlCard.BackColor = $script:uiBg
++Set-MBSurface $controlCard 22 (MBC 22 33 54) (MBC 22 33 54) $script:cardBorder 1.0 ([Drawing.Color]::Transparent)
+ $statusTab.Controls.Add($controlCard)
+ 
+ $controlTitle = New-Object Windows.Forms.Label
+-$controlTitle.Location = [Drawing.Point]::new(12,4)
+-$controlTitle.Size = New-Object Drawing.Size(614,22)
+-$controlTitle.Font = $script:headingFont
+-$controlTitle.ForeColor = [Drawing.Color]::FromArgb(220,232,250)
++$controlTitle.Location = [Drawing.Point]::new(12,10)
++$controlTitle.Size = New-Object Drawing.Size(614,28)
++$controlTitle.Font = New-Object Drawing.Font('Segoe UI Semibold',12)
++$controlTitle.ForeColor = $script:softWhite
++$controlTitle.BackColor = [Drawing.Color]::Transparent
+ $controlTitle.TextAlign = 'MiddleCenter'
+ $controlTitle.Text = 'التحكم بالمعالجة'
+ $controlCard.Controls.Add($controlTitle)
+ 
+ $btn = New-Object Windows.Forms.Button
+-$btn.Location = [Drawing.Point]::new(18,29)
+-$btn.Size = New-Object Drawing.Size(602,40)
+-$btn.Font = New-Object Drawing.Font('Segoe UI Semibold', 10)
++$btn.Location = [Drawing.Point]::new(26,46)
++$btn.Size = New-Object Drawing.Size(586,60)
++$btn.Font = New-Object Drawing.Font('Segoe UI Semibold', 11.5)
+ $btn.FlatStyle = [Windows.Forms.FlatStyle]::Flat
+ $btn.FlatAppearance.BorderSize = 0
+-$btn.BackColor = $controlCard.BackColor
++$btn.BackColor = [Drawing.Color]::FromArgb(22,33,54)
++$btn.FlatAppearance.MouseOverBackColor = [Drawing.Color]::FromArgb(22,33,54)
++$btn.FlatAppearance.MouseDownBackColor = [Drawing.Color]::FromArgb(22,33,54)
+ $btn.ForeColor = [Drawing.Color]::White
+ $btn.UseVisualStyleBackColor = $false
+ $btn.Cursor = [Windows.Forms.Cursors]::Hand
+@@ -2476,74 +2570,101 @@
+     param($sender,$paintArgs)
+     $g = $paintArgs.Graphics
+     $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+-    $g.Clear($sender.Parent.BackColor)
+-    $rect = [Drawing.Rectangle]::new(4,4,($sender.Width-8),($sender.Height-8))
+-    $path = New-Object Drawing.Drawing2D.GraphicsPath
+-    $d = $rect.Height
+-    $path.AddArc($rect.X,$rect.Y,$d,$d,90,180)
+-    $path.AddArc(($rect.Right-$d),$rect.Y,$d,$d,270,180)
+-    $path.CloseFigure()
+-
+-    $glowOuter = New-Object Drawing.Pen([Drawing.Color]::FromArgb(24,55,145,255),7.0)
+-    $glowInner = New-Object Drawing.Pen([Drawing.Color]::FromArgb(38,75,165,255),3.0)
++    $g.Clear([Drawing.Color]::FromArgb(22,33,54))
++    $rect = [Drawing.RectangleF]::new(5,5,($sender.Width - 11),($sender.Height - 11))
++    $path = New-MBRoundPath $rect.X $rect.Y $rect.Width $rect.Height ($rect.Height / 2)
++
++    $glowOuter = New-Object Drawing.Pen([Drawing.Color]::FromArgb(24,55,145,255),8.0)
++    $glowInner = New-Object Drawing.Pen([Drawing.Color]::FromArgb(40,75,165,255),3.5)
+     $g.DrawPath($glowOuter,$path)
+     $g.DrawPath($glowInner,$path)
+     $glowOuter.Dispose()
+     $glowInner.Dispose()
+ 
+     if ([bool]$sender.Tag) {
+-        $colorA = [Drawing.Color]::FromArgb(15,91,205)
+-        $colorB = [Drawing.Color]::FromArgb(48,151,255)
++        $colorA = [Drawing.Color]::FromArgb(28,112,238)
++        $colorB = [Drawing.Color]::FromArgb(58,150,255)
+     } else {
+-        $colorA = [Drawing.Color]::FromArgb(20,112,220)
+-        $colorB = [Drawing.Color]::FromArgb(58,163,255)
+-    }
+-    $gradient = New-Object Drawing.Drawing2D.LinearGradientBrush($rect,$colorA,$colorB,0.0)
++        $colorA = [Drawing.Color]::FromArgb(22,102,226)
++        $colorB = [Drawing.Color]::FromArgb(44,132,255)
++    }
++    $gradient = New-Object Drawing.Drawing2D.LinearGradientBrush($rect,$colorA,$colorB,[Drawing.Drawing2D.LinearGradientMode]::Vertical)
+     $g.FillPath($gradient,$path)
+     $gradient.Dispose()
+-    $outline = New-Object Drawing.Pen([Drawing.Color]::FromArgb(115,125,190,255),1.0)
++    $outline = New-Object Drawing.Pen([Drawing.Color]::FromArgb(130,140,196,255),1.0)
+     $g.DrawPath($outline,$path)
+     $outline.Dispose()
+-
+-    $iconPen = New-Object Drawing.Pen([Drawing.Color]::White,3.4)
+-    $iconPen.StartCap = [Drawing.Drawing2D.LineCap]::Round
+-    $iconPen.EndCap = [Drawing.Drawing2D.LineCap]::Round
+-    $centerY = [int]($sender.Height/2)
+-    if (Get-Enabled) {
+-        $g.DrawLine($iconPen,25,($centerY-8),25,($centerY+8))
+-        $g.DrawLine($iconPen,34,($centerY-8),34,($centerY+8))
+-    } else {
+-        $g.FillPolygon([Drawing.Brushes]::White,[Drawing.Point[]]@(
+-            ([Drawing.Point]::new(24,($centerY-10))),
+-            ([Drawing.Point]::new(24,($centerY+10))),
+-            ([Drawing.Point]::new(40,$centerY))
+-        ))
+-    }
+-    $iconPen.Dispose()
+-
+-    $textRect = [Drawing.RectangleF]::new(52,0,($sender.Width-66),$sender.Height)
+-    $format = New-Object Drawing.StringFormat
+-    $format.Alignment = [Drawing.StringAlignment]::Center
+-    $format.LineAlignment = [Drawing.StringAlignment]::Center
+-    $format.FormatFlags = [Drawing.StringFormatFlags]::DirectionRightToLeft
+-    $textBrush = New-Object Drawing.SolidBrush([Drawing.Color]::White)
+-    $g.DrawString($sender.Text,$sender.Font,$textBrush,$textRect,$format)
+-    $textBrush.Dispose()
+-    $format.Dispose()
+     $path.Dispose()
++
++    # Label and pause/play icon are centred together, icon on the right of the label.
++    $flags = [Windows.Forms.TextFormatFlags]::Left -bor [Windows.Forms.TextFormatFlags]::VerticalCenter -bor [Windows.Forms.TextFormatFlags]::NoPadding -bor [Windows.Forms.TextFormatFlags]::RightToLeft
++    $textWidth = [Windows.Forms.TextRenderer]::MeasureText($g,[string]$sender.Text,$sender.Font,[Drawing.Size]::new(560,40),([Windows.Forms.TextFormatFlags]::NoPadding)).Width
++    $iconSize = 24; $gap = 16
++    $left = [int](($sender.Width - ($textWidth + $gap + $iconSize)) / 2)
++    [Windows.Forms.TextRenderer]::DrawText($g,[string]$sender.Text,$sender.Font,[Drawing.Rectangle]::new($left,0,($textWidth + 4),$sender.Height),[Drawing.Color]::White,$flags)
++    $iconKind = if (Get-Enabled) { 'pause' } else { 'play' }
++    Draw-MBIcon $g $iconKind ($left + $textWidth + $gap) (($sender.Height - $iconSize) / 2.0) $iconSize ([Drawing.Color]::White) $null
+ })
+ $btn.Add_MouseEnter({ $btn.Tag = $true; $btn.Invalidate() })
+ $btn.Add_MouseLeave({ $btn.Tag = $false; $btn.Invalidate() })
+ 
+-$controlInfoIcon = Add-StatusIcon $controlCard 18 72 20 'info' ([Drawing.Color]::FromArgb(95,175,255))
++# Hint line: text is centred, info icon sits to the right of it.
+ $controlHint = New-Object Windows.Forms.Label
+-$controlHint.Location = [Drawing.Point]::new(44,69)
+-$controlHint.Size = New-Object Drawing.Size(570,23)
++$controlHint.Location = [Drawing.Point]::new(26,114)
++$controlHint.Size = New-Object Drawing.Size(586,26)
+ $controlHint.Font = $script:mutedFont
+-$controlHint.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
+-$controlHint.TextAlign = 'MiddleRight'
++$controlHint.ForeColor = $script:mutedText
++$controlHint.BackColor = [Drawing.Color]::Transparent
++$controlHint.TextAlign = 'MiddleCenter'
+ $controlHint.Text = 'عند الإيقاف يستمر صوت الميكروفون الخام دون مؤثرات'
+ $controlCard.Controls.Add($controlHint)
++$hintWidth = [Windows.Forms.TextRenderer]::MeasureText([string]$controlHint.Text,$controlHint.Font).Width
++$controlInfoIcon = Add-StatusIcon $controlCard ([int](26 + 293 + ($hintWidth / 2) + 8)) 117 20 'info' ([Drawing.Color]::FromArgb(95,175,255))
++
++# ----- Status page: footer (last update on the left, error state on the right) -------
++$footerCard = New-Object Windows.Forms.Panel
++$footerCard.Location = [Drawing.Point]::new(18,700)
++$footerCard.Size = New-Object Drawing.Size(638,30)
++$footerCard.BackColor = $script:uiBg
++$footerCard.Anchor = 'Top,Left,Right'
++$statusTab.Controls.Add($footerCard)
++$footerIcon = Add-StatusIcon $footerCard 4 4 22 'clock' ([Drawing.Color]::FromArgb(125,190,255))
++$lblLastUpdate = New-Object Windows.Forms.Label
++$lblLastUpdate.Location = [Drawing.Point]::new(34,2)
++$lblLastUpdate.Size = New-Object Drawing.Size(300,26)
++$lblLastUpdate.Font = New-Object Drawing.Font('Segoe UI',9.5)
++$lblLastUpdate.ForeColor = $script:mutedText
++$lblLastUpdate.BackColor = $script:uiBg
++$lblLastUpdate.TextAlign = 'MiddleLeft'
++$lblLastUpdate.Text = 'آخر تحديث: بانتظار بيانات المحرك'
++$footerCard.Controls.Add($lblLastUpdate)
++$errorFooter = New-Object Windows.Forms.Panel
++$errorFooter.Location = [Drawing.Point]::new(338,0)
++$errorFooter.Size = New-Object Drawing.Size(300,30)
++$errorFooter.BackColor = $script:uiBg
++$errorFooter.Anchor = 'Top,Right'
++$errorFooter.Add_Paint({
++    param($sender,$paintArgs)
++    $g = $paintArgs.Graphics
++    $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
++    $warning = [string]$lblWarn.Text
++    $hasWarning = -not [string]::IsNullOrWhiteSpace($warning)
++    $text = if ($hasWarning) { $warning } else { 'لا توجد أخطاء' }
++    $color = if ($hasWarning) { [Drawing.Color]::FromArgb(255,184,112) } else { [Drawing.Color]::FromArgb(62,232,165) }
++    $font = New-Object Drawing.Font('Segoe UI Semibold',9.5)
++    $maxText = $sender.Width - 34
++    $measured = [Windows.Forms.TextRenderer]::MeasureText($g,$text,$font,[Drawing.Size]::new($maxText,30),([Windows.Forms.TextFormatFlags]::NoPadding)).Width
++    $drawWidth = [Math]::Min($measured,$maxText)
++    $textRect = [Drawing.Rectangle]::new(($sender.Width - 30 - $drawWidth),0,$drawWidth,$sender.Height)
++    $flags = [Windows.Forms.TextFormatFlags]::Left -bor [Windows.Forms.TextFormatFlags]::VerticalCenter -bor [Windows.Forms.TextFormatFlags]::NoPadding -bor [Windows.Forms.TextFormatFlags]::EndEllipsis
++    [Windows.Forms.TextRenderer]::DrawText($g,$text,$font,$textRect,$color,$flags)
++    $font.Dispose()
++    $kind = if ($hasWarning) { 'warn' } else { 'checkCircle' }
++    Draw-MBIcon $g $kind ($sender.Width - 25) 4 22 $color $null
++})
++$footerCard.Controls.Add($errorFooter)
++$lblWarn.Add_TextChanged({ $errorFooter.Invalidate() })
++
+ 
+ function Refresh-Ui {
+     Update-AudioDgCpu
+@@ -2568,12 +2689,13 @@
+     } else {
+         $lblLastUpdate.Text = 'آخر تحديث: منذ ' + [Math]::Max(0,[Math]::Floor($statusAge)).ToString($inv) + ' ثانية'
+     }
++    $lblDevLastUpdate.Text = $lblLastUpdate.Text
+     $lblWarn.Text = ''
+     if ($h['state'] -eq 'WAITING_FOR_APO' -or $h['state'] -eq 'IDLE') {
+         $connectedBadge.Visible = $false
+         $script:waveActive = $false
+         $stateIcon.Tag = 'BYPASS'; $stateIcon.Invalidate()
+-        $lblState.Text = 'الحالة: انتظار اتصال محرك APO'
++        $lblState.Text = 'انتظار اتصال محرك APO'
+         $lblState.ForeColor = [Drawing.Color]::FromArgb(151,169,198)
+         if ($h['state'] -eq 'WAITING_FOR_APO') {
+             $lblStateDetail.Text = 'لم ينشر محرك APO بيانات الجاهزية بعد؛ بانتظار تحميله على جهاز الالتقاط'
+@@ -2582,10 +2704,10 @@
+             $lblStateDetail.Text = 'محرك APO جاهز؛ بانتظار تدفق صوت من تطبيق يستخدم الميكروفون'
+             Update-EndpointCard ([string]$h['endpointId']) $false
+         }
+-        $lblIo.Text = 'بانتظار بيانات الإرسال'
+-        $lblQuality.Text = 'بانتظار بيانات الاستقبال'
+-        $lblLat.Text = 'بانتظار حالة المحرك'
+-        $lblCpu.Text = 'لا توجد جلسة نشطة'
++        Set-StatTile $lblIo $lblIoSub '—' 'بانتظار بيانات الإرسال' $script:mutedText
++        Set-StatTile $lblQuality $lblQualitySub '—' 'بانتظار بيانات الاستقبال' $script:mutedText
++        $lblLat.Text = 'بانتظار حالة المحرك'; $lblLat.ForeColor = $script:mutedText
++        $lblCpu.Text = 'لا توجد جلسة نشطة'; $lblCpu.ForeColor = $script:mutedText
+         $lblFmt.Text = '—'
+         return
+     }
+@@ -2593,7 +2715,7 @@
+         $connectedBadge.Visible = $false
+         $script:waveActive = $false
+         $stateIcon.Tag = 'FALLBACK'; $stateIcon.Invalidate()
+-        $lblState.Text = 'الحالة: انقطع تحديث محرك APO'
++        $lblState.Text = 'انقطع تحديث محرك APO'
+         $lblState.ForeColor = [Drawing.Color]::FromArgb(255,184,112)
+         $lblStateDetail.Text = 'ملف الحالة يحتوي بيانات سابقة، لكن نبض المحرك لم يتجدد؛ تحقق من خدمة الصوت وسجل MicBridge'
+         $endpointId = [string]$h['endpointId']
+@@ -2602,10 +2724,10 @@
+         } else {
+             Update-EndpointCard $endpointId $false
+         }
+-        $lblIo.Text = 'بيانات TX قديمة'
+-        $lblQuality.Text = 'بيانات RX قديمة'
+-        $lblLat.Text = 'بيانات APO قديمة'
+-        $lblCpu.Text = 'بيانات الجودة قديمة'
++        Set-StatTile $lblIo $lblIoSub '—' 'بيانات TX قديمة' $script:warnOrange
++        Set-StatTile $lblQuality $lblQualitySub '—' 'بيانات RX قديمة' $script:warnOrange
++        $lblLat.Text = 'بيانات APO قديمة'; $lblLat.ForeColor = $script:warnOrange
++        $lblCpu.Text = 'بيانات الجودة قديمة'; $lblCpu.ForeColor = $script:warnOrange
+         $lblFmt.Text = '—'
+         return
+     }
+@@ -2619,23 +2741,23 @@
+     switch ($h['state']) {
+         'PROCESSING' {
+             $stateIcon.Tag = 'PROCESSING'; $stateIcon.Invalidate()
+-            $lblState.Text = 'الحالة: المعالجة تعمل'; $lblState.ForeColor = [Drawing.Color]::FromArgb(65,224,174); $lblStateDetail.Text = 'تم رصد جلسة معالجة نشطة'
++            $lblState.Text = 'المعالجة نشطة'; $lblState.ForeColor = [Drawing.Color]::FromArgb(65,224,174); $lblStateDetail.Text = 'تم رصد جلسة معالجة نشطة'
+         }
+         'FALLBACK' {
+             $stateIcon.Tag = 'FALLBACK'; $stateIcon.Invalidate()
+-            $lblState.Text = 'الحالة: تمرير الميكروفون الأصلي'; $lblState.ForeColor = [Drawing.Color]::FromArgb(255,184,112); $lblStateDetail.Text = 'الجسر غير نشط أو لا تصل بيانات ReaStream حديثة أو لم تُرصد معالجة صوتية فعلية'
++            $lblState.Text = 'تمرير الميكروفون الأصلي'; $lblState.ForeColor = [Drawing.Color]::FromArgb(255,184,112); $lblStateDetail.Text = 'الجسر غير نشط أو لا تصل بيانات ReaStream حديثة أو لم تُرصد معالجة صوتية فعلية'
+         }
+         'BYPASS' {
+             $stateIcon.Tag = 'BYPASS'; $stateIcon.Invalidate()
+-            $lblState.Text = 'الحالة: تمرير الميكروفون الأصلي'; $lblState.ForeColor = [Drawing.Color]::FromArgb(151,169,198); $lblStateDetail.Text = 'تم إيقاف المعالجة من واجهة MicBridge'
++            $lblState.Text = 'تمرير الميكروفون الأصلي'; $lblState.ForeColor = [Drawing.Color]::FromArgb(151,169,198); $lblStateDetail.Text = 'تم إيقاف المعالجة من واجهة MicBridge'
+         }
+         'DISABLED' {
+             $stateIcon.Tag = 'DISABLED'; $stateIcon.Invalidate()
+-            $lblState.Text = 'الحالة: المعالجة معطلة'; $lblState.ForeColor = [Drawing.Color]::FromArgb(90,100,115); $lblStateDetail.Text = 'راجع إعدادات التشغيل'
++            $lblState.Text = 'المعالجة معطلة'; $lblState.ForeColor = [Drawing.Color]::FromArgb(90,100,115); $lblStateDetail.Text = 'راجع إعدادات التشغيل'
+         }
+         default {
+             $stateIcon.Tag = 'BYPASS'; $stateIcon.Invalidate()
+-            $lblState.Text = 'الحالة: ' + $h['state']; $lblState.ForeColor = [Drawing.Color]::FromArgb(75,85,99); $lblStateDetail.Text = 'حالة المحرك الصوتي'
++            $lblState.Text = [string]$h['state']; $lblState.ForeColor = [Drawing.Color]::FromArgb(75,85,99); $lblStateDetail.Text = 'حالة المحرك الصوتي'
+         }
+     }
+ 
+@@ -2667,8 +2789,8 @@
+         $lblStateDetail.Text = 'المعالجة تعمل؛ بانتظار اكتمال تدفق TX وRX'
+     }
+     $stateCard.Invalidate()
+-    $lblIo.Text = if ($sendOk) { ('{0:N0} حزمة مرسلة' -f $tx) } else { 'لا توجد حزم TX حديثة' }
+-    $lblQuality.Text = if ($receiveOk) { ('{0:N0} حزمة مستقبلة' -f $rx) } else { 'لا توجد حزم RX حديثة' }
++    if ($sendOk) { Set-StatTile $lblIo $lblIoSub ('{0:N0}' -f $tx) 'حزمة ناجحة' $script:okGreen } else { Set-StatTile $lblIo $lblIoSub '—' 'لا توجد حزم TX حديثة' $script:warnOrange }
++    if ($receiveOk) { Set-StatTile $lblQuality $lblQualitySub ('{0:N0}' -f $rx) 'حزمة ناجحة' $script:okGreen } else { Set-StatTile $lblQuality $lblQualitySub '—' 'لا توجد حزم RX حديثة' $script:warnOrange }
+     # Prefer the APO's explicit readiness telemetry over inferring input
+     # availability from the high-level PROCESSING/BYPASS state. Older status
+     # files remain supported through the legacy state-based fallback.
