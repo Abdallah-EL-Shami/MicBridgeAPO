@@ -1213,7 +1213,7 @@ body{overflow:hidden}
 /* Keep the Status-tab BYPASS row anchored in its original bottom position.
    The processing card sits immediately above that fixed row with a 2px gap. */
 #status-panel .processing-control-card{
-  margin-bottom:2px !important;
+  margin-bottom:9px !important; /* 2px from the centered BYPASS pill itself */
 }
 #status-panel .status-bottom-actions{
   margin-top:auto !important;
