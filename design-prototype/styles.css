@@ -11,12 +11,7 @@ button{font:inherit}
   background:
     linear-gradient(#091722,#091722) padding-box,
     linear-gradient(115deg,#f4fdff 0%,#00a8ff 13%,#073bff 29%,#071b55 47%,#00d5ff 66%,#e8fbff 79%,#0754ff 91%,#f4fdff 100%) border-box;
-  box-shadow:
-    0 0 0 1px rgba(67,173,255,.48),
-    0 0 10px rgba(0,190,255,.78),
-    0 0 24px rgba(0,92,255,.62),
-    0 0 42px rgba(0,191,255,.34),
-    0 28px 90px #0009;
+  box-shadow:0 28px 90px #0009;
   overflow:hidden
 }
 .titlebar{height:62px;padding:0 25px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #1c3545;background:linear-gradient(180deg,#102332,#0b1b27)}
