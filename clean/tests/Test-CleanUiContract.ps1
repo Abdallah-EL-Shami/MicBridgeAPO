@@ -94,12 +94,15 @@ if ($source -notmatch '\u0634\u0631\u0648\u0637\u0020\u0627\u0644\u062d\u0627\u0
 foreach ($marker in $required) {
     if (-not $source.Contains($marker)) { throw "Legacy UI behavior/visual marker is missing: $marker" }
 }
-if (-not $source.Contains("`$tabText = if (`$index -eq 0) { 'الحالة' } else { 'اختيار الأجهزة' }")) { throw 'The status tab must be the left capsule and device selection the right capsule.' }
-if (-not $source.Contains("if (`$index -eq 0) {`n            `$wavePen = New-Object Drawing.Pen(`$iconColor,3.0)")) { throw 'The left status tab must render the ECG icon.' }
+$tabStatusCaption = -join [char[]]@(0x0627,0x0644,0x062D,0x0627,0x0644,0x0629)
+$tabDevicesCaption = -join [char[]]@(0x0627,0x062E,0x062A,0x064A,0x0627,0x0631,0x0020,0x0627,0x0644,0x0623,0x062C,0x0647,0x0632,0x0629)
+$expectedTabText = '$tabText = if ($index -eq 0) { ' + [char]39 + $tabStatusCaption + [char]39 + ' } else { ' + [char]39 + $tabDevicesCaption + [char]39 + ' }'
+if (-not $source.Contains($expectedTabText)) { throw 'The status tab must be the left capsule and device selection the right capsule.' }
+if ($source -notmatch 'if \(\$index -eq 0\) \{\s*\$wavePen = New-Object Drawing[.]Pen\(\$iconColor,3[.]0\)') { throw 'The left status tab must render the ECG icon.' }
 if ($source.Contains('$lblWarn = New-CardLabel $telemetryPanel')) { throw 'The warning label must not overlay the telemetry metric cards.' }
 $workflowPath = Join-Path $PSScriptRoot '../../.github/workflows/clean-architecture-build.yml'
 $workflow = Get-Content -LiteralPath $workflowPath -Raw
-foreach ($marker in @('git describe --tags --always',"`$versionMarker = '`$appVersion = ''0.1.1-dev'''",'MicBridgeAPO.ico','UTF8Encoding]::new($true)')) {
+foreach ($marker in @('git describe --tags --always','$version = (& git describe --tags --always).Trim()','MicBridgeAPO.ico','UTF8Encoding]::new($true)')) {
     if (-not $workflow.Contains($marker)) { throw "Release package version/icon stamping is missing: $marker" }
 }
 $stateTop = 4; $stateHeight = 215; $telemetryTop = 235; $telemetryHeight = 345; $controlTop = 597; $controlHeight = 160
