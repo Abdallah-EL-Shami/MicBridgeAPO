@@ -1208,3 +1208,13 @@ body{overflow:hidden}
   #status-panel .processing-pause-icon{width:20px;height:20px;flex-basis:20px}
   #status-panel .processing-info{font-size:9px;gap:5px}
 }
+
+
+/* Keep the Status-tab BYPASS row anchored in its original bottom position.
+   The processing card sits immediately above that fixed row with a 2px gap. */
+#status-panel .processing-control-card{
+  margin-bottom:2px !important;
+}
+#status-panel .status-bottom-actions{
+  margin-top:auto !important;
+}
