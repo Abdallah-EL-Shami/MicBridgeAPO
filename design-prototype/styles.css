@@ -545,3 +545,12 @@ body{overflow:hidden}
       #142731 100%) padding-box,
     linear-gradient(115deg,#a9ffd0 0%,#238d59 24%,#155238 52%,#70e8a5 78%,#1c7048 100%) border-box;
 }
+
+
+/* Requested proportional sizing: +20% verification-card radius and apply width. */
+#devices-panel .verification-card{
+  border-radius:20.7px;
+}
+#devices-panel .apply-button{
+  width:90%;
+}
