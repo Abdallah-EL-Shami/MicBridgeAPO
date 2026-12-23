@@ -21,8 +21,12 @@ function New-MBDesktopShortcut([string]$InstallDirectory) {
     }
 
     $uiScript = Join-Path $InstallDirectory 'MicBridgeDeviceManager.ps1'
+    $iconPath = Join-Path $InstallDirectory 'MicBridgeAPO.ico'
     if (-not (Test-Path -LiteralPath $uiScript -PathType Leaf)) {
         throw 'Installed MicBridge device manager script is missing; cannot create Desktop shortcut.'
+    }
+    if (-not (Test-Path -LiteralPath $iconPath -PathType Leaf)) {
+        throw 'Installed MicBridge product icon is missing; cannot create Desktop shortcut.'
     }
 
     $shortcutPath = Join-Path $desktopPath 'MicBridge APO.lnk'
@@ -34,7 +38,7 @@ function New-MBDesktopShortcut([string]$InstallDirectory) {
         $shortcut.TargetPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
         $shortcut.Arguments = '-NoProfile -File "' + $uiScript + '"'
         $shortcut.WorkingDirectory = $InstallDirectory
-        $shortcut.IconLocation = (Join-Path $InstallDirectory 'MicBridgeClean.exe') + ',0'
+        $shortcut.IconLocation = $iconPath
         $shortcut.Description = 'MicBridge APO Device Manager'
         $shortcut.Save()
     } finally {
@@ -107,9 +111,9 @@ if(Test-Path -LiteralPath $target) {
     & $packageUpdater -PackageRoot $source -InstallRoot $target
     return
 }
-$allowed=@('MicBridgeAPO.dll','MicBridgeClean.exe','MicBridgeDeviceManager.ps1','Update-MicBridge.ps1','Install-MicBridge.ps1','Uninstall-MicBridge.ps1')
+$allowed=@('MicBridgeAPO.dll','MicBridgeClean.exe','MicBridgeDeviceManager.ps1','MicBridgeAPO.ico','Update-MicBridge.ps1','Install-MicBridge.ps1','Uninstall-MicBridge.ps1')
 $files=@(Get-ChildItem -LiteralPath $source -File -Recurse -Force -ErrorAction Stop)
-if($files.Count -ne $allowed.Count) { throw 'First-install package must contain exactly six approved files.' }
+if($files.Count -ne $allowed.Count) { throw 'First-install package must contain exactly seven approved files.' }
 foreach($file in $files) {
     if(($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw ('Package contains a reparse point: '+$file.FullName) }
     $relative=$file.FullName.Substring($source.Length).TrimStart('\\')

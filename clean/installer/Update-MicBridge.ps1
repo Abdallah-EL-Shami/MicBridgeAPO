@@ -58,8 +58,12 @@ function New-MBDesktopShortcut([string]$InstallDirectory) {
         throw "The current user's Desktop folder is unavailable; MicBridge APO shortcut was not updated."
     }
     $uiScript = Join-Path $InstallDirectory 'MicBridgeDeviceManager.ps1'
+    $iconPath = Join-Path $InstallDirectory 'MicBridgeAPO.ico'
     if (-not (Test-Path -LiteralPath $uiScript -PathType Leaf)) {
         throw 'Installed MicBridge device manager script is missing; cannot update Desktop shortcut.'
+    }
+    if (-not (Test-Path -LiteralPath $iconPath -PathType Leaf)) {
+        throw 'Installed MicBridge product icon is missing; cannot update Desktop shortcut.'
     }
     $shortcutPath = Join-Path $desktopPath 'MicBridge APO.lnk'
     $shell = $null
@@ -70,7 +74,7 @@ function New-MBDesktopShortcut([string]$InstallDirectory) {
         $shortcut.TargetPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
         $shortcut.Arguments = '-NoProfile -File "' + $uiScript + '"'
         $shortcut.WorkingDirectory = $InstallDirectory
-        $shortcut.IconLocation = (Join-Path $InstallDirectory 'MicBridgeClean.exe') + ',0'
+        $shortcut.IconLocation = $iconPath
         $shortcut.Description = 'MicBridge APO Device Manager'
         $shortcut.Save()
     } finally {

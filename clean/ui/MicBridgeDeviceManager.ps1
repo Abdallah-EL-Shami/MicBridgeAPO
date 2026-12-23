@@ -591,22 +591,22 @@ $brandIcon.Add_MouseDown({ if ($_.Button -eq [Windows.Forms.MouseButtons]::Left)
 # Unified two-tab shell. Replace the native TabControl completely:
 # one custom capsule header plus two ordinary panels for the existing page contents.
 $tabs = New-Object Windows.Forms.Panel
-$tabs.Location = [Drawing.Point]::new(8,62)
-$tabs.Size = New-Object Drawing.Size(712,($form.ClientSize.Height - 70))
+$tabs.Location = [Drawing.Point]::new(8,70)
+$tabs.Size = New-Object Drawing.Size(712,($form.ClientSize.Height - 78))
 $tabs.Anchor = 'Top,Bottom,Left,Right'
 $tabs.BackColor = [Drawing.Color]::FromArgb(8,14,27)
 $tabs.BorderStyle = [Windows.Forms.BorderStyle]::None
 
 $deviceTab = New-Object Windows.Forms.Panel
-$deviceTab.Location = [Drawing.Point]::new(0,66)
-$deviceTab.Size = New-Object Drawing.Size($tabs.ClientSize.Width,($tabs.ClientSize.Height - 66))
+$deviceTab.Location = [Drawing.Point]::new(0,82)
+$deviceTab.Size = New-Object Drawing.Size($tabs.ClientSize.Width,($tabs.ClientSize.Height - 82))
 $deviceTab.Anchor = 'Top,Bottom,Left,Right'
 $deviceTab.BackColor = [Drawing.Color]::FromArgb(8,14,27)
 $deviceTab.Visible = $true
 
 $statusTab = New-Object Windows.Forms.Panel
-$statusTab.Location = [Drawing.Point]::new(0,66)
-$statusTab.Size = New-Object Drawing.Size($tabs.ClientSize.Width,($tabs.ClientSize.Height - 66))
+$statusTab.Location = [Drawing.Point]::new(0,82)
+$statusTab.Size = New-Object Drawing.Size($tabs.ClientSize.Width,($tabs.ClientSize.Height - 82))
 $statusTab.Anchor = 'Top,Bottom,Left,Right'
 $statusTab.BackColor = [Drawing.Color]::FromArgb(8,14,27)
 $statusTab.Visible = $false
@@ -616,16 +616,16 @@ $statusTab.Visible = $false
 
 # The header is a single painted surface: no native tab HWND, border, or themed strip.
 $tabHeader = New-Object Windows.Forms.Panel
-$tabHeader.Height = 58
-$tabHeader.Width = 550
+$tabHeader.Height = 67
+$tabHeader.Width = 561
 $tabHeader.BackColor = [Drawing.Color]::Transparent
 $tabHeader.Cursor = [Windows.Forms.Cursors]::Hand
 $tabHeader.Location = [Drawing.Point]::new([int](($tabs.ClientSize.Width - $tabHeader.Width) / 2),0)
 [void]$tabs.Controls.Add($tabHeader)
 $tabHeader.BringToFront()
 
-$script:activeUiTabIndex = 0
-$script:tabHeaderWidth = 550
+$script:activeUiTabIndex = 1
+$script:tabHeaderWidth = 561
 $tabHeader.Add_Paint({
     param($sender,$e)
     $g = $e.Graphics
@@ -679,10 +679,10 @@ $tabHeader.Add_Paint({
         }
         $pillPath.Dispose()
 
-        $iconX = $bounds.Right - 31
+        $iconX = if ($index -eq 0) { $bounds.Left + 31 } else { $bounds.Right - 31 }
         $iconY = $bounds.Top + [int]($bounds.Height / 2)
         $iconColor = if ($selected) { [Drawing.Color]::White } else { [Drawing.Color]::FromArgb(151,165,185) }
-        if ($index -eq 1) {
+        if ($index -eq 0) {
             $wavePen = New-Object Drawing.Pen($iconColor,3.0)
             $wavePen.StartCap = [Drawing.Drawing2D.LineCap]::Round
             $wavePen.EndCap = [Drawing.Drawing2D.LineCap]::Round
@@ -717,8 +717,8 @@ $tabHeader.Add_Paint({
             $gearPath.Dispose()
         }
 
-        $tabText = if ($index -eq 0) { 'اختيار الأجهزة' } else { 'الحالة' }
-        $textRect = [Drawing.RectangleF]::new(($bounds.Left+10),$bounds.Top,($bounds.Width-58),$bounds.Height)
+        $tabText = if ($index -eq 0) { 'الحالة' } else { 'اختيار الأجهزة' }
+        $textRect = if ($index -eq 0) { [Drawing.RectangleF]::new(($bounds.Left+58),$bounds.Top,($bounds.Width-68),$bounds.Height) } else { [Drawing.RectangleF]::new(($bounds.Left+10),$bounds.Top,($bounds.Width-58),$bounds.Height) }
         $format = New-Object Drawing.StringFormat
         $format.Alignment = [Drawing.StringAlignment]::Far
         $format.LineAlignment = [Drawing.StringAlignment]::Center
@@ -735,14 +735,14 @@ $tabHeader.Add_MouseClick({
     param($sender,$e)
     if ($e.X -lt [int]($sender.ClientSize.Width / 2)) {
         $script:activeUiTabIndex = 0
-        $deviceTab.Visible = $true
-        $statusTab.Visible = $false
-        $deviceTab.BringToFront()
-    } else {
-        $script:activeUiTabIndex = 1
         $deviceTab.Visible = $false
         $statusTab.Visible = $true
         $statusTab.BringToFront()
+    } else {
+        $script:activeUiTabIndex = 1
+        $deviceTab.Visible = $true
+        $statusTab.Visible = $false
+        $deviceTab.BringToFront()
     }
     $tabHeader.BringToFront()
     $tabHeader.Invalidate()
@@ -753,7 +753,7 @@ $layoutTabShell = {
     $headerWidth = [Math]::Min($script:tabHeaderWidth,[Math]::Max(2,$tabs.ClientSize.Width))
     $tabHeader.Width = $headerWidth
     $tabHeader.Location = [Drawing.Point]::new([int](($tabs.ClientSize.Width-$headerWidth)/2),0)
-    $pageHeight = [Math]::Max(0,($tabs.ClientSize.Height-66))
+    $pageHeight = [Math]::Max(0,($tabs.ClientSize.Height-82))
     foreach ($page in @($deviceTab,$statusTab)) {
         $page.Location = [Drawing.Point]::new(0,66)
         $page.Size = [Drawing.Size]::new($tabs.ClientSize.Width,$pageHeight)
@@ -2503,7 +2503,7 @@ $script:waveActive = $false
 # Pilot the GraphicsPath surface on this card only. Keep the panel rectangular;
 # paint its rounded face, gradient, outline and glow independently (no Region clipping).
 $stateCard = New-Object Windows.Forms.Panel
-$stateCard.Location = [Drawing.Point]::new(18,102)
+$stateCard.Location = [Drawing.Point]::new(18,4)
 $stateCard.Size = New-Object Drawing.Size(638,215)
 $stateCard.BackColor = $statusTab.BackColor
 $stateCard.Padding = New-Object Windows.Forms.Padding(12)
@@ -2641,8 +2641,8 @@ $stateCard.Controls.Add($connectedBadge)
 # Fixed status content: the target design has no status-page scrollbar.
 # All telemetry cards fit in this viewport; scrolling remains limited to the device list.
 $telemetryPanel = New-Object Windows.Forms.Panel
-$telemetryPanel.Location = [Drawing.Point]::new(18,329)
-$telemetryPanel.Size = New-Object Drawing.Size(638,334)
+$telemetryPanel.Location = [Drawing.Point]::new(18,235)
+$telemetryPanel.Size = New-Object Drawing.Size(638,345)
 $telemetryPanel.BackColor = [Drawing.Color]::FromArgb(8,14,27)
 $telemetryPanel.AutoScroll = $false
 $statusTab.Controls.Add($telemetryPanel)
@@ -2683,10 +2683,12 @@ $lblFmt = New-Object Windows.Forms.Label
 $lblFmt.Visible = $false
 $statusTab.Controls.Add($lblFmt)
 
-$lblWarn = New-CardLabel $telemetryPanel 18 310 638 24 'muted'
+$lblWarn = New-CardLabel $stateCard 202 130 400 24 'muted'
 $lblWarn.ForeColor = [Drawing.Color]::FromArgb(255,184,112)
 $lblWarn.Text = ''
 $lblWarn.BackColor = [Drawing.Color]::Transparent
+$lblWarn.Visible = $false
+$lblWarn.Add_TextChanged({ $lblWarn.Visible = -not [string]::IsNullOrWhiteSpace($lblWarn.Text) }.GetNewClosure())
 
 $endpointCard = New-Object Windows.Forms.Panel
 $endpointCard.Location = [Drawing.Point]::new(18,0)
@@ -2725,25 +2727,30 @@ $telemetryPanel.Controls.Add($endpointCard)
 
 $controlCard = New-Object Windows.Forms.Panel
 # The target places the global processing control beneath all telemetry cards.
-$controlCard.Location = [Drawing.Point]::new(18,680)
-$controlCard.Size = New-Object Drawing.Size(638,158)
+$controlCard.Location = [Drawing.Point]::new(18,597)
+$controlCard.Size = New-Object Drawing.Size(638,160)
 $controlCard.BackColor = [Drawing.Color]::FromArgb(22,32,51)
 $controlCard.Anchor = 'Bottom,Left,Right'
 Set-RoundedCorners $controlCard 14
 $statusTab.Controls.Add($controlCard)
 
+$script:statusToggleButton = $null
+$script:statusControlHeading = $null
+$script:statusControlHelper = $null
 $script:layoutStatusPage = {
     $pageHeight = [int]$statusTab.ClientSize.Height
     $pageWidth = [int]$statusTab.ClientSize.Width
     if ($pageHeight -lt 1 -or $pageWidth -lt 37) { return }
     $contentWidth = [Math]::Max(1,$pageWidth - 36)
+    $stateCard.Top = 4
+    $stateCard.Width = $contentWidth
+    $telemetryPanel.Top = 235
     $telemetryPanel.Width = $contentWidth
     $telemetryPanel.Height = 345
-    $controlCard.Top = [Math]::Max(675,($pageHeight - 170))
+    $controlCard.Top = 597
     $controlCard.Width = $contentWidth
-    $stateCard.Width = $contentWidth
-    $footerCard.Width = $contentWidth
     $endpointCard.Width = $contentWidth
+    $footerCard.Width = $contentWidth
     $ioCard.Width = [Math]::Max(1,[int](($contentWidth - 17) / 2))
     $qualityCard.Width = $ioCard.Width
     $qualityCard.Left = 1 + $ioCard.Width + 15
@@ -2751,7 +2758,13 @@ $script:layoutStatusPage = {
     $latCard.Width = $ioCard.Width
     $cpuCard.Width = $ioCard.Width
     $cpuCard.Left = $qualityCard.Left
-        $lblWarn.Width = $contentWidth
+    $lblWarn.Width = [Math]::Max(1,$contentWidth - 230)
+    if ($null -ne $script:statusToggleButton) {
+        $innerWidth = [Math]::Max(1,$contentWidth - 36)
+        $script:statusToggleButton.Width = $innerWidth
+        $script:statusControlHeading.Width = $innerWidth
+        $script:statusControlHelper.Width = [Math]::Max(1,$innerWidth - 26)
+    }
 }.GetNewClosure()
 $statusTab.Add_Resize({ if ($null -ne $script:layoutStatusPage) { & $script:layoutStatusPage } })
 
@@ -2923,6 +2936,10 @@ $controlHelper.ForeColor = [Drawing.Color]::FromArgb(173,190,216)
 $controlHelper.TextAlign = 'MiddleRight'
 $controlHelper.Text = 'عند الإيقاف يستمر صوت الميكروفون الخام دون مؤثرات'
 $controlCard.Controls.Add($controlHelper)
+$script:statusToggleButton = $btn
+$script:statusControlHeading = $controlHeading
+$script:statusControlHelper = $controlHelper
+if ($null -ne $script:layoutStatusPage) { & $script:layoutStatusPage }
 $footerCard.Visible = $false
 function Refresh-Ui {
     Update-AudioDgCpu

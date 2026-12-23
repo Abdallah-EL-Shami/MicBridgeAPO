@@ -5,6 +5,7 @@ $uiPath = Join-Path $PSScriptRoot '..\ui\MicBridgeDeviceManager.ps1'
 $uiPath = (Resolve-Path -LiteralPath $uiPath).Path
 $strictUtf8 = [Text.UTF8Encoding]::new($false,$true)
 $uiBytes = [IO.File]::ReadAllBytes($uiPath)
+if ($uiBytes.Length -lt 3 -or $uiBytes[0] -ne 0xEF -or $uiBytes[1] -ne 0xBB -or $uiBytes[2] -ne 0xBF) { throw 'Windows PowerShell 5.1 UI source must be UTF-8 with BOM.' }
 $uiText = $strictUtf8.GetString($uiBytes)
 $source = $uiText
 if ($uiText.Length -gt 0 -and $uiText[0] -eq [char]0xFEFF) { $uiText = $uiText.Substring(1) }
@@ -49,6 +50,18 @@ $required = @(
     '$deviceIdentity = $card.Controls[''deviceIdentity'']',
     '$deviceState = $card.Controls[''deviceState'']',
     '$tabs = New-Object Windows.Forms.Panel',
+    '$tabs.Location = [Drawing.Point]::new(8,70)',
+    '$tabHeader.Height = 67',
+    '$tabHeader.Width = 561',
+    '$script:activeUiTabIndex = 1',
+    '$deviceTab.Location = [Drawing.Point]::new(0,82)',
+    '$statusTab.Location = [Drawing.Point]::new(0,82)',
+    '$stateCard.Location = [Drawing.Point]::new(18,4)',
+    '$telemetryPanel.Location = [Drawing.Point]::new(18,235)',
+    '$telemetryPanel.Height = 345',
+    '$controlCard.Location = [Drawing.Point]::new(18,597)',
+    '$controlCard.Size = New-Object Drawing.Size(638,160)',
+    '$lblWarn = New-CardLabel $stateCard 202 130 400 24 ''muted''',
     '$tabHeader = New-Object Windows.Forms.Panel',
     '$tabHeader.Add_Paint',
     '$tabHeader.Add_MouseClick',
@@ -80,6 +93,18 @@ if ($source -notmatch '\u0634\u0631\u0648\u0637\u0020\u0627\u0644\u062d\u0627\u0
 
 foreach ($marker in $required) {
     if (-not $source.Contains($marker)) { throw "Legacy UI behavior/visual marker is missing: $marker" }
+}
+if (-not $source.Contains("`$tabText = if (`$index -eq 0) { 'الحالة' } else { 'اختيار الأجهزة' }")) { throw 'The status tab must be the left capsule and device selection the right capsule.' }
+if (-not $source.Contains("if (`$index -eq 0) {`n            `$wavePen = New-Object Drawing.Pen(`$iconColor,3.0)")) { throw 'The left status tab must render the ECG icon.' }
+if ($source.Contains('$lblWarn = New-CardLabel $telemetryPanel')) { throw 'The warning label must not overlay the telemetry metric cards.' }
+$workflowPath = Join-Path $PSScriptRoot '../../.github/workflows/clean-architecture-build.yml'
+$workflow = Get-Content -LiteralPath $workflowPath -Raw
+foreach ($marker in @('git describe --tags --always',"`$versionMarker = '`$appVersion = ''0.1.1-dev'''",'MicBridgeAPO.ico','UTF8Encoding]::new($true)')) {
+    if (-not $workflow.Contains($marker)) { throw "Release package version/icon stamping is missing: $marker" }
+}
+$stateTop = 4; $stateHeight = 215; $telemetryTop = 235; $telemetryHeight = 345; $controlTop = 597; $controlHeight = 160
+if (($stateTop + $stateHeight) -ge $telemetryTop -or ($telemetryTop + $telemetryHeight) -gt $controlTop -or ($controlTop + $controlHeight) -gt 810) {
+    throw 'Status-page card geometry overlaps or extends beyond the reference viewport.'
 }
 $layoutDefinitionIndex = $source.IndexOf('$script:layoutStatusPage = {',[StringComparison]::Ordinal)
 $controlCardCreationIndex = $source.IndexOf('$controlCard = New-Object Windows.Forms.Panel',[StringComparison]::Ordinal)

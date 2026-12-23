@@ -83,6 +83,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Configure clean Windows APO with WDK
         run: cmake -S clean -B build-clean-apo -A x64 -DMICBRIDGE_BUILD_WINDOWS_APO=ON -DMICBRIDGE_BUILD_TESTS=ON
       - name: Build clean Windows APO and all registered test executables
@@ -106,11 +108,22 @@ jobs:
           Copy-Item 'build-clean-apo/Release/MicBridgeAPO.dll' $package
           Copy-Item 'build-clean-apo/Release/MicBridgeClean.exe' $package
           Copy-Item 'clean/ui/MicBridgeDeviceManager.ps1' $package
+          Copy-Item 'clean/assets/MicBridgeAPO.ico' $package
+          $version = (& git describe --tags --always).Trim()
+          if ([string]::IsNullOrWhiteSpace($version)) { throw 'Unable to derive the MicBridge package version from Git metadata.' }
+          $uiPackagePath = Join-Path $package 'MicBridgeDeviceManager.ps1'
+          $uiText = [IO.File]::ReadAllText($uiPackagePath)
+          $versionMarker = '$appVersion = ''0.1.1-dev'''
+          if (-not $uiText.Contains($versionMarker)) { throw 'The UI version marker was not found; refusing to publish an unstamped package.' }
+          $versionLine = '$appVersion = ''' + $version.Replace("'","''") + ''''
+          $uiText = $uiText.Replace($versionMarker,$versionLine)
+          [IO.File]::WriteAllText($uiPackagePath,$uiText,[Text.UTF8Encoding]::new($true))
+          if (-not ([IO.File]::ReadAllText($uiPackagePath).Contains($versionLine))) { throw 'The package UI version stamp did not persist.' }
           Copy-Item 'clean/installer/Update-MicBridge.ps1' $package
           Copy-Item 'clean/installer/Install-MicBridge.ps1' $package
           Copy-Item 'clean/installer/Uninstall-MicBridge.ps1' $package
-          if ((Get-ChildItem -LiteralPath $package -File).Count -ne 6) {
-            throw 'The clean deployment package must contain exactly the APO DLL, CLI executable, legacy WinForms UI, updater, first installer, and final uninstaller.'
+          if ((Get-ChildItem -LiteralPath $package -File).Count -ne 7) {
+            throw 'The clean deployment package must contain exactly the APO DLL, CLI executable, legacy WinForms UI, product icon, updater, first installer, and final uninstaller.'
           }
       - name: Upload clean in-place update package
         uses: actions/upload-artifact@v4
