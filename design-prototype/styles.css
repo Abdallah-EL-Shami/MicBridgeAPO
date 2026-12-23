@@ -1399,3 +1399,12 @@ body{overflow:hidden}
     border-radius:18px !important;
   }
 }
+
+
+/* 2026-12-23: reduce four status cards height by 20 percent */
+#status-panel .status-interstitial-card{
+  height:80% !important;
+  min-height:0 !important;
+  align-self:center !important;
+  box-sizing:border-box !important;
+}
