@@ -74,7 +74,7 @@ body{
   position:relative;width:13px;height:1.5px;overflow:hidden;
   font-size:0;line-height:0;transform:none;background:#c7d7e2;
 }
-.close-control span{transform:none;line-height:1}
+.close-control span{font-size:25px;transform:none;line-height:1}
 .minimize-control:hover{background:rgba(145,177,199,.16);color:#fff}
 .minimize-control:hover span{background:#fff}
 .close-control:hover{background:#c42b35;color:#fff}
