@@ -460,3 +460,10 @@ body{overflow:hidden}
 #devices-panel .device-bottom-actions .bypass-pill{
   align-self:center;
 }
+
+
+/* Reduce the gap below the bottom action controls by 60% */
+#devices-panel .device-bottom-actions{margin-bottom:0;padding-bottom:0;}
+#devices-panel{padding-bottom:0;}
+.app-shell{padding-bottom:0;}
+.window{padding-bottom:0;}
