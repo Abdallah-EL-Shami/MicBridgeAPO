@@ -276,7 +276,7 @@ body{overflow:hidden}
 }
 #devices-panel .apply-button{
   display:block;
-  width:75%;
+  width:90%;
   min-width:0;
   height:46px;
   padding:0 16px;
@@ -328,7 +328,7 @@ body{overflow:hidden}
   #devices-panel .verification-copy strong{font-size:11px}
   #devices-panel .verification-copy span{font-size:9px}
   #devices-panel .apply-row{height:49px;min-height:49px}
-  #devices-panel .apply-button{height:42px;width:75%;font-size:11px}
+  #devices-panel .apply-button{height:42px;width:90%;font-size:11px}
   #devices-panel .device-bottom-actions{height:56px;min-height:56px}
   #devices-panel .bypass-pill{min-width:0;flex:0 0 58%;min-height:48px;padding:5px 7px}
   #devices-panel .bypass-pill strong{font-size:11px}
@@ -498,7 +498,7 @@ body{overflow:hidden}
 /* Refine verification card: rounded corners, translucent dimensional
    green gradient, luminous two-tone border, and stronger selected outline. */
 #devices-panel .verification-card{
-  border-radius:17.25px;
+  border-radius:20.7px;
   border:2px solid transparent;
   background:
     linear-gradient(180deg,rgba(11,75,48,.82) 0%,rgba(16,69,47,.66) 42%,rgba(18,58,45,.34) 72%,rgba(20,39,49,0) 100%) padding-box,
@@ -544,13 +544,4 @@ body{overflow:hidden}
       #123a2d 58%,
       #142731 100%) padding-box,
     linear-gradient(115deg,#a9ffd0 0%,#238d59 24%,#155238 52%,#70e8a5 78%,#1c7048 100%) border-box;
-}
-
-
-/* Requested proportional sizing: +20% verification-card radius and apply width. */
-#devices-panel .verification-card{
-  border-radius:20.7px;
-}
-#devices-panel .apply-button{
-  width:90%;
 }
