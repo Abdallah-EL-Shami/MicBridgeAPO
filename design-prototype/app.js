@@ -1,0 +1,78 @@
+(() => {
+  const tabs = [...document.querySelectorAll('[role="tab"]')];
+  const panels = {
+    devices: document.getElementById('devices-panel'),
+    status: document.getElementById('status-panel')
+  };
+
+  function activateTab(name, moveFocus = false) {
+    tabs.forEach(tab => {
+      const active = tab.dataset.tab === name;
+      tab.classList.toggle('is-active', active);
+      tab.setAttribute('aria-selected', String(active));
+      tab.tabIndex = active ? 0 : -1;
+      if (active && moveFocus) tab.focus();
+    });
+    Object.entries(panels).forEach(([key, panel]) => {
+      panel.hidden = key !== name;
+    });
+  }
+
+  tabs.forEach((tab, index) => {
+    tab.addEventListener('click', () => activateTab(tab.dataset.tab));
+    tab.addEventListener('keydown', event => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      event.preventDefault();
+      let next = index;
+      if (event.key === 'ArrowLeft') next = (index + 1) % tabs.length;
+      if (event.key === 'ArrowRight') next = (index - 1 + tabs.length) % tabs.length;
+      if (event.key === 'Home') next = 0;
+      if (event.key === 'End') next = tabs.length - 1;
+      activateTab(tabs[next].dataset.tab, true);
+    });
+  });
+  activateTab('devices');
+
+  const applyButton = document.getElementById('apply-button');
+  const deviceInputs = [...document.querySelectorAll('input[name="device"]:not(:disabled)')];
+  function updateSelection() {
+    applyButton.hidden = !deviceInputs.some(input => input.checked);
+  }
+  deviceInputs.forEach(input => input.addEventListener('change', updateSelection));
+  updateSelection();
+
+  const bypassButtons = [...document.querySelectorAll('[data-bypass], #bypass-switch')];
+  function setBypass(value) {
+    bypassButtons.forEach(button => {
+      button.setAttribute('aria-checked', String(value));
+      button.classList.toggle('is-on', value);
+    });
+    document.querySelectorAll('.bypass-copy small').forEach(label => {
+      label.textContent = value ? 'التجاوز مفعّل — المعالجة متوقفة مؤقتًا' : 'التحكم في المعالجة على مستوى التطبيق';
+    });
+  }
+  bypassButtons.forEach(button => button.addEventListener('click', () => {
+    const next = button.getAttribute('aria-checked') !== 'true';
+    setBypass(next);
+  }));
+
+  const refresh = document.getElementById('refresh-button');
+  refresh.addEventListener('click', () => {
+    refresh.classList.remove('is-refreshing');
+    void refresh.offsetWidth;
+    refresh.classList.add('is-refreshing');
+    const label = refresh.querySelector('span');
+    label.textContent = 'تم التحديث';
+    window.setTimeout(() => {
+      label.textContent = 'تحديث';
+      refresh.classList.remove('is-refreshing');
+    }, 1000);
+  });
+
+  applyButton.addEventListener('click', () => {
+    const selected = deviceInputs.filter(input => input.checked).map(input => input.value);
+    if (!selected.length) return;
+    applyButton.textContent = 'تم الاختيار (محاكاة)';
+    window.setTimeout(() => { applyButton.textContent = 'تطبيق على الميكروفون'; }, 1300);
+  });
+})();

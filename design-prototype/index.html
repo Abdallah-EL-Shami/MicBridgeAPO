@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Interactive visual prototype for MicBridgeAPO Windows Forms UI">
+  <title>MicBridgeAPO — UI Prototype</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <main class="window" aria-label="MicBridgeAPO interface prototype">
+    <header class="titlebar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3m-4 0h8"/></svg>
+        </span>
+        <span class="brand-name">MicBridgeAPO</span>
+        <span class="version">v1.0.0</span>
+      </div>
+      <span class="window-caption">إدارة معالجة الميكروفون</span>
+      <span class="window-dot" aria-hidden="true"></span>
+    </header>
+
+    <section class="app-shell">
+      <nav class="tabs" role="tablist" aria-label="أقسام التطبيق">
+        <button class="tab" id="status-tab" type="button" role="tab" aria-selected="false" aria-controls="status-panel" data-tab="status">
+          <svg class="tab-icon wave-icon" viewBox="0 0 28 28" aria-hidden="true"><path d="M2 14h4l3-8 5 16 4-13 3 5h5"/></svg>
+          <span>الحالة</span>
+        </button>
+        <button class="tab is-active" id="devices-tab" type="button" role="tab" aria-selected="true" aria-controls="devices-panel" data-tab="devices">
+          <svg class="tab-icon" viewBox="0 0 28 28" aria-hidden="true"><path d="M11.4 3.2 12.2 1h3.6l.8 2.2 2 .9 2.1-1 2.5 2.5-1 2.1.9 2 2.2.8v3.6l-2.2.8-.9 2 1 2.1-2.5 2.5-2.1-1-2 .9-.8 2.2h-3.6l-.8-2.2-2-.9-2.1 1-2.5-2.5 1-2.1-.9-2-2.2-.8v-3.6l2.2-.8.9-2-1-2.1 2.5-2.5 2.1 1 2-.9Z"/><circle cx="14" cy="13.3" r="4"/></svg>
+          <span>اختيار الأجهزة</span>
+        </button>
+      </nav>
+
+      <section class="panel" id="devices-panel" role="tabpanel" aria-labelledby="devices-tab">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">AUDIO INPUT</p>
+            <h1>اختيار أجهزة التسجيل</h1>
+            <p class="subheading">اختر الميكروفون الذي تريد تفعيل المعالجة عليه.</p>
+          </div>
+          <span class="count-pill"><i></i> 3 أجهزة</span>
+        </div>
+
+        <div class="device-card">
+          <div class="device-list" id="device-list">
+            <label class="device-row">
+              <input type="checkbox" name="device" value="at2040">
+              <span class="fake-check" aria-hidden="true"></span>
+              <span class="device-symbol"><svg viewBox="0 0 28 28"><path d="M14 3.2a4 4 0 0 0-4 4v7a4 4 0 0 0 8 0v-7a4 4 0 0 0-4-4Z"/><path d="M6.5 13v1.2a7.5 7.5 0 0 0 15 0V13M14 21.7v3m-4 0h8"/></svg></span>
+              <span class="device-copy"><strong>AT2040USB</strong><small>Microphone · USB Audio</small></span>
+              <span class="device-state"><i></i> متصل</span>
+            </label>
+            <label class="device-row">
+              <input type="checkbox" name="device" value="realtek">
+              <span class="fake-check" aria-hidden="true"></span>
+              <span class="device-symbol"><svg viewBox="0 0 28 28"><path d="M14 3.2a4 4 0 0 0-4 4v7a4 4 0 0 0 8 0v-7a4 4 0 0 0-4-4Z"/><path d="M6.5 13v1.2a7.5 7.5 0 0 0 15 0V13M14 21.7v3m-4 0h8"/></svg></span>
+              <span class="device-copy"><strong>Microphone (Realtek Audio)</strong><small>Microphone · Built-in Audio</small></span>
+              <span class="device-state"><i></i> متصل</span>
+            </label>
+            <label class="device-row is-disabled">
+              <input type="checkbox" name="device" value="webcam" disabled>
+              <span class="fake-check" aria-hidden="true"></span>
+              <span class="device-symbol"><svg viewBox="0 0 28 28"><path d="M14 3.2a4 4 0 0 0-4 4v7a4 4 0 0 0 8 0v-7a4 4 0 0 0-4-4Z"/><path d="M6.5 13v1.2a7.5 7.5 0 0 0 15 0V13M14 21.7v3m-4 0h8"/></svg></span>
+              <span class="device-copy"><strong>Webcam Microphone</strong><small>Microphone · Disconnected</small></span>
+              <span class="device-state offline">غير متصل</span>
+            </label>
+          </div>
+          <div class="card-foot">
+            <span>يتم تحديث قائمة الأجهزة تلقائيًا</span>
+            <span class="live-dot"></span>
+          </div>
+        </div>
+
+        <div class="device-actions">
+          <button class="refresh-button" id="refresh-button" type="button">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.5 7A7 7 0 1 0 17 11M16.5 3v4h-4"/></svg>
+            <span>تحديث</span>
+          </button>
+          <button class="apply-button" id="apply-button" type="button" hidden>تطبيق على الميكروفون</button>
+        </div>
+
+        <div class="bypass-card">
+          <div class="bypass-copy"><strong>التجاوز العام</strong><small>إيقاف المعالجة مؤقتًا لجميع الأجهزة</small></div>
+          <button class="switch" id="bypass-switch" type="button" role="switch" aria-checked="false" aria-label="التجاوز العام"><span></span></button>
+        </div>
+        <p class="prototype-note">نموذج واجهة تفاعلي — لا يغيّر إعدادات الصوت الفعلية.</p>
+      </section>
+
+      <section class="panel" id="status-panel" role="tabpanel" aria-labelledby="status-tab" hidden>
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">PROCESSING STATUS</p>
+            <h1>حالة المعالجة</h1>
+            <p class="subheading">مراقبة حالة معالجة الميكروفون المحدد.</p>
+          </div>
+          <span class="status-pill"><i></i> نشط</span>
+        </div>
+
+        <article class="status-card">
+          <div class="status-visual">
+            <div class="ring ring-outer"></div><div class="ring ring-inner"></div>
+            <div class="mic-disc"><svg viewBox="0 0 36 36" aria-hidden="true"><path d="M18 4.5a5 5 0 0 0-5 5v9a5 5 0 0 0 10 0v-9a5 5 0 0 0-5-5Z"/><path d="M8.5 17v1.5a9.5 9.5 0 0 0 19 0V17M18 28v4m-5 0h10"/></svg></div>
+          </div>
+          <p class="status-label">الميكروفون المحدد</p>
+          <h2>AT2040USB</h2>
+          <span class="processing-badge"><i></i> PROCESSING</span>
+          <div class="signal-row">
+            <div class="signal"><span>TX</span><strong>نشط</strong><div class="meter"><i></i></div></div>
+            <div class="signal"><span>RX</span><strong>نشط</strong><div class="meter"><i></i></div></div>
+          </div>
+        </article>
+
+        <div class="checks-card">
+          <div class="check-row"><span class="check-mark">✓</span><span>كائن APO موجود ومهيأ</span><strong>OK</strong></div>
+          <div class="check-row"><span class="check-mark">✓</span><span>LockForProcess</span><strong>OK</strong></div>
+          <div class="check-row"><span class="check-mark">✓</span><span>الميكروفون داخل APOProcess</span><strong>OK</strong></div>
+        </div>
+
+        <div class="bypass-card status-bypass">
+          <div class="bypass-copy"><strong>التجاوز العام</strong><small>التحكم في المعالجة على مستوى التطبيق</small></div>
+          <button class="switch" data-bypass type="button" role="switch" aria-checked="false" aria-label="التجاوز العام"><span></span></button>
+        </div>
+        <p class="prototype-note">بيانات الحالة المعروضة تجريبية لغرض التصميم فقط.</p>
+      </section>
+    </section>
+  </main>
+  <script src="./app.js"></script>
+</body>
+</html>
