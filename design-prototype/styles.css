@@ -181,3 +181,27 @@ body{
   .device-row .device-symbol{width:58px;height:58px}
   .device-row .device-symbol svg{width:87.5px;height:87.5px}
 }
+
+
+/* Latest requested refinements */
+.device-row{min-height:62px}
+.device-bottom-actions{margin:1px 2px 3px;direction:ltr}
+.device-bottom-actions .refresh-button{order:0;margin-right:auto;margin-left:0}
+.device-bottom-actions .bypass-pill{order:1;margin-left:auto;margin-right:0}
+.device-list{padding-bottom:1px}
+
+/* Increase card/container corner radii by approximately 15% */
+.devices-intro-card{border-radius:22px}
+.selection-summary{border-radius:16px}
+.device-card{border-radius:20px}
+.device-row{border-radius:14px}
+.verification-card{border-radius:17px}
+.status-card{border-radius:21px}
+.checks-card{border-radius:15px}
+.bypass-card{border-radius:16px}
+#devices-panel,#status-panel{border-radius:18px}
+
+@media(max-width:560px){
+  .device-row{min-height:58px}
+  .device-bottom-actions{margin:1px 2px 3px}
+}
