@@ -162,7 +162,7 @@ try {
     if((Get-Content -LiteralPath (Join-Path $installRoot 'new-component/component.dat') -Raw).Trim() -ne 'incoming-nested-component') {
         throw 'Installer-dispatched update did not publish the nested incoming package file.'
     }
-    if((Get-Content -LiteralPath (Join-Path $bridgeIni) -Raw) -notmatch 'SendId=APO_MIC_RAW' -or
+    if((Get-Content -LiteralPath $bridgeIni -Raw) -notmatch 'SendId=APO_MIC_RAW' -or
        (Get-Content -LiteralPath (Join-Path $productData 'control.ini') -Raw) -notmatch 'Enabled=1' -or
        (Get-Content -LiteralPath (Join-Path $state 'baseline.json') -Raw).Trim() -ne 'baseline-preserved-until-cli-success' -or
        (Get-Content -LiteralPath (Join-Path $logs 'MicBridge-UI.log') -Raw).Trim() -ne 'legacy-log-retained') {
