@@ -519,3 +519,16 @@ body{overflow:hidden}
     0 0 9px rgba(64,217,139,.24),
     inset 0 0 8px rgba(64,217,139,.05);
 }
+
+
+/* Verification card: vertical fade from deep green at the top
+   into the underlying navy background for a translucent lower edge. */
+#devices-panel .verification-card{
+  background:
+    linear-gradient(180deg,
+      rgba(13,76,48,.82) 0%,
+      rgba(17,64,47,.58) 42%,
+      rgba(20,39,49,.22) 76%,
+      rgba(20,39,49,0) 100%) padding-box,
+    linear-gradient(115deg,#a9ffd0 0%,#238d59 24%,#155238 52%,#70e8a5 78%,#1c7048 100%) border-box;
+}
