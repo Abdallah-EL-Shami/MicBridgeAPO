@@ -81,6 +81,33 @@ try {
         throw 'Empty package rejection modified the installed binary.'
     }
 
+    # Reject a source-root junction before any installation work.
+    $sourceJunction=Join-Path $root 'package-junction'
+    New-Item -ItemType Junction -Path $sourceJunction -Target $package -ErrorAction Stop | Out-Null
+    $sourceJunctionRejected=$false
+    try { Invoke-MBInPlaceUpdate -Source $sourceJunction -Destination $install -NoProcessStop | Out-Null }
+    catch { $sourceJunctionRejected=($_.Exception.Message -like '*Package root must not be a reparse point*') }
+    if(-not $sourceJunctionRejected) { throw 'Updater did not reject a reparse-point package root during preflight.' }
+    if((Get-FileHash -LiteralPath (Join-Path $install 'MicBridgeClean.exe') -Algorithm SHA256).Hash -ne $before) {
+        throw 'Rejecting a source-root junction modified the installed binary.'
+    }
+    Remove-Item -LiteralPath $sourceJunction -Force
+
+    # Replace the canonical target with a junction and prove it is rejected
+    # before the target tree can be moved or changed.
+    $realInstall=Join-Path $programFiles 'MicBridgeAPO-real'
+    Move-Item -LiteralPath $install -Destination $realInstall -ErrorAction Stop
+    New-Item -ItemType Junction -Path $install -Target $realInstall -ErrorAction Stop | Out-Null
+    $targetJunctionRejected=$false
+    try { Invoke-MBInPlaceUpdate -Source $package -Destination $install -NoProcessStop | Out-Null }
+    catch { $targetJunctionRejected=($_.Exception.Message -like '*Installation target must not be a reparse point*') }
+    if(-not $targetJunctionRejected) { throw 'Updater did not reject a reparse-point installation target during preflight.' }
+    if((Get-FileHash -LiteralPath (Join-Path $realInstall 'MicBridgeClean.exe') -Algorithm SHA256).Hash -ne $before) {
+        throw 'Rejecting a target-root junction modified the real installation directory.'
+    }
+    Remove-Item -LiteralPath $install -Force
+    Move-Item -LiteralPath $realInstall -Destination $install -ErrorAction Stop
+
     Reset-MBInstallTree
     $publicationState=[pscustomobject]@{ MoveCount=0; PublicationInjected=$false }
     $publicationFault={
