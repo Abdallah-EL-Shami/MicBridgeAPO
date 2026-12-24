@@ -353,8 +353,6 @@ button{font:inherit}
   padding:0;
   justify-content:space-between;
 }
-#devices-panel .device-bottom-actions .refresh-button{margin-right:auto;margin-left:0}
-#devices-panel .device-bottom-actions .bypass-pill{margin-left:auto;margin-right:0}
 
 
 
@@ -421,10 +419,6 @@ button{font:inherit}
 
 
 /* Refresh control enlarged 2x and aligned with BYPASS near the lower frame */
-#devices-panel .device-bottom-actions{
-  align-items:flex-end;
-  padding-bottom:0;
-}
 #devices-panel .device-bottom-actions .refresh-button{
   align-self:flex-end;
   align-items:center;
@@ -448,17 +442,9 @@ button{font:inherit}
 
 
 /* Align the vertical center of the BYPASS capsule with the refresh label */
-#devices-panel .device-bottom-actions{
-  align-items:center;
-}
-#devices-panel .device-bottom-actions .refresh-button,
-#devices-panel .device-bottom-actions .bypass-pill{
-  align-self:center;
-}
 
 
 /* Reduce the gap below the bottom action controls by 60% */
-#devices-panel .device-bottom-actions{margin-bottom:0;padding-bottom:0;}
 #devices-panel{padding-bottom:0;}
 
 
@@ -471,21 +457,10 @@ button{font:inherit}
 
 
 
-#devices-panel .device-bottom-actions{margin-top:auto;margin-bottom:0;flex:none;}
 
 
 /* Increase the vertical separation above the bottom action row and
    keep Refresh vertically centered against the BYPASS capsule. */
-#devices-panel .device-bottom-actions{
-  margin-top:calc(24 * var(--ui-unit)) !important;
-  align-items:center !important;
-}
-#devices-panel .device-bottom-actions .refresh-button,
-#devices-panel .device-bottom-actions .bypass-pill{
-  align-self:center !important;
-  margin-top:0 !important;
-  margin-bottom:0 !important;
-}
 
 
 /* Refine verification card: rounded corners, translucent dimensional
