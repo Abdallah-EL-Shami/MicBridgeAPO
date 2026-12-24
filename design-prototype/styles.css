@@ -916,44 +916,45 @@ html,body{height:100%;min-height:0}
   filter:drop-shadow(0 0 calc(1 * var(--ui-unit)) #eafff0);
 }
 
-/* 3 — Four-card area. Geometry is explicit and independent of card styling. */
+/* 3 — Four-card area.
+   The grid keeps two equal columns and two equal rows.
+   Cards 1–2 sit against the lower edge of the upper row;
+   cards 3–4 sit against the upper edge of the lower row.
+   Every dimension remains tied to --ui-unit and the panel's available height. */
 #status-panel .status-interstitial-grid{
-  position:absolute !important;
-  top:calc(276.5 * var(--ui-unit)) !important;
-  right:0 !important;
-  bottom:calc(191.175 * var(--ui-unit)) !important;
-  left:0 !important;
-  display:grid !important;
-  grid-template-columns:repeat(2,minmax(0,1fr)) !important;
-  grid-template-rows:repeat(2,minmax(0,1fr)) !important;
-  column-gap:calc(5 * var(--ui-unit)) !important;
-  row-gap:calc(3 * var(--ui-unit)) !important;
-  width:auto !important;
-  height:auto !important;
-  min-width:0 !important;
-  min-height:0 !important;
-  margin:0 !important;
-  padding:0 !important;
-  box-sizing:border-box !important;
-  z-index:0 !important;
+  position:absolute;
+  top:calc(276.5 * var(--ui-unit));
+  right:0;
+  bottom:calc(191.175 * var(--ui-unit));
+  left:0;
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  grid-template-rows:repeat(2,minmax(0,1fr));
+  column-gap:calc(5 * var(--ui-unit));
+  row-gap:calc(3 * var(--ui-unit));
+  width:auto;
+  height:auto;
+  min-width:0;
+  min-height:0;
+  margin:0;
+  padding:0;
+  box-sizing:border-box;
+  z-index:0;
 }
 #status-panel .status-interstitial-card{
-  align-self:stretch;
   width:auto;
-  height:80% !important;
+  height:80%;
   min-width:0;
-  min-height:0 !important;
-  max-height:none !important;
-  box-sizing:border-box !important;
+  min-height:0;
+  max-height:none;
+  box-sizing:border-box;
   border:calc(1 * var(--ui-unit)) solid rgba(77,132,151,.58);
-  border-radius:calc(24 * var(--ui-unit)) !important;
+  border-radius:calc(24 * var(--ui-unit));
   background:linear-gradient(145deg,#142731 0%,#10232e 100%);
   box-shadow:inset 0 calc(1 * var(--ui-unit)) 0 rgba(210,241,248,.04);
 }
-#status-panel .status-interstitial-card:nth-child(1),
-#status-panel .status-interstitial-card:nth-child(2){align-self:end !important}
-#status-panel .status-interstitial-card:nth-child(3),
-#status-panel .status-interstitial-card:nth-child(4){align-self:start !important}
+#status-panel .status-interstitial-card:nth-child(-n+2){align-self:end}
+#status-panel .status-interstitial-card:nth-child(n+3){align-self:start}
 
 /* 4 — Processing control card; its bottom edge is anchored calc(64 * var(--ui-unit)) above panel bottom. */
 #status-panel .processing-control-card{
