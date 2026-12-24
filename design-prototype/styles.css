@@ -17,7 +17,7 @@ body{
   padding:0;
   box-sizing:border-box;
   overflow:hidden;
-  background:radial-gradient(ellipse at 50% 0%,#17334a 0,#091722 48%,#050d14 100%);
+  background:#0c1320;
   font-family:'Cairo','Segoe UI',sans-serif;
   color:var(--text);
 }
@@ -33,7 +33,7 @@ body{
   overflow:hidden;
   border:2px solid transparent;
   border-radius:3.478% / 2.474%;
-  background:linear-gradient(#091722,#091722) padding-box,
+  background:linear-gradient(#0c1320,#0c1320) padding-box,
     linear-gradient(57deg,#0037ff 0%,#00a8ff 13%,#073bff 29%,#071b55 47%,#00a3ff 66%,#00007c 79%,#0754ff 91%,#050938 100%) border-box;
   box-shadow:none;
 }
@@ -503,8 +503,8 @@ button{font:inherit}
   box-sizing:border-box;
   border:calc(1 * var(--ui-unit)) solid rgba(77,132,151,.58);
   border-radius:calc(24 * var(--ui-unit));
-  background:linear-gradient(145deg,#142731 0%,#10232e 100%);
-  box-shadow:inset 0 calc(1 * var(--ui-unit)) 0 rgba(210,241,248,.04);
+  background:linear-gradient(180deg,#192739 0%,#182133 100%);
+  box-shadow:0 calc(3 * var(--ui-unit)) calc(8 * var(--ui-unit)) rgba(0,0,0,.22),inset 0 calc(1 * var(--ui-unit)) 0 rgba(210,231,255,.10),inset 0 calc(-2 * var(--ui-unit)) 0 rgba(0,0,0,.18),inset 0 0 calc(12 * var(--ui-unit)) rgba(6,14,28,.12);
 }
 #status-panel .status-interstitial-card:nth-child(-n+2){align-self:end}
 #status-panel .status-interstitial-card:nth-child(n+3){align-self:start}
