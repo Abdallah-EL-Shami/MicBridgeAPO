@@ -678,14 +678,12 @@ button{font:inherit}
 .selection-summary{min-height:calc(65 * var(--ui-unit));margin:0 0 calc(13 * var(--ui-unit));padding:calc(12 * var(--ui-unit)) calc(17 * var(--ui-unit));display:flex;align-items:center;justify-content:space-between;gap:calc(12 * var(--ui-unit));direction:ltr;border:calc(1 * var(--ui-unit)) solid #254657;border-radius:calc(14 * var(--ui-unit));background:#10232f;box-shadow:0 calc(7 * var(--ui-unit)) calc(18 * var(--ui-unit)) #0002}
 .selection-summary>strong{direction:rtl;text-align:right;font-size:calc(13 * var(--ui-unit));font-weight:800;color:#e4eff6}
 .selection-count{display:flex;align-items:center;gap:calc(10 * var(--ui-unit));direction:rtl;white-space:nowrap}
-.selection-count>span:first-child{font-size:calc(11 * var(--ui-unit));color:#91a9b7}
 .selected-count-pill{min-width:calc(70 * var(--ui-unit));padding:calc(6 * var(--ui-unit)) calc(13 * var(--ui-unit));border:calc(1 * var(--ui-unit)) solid #2867a5;border-radius:calc(999 * var(--ui-unit));background:linear-gradient(180deg,#1a4b78,#123557);color:#bfe0ff;text-align:center;font-size:calc(11 * var(--ui-unit));font-weight:800;box-shadow:0 0 calc(12 * var(--ui-unit)) #1978cf33}
 
 
 /* Discovered device total and device-row alignment */
 .detected-heading{display:flex;align-items:center;gap:calc(10 * var(--ui-unit));direction:rtl;min-width:0}
 .detected-heading>strong{font-size:calc(13 * var(--ui-unit));font-weight:800;color:#e4eff6;white-space:nowrap}
-.detected-total-pill{width:calc(29 * var(--ui-unit));height:calc(29 * var(--ui-unit));display:inline-grid;place-items:center;border-radius:calc(999 * var(--ui-unit));border:calc(1 * var(--ui-unit)) solid #367fbd;background:linear-gradient(145deg,#236da9,#123b66);color:#e3f3ff;font:800 calc(12 * var(--ui-unit)) 'Segoe UI',sans-serif;box-shadow:0 0 calc(12 * var(--ui-unit)) #1978cf33;flex:none}
 .device-row{direction:rtl}
 .device-row .fake-check{order:1}
 .device-row .device-state{order:2;margin-inline-start:0;margin-inline-end:calc(1 * var(--ui-unit))}
