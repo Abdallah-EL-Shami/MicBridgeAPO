@@ -507,7 +507,7 @@ button{font:inherit}
 #status-panel .processing-control-card{
   position:absolute;
   right:0;
-  bottom:calc(64 * var(--ui-unit));
+  bottom:calc(51.965 * var(--ui-unit));
   left:0;
   z-index:1;
   width:100%;
