@@ -476,7 +476,7 @@ button{font:inherit}
   grid-template-columns:repeat(2,minmax(0,1fr));
   grid-template-rows:repeat(2,minmax(0,1fr));
   column-gap:calc(20 * var(--ui-unit));
-  row-gap:calc(8.69565217 * var(--ui-unit) + 13.04347826%);
+  row-gap:calc(10 * var(--ui-unit));
   width:auto;
   height:auto;
   min-width:0;
@@ -484,16 +484,9 @@ button{font:inherit}
   margin:0;
   padding:0;
   box-sizing:border-box;
-  border:calc(1 * var(--ui-unit)) solid #ff0000;
+  outline:2px solid #ff0000;
+  outline-offset:0;
   z-index:0;
-}
-#status-panel .status-interstitial-grid::after{
-  content:"";
-  position:absolute;
-  inset:0;
-  border:2px solid #ff0000;
-  pointer-events:none;
-  z-index:10;
 }
 #status-panel .status-interstitial-card{
   width:auto;
