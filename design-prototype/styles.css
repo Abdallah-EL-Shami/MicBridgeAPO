@@ -130,9 +130,6 @@ button{font:inherit}
 
 
 .tab:focus-visible,.switch:focus-visible,.refresh-button:focus-visible,.apply-button:focus-visible{outline:calc(2 * var(--ui-unit)) solid #7ab8ff;outline-offset:calc(3 * var(--ui-unit))}
-
-
-@keyframes appear{from{opacity:.35;transform:translateY(calc(5 * var(--ui-unit)))}to{opacity:1;transform:none}}
 .section-heading{display:flex;align-items:center;justify-content:space-between;margin:0 calc(2 * var(--ui-unit)) calc(23 * var(--ui-unit))}.eyebrow{margin:0 0 calc(4 * var(--ui-unit));color:#4c9dff;font:700 calc(10 * var(--ui-unit)) 'Segoe UI',sans-serif;letter-spacing:calc(1.6 * var(--ui-unit));direction:ltr;text-align:right}.section-heading h1{font-size:calc(22 * var(--ui-unit));line-height:1.4;margin:0 0 calc(4 * var(--ui-unit));font-weight:800}.subheading{margin:0;color:#91a5b1;font-size:calc(12 * var(--ui-unit))}.count-pill,.status-pill{display:flex;align-items:center;gap:calc(7 * var(--ui-unit));padding:calc(7 * var(--ui-unit)) calc(11 * var(--ui-unit));border-radius:calc(20 * var(--ui-unit));background:#102938;color:#a9bdc8;font-size:calc(11 * var(--ui-unit));white-space:nowrap}.count-pill i,.status-pill i{width:calc(7 * var(--ui-unit));height:calc(7 * var(--ui-unit));border-radius:50%;background:#34d69a;box-shadow:0 0 calc(8 * var(--ui-unit)) #34d69a}
 .device-card{background:#0e202c;border:calc(1 * var(--ui-unit)) solid #203b4b;border-radius:calc(17 * var(--ui-unit));padding:calc(12 * var(--ui-unit));box-shadow:0 calc(9 * var(--ui-unit)) calc(24 * var(--ui-unit)) #0002}.device-list{display:grid;gap:calc(8 * var(--ui-unit));max-height:calc(440 * var(--ui-unit));overflow:auto;padding:calc(1 * var(--ui-unit)) calc(2 * var(--ui-unit)) calc(8 * var(--ui-unit));scrollbar-width:thin;scrollbar-color:#315d78 #0c1b25}.device-list::-webkit-scrollbar{width:calc(7 * var(--ui-unit))}.device-list::-webkit-scrollbar-track{background:#0c1b25;border-radius:calc(8 * var(--ui-unit))}.device-list::-webkit-scrollbar-thumb{background:#315d78;border-radius:calc(8 * var(--ui-unit))}
 .device-row{min-height:calc(91 * var(--ui-unit));display:flex;align-items:center;gap:calc(12 * var(--ui-unit));padding:calc(14 * var(--ui-unit)) calc(13 * var(--ui-unit));border-radius:calc(12 * var(--ui-unit));background:#142731;border:calc(1 * var(--ui-unit)) solid #294554;cursor:pointer;transition:border-color .16s,background .16s}.device-row:has(input:checked){border-color:#398cf1;background:#142e40;box-shadow:inset 0 0 0 calc(1 * var(--ui-unit)) #398cf133}.device-row.is-disabled{opacity:.42;cursor:not-allowed}.device-row input{position:absolute;opacity:0;pointer-events:none}.fake-check{width:calc(19 * var(--ui-unit));height:calc(19 * var(--ui-unit));flex:none;border:calc(1.5 * var(--ui-unit)) solid #658090;border-radius:calc(4 * var(--ui-unit));background:#0c1c27;position:relative}.device-row input:checked+.fake-check{background:#287ce2;border-color:#5ba3ff}.device-row input:checked+.fake-check:after{content:'';position:absolute;width:calc(8 * var(--ui-unit));height:calc(4 * var(--ui-unit));border-left:calc(2 * var(--ui-unit)) solid white;border-bottom:calc(2 * var(--ui-unit)) solid white;transform:rotate(-45deg);left:calc(4 * var(--ui-unit));top:calc(5 * var(--ui-unit))}.device-row:focus-within{outline:calc(2 * var(--ui-unit)) solid #75b5ff;outline-offset:calc(2 * var(--ui-unit))}
@@ -279,7 +276,6 @@ button{font:inherit}
 
 
 /* Layout correction: keep the full device workflow inside the window */
-html,body{height:100%;min-height:0}
 
 
 
