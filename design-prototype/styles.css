@@ -207,8 +207,6 @@ button{font:inherit}
 .apply-row{display:flex;justify-content:center;align-items:center;min-height:calc(54 * var(--ui-unit));margin:0 0 calc(9 * var(--ui-unit))}
 .apply-button{border-radius:calc(999 * var(--ui-unit));min-width:calc(245 * var(--ui-unit));padding:calc(11 * var(--ui-unit)) calc(24 * var(--ui-unit));background:linear-gradient(180deg,#398ff8,#1b5bb7);border:calc(1 * var(--ui-unit)) solid #75b8ff;box-shadow:0 0 calc(17 * var(--ui-unit)) #267ee655;font-size:calc(12 * var(--ui-unit))}
 .apply-button[hidden]{display:none}
-.device-bottom-actions{display:flex;align-items:center;justify-content:space-between;gap:calc(12 * var(--ui-unit));min-height:calc(79 * var(--ui-unit));margin:calc(5 * var(--ui-unit)) calc(2 * var(--ui-unit)) calc(14 * var(--ui-unit));direction:ltr}
-.device-bottom-actions .refresh-button{order:0;white-space:nowrap;color:#8ebbe6}
 .bypass-pill{order:1;min-width:calc(260 * var(--ui-unit));min-height:calc(62 * var(--ui-unit));padding:calc(8 * var(--ui-unit)) calc(18 * var(--ui-unit));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(2 * var(--ui-unit));border:calc(1 * var(--ui-unit)) solid #5b8da8;border-radius:calc(999 * var(--ui-unit));background:rgba(14,39,53,.35);color:#f2f8fc;cursor:pointer;transition:background .2s,border-color .2s,box-shadow .2s,transform .2s}
 .bypass-pill strong{font:800 calc(14 * var(--ui-unit)) 'Segoe UI',sans-serif;letter-spacing:calc(1.4 * var(--ui-unit));color:#fff}
 .bypass-pill span{font-size:calc(10 * var(--ui-unit));font-weight:600;color:#d9e6ed;white-space:nowrap}
@@ -249,9 +247,6 @@ button{font:inherit}
 
 
 /* Latest requested refinements */
-.device-bottom-actions{margin:calc(1 * var(--ui-unit)) calc(2 * var(--ui-unit)) calc(3 * var(--ui-unit));direction:ltr}
-.device-bottom-actions .refresh-button{order:0;margin-right:auto;margin-left:0}
-.device-bottom-actions .bypass-pill{order:1;margin-left:auto;margin-right:0}
 .device-list{padding-bottom:calc(1 * var(--ui-unit))}
 
 /* Increase card/container corner radii by approximately 15% */
@@ -345,14 +340,6 @@ button{font:inherit}
   display:block;
   visibility:hidden;
 }
-#devices-panel .device-bottom-actions{
-  flex:none;
-  min-height:calc(62 * var(--ui-unit));
-  height:calc(62 * var(--ui-unit));
-  margin:0 calc(2 * var(--ui-unit)) 0;
-  padding:0;
-  justify-content:space-between;
-}
 
 
 
@@ -410,7 +397,6 @@ button{font:inherit}
 }
 #devices-panel .apply-row{height:calc(60 * var(--ui-unit));min-height:calc(60 * var(--ui-unit))}
 #devices-panel .apply-button{height:calc(60 * var(--ui-unit));font-size:calc(17 * var(--ui-unit))}
-#devices-panel .device-bottom-actions{padding-bottom:0;margin-bottom:0}
 
 
 
@@ -418,25 +404,6 @@ button{font:inherit}
 
 
 
-/* Refresh control enlarged 2x and aligned with BYPASS near the lower frame */
-#devices-panel .device-bottom-actions .refresh-button{
-  align-self:flex-end;
-  align-items:center;
-  gap:calc(12 * var(--ui-unit));
-  padding:0 calc(10 * var(--ui-unit)) 0;
-  margin-bottom:0;
-  font-size:calc(24 * var(--ui-unit));
-  line-height:1.25;
-}
-#devices-panel .device-bottom-actions .refresh-button svg{
-  width:calc(36 * var(--ui-unit));
-  height:calc(36 * var(--ui-unit));
-  flex:none;
-}
-#devices-panel .device-bottom-actions .bypass-pill{
-  align-self:flex-end;
-  margin-bottom:0;
-}
 
 
 
@@ -542,11 +509,6 @@ button{font:inherit}
   border-color:rgba(105,193,255,.9);
 }
 
-/* Keep BYPASS at the bottom in both tabs, matching its original device-tab position */
-#devices-panel .device-bottom-actions .bypass-pill{display:flex}
-#devices-panel .device-bottom-actions{justify-content:space-between;align-items:center}
-#devices-panel .device-bottom-actions .refresh-button{margin-right:auto;margin-left:0}
-#devices-panel .device-bottom-actions .bypass-pill{margin-left:auto;margin-right:0}
 
 
 
@@ -556,20 +518,7 @@ button{font:inherit}
 
 
 
-/* Final fixed bottom alignment: BYPASS occupies the same bottom row on both tabs. */
-#devices-panel .device-bottom-actions{
-  margin-top:auto !important;
-  margin-bottom:0 !important;
-  flex:0 0 calc(62 * var(--ui-unit)) !important;
-  min-height:calc(62 * var(--ui-unit)) !important;
-  height:calc(62 * var(--ui-unit)) !important;
-  display:flex !important;
-  align-items:center !important;
-  justify-content:space-between !important;
-}
-
-#devices-panel .device-bottom-actions .bypass-pill,
-#status-panel .status-bottom-actions .bypass-pill{
+.shared-bottom-actions .bypass-pill{
   width:calc(260 * var(--ui-unit)) !important;
   min-width:calc(260 * var(--ui-unit)) !important;
   height:calc(48 * var(--ui-unit)) !important;
@@ -597,9 +546,10 @@ button{font:inherit}
 #status-panel{
   position:relative !important;
   display:flex !important;
+  flex:1 1 auto !important;
   flex-direction:column !important;
   width:100%;
-  height:100% !important;
+  height:auto !important;
   min-height:0 !important;
   overflow:hidden !important;
 }
@@ -986,22 +936,41 @@ button{font:inherit}
   box-shadow:none;
 }
 
-/* 5 — BYPASS row remains fixed to the panel's lower edge. */
-#status-panel .status-bottom-actions{
-  position:absolute !important;
-  right:calc(2 * var(--ui-unit)) !important;
-  bottom:0 !important;
-  left:calc(2 * var(--ui-unit)) !important;
-  z-index:2 !important;
-  display:flex !important;
-  align-items:center !important;
-  justify-content:space-between !important;
-  width:auto;
-  height:calc(62 * var(--ui-unit)) !important;
-  min-height:calc(62 * var(--ui-unit)) !important;
-  margin:0 !important;
-  padding:0 calc(2 * var(--ui-unit)) !important;
-  flex:none !important;
+
+/* Shared bottom action row: one BYPASS control for both tabs. */
+.shared-bottom-actions{
+  position:relative;
+  z-index:3;
+  display:flex;
+  flex:0 0 calc(62 * var(--ui-unit));
+  align-items:center;
+  justify-content:space-between;
+  width:100%;
+  height:calc(62 * var(--ui-unit));
+  min-height:calc(62 * var(--ui-unit));
+  margin:0;
+  padding:0 calc(4 * var(--ui-unit));
+  direction:ltr;
+}
+#status-panel:not([hidden]) ~ .shared-bottom-actions .refresh-button{visibility:hidden}
+.shared-bottom-actions .refresh-button{
+  display:flex;
+  align-items:center;
+  gap:calc(12 * var(--ui-unit));
+  padding:0 calc(10 * var(--ui-unit));
+  margin:0 auto 0 0;
+  font-size:calc(24 * var(--ui-unit));
+  line-height:1.25;
+}
+.shared-bottom-actions .refresh-button svg{
+  width:calc(36 * var(--ui-unit));
+  height:calc(36 * var(--ui-unit));
+  flex:none;
+}
+.shared-bottom-actions .bypass-pill{
+  display:flex;
+  align-self:center;
+  margin:0 0 0 auto;
 }
 
 /* Responsive status layout */
