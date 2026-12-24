@@ -49,7 +49,7 @@
   deviceInputs.forEach(input => input.addEventListener('change', updateSelection));
   updateSelection();
 
-  const bypassButtons = [...document.querySelectorAll('#bypass-switch, #bypass-switch-status')];
+  const bypassButtons = [...document.querySelectorAll('#bypass-switch')];
   function setBypass(value) {
     bypassButtons.forEach(button => {
       button.setAttribute('aria-pressed', String(value));
