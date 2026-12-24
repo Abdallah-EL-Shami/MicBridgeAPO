@@ -40,12 +40,10 @@
     const selected = deviceInputs.filter(input => input.checked).length;
     applyButton.hidden = selected === 0;
     verificationCard.hidden = selected === 0;
-    const count = document.getElementById('selected-count');
-    if (count) count.textContent = selected + (selected === 1 ? ' جهاز' : ' أجهزة');
   }
-  const detectedCount = document.getElementById('detected-count');
   const detectedDevices = document.querySelectorAll('#device-list .device-row').length;
-  if (detectedCount) detectedCount.textContent = String(detectedDevices);
+  const deviceTotal = document.getElementById('device-total');
+  if (deviceTotal) deviceTotal.textContent = 'أجهزة ' + detectedDevices;
   deviceInputs.forEach(input => input.addEventListener('change', updateSelection));
   updateSelection();
 
