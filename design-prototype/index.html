@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="Interactive visual prototype for MicBridgeAPO Windows Forms UI">
   <title>MicBridgeAPO — UI Prototype</title>
-  <link rel="stylesheet" href="./styles.css?v=20261224-cleanup-86a9ea3b">
+  <link rel="stylesheet" href="./styles.css?v=20261224-shared-38a7cf6a">
 </head>
 <body>
   <main class="window" aria-label="MicBridgeAPO interface prototype">
@@ -122,16 +122,6 @@
           <button class="apply-button" id="apply-button" type="button" hidden>تطبيق المعالجة على الجهاز</button>
         </div>
 
-        <div class="device-bottom-actions">
-          <button class="refresh-button" id="refresh-button" type="button">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.5 7A7 7 0 1 0 17 11M16.5 3v4h-4"/></svg>
-            <span>تحديث القائمة</span>
-          </button>
-          <button class="bypass-pill" id="bypass-switch" type="button" aria-pressed="false">
-            <strong>BYPASS</strong>
-            <span>إيقاف المعالجة مؤقتًا لجميع الأجهزة</span>
-          </button>
-        </div>
       </section>
 
       <section class="panel" id="status-panel" role="tabpanel" aria-labelledby="status-tab" hidden>
@@ -195,13 +185,17 @@
           </p>
         </article>
 
-        <div class="status-bottom-actions">
-          <button class="bypass-pill" id="bypass-switch-status" type="button" aria-pressed="false">
-            <strong>BYPASS</strong>
-            <span>إيقاف المعالجة مؤقتًا لجميع الأجهزة</span>
-          </button>
-        </div>
       </section>
+      <div class="shared-bottom-actions">
+        <button class="refresh-button" id="refresh-button" type="button">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.5 7A7 7 0 1 0 17 11M16.5 3v4h-4"/></svg>
+          <span>تحديث القائمة</span>
+        </button>
+        <button class="bypass-pill" id="bypass-switch" type="button" aria-pressed="false">
+          <strong>BYPASS</strong>
+          <span>إيقاف المعالجة مؤقتًا لجميع الأجهزة</span>
+        </button>
+      </div>
     </section>
   </main>
   <script src="./app.js"></script>
