@@ -185,7 +185,7 @@ button{font:inherit}
    Layout map (all coordinates are relative to #status-panel):
    1. Status card: top 0, height calc(181 * var(--ui-unit)).
    2. Applied-microphone card: directly below it, height calc(90.5 * var(--ui-unit)).
-   3. Four-card grid: starts at calc(276.5 * var(--ui-unit)); ends calc(191.175 * var(--ui-unit)) above panel bottom.
+   3. Four-card grid: starts 10 units below the applied-microphone card; the lower cards end 10 units above the processing card.
       Two equal columns, two equal rows; calc(5 * var(--ui-unit)) horizontal and calc(3 * var(--ui-unit)) vertical gaps.
       Each card is 80% of its grid cell. Upper row aligns to cell bottom;
       lower row aligns to cell top. The lower row's grid position is preserved.
@@ -468,9 +468,9 @@ button{font:inherit}
    Every dimension remains tied to --ui-unit and the panel's available height. */
 #status-panel .status-interstitial-grid{
   position:absolute;
-  top:calc(276.5 * var(--ui-unit));
+  top:calc(281.5 * var(--ui-unit));
   right:0;
-  bottom:calc(191.175 * var(--ui-unit));
+  bottom:calc(174.14 * var(--ui-unit));
   left:0;
   display:grid;
   grid-template-columns:repeat(2,minmax(0,1fr));
