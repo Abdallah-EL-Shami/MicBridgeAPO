@@ -496,6 +496,7 @@ button{font:inherit}
   z-index:0;
 }
 #status-panel .status-interstitial-card{
+  position:relative;
   width:auto;
   height:92%;
   min-width:0;
@@ -507,6 +508,19 @@ button{font:inherit}
   background:linear-gradient(180deg,#1b2a44 0%,#0a101c 24%,#0a101c 76%,#1b2a44 100%);
   border-top-color:rgba(173,207,238,.72);
   box-shadow:0 calc(5 * var(--ui-unit)) calc(10 * var(--ui-unit)) rgba(0,0,0,.38),0 calc(1 * var(--ui-unit)) 0 rgba(180,213,244,.18),inset 0 calc(2 * var(--ui-unit)) calc(3 * var(--ui-unit)) rgba(226,240,255,.18),inset 0 calc(-3 * var(--ui-unit)) calc(5 * var(--ui-unit)) rgba(0,0,0,.34);
+}
+#status-panel .status-interstitial-title{
+  position:absolute;
+  top:calc(10 * var(--ui-unit));
+  left:calc(12 * var(--ui-unit));
+  right:calc(12 * var(--ui-unit));
+  margin:0;
+  color:#ffffff;
+  font-size:calc(16 * var(--ui-unit));
+  line-height:1.5;
+  font-weight:800;
+  text-align:left;
+  direction:ltr;
 }
 #status-panel .status-interstitial-card:nth-child(-n+2){align-self:end}
 #status-panel .status-interstitial-card:nth-child(n+3){align-self:start}
