@@ -389,7 +389,7 @@ button{font:inherit}
   width:100%;
   height:calc(90.5 * var(--ui-unit));
   min-height:calc(90.5 * var(--ui-unit));
-  margin:0;
+  margin:calc(10 * var(--ui-unit)) 0 0;
   padding:calc(8 * var(--ui-unit)) calc(22 * var(--ui-unit));
   align-items:center;
   justify-content:space-between;
