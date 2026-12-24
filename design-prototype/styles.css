@@ -132,81 +132,13 @@ button{font:inherit}
 
 
 .tab:focus-visible,.switch:focus-visible,.refresh-button:focus-visible,.apply-button:focus-visible{outline:calc(2 * var(--ui-unit)) solid #7ab8ff;outline-offset:calc(3 * var(--ui-unit))}
-.section-heading{display:flex;align-items:center;justify-content:space-between;margin:0 calc(2 * var(--ui-unit)) calc(23 * var(--ui-unit))}.eyebrow{margin:0 0 calc(4 * var(--ui-unit));color:#4c9dff;font:700 calc(10 * var(--ui-unit)) 'Segoe UI',sans-serif;letter-spacing:calc(1.6 * var(--ui-unit));direction:ltr;text-align:right}.section-heading h1{font-size:calc(22 * var(--ui-unit));line-height:1.4;margin:0 0 calc(4 * var(--ui-unit));font-weight:800}.subheading{margin:0;color:#91a5b1;font-size:calc(12 * var(--ui-unit))}.count-pill,.status-pill{display:flex;align-items:center;gap:calc(7 * var(--ui-unit));padding:calc(7 * var(--ui-unit)) calc(11 * var(--ui-unit));border-radius:calc(20 * var(--ui-unit));background:#102938;color:#a9bdc8;font-size:calc(11 * var(--ui-unit));white-space:nowrap}.count-pill i,.status-pill i{width:calc(7 * var(--ui-unit));height:calc(7 * var(--ui-unit));border-radius:50%;background:#34d69a;box-shadow:0 0 calc(8 * var(--ui-unit)) #34d69a}
-.device-card{background:#0e202c;border:calc(1 * var(--ui-unit)) solid #203b4b;border-radius:calc(17 * var(--ui-unit));padding:calc(12 * var(--ui-unit));box-shadow:0 calc(9 * var(--ui-unit)) calc(24 * var(--ui-unit)) #0002}.device-list{display:grid;gap:calc(8 * var(--ui-unit));max-height:calc(440 * var(--ui-unit));overflow:auto;padding:calc(1 * var(--ui-unit)) calc(2 * var(--ui-unit)) calc(8 * var(--ui-unit));scrollbar-width:thin;scrollbar-color:#315d78 #0c1b25}.device-list::-webkit-scrollbar{width:calc(7 * var(--ui-unit))}.device-list::-webkit-scrollbar-track{background:#0c1b25;border-radius:calc(8 * var(--ui-unit))}.device-list::-webkit-scrollbar-thumb{background:#315d78;border-radius:calc(8 * var(--ui-unit))}
-.device-row{min-height:calc(91 * var(--ui-unit));display:flex;align-items:center;gap:calc(12 * var(--ui-unit));padding:calc(14 * var(--ui-unit)) calc(13 * var(--ui-unit));border-radius:calc(12 * var(--ui-unit));background:#142731;border:calc(1 * var(--ui-unit)) solid #294554;cursor:pointer;transition:border-color .16s,background .16s}.device-row.is-disabled{opacity:.42;cursor:not-allowed}.device-row input{position:absolute;opacity:0;pointer-events:none}.fake-check{width:calc(19 * var(--ui-unit));height:calc(19 * var(--ui-unit));flex:none;border:calc(1.5 * var(--ui-unit)) solid #658090;border-radius:calc(4 * var(--ui-unit));background:#0c1c27;position:relative}.device-row input:checked+.fake-check{background:#287ce2;border-color:#5ba3ff}.device-row input:checked+.fake-check:after{content:'';position:absolute;width:calc(8 * var(--ui-unit));height:calc(4 * var(--ui-unit));border-left:calc(2 * var(--ui-unit)) solid white;border-bottom:calc(2 * var(--ui-unit)) solid white;transform:rotate(-45deg);left:calc(4 * var(--ui-unit));top:calc(5 * var(--ui-unit))}.device-row:focus-within{outline:calc(2 * var(--ui-unit)) solid #75b5ff;outline-offset:calc(2 * var(--ui-unit))}
-.device-symbol{width:calc(45 * var(--ui-unit));height:calc(45 * var(--ui-unit));border-radius:calc(12 * var(--ui-unit));display:grid;place-items:center;background:#1a3b50;color:#5ca8f8;flex:none}.device-symbol svg{width:calc(26 * var(--ui-unit));height:calc(26 * var(--ui-unit));fill:currentColor;stroke:currentColor;stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round}.device-copy{min-width:0;display:grid;gap:calc(3 * var(--ui-unit));flex:1}.device-copy strong{font-size:calc(13 * var(--ui-unit));font-weight:700;direction:ltr;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.device-copy small{font:calc(11 * var(--ui-unit)) 'Segoe UI',sans-serif;color:#8ba2b0;direction:ltr;text-align:right}.device-state{font-size:calc(10 * var(--ui-unit));color:#70d9b0;display:flex;align-items:center;gap:calc(6 * var(--ui-unit));white-space:nowrap}.device-state i{width:calc(6 * var(--ui-unit));height:calc(6 * var(--ui-unit));border-radius:50%;background:#39d49a}.device-state.offline{color:#8b9aa3}.card-foot{height:calc(34 * var(--ui-unit));padding:calc(11 * var(--ui-unit)) calc(5 * var(--ui-unit)) 0;display:flex;align-items:center;gap:calc(8 * var(--ui-unit));color:#78909e;font-size:calc(10 * var(--ui-unit))}.live-dot{width:calc(6 * var(--ui-unit));height:calc(6 * var(--ui-unit));border-radius:50%;background:#39d49a;box-shadow:0 0 calc(7 * var(--ui-unit)) #39d49a}
+.section-heading{display:flex;align-items:center;justify-content:space-between;margin:0 calc(2 * var(--ui-unit)) calc(23 * var(--ui-unit))}.eyebrow{margin:0 0 calc(4 * var(--ui-unit));color:#4c9dff;font:700 calc(10 * var(--ui-unit)) 'Segoe UI',sans-serif;letter-spacing:calc(1.6 * var(--ui-unit));direction:ltr;text-align:right}.section-heading h1{font-size:calc(22 * var(--ui-unit));line-height:1.4;margin:0 0 calc(4 * var(--ui-unit));font-weight:800}.subheading{margin:0;color:#91a5b1;font-size:calc(12 * var(--ui-unit))}.count-pill,.status-pill{display:flex;align-items:center;gap:calc(7 * var(--ui-unit));padding:calc(7 * var(--ui-unit)) calc(11 * var(--ui-unit));border-radius:calc(20 * var(--ui-unit));background:#102938;color:#a9bdc8;font-size:calc(11 * var(--ui-unit));white-space:nowrap}.count-pill i,.status-pill i{width:calc(7 * var(--ui-unit));height:calc(7 * var(--ui-unit));border-radius:50%;background:#34d69a;box-shadow:0 0 calc(8 * var(--ui-unit)) #34d69a}.card-foot{height:calc(34 * var(--ui-unit));padding:calc(11 * var(--ui-unit)) calc(5 * var(--ui-unit)) 0;display:flex;align-items:center;gap:calc(8 * var(--ui-unit));color:#78909e;font-size:calc(10 * var(--ui-unit))}.live-dot{width:calc(6 * var(--ui-unit));height:calc(6 * var(--ui-unit));border-radius:50%;background:#39d49a;box-shadow:0 0 calc(7 * var(--ui-unit)) #39d49a}
 .device-actions{min-height:calc(58 * var(--ui-unit));display:flex;align-items:center;justify-content:space-between;margin:calc(7 * var(--ui-unit)) calc(2 * var(--ui-unit)) calc(20 * var(--ui-unit))}.refresh-button{display:flex;align-items:center;gap:calc(8 * var(--ui-unit));border:0;background:transparent;color:#7faedc;padding:calc(9 * var(--ui-unit)) calc(10 * var(--ui-unit));border-radius:calc(9 * var(--ui-unit));cursor:pointer;font-size:calc(12 * var(--ui-unit))}.refresh-button:hover{background:#102b3d;color:#c5e1ff}.refresh-button svg{width:calc(18 * var(--ui-unit));height:calc(18 * var(--ui-unit));fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.refresh-button.is-refreshing svg{animation:spin .65s linear}@keyframes spin{to{transform:rotate(360deg)}}
-.apply-button{border:calc(1 * var(--ui-unit)) solid #58a0fa;background:linear-gradient(180deg,#3289f4,#1b5cb8);color:white;border-radius:calc(10 * var(--ui-unit));padding:calc(9 * var(--ui-unit)) calc(18 * var(--ui-unit));font-size:calc(12 * var(--ui-unit));font-weight:700;box-shadow:0 0 calc(15 * var(--ui-unit)) #227ce244;cursor:pointer}.apply-button:hover{filter:brightness(1.12)}
 .bypass-card{min-height:calc(78 * var(--ui-unit));border:calc(1 * var(--ui-unit)) solid #254353;border-radius:calc(14 * var(--ui-unit));background:#10232f;padding:calc(14 * var(--ui-unit)) calc(17 * var(--ui-unit));display:flex;align-items:center;justify-content:space-between;gap:calc(14 * var(--ui-unit))}.bypass-copy{display:grid;gap:calc(2 * var(--ui-unit))}.bypass-copy strong{font-size:calc(13 * var(--ui-unit))}.bypass-copy small{font-size:calc(10 * var(--ui-unit));color:#8ca3b0}.switch{width:calc(48 * var(--ui-unit));height:calc(27 * var(--ui-unit));border:calc(1 * var(--ui-unit)) solid #476171;border-radius:calc(20 * var(--ui-unit));background:#243c4a;padding:calc(3 * var(--ui-unit));cursor:pointer;transition:background .2s,border-color .2s;flex:none}.switch span{display:block;width:calc(19 * var(--ui-unit));height:calc(19 * var(--ui-unit));border-radius:50%;background:#a9bac4;box-shadow:0 calc(1 * var(--ui-unit)) calc(3 * var(--ui-unit)) #0006;transition:transform .2s,background .2s}.switch[aria-checked=true]{background:#1764bd;border-color:#55a2ff}.switch[aria-checked=true] span{transform:translateX(calc(-20 * var(--ui-unit)));background:#fff}
 .prototype-note{text-align:center;color:#617b89;font-size:calc(10 * var(--ui-unit));margin:calc(16 * var(--ui-unit)) 0 0}
 .status-card{position:relative;overflow:hidden;border:calc(1 * var(--ui-unit)) solid #284653;border-radius:calc(18 * var(--ui-unit));background:linear-gradient(160deg,#142731,#10232e);padding:calc(27 * var(--ui-unit)) calc(25 * var(--ui-unit)) calc(20 * var(--ui-unit));text-align:center;box-shadow:0 calc(12 * var(--ui-unit)) calc(30 * var(--ui-unit)) #0002}.status-visual{height:calc(180 * var(--ui-unit));width:calc(180 * var(--ui-unit));margin:0 auto calc(13 * var(--ui-unit));position:relative;display:grid;place-items:center}.ring{position:absolute;border-radius:50%;border:calc(1 * var(--ui-unit)) solid #2475c9}.ring-outer{inset:0;box-shadow:0 0 calc(24 * var(--ui-unit)) #1672ce22,inset 0 0 calc(22 * var(--ui-unit)) #1672ce12}.ring-inner{inset:calc(18 * var(--ui-unit));border-color:#3189e8;box-shadow:0 0 calc(18 * var(--ui-unit)) #287fe944}.mic-disc{width:calc(94 * var(--ui-unit));height:calc(94 * var(--ui-unit));border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 35% 25%,#2775ba,#123c60 75%);border:calc(1 * var(--ui-unit)) solid #4a9be0;box-shadow:0 0 calc(30 * var(--ui-unit)) #2386e966,inset 0 0 calc(18 * var(--ui-unit)) #64b6ff33}.mic-disc svg{width:calc(39 * var(--ui-unit));height:calc(39 * var(--ui-unit));fill:#e5f4ff;stroke:#e5f4ff;stroke-width:1.1;stroke-linecap:round;stroke-linejoin:round}.status-label{font-size:calc(11 * var(--ui-unit));color:#8ca5b4;margin:0 0 calc(2 * var(--ui-unit))}.status-card h2{font-size:calc(19 * var(--ui-unit));direction:ltr;margin:0 0 calc(10 * var(--ui-unit))}.processing-badge{display:inline-flex;align-items:center;gap:calc(7 * var(--ui-unit));padding:calc(5 * var(--ui-unit)) calc(11 * var(--ui-unit));border:calc(1 * var(--ui-unit)) solid #226c57;border-radius:calc(20 * var(--ui-unit));background:#10372f;color:#62e1b1;font:700 calc(10 * var(--ui-unit)) 'Segoe UI',sans-serif;letter-spacing:calc(.6 * var(--ui-unit))}.processing-badge i{width:calc(6 * var(--ui-unit));height:calc(6 * var(--ui-unit));border-radius:50%;background:#43e2aa;box-shadow:0 0 calc(8 * var(--ui-unit)) #43e2aa}
 .signal-row{display:grid;grid-template-columns:1fr 1fr;gap:calc(12 * var(--ui-unit));margin-top:calc(22 * var(--ui-unit))}.signal{border:calc(1 * var(--ui-unit)) solid #2b4b5a;border-radius:calc(10 * var(--ui-unit));padding:calc(10 * var(--ui-unit)) calc(12 * var(--ui-unit));display:grid;grid-template-columns:1fr auto;gap:calc(5 * var(--ui-unit));text-align:left}.signal span{font:700 calc(11 * var(--ui-unit)) 'Segoe UI',sans-serif;color:#80a4ba}.signal strong{font-size:calc(10 * var(--ui-unit));color:#54d9a9}.meter{grid-column:1/-1;height:calc(4 * var(--ui-unit));background:#203c4b;border-radius:calc(5 * var(--ui-unit));overflow:hidden}.meter i{display:block;width:78%;height:100%;border-radius:calc(5 * var(--ui-unit));background:linear-gradient(90deg,#1f80df,#49d6a6);box-shadow:0 0 calc(8 * var(--ui-unit)) #35b8d4}
 .checks-card{margin:calc(15 * var(--ui-unit)) 0 calc(18 * var(--ui-unit));padding:calc(7 * var(--ui-unit)) calc(16 * var(--ui-unit));border:calc(1 * var(--ui-unit)) solid #24404e;border-radius:calc(13 * var(--ui-unit));background:#10222d}.check-row{height:calc(43 * var(--ui-unit));display:flex;align-items:center;gap:calc(10 * var(--ui-unit));border-bottom:calc(1 * var(--ui-unit)) solid #203845;font-size:calc(11 * var(--ui-unit));color:#c4d2da}.check-row:last-child{border-bottom:0}.check-mark{width:calc(18 * var(--ui-unit));height:calc(18 * var(--ui-unit));display:grid;place-items:center;border-radius:50%;background:#123e36;color:#51d9aa;font-size:calc(12 * var(--ui-unit))}.check-row strong{margin-inline-start:auto;color:#54d6a8;font:700 calc(10 * var(--ui-unit)) 'Segoe UI',sans-serif}.status-bypass{margin-top:0}
-
-
-
-/* Requested visual corrections: left-aligned brand, capsule tabs and device intro */
-
-
-
-
-
-.devices-intro-card{min-height:calc(184 * var(--ui-unit));margin:0 0 calc(18 * var(--ui-unit));padding:calc(22 * var(--ui-unit)) calc(25 * var(--ui-unit));display:flex;align-items:center;justify-content:space-between;gap:calc(22 * var(--ui-unit));direction:ltr;border:calc(1 * var(--ui-unit)) solid #23465b;border-radius:calc(19 * var(--ui-unit));background:linear-gradient(115deg,#102a3b 0%,#0d202d 58%,#102431 100%);box-shadow:0 calc(10 * var(--ui-unit)) calc(28 * var(--ui-unit)) #0003,inset 0 calc(1 * var(--ui-unit)) 0 #ffffff08}
-.intro-copy{direction:rtl;text-align:right;flex:1;min-width:0}
-.intro-copy .eyebrow{text-align:right;margin-bottom:calc(7 * var(--ui-unit));font-size:calc(11 * var(--ui-unit));letter-spacing:calc(2 * var(--ui-unit));color:#55a8ff}
-.intro-copy h1{font-size:calc(22 * var(--ui-unit));line-height:1.45;margin:0 0 calc(7 * var(--ui-unit));font-weight:800}
-.intro-copy .subheading{font-size:calc(12 * var(--ui-unit));line-height:1.9;color:#9bb0bd}
-.headphone-visual{position:relative;width:calc(132 * var(--ui-unit));height:calc(132 * var(--ui-unit));flex:none;display:grid;place-items:center;color:#74baff}
-.headphone-ring{position:absolute;border-radius:50%;border:calc(1 * var(--ui-unit)) solid #328df0;pointer-events:none}
-.headphone-ring-outer{inset:0;border-color:#287bd0;box-shadow:0 0 calc(24 * var(--ui-unit)) #2188f044,inset 0 0 calc(22 * var(--ui-unit)) #2188f022}
-.headphone-ring-middle{inset:calc(12 * var(--ui-unit));border-color:#388fe8;box-shadow:0 0 calc(22 * var(--ui-unit)) #2788f066,inset 0 0 calc(15 * var(--ui-unit)) #2788f033}
-.headphone-ring-inner{inset:calc(25 * var(--ui-unit));border-color:#56aaff;box-shadow:0 0 calc(19 * var(--ui-unit)) #2788f077}
-.headphone-visual svg{position:relative;width:calc(55 * var(--ui-unit));height:calc(55 * var(--ui-unit));fill:none;stroke:url(#headphoneGradient);stroke:currentColor;stroke-width:4;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 calc(9 * var(--ui-unit)) #3297ff)}
-.selection-summary{min-height:calc(65 * var(--ui-unit));margin:0 0 calc(13 * var(--ui-unit));padding:calc(12 * var(--ui-unit)) calc(17 * var(--ui-unit));display:flex;align-items:center;justify-content:space-between;gap:calc(12 * var(--ui-unit));direction:ltr;border:calc(1 * var(--ui-unit)) solid #254657;border-radius:calc(14 * var(--ui-unit));background:#10232f;box-shadow:0 calc(7 * var(--ui-unit)) calc(18 * var(--ui-unit)) #0002}
-.selection-summary>strong{direction:rtl;text-align:right;font-size:calc(13 * var(--ui-unit));font-weight:800;color:#e4eff6}
-.selection-count{display:flex;align-items:center;gap:calc(10 * var(--ui-unit));direction:rtl;white-space:nowrap}
-.selection-count>span:first-child{font-size:calc(11 * var(--ui-unit));color:#91a9b7}
-.selected-count-pill{min-width:calc(70 * var(--ui-unit));padding:calc(6 * var(--ui-unit)) calc(13 * var(--ui-unit));border:calc(1 * var(--ui-unit)) solid #2867a5;border-radius:calc(999 * var(--ui-unit));background:linear-gradient(180deg,#1a4b78,#123557);color:#bfe0ff;text-align:center;font-size:calc(11 * var(--ui-unit));font-weight:800;box-shadow:0 0 calc(12 * var(--ui-unit)) #1978cf33}
-
-
-
-/* Discovered device total and device-row alignment */
-.detected-heading{display:flex;align-items:center;gap:calc(10 * var(--ui-unit));direction:rtl;min-width:0}
-.detected-heading>strong{font-size:calc(13 * var(--ui-unit));font-weight:800;color:#e4eff6;white-space:nowrap}
-.detected-total-pill{width:calc(29 * var(--ui-unit));height:calc(29 * var(--ui-unit));display:inline-grid;place-items:center;border-radius:calc(999 * var(--ui-unit));border:calc(1 * var(--ui-unit)) solid #367fbd;background:linear-gradient(145deg,#236da9,#123b66);color:#e3f3ff;font:800 calc(12 * var(--ui-unit)) 'Segoe UI',sans-serif;box-shadow:0 0 calc(12 * var(--ui-unit)) #1978cf33;flex:none}
-.device-row{direction:rtl}
-.device-row .fake-check{order:1}
-.device-row .device-state{order:2;margin-inline-start:0;margin-inline-end:calc(1 * var(--ui-unit))}
-.device-row .device-copy{order:3;text-align:left;padding-inline-start:calc(10 * var(--ui-unit))}
-.device-row .device-copy strong,.device-row .device-copy small{text-align:left}
-.device-row .device-symbol{order:4;margin-inline-start:calc(8 * var(--ui-unit))}
-.device-state{gap:calc(5 * var(--ui-unit))}
-.device-state i{order:0}
-.headphone-visual{filter:drop-shadow(0 calc(7 * var(--ui-unit)) calc(13 * var(--ui-unit)) #0875d744)}
-.headphone-ring-outer{inset:0;border:calc(2.175 * var(--ui-unit)) solid transparent;background:linear-gradient(145deg,#8bd4ff,#237fe9 55%,#1550a8) border-box;mask:linear-gradient(#fff 0 0) padding-box,linear-gradient(#fff 0 0);mask-composite:exclude;box-shadow:0 0 calc(18 * var(--ui-unit)) #2588f055,inset 0 0 calc(13 * var(--ui-unit)) #2588f022}
-.headphone-ring-inner{inset:calc(21 * var(--ui-unit));border:calc(4.35 * var(--ui-unit)) solid transparent;background:linear-gradient(135deg,#a5e1ff,#348ef4 48%,#174da4) border-box;mask:linear-gradient(#fff 0 0) padding-box,linear-gradient(#fff 0 0);mask-composite:exclude;box-shadow:0 0 calc(20 * var(--ui-unit)) #2788f077,inset 0 0 calc(12 * var(--ui-unit)) #2788f033}
-.headphone-visual svg{position:relative;width:calc(59 * var(--ui-unit));height:calc(59 * var(--ui-unit));fill:none;stroke:none;filter:drop-shadow(0 calc(3 * var(--ui-unit)) calc(5 * var(--ui-unit)) #061d3d99) drop-shadow(0 0 calc(8 * var(--ui-unit)) #3297ff66)}
-
-
-
-/* Requested selected-device, verification and global bypass presentation */
-
-
-.device-row .device-symbol{width:calc(54 * var(--ui-unit));height:calc(54 * var(--ui-unit));background:transparent;border:0;border-radius:0;box-shadow:none;color:#62aefb;transition:color .18s,filter .18s,transform .18s}
-.device-row .device-symbol svg{width:calc(35 * var(--ui-unit));height:calc(35 * var(--ui-unit));fill:currentColor;stroke:currentColor;filter:drop-shadow(0 0 calc(5 * var(--ui-unit)) currentColor)}
-.device-row:has(input:checked) .device-symbol{color:#78f2b2;filter:drop-shadow(0 0 calc(9 * var(--ui-unit)) #45ed9a99);transform:scale(1.12)}
-.device-row:has(input:checked) .device-copy strong{color:#e5fff2}
-.device-row:has(input:checked) .fake-check{border-color:#6aefad;box-shadow:0 0 calc(8 * var(--ui-unit)) #47dc91aa}
-.verification-card{min-height:calc(91 * var(--ui-unit));margin:calc(14 * var(--ui-unit)) calc(2 * var(--ui-unit)) calc(8 * var(--ui-unit));padding:calc(16 * var(--ui-unit)) calc(19 * var(--ui-unit));display:flex;align-items:center;justify-content:flex-start;gap:calc(20 * var(--ui-unit));direction:ltr;border:calc(1 * var(--ui-unit)) solid transparent;border-radius:calc(15 * var(--ui-unit));background:linear-gradient(115deg,rgba(24,91,62,.43),rgba(17,63,51,.28) 55%,rgba(26,91,63,.4)) padding-box,linear-gradient(110deg,#a0ffc8,#2caa70 48%,#164f3c) border-box;box-shadow:0 calc(8 * var(--ui-unit)) calc(22 * var(--ui-unit)) #0003,inset 0 calc(1 * var(--ui-unit)) 0 #d5ffe522,inset 0 calc(-8 * var(--ui-unit)) calc(20 * var(--ui-unit)) #27a86c12}
-.verification-card[hidden]{display:none}
-.verification-copy{display:grid;gap:calc(3 * var(--ui-unit));direction:rtl;text-align:right}
-.verification-copy strong{font-size:calc(14 * var(--ui-unit));font-weight:800;color:#9bffc4;text-shadow:0 0 calc(12 * var(--ui-unit)) #52dc91aa}
-.verification-copy span{font-size:calc(12 * var(--ui-unit));font-weight:600;color:#fff}
-.verification-orb{width:calc(43 * var(--ui-unit));height:calc(43 * var(--ui-unit));flex:none;border-radius:50%;background:radial-gradient(circle at 50% 50%,#d6ffe6 0%,#8affb6 43%,#36d879 76%,#15964e 100%);box-shadow:0 0 calc(10 * var(--ui-unit)) #6cffaa,0 0 calc(23 * var(--ui-unit)) #35df8066,inset 0 calc(2 * var(--ui-unit)) calc(6 * var(--ui-unit)) #effff7aa}
-.apply-row{display:flex;justify-content:center;align-items:center;min-height:calc(54 * var(--ui-unit));margin:0 0 calc(9 * var(--ui-unit))}
-.apply-button{border-radius:calc(999 * var(--ui-unit));min-width:calc(245 * var(--ui-unit));padding:calc(11 * var(--ui-unit)) calc(24 * var(--ui-unit));background:linear-gradient(180deg,#398ff8,#1b5bb7);border:calc(1 * var(--ui-unit)) solid #75b8ff;box-shadow:0 0 calc(17 * var(--ui-unit)) #267ee655;font-size:calc(12 * var(--ui-unit))}
-.apply-button[hidden]{display:none}
 .bypass-pill{order:1;min-width:calc(260 * var(--ui-unit));min-height:calc(62 * var(--ui-unit));padding:calc(8 * var(--ui-unit)) calc(18 * var(--ui-unit));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(2 * var(--ui-unit));border:calc(1 * var(--ui-unit)) solid #5b8da8;border-radius:calc(999 * var(--ui-unit));background:rgba(14,39,53,.35);color:#f2f8fc;cursor:pointer;transition:background .2s,border-color .2s,box-shadow .2s,transform .2s}
 .bypass-pill strong{font:800 calc(14 * var(--ui-unit)) 'Segoe UI',sans-serif;letter-spacing:calc(1.4 * var(--ui-unit));color:#fff}
 .bypass-pill span{font-size:calc(10 * var(--ui-unit));font-weight:600;color:#d9e6ed;white-space:nowrap}
@@ -216,45 +148,6 @@ button{font:inherit}
 .bypass-pill.is-on strong{color:#fff}
 .bypass-pill.is-on span{color:#ffe2e5}
 .bypass-pill:focus-visible{outline:calc(2 * var(--ui-unit)) solid #ff9aa4;outline-offset:calc(3 * var(--ui-unit))}
-
-
-/* Window sizing: 92% viewport height and 39% viewport width */
-
-
-
-
-
-
-
-
-
-
-
-/* Compact spacing and enlarged microphone icons */
-
-
-.selection-summary{margin-bottom:0}
-.device-card{padding:calc(3 * var(--ui-unit))}
-.device-list{padding:calc(1 * var(--ui-unit)) calc(1 * var(--ui-unit)) calc(4 * var(--ui-unit))}
-
-
-
-
-/* Requested cleanup and compact device cards/title bar */
-
-
-
-
-
-/* Latest requested refinements */
-.device-list{padding-bottom:calc(1 * var(--ui-unit))}
-
-/* Increase card/container corner radii by approximately 15% */
-.devices-intro-card{border-radius:calc(22 * var(--ui-unit))}
-.selection-summary{border-radius:calc(16 * var(--ui-unit))}
-.device-card{border-radius:calc(20 * var(--ui-unit))}
-.device-row{border-radius:calc(14 * var(--ui-unit))}
-.verification-card{border-radius:calc(17 * var(--ui-unit))}
 .status-card{border-radius:calc(21 * var(--ui-unit))}
 .checks-card{border-radius:calc(15 * var(--ui-unit))}
 .bypass-card{border-radius:calc(16 * var(--ui-unit))}
@@ -277,126 +170,6 @@ button{font:inherit}
   min-height:0;
   overflow:hidden;
 }
-#devices-panel .devices-intro-card{flex:none;min-height:calc(150 * var(--ui-unit));margin-bottom:calc(10 * var(--ui-unit));padding:calc(15 * var(--ui-unit)) calc(22 * var(--ui-unit))}
-#devices-panel .selection-summary{flex:none;min-height:calc(52 * var(--ui-unit));padding:calc(8 * var(--ui-unit)) calc(14 * var(--ui-unit))}
-#devices-panel .device-card{flex:none;padding:calc(3 * var(--ui-unit))}
-#devices-panel .device-list{display:grid;gap:calc(6 * var(--ui-unit));max-height:none;overflow:visible;padding:calc(1 * var(--ui-unit))}
-#devices-panel .device-row{height:calc(70 * var(--ui-unit));min-height:calc(70 * var(--ui-unit));padding:calc(4 * var(--ui-unit)) calc(12 * var(--ui-unit));gap:calc(9 * var(--ui-unit))}
-#devices-panel .device-copy{padding:0;min-width:0}
-#devices-panel .device-copy small,
-#devices-panel .device-state{display:none}
-#devices-panel .device-copy strong{
-  font-size:calc(22 * var(--ui-unit));
-  line-height:1.5;
-  font-weight:800;
-  white-space:nowrap;
-  overflow:hidden;
-  text-overflow:ellipsis;
-}
-#devices-panel .device-symbol{
-  width:calc(48 * var(--ui-unit));height:calc(48 * var(--ui-unit));flex:none;
-  margin-left:calc(14 * var(--ui-unit));margin-right:0;
-  overflow:hidden;
-  transform:none;
-}
-#devices-panel .device-symbol svg{
-  width:calc(39 * var(--ui-unit));height:calc(39 * var(--ui-unit));max-width:calc(39 * var(--ui-unit));max-height:calc(39 * var(--ui-unit));
-  transform:none;
-}
-#devices-panel .device-row:has(input:checked) .device-symbol{transform:none}
-#devices-panel .verification-card{
-  flex:none;
-  min-height:calc(77 * var(--ui-unit));
-  margin:calc(8 * var(--ui-unit)) calc(2 * var(--ui-unit)) calc(4 * var(--ui-unit));
-  padding:calc(9 * var(--ui-unit)) calc(16 * var(--ui-unit));
-}
-#devices-panel .verification-card[hidden]{
-  display:flex;
-  visibility:hidden;
-}
-#devices-panel .verification-orb{width:calc(38 * var(--ui-unit));height:calc(38 * var(--ui-unit))}
-#devices-panel .apply-row{
-  flex:none;
-  height:calc(54 * var(--ui-unit));
-  min-height:calc(54 * var(--ui-unit));
-  margin:0 0 calc(2 * var(--ui-unit));
-}
-#devices-panel .apply-button{
-  display:block;
-  width:90%;
-  min-width:0;
-  height:calc(46 * var(--ui-unit));
-  padding:0 calc(16 * var(--ui-unit));
-  border:calc(1 * var(--ui-unit)) solid #6af0aa;
-  border-radius:calc(999 * var(--ui-unit));
-  background:linear-gradient(180deg,#35d98b,#12864f);
-  color:#052719;
-  font-size:calc(13 * var(--ui-unit));
-  font-weight:800;
-  box-shadow:0 0 calc(16 * var(--ui-unit)) #29d98255,0 calc(3 * var(--ui-unit)) calc(8 * var(--ui-unit)) #0005;
-}
-#devices-panel .apply-button:hover{filter:brightness(1.1)}
-#devices-panel .apply-button[hidden]{
-  display:block;
-  visibility:hidden;
-}
-
-
-
-
-
-
-
-/* Fine-tuning: restore active labels and refine selected-device feedback */
-#devices-panel .device-state{display:flex;align-items:center;gap:calc(6 * var(--ui-unit));font-size:calc(11 * var(--ui-unit));color:#65e6a5;white-space:nowrap}
-#devices-panel .device-state i{width:calc(7 * var(--ui-unit));height:calc(7 * var(--ui-unit));border-radius:50%;background:#43dc91;box-shadow:0 0 calc(7 * var(--ui-unit)) #43dc91}
-#devices-panel .device-row:has(input:checked){
-  border:calc(1 * var(--ui-unit)) solid #65e6a5;
-  box-shadow:0 0 calc(7 * var(--ui-unit)) #40d98b30,inset 0 0 calc(7 * var(--ui-unit)) #40d98b0b;
-  background:linear-gradient(105deg,#122b28,#142b32 72%,#17332d);
-}
-#devices-panel .device-row:focus-within{outline:none}
-#devices-panel .device-row input:focus-visible+.fake-check{outline:calc(2 * var(--ui-unit)) solid #72e8a8;outline-offset:calc(3 * var(--ui-unit))}
-#devices-panel .fake-check{width:calc(24 * var(--ui-unit));height:calc(24 * var(--ui-unit));border-radius:calc(5 * var(--ui-unit));flex:none}
-#devices-panel .device-row input:checked+.fake-check{
-  background:transparent;
-  border-color:#65e6a5;
-  box-shadow:0 0 calc(5 * var(--ui-unit)) #45db9133;
-}
-#devices-panel .device-row input:checked+.fake-check:after{
-  width:calc(11 * var(--ui-unit));height:calc(6 * var(--ui-unit));left:calc(5 * var(--ui-unit));top:calc(6 * var(--ui-unit));
-  border-left:calc(3 * var(--ui-unit)) solid #65efa8;
-  border-bottom:calc(3 * var(--ui-unit)) solid #65efa8;
-  filter:drop-shadow(0 0 calc(3 * var(--ui-unit)) #42df91aa);
-}
-#devices-panel .verification-card{
-  min-height:calc(100 * var(--ui-unit));
-  justify-content:center;
-  gap:calc(15 * var(--ui-unit));
-  padding:calc(12 * var(--ui-unit)) calc(18 * var(--ui-unit));
-}
-#devices-panel .verification-copy{flex:0 1 auto;text-align:center;justify-items:center}
-#devices-panel .verification-copy strong{font-size:calc(18 * var(--ui-unit))}
-#devices-panel .verification-copy span{font-size:calc(15 * var(--ui-unit))}
-#devices-panel .verification-orb{
-  order:-1;
-  position:relative;
-  width:calc(48 * var(--ui-unit));height:calc(48 * var(--ui-unit));flex:none;
-  background:radial-gradient(circle at 32% 25%,#baffd2 0%,#65ef9e 38%,#20bf68 72%,#08783e 100%);
-  box-shadow:0 0 calc(9 * var(--ui-unit)) #5aff9a,0 0 calc(20 * var(--ui-unit)) #28d97988,0 0 calc(34 * var(--ui-unit)) #28d97944,inset 0 calc(2 * var(--ui-unit)) calc(7 * var(--ui-unit)) #eafff0bb;
-}
-#devices-panel .verification-orb:after{
-  content:"";
-  position:absolute;
-  width:calc(15 * var(--ui-unit));height:calc(8 * var(--ui-unit));
-  left:calc(16 * var(--ui-unit));top:calc(16 * var(--ui-unit));
-  border-left:calc(3 * var(--ui-unit)) solid #12352a;
-  border-bottom:calc(3 * var(--ui-unit)) solid #12352a;
-  transform:rotate(-45deg);
-  filter:drop-shadow(0 0 calc(1 * var(--ui-unit)) #eafff0);
-}
-#devices-panel .apply-row{height:calc(60 * var(--ui-unit));min-height:calc(60 * var(--ui-unit))}
-#devices-panel .apply-button{height:calc(60 * var(--ui-unit));font-size:calc(17 * var(--ui-unit))}
 
 
 
@@ -413,101 +186,6 @@ button{font:inherit}
 
 /* Reduce the gap below the bottom action controls by 60% */
 #devices-panel{padding-bottom:0;}
-
-
-
-
-/* Anchor the device action row to the actual lower edge of the app content.
-   The content area now accounts for the calc(62 * var(--ui-unit)) title bar, and its bottom inset
-   is reduced from calc(8 * var(--ui-unit)) to calc(3 * var(--ui-unit)) (about 60%). */
-
-
-
-
-
-
-/* Increase the vertical separation above the bottom action row and
-   keep Refresh vertically centered against the BYPASS capsule. */
-
-
-/* Refine verification card: rounded corners, translucent dimensional
-   green gradient, luminous two-tone border, and stronger selected outline. */
-#devices-panel .verification-card{
-  border-radius:calc(20.7 * var(--ui-unit));
-  border:calc(2 * var(--ui-unit)) solid transparent;
-  background:
-    linear-gradient(180deg,rgba(11,75,48,.82) 0%,rgba(16,69,47,.66) 42%,rgba(18,58,45,.34) 72%,rgba(20,39,49,0) 100%) padding-box,
-    linear-gradient(115deg,#a9ffd0 0%,#238d59 24%,#155238 52%,#70e8a5 78%,#1c7048 100%) border-box;
-  box-shadow:
-    0 0 0 calc(1 * var(--ui-unit)) rgba(109,244,166,.12),
-    0 0 calc(13 * var(--ui-unit)) rgba(48,211,123,.20),
-    0 calc(9 * var(--ui-unit)) calc(22 * var(--ui-unit)) rgba(0,0,0,.24),
-    inset 0 calc(1 * var(--ui-unit)) 0 rgba(225,255,237,.18),
-    inset 0 calc(8 * var(--ui-unit)) calc(18 * var(--ui-unit)) rgba(89,221,143,.08),
-    inset 0 calc(-10 * var(--ui-unit)) calc(20 * var(--ui-unit)) rgba(5,48,31,.18);
-}
-#devices-panel .device-row:has(input:checked){
-  border-width:calc(2 * var(--ui-unit));
-  border-color:#65e6a5;
-  box-shadow:
-    0 0 0 calc(1 * var(--ui-unit)) rgba(101,230,165,.28),
-    0 0 calc(9 * var(--ui-unit)) rgba(64,217,139,.24),
-    inset 0 0 calc(8 * var(--ui-unit)) rgba(64,217,139,.05);
-}
-
-
-/* Verification card: vertical fade from deep green at the top
-   into the underlying navy background for a translucent lower edge. */
-
-
-/* Strong, unmistakable top-to-bottom verification-card fade.
-   The lower stop matches the surrounding navy card background exactly. */
-#devices-panel .verification-card{
-  background:
-    linear-gradient(180deg,
-      #0b4b30 0%,
-      #10452f 28%,
-      #123a2d 58%,
-      #142731 100%) padding-box,
-    linear-gradient(115deg,#a9ffd0 0%,#238d59 24%,#155238 52%,#70e8a5 78%,#1c7048 100%) border-box;
-}
-
-/* Final hard override: keep the high-contrast luminous frame exactly calc(2 * var(--ui-unit)) on every viewport. */
-
-
-
-/* Remove all exterior blue glow from the window; retain only the neutral depth shadow. */
-
-
-
-/* Final explicit removal of the window box shadow. */
-
-
-
-/* Windows-style title-bar caption controls (visual prototype only) */
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-/* Headphone illustration: luminous outer and inner halo rings */
-.headphone-ring-outer{
-  box-shadow:0 0 calc(12 * var(--ui-unit)) rgba(38,139,255,.72),0 0 calc(26 * var(--ui-unit)) rgba(27,111,244,.55),inset 0 0 calc(12 * var(--ui-unit)) rgba(55,157,255,.34);
-  border-color:rgba(94,183,255,.78);
-}
-.headphone-ring-inner{
-  box-shadow:0 0 calc(9 * var(--ui-unit)) rgba(52,157,255,.78),0 0 calc(18 * var(--ui-unit)) rgba(26,112,245,.48),inset 0 0 calc(9 * var(--ui-unit)) rgba(55,157,255,.32);
-  border-color:rgba(105,193,255,.9);
-}
 
 
 
@@ -971,6 +649,335 @@ button{font:inherit}
   display:flex;
   align-self:center;
   margin:0 0 0 auto;
+}
+
+/* =====================================================================
+   DEVICE TAB COMPONENTS — ORGANIZED CASCADE
+   Existing declarations and their internal order are preserved verbatim.
+   Keep future device, verification, apply, and headphone rules in this section.
+   ===================================================================== */
+
+.device-card{background:#0e202c;border:calc(1 * var(--ui-unit)) solid #203b4b;border-radius:calc(17 * var(--ui-unit));padding:calc(12 * var(--ui-unit));box-shadow:0 calc(9 * var(--ui-unit)) calc(24 * var(--ui-unit)) #0002}.device-list{display:grid;gap:calc(8 * var(--ui-unit));max-height:calc(440 * var(--ui-unit));overflow:auto;padding:calc(1 * var(--ui-unit)) calc(2 * var(--ui-unit)) calc(8 * var(--ui-unit));scrollbar-width:thin;scrollbar-color:#315d78 #0c1b25}.device-list::-webkit-scrollbar{width:calc(7 * var(--ui-unit))}.device-list::-webkit-scrollbar-track{background:#0c1b25;border-radius:calc(8 * var(--ui-unit))}.device-list::-webkit-scrollbar-thumb{background:#315d78;border-radius:calc(8 * var(--ui-unit))}
+.device-row{min-height:calc(91 * var(--ui-unit));display:flex;align-items:center;gap:calc(12 * var(--ui-unit));padding:calc(14 * var(--ui-unit)) calc(13 * var(--ui-unit));border-radius:calc(12 * var(--ui-unit));background:#142731;border:calc(1 * var(--ui-unit)) solid #294554;cursor:pointer;transition:border-color .16s,background .16s}.device-row.is-disabled{opacity:.42;cursor:not-allowed}.device-row input{position:absolute;opacity:0;pointer-events:none}.fake-check{width:calc(19 * var(--ui-unit));height:calc(19 * var(--ui-unit));flex:none;border:calc(1.5 * var(--ui-unit)) solid #658090;border-radius:calc(4 * var(--ui-unit));background:#0c1c27;position:relative}.device-row input:checked+.fake-check{background:#287ce2;border-color:#5ba3ff}.device-row input:checked+.fake-check:after{content:'';position:absolute;width:calc(8 * var(--ui-unit));height:calc(4 * var(--ui-unit));border-left:calc(2 * var(--ui-unit)) solid white;border-bottom:calc(2 * var(--ui-unit)) solid white;transform:rotate(-45deg);left:calc(4 * var(--ui-unit));top:calc(5 * var(--ui-unit))}.device-row:focus-within{outline:calc(2 * var(--ui-unit)) solid #75b5ff;outline-offset:calc(2 * var(--ui-unit))}
+.device-symbol{width:calc(45 * var(--ui-unit));height:calc(45 * var(--ui-unit));border-radius:calc(12 * var(--ui-unit));display:grid;place-items:center;background:#1a3b50;color:#5ca8f8;flex:none}.device-symbol svg{width:calc(26 * var(--ui-unit));height:calc(26 * var(--ui-unit));fill:currentColor;stroke:currentColor;stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round}.device-copy{min-width:0;display:grid;gap:calc(3 * var(--ui-unit));flex:1}.device-copy strong{font-size:calc(13 * var(--ui-unit));font-weight:700;direction:ltr;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.device-copy small{font:calc(11 * var(--ui-unit)) 'Segoe UI',sans-serif;color:#8ba2b0;direction:ltr;text-align:right}.device-state{font-size:calc(10 * var(--ui-unit));color:#70d9b0;display:flex;align-items:center;gap:calc(6 * var(--ui-unit));white-space:nowrap}.device-state i{width:calc(6 * var(--ui-unit));height:calc(6 * var(--ui-unit));border-radius:50%;background:#39d49a}.device-state.offline{color:#8b9aa3}
+.apply-button{border:calc(1 * var(--ui-unit)) solid #58a0fa;background:linear-gradient(180deg,#3289f4,#1b5cb8);color:white;border-radius:calc(10 * var(--ui-unit));padding:calc(9 * var(--ui-unit)) calc(18 * var(--ui-unit));font-size:calc(12 * var(--ui-unit));font-weight:700;box-shadow:0 0 calc(15 * var(--ui-unit)) #227ce244;cursor:pointer}.apply-button:hover{filter:brightness(1.12)}
+
+
+
+/* Requested visual corrections: left-aligned brand, capsule tabs and device intro */
+
+
+
+
+
+.devices-intro-card{min-height:calc(184 * var(--ui-unit));margin:0 0 calc(18 * var(--ui-unit));padding:calc(22 * var(--ui-unit)) calc(25 * var(--ui-unit));display:flex;align-items:center;justify-content:space-between;gap:calc(22 * var(--ui-unit));direction:ltr;border:calc(1 * var(--ui-unit)) solid #23465b;border-radius:calc(19 * var(--ui-unit));background:linear-gradient(115deg,#102a3b 0%,#0d202d 58%,#102431 100%);box-shadow:0 calc(10 * var(--ui-unit)) calc(28 * var(--ui-unit)) #0003,inset 0 calc(1 * var(--ui-unit)) 0 #ffffff08}
+.intro-copy{direction:rtl;text-align:right;flex:1;min-width:0}
+.intro-copy .eyebrow{text-align:right;margin-bottom:calc(7 * var(--ui-unit));font-size:calc(11 * var(--ui-unit));letter-spacing:calc(2 * var(--ui-unit));color:#55a8ff}
+.intro-copy h1{font-size:calc(22 * var(--ui-unit));line-height:1.45;margin:0 0 calc(7 * var(--ui-unit));font-weight:800}
+.intro-copy .subheading{font-size:calc(12 * var(--ui-unit));line-height:1.9;color:#9bb0bd}
+.headphone-visual{position:relative;width:calc(132 * var(--ui-unit));height:calc(132 * var(--ui-unit));flex:none;display:grid;place-items:center;color:#74baff}
+.headphone-ring{position:absolute;border-radius:50%;border:calc(1 * var(--ui-unit)) solid #328df0;pointer-events:none}
+.headphone-ring-outer{inset:0;border-color:#287bd0;box-shadow:0 0 calc(24 * var(--ui-unit)) #2188f044,inset 0 0 calc(22 * var(--ui-unit)) #2188f022}
+.headphone-ring-middle{inset:calc(12 * var(--ui-unit));border-color:#388fe8;box-shadow:0 0 calc(22 * var(--ui-unit)) #2788f066,inset 0 0 calc(15 * var(--ui-unit)) #2788f033}
+.headphone-ring-inner{inset:calc(25 * var(--ui-unit));border-color:#56aaff;box-shadow:0 0 calc(19 * var(--ui-unit)) #2788f077}
+.headphone-visual svg{position:relative;width:calc(55 * var(--ui-unit));height:calc(55 * var(--ui-unit));fill:none;stroke:url(#headphoneGradient);stroke:currentColor;stroke-width:4;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 calc(9 * var(--ui-unit)) #3297ff)}
+.selection-summary{min-height:calc(65 * var(--ui-unit));margin:0 0 calc(13 * var(--ui-unit));padding:calc(12 * var(--ui-unit)) calc(17 * var(--ui-unit));display:flex;align-items:center;justify-content:space-between;gap:calc(12 * var(--ui-unit));direction:ltr;border:calc(1 * var(--ui-unit)) solid #254657;border-radius:calc(14 * var(--ui-unit));background:#10232f;box-shadow:0 calc(7 * var(--ui-unit)) calc(18 * var(--ui-unit)) #0002}
+.selection-summary>strong{direction:rtl;text-align:right;font-size:calc(13 * var(--ui-unit));font-weight:800;color:#e4eff6}
+.selection-count{display:flex;align-items:center;gap:calc(10 * var(--ui-unit));direction:rtl;white-space:nowrap}
+.selection-count>span:first-child{font-size:calc(11 * var(--ui-unit));color:#91a9b7}
+.selected-count-pill{min-width:calc(70 * var(--ui-unit));padding:calc(6 * var(--ui-unit)) calc(13 * var(--ui-unit));border:calc(1 * var(--ui-unit)) solid #2867a5;border-radius:calc(999 * var(--ui-unit));background:linear-gradient(180deg,#1a4b78,#123557);color:#bfe0ff;text-align:center;font-size:calc(11 * var(--ui-unit));font-weight:800;box-shadow:0 0 calc(12 * var(--ui-unit)) #1978cf33}
+
+
+
+/* Discovered device total and device-row alignment */
+.detected-heading{display:flex;align-items:center;gap:calc(10 * var(--ui-unit));direction:rtl;min-width:0}
+.detected-heading>strong{font-size:calc(13 * var(--ui-unit));font-weight:800;color:#e4eff6;white-space:nowrap}
+.detected-total-pill{width:calc(29 * var(--ui-unit));height:calc(29 * var(--ui-unit));display:inline-grid;place-items:center;border-radius:calc(999 * var(--ui-unit));border:calc(1 * var(--ui-unit)) solid #367fbd;background:linear-gradient(145deg,#236da9,#123b66);color:#e3f3ff;font:800 calc(12 * var(--ui-unit)) 'Segoe UI',sans-serif;box-shadow:0 0 calc(12 * var(--ui-unit)) #1978cf33;flex:none}
+.device-row{direction:rtl}
+.device-row .fake-check{order:1}
+.device-row .device-state{order:2;margin-inline-start:0;margin-inline-end:calc(1 * var(--ui-unit))}
+.device-row .device-copy{order:3;text-align:left;padding-inline-start:calc(10 * var(--ui-unit))}
+.device-row .device-copy strong,.device-row .device-copy small{text-align:left}
+.device-row .device-symbol{order:4;margin-inline-start:calc(8 * var(--ui-unit))}
+.device-state{gap:calc(5 * var(--ui-unit))}
+.device-state i{order:0}
+.headphone-visual{filter:drop-shadow(0 calc(7 * var(--ui-unit)) calc(13 * var(--ui-unit)) #0875d744)}
+.headphone-ring-outer{inset:0;border:calc(2.175 * var(--ui-unit)) solid transparent;background:linear-gradient(145deg,#8bd4ff,#237fe9 55%,#1550a8) border-box;mask:linear-gradient(#fff 0 0) padding-box,linear-gradient(#fff 0 0);mask-composite:exclude;box-shadow:0 0 calc(18 * var(--ui-unit)) #2588f055,inset 0 0 calc(13 * var(--ui-unit)) #2588f022}
+.headphone-ring-inner{inset:calc(21 * var(--ui-unit));border:calc(4.35 * var(--ui-unit)) solid transparent;background:linear-gradient(135deg,#a5e1ff,#348ef4 48%,#174da4) border-box;mask:linear-gradient(#fff 0 0) padding-box,linear-gradient(#fff 0 0);mask-composite:exclude;box-shadow:0 0 calc(20 * var(--ui-unit)) #2788f077,inset 0 0 calc(12 * var(--ui-unit)) #2788f033}
+.headphone-visual svg{position:relative;width:calc(59 * var(--ui-unit));height:calc(59 * var(--ui-unit));fill:none;stroke:none;filter:drop-shadow(0 calc(3 * var(--ui-unit)) calc(5 * var(--ui-unit)) #061d3d99) drop-shadow(0 0 calc(8 * var(--ui-unit)) #3297ff66)}
+
+
+
+/* Requested selected-device, verification and global bypass presentation */
+
+
+.device-row .device-symbol{width:calc(54 * var(--ui-unit));height:calc(54 * var(--ui-unit));background:transparent;border:0;border-radius:0;box-shadow:none;color:#62aefb;transition:color .18s,filter .18s,transform .18s}
+.device-row .device-symbol svg{width:calc(35 * var(--ui-unit));height:calc(35 * var(--ui-unit));fill:currentColor;stroke:currentColor;filter:drop-shadow(0 0 calc(5 * var(--ui-unit)) currentColor)}
+.device-row:has(input:checked) .device-symbol{color:#78f2b2;filter:drop-shadow(0 0 calc(9 * var(--ui-unit)) #45ed9a99);transform:scale(1.12)}
+.device-row:has(input:checked) .device-copy strong{color:#e5fff2}
+.device-row:has(input:checked) .fake-check{border-color:#6aefad;box-shadow:0 0 calc(8 * var(--ui-unit)) #47dc91aa}
+.verification-card{min-height:calc(91 * var(--ui-unit));margin:calc(14 * var(--ui-unit)) calc(2 * var(--ui-unit)) calc(8 * var(--ui-unit));padding:calc(16 * var(--ui-unit)) calc(19 * var(--ui-unit));display:flex;align-items:center;justify-content:flex-start;gap:calc(20 * var(--ui-unit));direction:ltr;border:calc(1 * var(--ui-unit)) solid transparent;border-radius:calc(15 * var(--ui-unit));background:linear-gradient(115deg,rgba(24,91,62,.43),rgba(17,63,51,.28) 55%,rgba(26,91,63,.4)) padding-box,linear-gradient(110deg,#a0ffc8,#2caa70 48%,#164f3c) border-box;box-shadow:0 calc(8 * var(--ui-unit)) calc(22 * var(--ui-unit)) #0003,inset 0 calc(1 * var(--ui-unit)) 0 #d5ffe522,inset 0 calc(-8 * var(--ui-unit)) calc(20 * var(--ui-unit)) #27a86c12}
+.verification-card[hidden]{display:none}
+.verification-copy{display:grid;gap:calc(3 * var(--ui-unit));direction:rtl;text-align:right}
+.verification-copy strong{font-size:calc(14 * var(--ui-unit));font-weight:800;color:#9bffc4;text-shadow:0 0 calc(12 * var(--ui-unit)) #52dc91aa}
+.verification-copy span{font-size:calc(12 * var(--ui-unit));font-weight:600;color:#fff}
+.verification-orb{width:calc(43 * var(--ui-unit));height:calc(43 * var(--ui-unit));flex:none;border-radius:50%;background:radial-gradient(circle at 50% 50%,#d6ffe6 0%,#8affb6 43%,#36d879 76%,#15964e 100%);box-shadow:0 0 calc(10 * var(--ui-unit)) #6cffaa,0 0 calc(23 * var(--ui-unit)) #35df8066,inset 0 calc(2 * var(--ui-unit)) calc(6 * var(--ui-unit)) #effff7aa}
+.apply-row{display:flex;justify-content:center;align-items:center;min-height:calc(54 * var(--ui-unit));margin:0 0 calc(9 * var(--ui-unit))}
+.apply-button{border-radius:calc(999 * var(--ui-unit));min-width:calc(245 * var(--ui-unit));padding:calc(11 * var(--ui-unit)) calc(24 * var(--ui-unit));background:linear-gradient(180deg,#398ff8,#1b5bb7);border:calc(1 * var(--ui-unit)) solid #75b8ff;box-shadow:0 0 calc(17 * var(--ui-unit)) #267ee655;font-size:calc(12 * var(--ui-unit))}
+.apply-button[hidden]{display:none}
+
+
+/* Window sizing: 92% viewport height and 39% viewport width */
+
+
+
+
+
+
+
+
+
+
+
+/* Compact spacing and enlarged microphone icons */
+
+
+.selection-summary{margin-bottom:0}
+.device-card{padding:calc(3 * var(--ui-unit))}
+.device-list{padding:calc(1 * var(--ui-unit)) calc(1 * var(--ui-unit)) calc(4 * var(--ui-unit))}
+
+
+
+
+/* Requested cleanup and compact device cards/title bar */
+
+
+
+
+
+/* Latest requested refinements */
+.device-list{padding-bottom:calc(1 * var(--ui-unit))}
+
+/* Increase card/container corner radii by approximately 15% */
+.devices-intro-card{border-radius:calc(22 * var(--ui-unit))}
+.selection-summary{border-radius:calc(16 * var(--ui-unit))}
+.device-card{border-radius:calc(20 * var(--ui-unit))}
+.device-row{border-radius:calc(14 * var(--ui-unit))}
+.verification-card{border-radius:calc(17 * var(--ui-unit))}
+#devices-panel .devices-intro-card{flex:none;min-height:calc(150 * var(--ui-unit));margin-bottom:calc(10 * var(--ui-unit));padding:calc(15 * var(--ui-unit)) calc(22 * var(--ui-unit))}
+#devices-panel .selection-summary{flex:none;min-height:calc(52 * var(--ui-unit));padding:calc(8 * var(--ui-unit)) calc(14 * var(--ui-unit))}
+#devices-panel .device-card{flex:none;padding:calc(3 * var(--ui-unit))}
+#devices-panel .device-list{display:grid;gap:calc(6 * var(--ui-unit));max-height:none;overflow:visible;padding:calc(1 * var(--ui-unit))}
+#devices-panel .device-row{height:calc(70 * var(--ui-unit));min-height:calc(70 * var(--ui-unit));padding:calc(4 * var(--ui-unit)) calc(12 * var(--ui-unit));gap:calc(9 * var(--ui-unit))}
+#devices-panel .device-copy{padding:0;min-width:0}
+#devices-panel .device-copy small,
+#devices-panel .device-state{display:none}
+#devices-panel .device-copy strong{
+  font-size:calc(22 * var(--ui-unit));
+  line-height:1.5;
+  font-weight:800;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+#devices-panel .device-symbol{
+  width:calc(48 * var(--ui-unit));height:calc(48 * var(--ui-unit));flex:none;
+  margin-left:calc(14 * var(--ui-unit));margin-right:0;
+  overflow:hidden;
+  transform:none;
+}
+#devices-panel .device-symbol svg{
+  width:calc(39 * var(--ui-unit));height:calc(39 * var(--ui-unit));max-width:calc(39 * var(--ui-unit));max-height:calc(39 * var(--ui-unit));
+  transform:none;
+}
+#devices-panel .device-row:has(input:checked) .device-symbol{transform:none}
+#devices-panel .verification-card{
+  flex:none;
+  min-height:calc(77 * var(--ui-unit));
+  margin:calc(8 * var(--ui-unit)) calc(2 * var(--ui-unit)) calc(4 * var(--ui-unit));
+  padding:calc(9 * var(--ui-unit)) calc(16 * var(--ui-unit));
+}
+#devices-panel .verification-card[hidden]{
+  display:flex;
+  visibility:hidden;
+}
+#devices-panel .verification-orb{width:calc(38 * var(--ui-unit));height:calc(38 * var(--ui-unit))}
+#devices-panel .apply-row{
+  flex:none;
+  height:calc(54 * var(--ui-unit));
+  min-height:calc(54 * var(--ui-unit));
+  margin:0 0 calc(2 * var(--ui-unit));
+}
+#devices-panel .apply-button{
+  display:block;
+  width:90%;
+  min-width:0;
+  height:calc(46 * var(--ui-unit));
+  padding:0 calc(16 * var(--ui-unit));
+  border:calc(1 * var(--ui-unit)) solid #6af0aa;
+  border-radius:calc(999 * var(--ui-unit));
+  background:linear-gradient(180deg,#35d98b,#12864f);
+  color:#052719;
+  font-size:calc(13 * var(--ui-unit));
+  font-weight:800;
+  box-shadow:0 0 calc(16 * var(--ui-unit)) #29d98255,0 calc(3 * var(--ui-unit)) calc(8 * var(--ui-unit)) #0005;
+}
+#devices-panel .apply-button:hover{filter:brightness(1.1)}
+#devices-panel .apply-button[hidden]{
+  display:block;
+  visibility:hidden;
+}
+
+
+
+
+
+
+
+/* Fine-tuning: restore active labels and refine selected-device feedback */
+#devices-panel .device-state{display:flex;align-items:center;gap:calc(6 * var(--ui-unit));font-size:calc(11 * var(--ui-unit));color:#65e6a5;white-space:nowrap}
+#devices-panel .device-state i{width:calc(7 * var(--ui-unit));height:calc(7 * var(--ui-unit));border-radius:50%;background:#43dc91;box-shadow:0 0 calc(7 * var(--ui-unit)) #43dc91}
+#devices-panel .device-row:has(input:checked){
+  border:calc(1 * var(--ui-unit)) solid #65e6a5;
+  box-shadow:0 0 calc(7 * var(--ui-unit)) #40d98b30,inset 0 0 calc(7 * var(--ui-unit)) #40d98b0b;
+  background:linear-gradient(105deg,#122b28,#142b32 72%,#17332d);
+}
+#devices-panel .device-row:focus-within{outline:none}
+#devices-panel .device-row input:focus-visible+.fake-check{outline:calc(2 * var(--ui-unit)) solid #72e8a8;outline-offset:calc(3 * var(--ui-unit))}
+#devices-panel .fake-check{width:calc(24 * var(--ui-unit));height:calc(24 * var(--ui-unit));border-radius:calc(5 * var(--ui-unit));flex:none}
+#devices-panel .device-row input:checked+.fake-check{
+  background:transparent;
+  border-color:#65e6a5;
+  box-shadow:0 0 calc(5 * var(--ui-unit)) #45db9133;
+}
+#devices-panel .device-row input:checked+.fake-check:after{
+  width:calc(11 * var(--ui-unit));height:calc(6 * var(--ui-unit));left:calc(5 * var(--ui-unit));top:calc(6 * var(--ui-unit));
+  border-left:calc(3 * var(--ui-unit)) solid #65efa8;
+  border-bottom:calc(3 * var(--ui-unit)) solid #65efa8;
+  filter:drop-shadow(0 0 calc(3 * var(--ui-unit)) #42df91aa);
+}
+#devices-panel .verification-card{
+  min-height:calc(100 * var(--ui-unit));
+  justify-content:center;
+  gap:calc(15 * var(--ui-unit));
+  padding:calc(12 * var(--ui-unit)) calc(18 * var(--ui-unit));
+}
+#devices-panel .verification-copy{flex:0 1 auto;text-align:center;justify-items:center}
+#devices-panel .verification-copy strong{font-size:calc(18 * var(--ui-unit))}
+#devices-panel .verification-copy span{font-size:calc(15 * var(--ui-unit))}
+#devices-panel .verification-orb{
+  order:-1;
+  position:relative;
+  width:calc(48 * var(--ui-unit));height:calc(48 * var(--ui-unit));flex:none;
+  background:radial-gradient(circle at 32% 25%,#baffd2 0%,#65ef9e 38%,#20bf68 72%,#08783e 100%);
+  box-shadow:0 0 calc(9 * var(--ui-unit)) #5aff9a,0 0 calc(20 * var(--ui-unit)) #28d97988,0 0 calc(34 * var(--ui-unit)) #28d97944,inset 0 calc(2 * var(--ui-unit)) calc(7 * var(--ui-unit)) #eafff0bb;
+}
+#devices-panel .verification-orb:after{
+  content:"";
+  position:absolute;
+  width:calc(15 * var(--ui-unit));height:calc(8 * var(--ui-unit));
+  left:calc(16 * var(--ui-unit));top:calc(16 * var(--ui-unit));
+  border-left:calc(3 * var(--ui-unit)) solid #12352a;
+  border-bottom:calc(3 * var(--ui-unit)) solid #12352a;
+  transform:rotate(-45deg);
+  filter:drop-shadow(0 0 calc(1 * var(--ui-unit)) #eafff0);
+}
+#devices-panel .apply-row{height:calc(60 * var(--ui-unit));min-height:calc(60 * var(--ui-unit))}
+#devices-panel .apply-button{height:calc(60 * var(--ui-unit));font-size:calc(17 * var(--ui-unit))}
+
+
+
+
+/* Anchor the device action row to the actual lower edge of the app content.
+   The content area now accounts for the calc(62 * var(--ui-unit)) title bar, and its bottom inset
+   is reduced from calc(8 * var(--ui-unit)) to calc(3 * var(--ui-unit)) (about 60%). */
+
+
+
+
+
+
+/* Increase the vertical separation above the bottom action row and
+   keep Refresh vertically centered against the BYPASS capsule. */
+
+
+/* Refine verification card: rounded corners, translucent dimensional
+   green gradient, luminous two-tone border, and stronger selected outline. */
+#devices-panel .verification-card{
+  border-radius:calc(20.7 * var(--ui-unit));
+  border:calc(2 * var(--ui-unit)) solid transparent;
+  background:
+    linear-gradient(180deg,rgba(11,75,48,.82) 0%,rgba(16,69,47,.66) 42%,rgba(18,58,45,.34) 72%,rgba(20,39,49,0) 100%) padding-box,
+    linear-gradient(115deg,#a9ffd0 0%,#238d59 24%,#155238 52%,#70e8a5 78%,#1c7048 100%) border-box;
+  box-shadow:
+    0 0 0 calc(1 * var(--ui-unit)) rgba(109,244,166,.12),
+    0 0 calc(13 * var(--ui-unit)) rgba(48,211,123,.20),
+    0 calc(9 * var(--ui-unit)) calc(22 * var(--ui-unit)) rgba(0,0,0,.24),
+    inset 0 calc(1 * var(--ui-unit)) 0 rgba(225,255,237,.18),
+    inset 0 calc(8 * var(--ui-unit)) calc(18 * var(--ui-unit)) rgba(89,221,143,.08),
+    inset 0 calc(-10 * var(--ui-unit)) calc(20 * var(--ui-unit)) rgba(5,48,31,.18);
+}
+#devices-panel .device-row:has(input:checked){
+  border-width:calc(2 * var(--ui-unit));
+  border-color:#65e6a5;
+  box-shadow:
+    0 0 0 calc(1 * var(--ui-unit)) rgba(101,230,165,.28),
+    0 0 calc(9 * var(--ui-unit)) rgba(64,217,139,.24),
+    inset 0 0 calc(8 * var(--ui-unit)) rgba(64,217,139,.05);
+}
+
+
+/* Verification card: vertical fade from deep green at the top
+   into the underlying navy background for a translucent lower edge. */
+
+
+/* Strong, unmistakable top-to-bottom verification-card fade.
+   The lower stop matches the surrounding navy card background exactly. */
+#devices-panel .verification-card{
+  background:
+    linear-gradient(180deg,
+      #0b4b30 0%,
+      #10452f 28%,
+      #123a2d 58%,
+      #142731 100%) padding-box,
+    linear-gradient(115deg,#a9ffd0 0%,#238d59 24%,#155238 52%,#70e8a5 78%,#1c7048 100%) border-box;
+}
+
+/* Final hard override: keep the high-contrast luminous frame exactly calc(2 * var(--ui-unit)) on every viewport. */
+
+
+
+/* Remove all exterior blue glow from the window; retain only the neutral depth shadow. */
+
+
+
+/* Final explicit removal of the window box shadow. */
+
+
+
+/* Windows-style title-bar caption controls (visual prototype only) */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/* Headphone illustration: luminous outer and inner halo rings */
+.headphone-ring-outer{
+  box-shadow:0 0 calc(12 * var(--ui-unit)) rgba(38,139,255,.72),0 0 calc(26 * var(--ui-unit)) rgba(27,111,244,.55),inset 0 0 calc(12 * var(--ui-unit)) rgba(55,157,255,.34);
+  border-color:rgba(94,183,255,.78);
+}
+.headphone-ring-inner{
+  box-shadow:0 0 calc(9 * var(--ui-unit)) rgba(52,157,255,.78),0 0 calc(18 * var(--ui-unit)) rgba(26,112,245,.48),inset 0 0 calc(9 * var(--ui-unit)) rgba(55,157,255,.32);
+  border-color:rgba(105,193,255,.9);
 }
 
 /* Responsive status layout */
