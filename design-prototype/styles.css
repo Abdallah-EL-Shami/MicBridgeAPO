@@ -116,6 +116,8 @@ body{
 .wave-icon{stroke-width:2}
 .panel{animation:appear .2s ease both}
 .panel[hidden]{display:none}
+#devices-panel[hidden],
+#status-panel[hidden]{display:none !important}
 @keyframes appear{from{opacity:.35;transform:translateY(calc(5 * var(--ui-unit)))}to{opacity:1;transform:none}}
 
 
@@ -288,7 +290,6 @@ button{font:inherit}
   min-height:0;
   overflow:hidden;
 }
-#devices-panel[hidden]{display:none}
 #devices-panel .devices-intro-card{flex:none;min-height:calc(150 * var(--ui-unit));margin-bottom:calc(10 * var(--ui-unit));padding:calc(15 * var(--ui-unit)) calc(22 * var(--ui-unit))}
 #devices-panel .selection-summary{flex:none;min-height:calc(52 * var(--ui-unit));padding:calc(8 * var(--ui-unit)) calc(14 * var(--ui-unit))}
 #devices-panel .device-card{flex:none;padding:calc(3 * var(--ui-unit))}
@@ -654,7 +655,6 @@ button{font:inherit}
   min-height:0 !important;
   overflow:hidden !important;
 }
-#status-panel[hidden]{display:none !important}
 
 /* 1 — Main status card */
 #status-panel .status-card{
@@ -1053,13 +1053,6 @@ button{font:inherit}
   min-height:calc(62 * var(--ui-unit)) !important;
   margin:0 !important;
   padding:0 calc(2 * var(--ui-unit)) !important;
-  flex:none !important;
-}
-#status-panel .status-bottom-actions .bypass-pill{
-  width:calc(260 * var(--ui-unit)) !important;
-  min-width:calc(260 * var(--ui-unit)) !important;
-  height:calc(48 * var(--ui-unit)) !important;
-  min-height:calc(48 * var(--ui-unit)) !important;
   flex:none !important;
 }
 
