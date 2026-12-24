@@ -512,14 +512,14 @@ button{font:inherit}
 #status-panel .status-interstitial-title{
   position:absolute;
   top:calc(10 * var(--ui-unit));
-  left:calc(12 * var(--ui-unit));
-  right:calc(12 * var(--ui-unit));
+  left:calc(20 * var(--ui-unit));
+  right:calc(20 * var(--ui-unit));
   margin:0;
   color:#ffffff;
   font-size:calc(16 * var(--ui-unit));
   line-height:1.5;
   font-weight:800;
-  text-align:left;
+  text-align:right;
   direction:ltr;
 }
 #status-panel .status-interstitial-card:nth-child(-n+2){align-self:end}
