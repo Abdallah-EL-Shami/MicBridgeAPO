@@ -185,20 +185,27 @@ button{font:inherit}
    Layout map (all coordinates are relative to #status-panel):
    1. Status card: top 0, height calc(181 * var(--ui-unit)).
    2. Applied-microphone card: starts 10 units below the status card; height calc(90.5 * var(--ui-unit)).
-   3. Four-card grid: starts 10 units below the applied-microphone card; the lower cards end 10 units above the processing card.
-      Two equal columns, two equal rows; calc(5 * var(--ui-unit)) horizontal and calc(3 * var(--ui-unit)) vertical gaps.
-      Each card is 80% of its grid cell. Upper row aligns to cell bottom;
-      lower row aligns to cell top. The lower row's grid position is preserved.
-   4. Processing card: centered in its own reserved band below the four-card grid and above the shared BYPASS row.
-   5. BYPASS action row: anchored to panel bottom, calc(62 * var(--ui-unit)) high.
+   3. A 10-unit spacer follows the applied-microphone card.
+   4. The four-card grid occupies its existing fixed-boundary area.
+   5. A dedicated 25.9825-unit spacer separates the four-card area from the control card.
+   6. The control card occupies its own 122.175-unit grid row, followed by a 25.9825-unit spacer.
+   7. The shared BYPASS row remains outside this grid and retains its existing dimensions.
    Mobile adjustments are grouped at the end of each component section.
    ========================================================================== */
 
 #status-panel{
   position:relative;
-  display:flex;
+  display:grid;
   flex:1 1 auto;
-  flex-direction:column;
+  grid-template-columns:minmax(0,1fr);
+  grid-template-rows:
+    calc(181 * var(--ui-unit))
+    calc(100.5 * var(--ui-unit))
+    calc(10 * var(--ui-unit))
+    minmax(0,1fr)
+    calc(25.9825 * var(--ui-unit))
+    calc(122.175 * var(--ui-unit))
+    calc(25.9825 * var(--ui-unit));
   width:100%;
   height:auto;
   min-height:0;
@@ -375,12 +382,14 @@ button{font:inherit}
 
 /* 2 — Applied microphone card */
 #status-panel .checks-card{
+  grid-row:2;
+  align-self:start;
   display:flex;
   flex:0 0 calc(90.5 * var(--ui-unit));
   width:100%;
   height:calc(90.5 * var(--ui-unit));
   min-height:calc(90.5 * var(--ui-unit));
-  margin:calc(10 * var(--ui-unit)) 0 0;
+  margin:0;
   padding:calc(8 * var(--ui-unit)) calc(22 * var(--ui-unit));
   align-items:center;
   justify-content:space-between;
@@ -467,11 +476,10 @@ button{font:inherit}
    cards 3–4 sit against the upper edge of the lower row.
    Every dimension remains tied to --ui-unit and the panel's available height. */
 #status-panel .status-interstitial-grid{
-  position:absolute;
-  top:calc(291.5 * var(--ui-unit));
-  right:0;
-  bottom:calc(174.14 * var(--ui-unit));
-  left:0;
+  position:relative;
+  grid-row:4;
+  grid-column:1;
+  align-self:stretch;
   display:grid;
   grid-template-columns:repeat(2,minmax(0,1fr));
   grid-template-rows:repeat(2,minmax(0,1fr));
@@ -503,12 +511,12 @@ button{font:inherit}
 #status-panel .status-interstitial-card:nth-child(-n+2){align-self:end}
 #status-panel .status-interstitial-card:nth-child(n+3){align-self:start}
 
-/* 4 — Processing control card; centered in the reserved band between the four-card grid and shared BYPASS row. */
+/* 6 — Processing control card; placed by the dedicated CSS Grid row. */
 #status-panel .processing-control-card{
-  position:absolute;
-  right:0;
-  bottom:calc(25.9825 * var(--ui-unit));
-  left:0;
+  position:relative;
+  grid-row:6;
+  grid-column:1;
+  align-self:stretch;
   z-index:1;
   width:100%;
   height:calc(122.175 * var(--ui-unit));
