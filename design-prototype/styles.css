@@ -492,8 +492,6 @@ button{font:inherit}
   margin:0;
   padding:0;
   box-sizing:border-box;
-  outline:2px solid #ff0000;
-  outline-offset:0;
   z-index:0;
 }
 #status-panel .status-interstitial-card{
