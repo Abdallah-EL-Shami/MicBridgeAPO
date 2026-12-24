@@ -950,3 +950,4 @@ button{font:inherit}
 #status-panel .status-card-icon-rx{color:#278cff;filter:drop-shadow(0 0 calc(7 * var(--ui-unit)) rgba(39,140,255,.55))}
 #status-panel .status-card-icon-tx{color:#35e28d;filter:drop-shadow(0 0 calc(7 * var(--ui-unit)) rgba(53,226,141,.5))}
 #status-panel .status-card-icon-signal{color:#35e28d;filter:drop-shadow(0 0 calc(7 * var(--ui-unit)) rgba(53,226,141,.5))}
+#status-panel .status-card-icon-apo{width:calc(52.08 * var(--ui-unit));color:#b66cff;filter:drop-shadow(0 0 calc(7 * var(--ui-unit)) rgba(182,108,255,.55))}
