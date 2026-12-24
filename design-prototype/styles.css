@@ -366,8 +366,6 @@ html,body{height:100%;min-height:0}
 }
 #devices-panel .device-bottom-actions .refresh-button{margin-right:auto;margin-left:0}
 #devices-panel .device-bottom-actions .bypass-pill{margin-left:auto;margin-right:0}
-#status-panel{flex:1 1 auto;min-height:0;overflow:hidden}
-#status-panel[hidden]{display:none}
 
 
 
@@ -594,14 +592,6 @@ html,body{height:100%;min-height:0}
 #devices-panel .device-bottom-actions{justify-content:space-between;align-items:center}
 #devices-panel .device-bottom-actions .refresh-button{margin-right:auto;margin-left:0}
 #devices-panel .device-bottom-actions .bypass-pill{margin-left:auto;margin-right:0}
-#status-panel{display:flex;flex-direction:column;min-height:0}
-#status-panel[hidden]{display:none}
-#status-panel .status-bottom-actions{
-  display:flex;justify-content:flex-end;align-items:center;
-  min-height:calc(62 * var(--ui-unit));height:calc(62 * var(--ui-unit));margin-top:auto;padding:0 calc(2 * var(--ui-unit));flex:none;
-}
-#status-panel .status-bottom-actions .bypass-pill{min-width:calc(260 * var(--ui-unit));min-height:calc(48 * var(--ui-unit))}
-#status-panel .prototype-note{margin-top:calc(8 * var(--ui-unit))}
 
 
 
@@ -612,15 +602,6 @@ html,body{height:100%;min-height:0}
 
 
 /* Final fixed bottom alignment: BYPASS occupies the same bottom row on both tabs. */
-#devices-panel,
-#status-panel{
-  display:flex;
-  flex-direction:column;
-  min-height:0;
-  height:100%;
-}
-#devices-panel[hidden],
-#status-panel[hidden]{display:none !important}
 #devices-panel .device-bottom-actions{
   margin-top:auto !important;
   margin-bottom:0 !important;
