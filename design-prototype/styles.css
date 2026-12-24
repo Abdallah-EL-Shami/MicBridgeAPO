@@ -3,10 +3,10 @@
 
 /* =====================================================================
    WINDOW / TITLE BAR / TAB NAVIGATION — PROPORTIONAL REFERENCE
-   Reference canvas: 690 × 970 (the established application proportions).
+   Reference canvas: 750 × 880 (the approved application proportions).
    The window keeps this aspect ratio and is constrained by viewport space.
    All descendants use one width-derived unit, calibrated to 1 reference px
-   at the 686px inner width of a 690px outer window. No inner breakpoint
+   at the 746px inner width of a 750px outer window. No inner breakpoint
    changes element sizes, positions, typography, icons, borders, or glow.
    ===================================================================== */
 html,body{height:100%;min-height:0}
@@ -25,10 +25,10 @@ body{
   display:flex;
   flex: none;
   flex-direction:column;
-  width:min(39vw,71.13402062vh,calc(100vw - 48px));
+  width:min(39vw,78.40909091vh,calc(100vw - 48px));
   height:auto;
   min-height:0;
-  aspect-ratio:690 / 970;
+  aspect-ratio:750 / 880;
   container-type:inline-size;
   overflow:hidden;
   border:2px solid transparent;
@@ -38,7 +38,7 @@ body{
   box-shadow:none;
 }
 .titlebar{
-  --ui-unit:0.1457725948cqw;
+  --ui-unit:0.1340482574cqw;
   position:relative;
   display:flex;
   flex:0 0 calc(50 * var(--ui-unit));
@@ -1090,8 +1090,8 @@ html,body{height:100%;min-height:0}
 
 
 
-/* Small screens: enlarge only the outer canvas; preserve its 690:970 ratio. */
+/* Small screens: enlarge only the outer canvas; preserve its 750:880 ratio. */
 @media(max-width:560px){
   body{padding:4vh 12px}
-  .window{width:min(calc(100vw - 24px),71.13402062vh)}
+  .window{width:min(calc(100vw - 24px),78.40909091vh)}
 }
