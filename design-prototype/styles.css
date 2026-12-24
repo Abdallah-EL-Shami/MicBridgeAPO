@@ -398,7 +398,7 @@ button{font:inherit}
   box-sizing:border-box;
   border:calc(1 * var(--ui-unit)) solid rgba(77,132,151,.58);
   border-radius:calc(18 * var(--ui-unit));
-  background:linear-gradient(180deg,rgba(255,255,255,.14) 0%,rgba(255,255,255,.06) 15%,rgba(255,255,255,0) 48%,rgba(0,0,0,.24) 100%),linear-gradient(180deg,#192739 0%,#182133 100%);
+  background:linear-gradient(180deg,#1b2a44 0%,#0a101c 24%,#0a101c 76%,#1b2a44 100%);
   border-top-color:rgba(173,207,238,.72);
   box-shadow:0 calc(7 * var(--ui-unit)) calc(15 * var(--ui-unit)) rgba(0,0,0,.40),0 calc(1 * var(--ui-unit)) 0 rgba(180,213,244,.18),inset 0 calc(2 * var(--ui-unit)) calc(4 * var(--ui-unit)) rgba(226,240,255,.20),inset 0 calc(-4 * var(--ui-unit)) calc(7 * var(--ui-unit)) rgba(0,0,0,.36);
 }
@@ -504,7 +504,7 @@ button{font:inherit}
   box-sizing:border-box;
   border:calc(1 * var(--ui-unit)) solid rgba(77,132,151,.58);
   border-radius:calc(24 * var(--ui-unit));
-  background:linear-gradient(180deg,rgba(255,255,255,.13) 0%,rgba(255,255,255,.055) 16%,rgba(255,255,255,0) 48%,rgba(0,0,0,.20) 100%),linear-gradient(180deg,#192739 0%,#182133 100%);
+  background:linear-gradient(180deg,#1b2a44 0%,#0a101c 24%,#0a101c 76%,#1b2a44 100%);
   border-top-color:rgba(173,207,238,.72);
   box-shadow:0 calc(5 * var(--ui-unit)) calc(10 * var(--ui-unit)) rgba(0,0,0,.38),0 calc(1 * var(--ui-unit)) 0 rgba(180,213,244,.18),inset 0 calc(2 * var(--ui-unit)) calc(3 * var(--ui-unit)) rgba(226,240,255,.18),inset 0 calc(-3 * var(--ui-unit)) calc(5 * var(--ui-unit)) rgba(0,0,0,.34);
 }
@@ -532,7 +532,7 @@ button{font:inherit}
   box-sizing:border-box;
   border:calc(1 * var(--ui-unit)) solid rgba(77,132,151,.58);
   border-radius:calc(18 * var(--ui-unit));
-  background:linear-gradient(180deg,rgba(255,255,255,.14) 0%,rgba(255,255,255,.06) 15%,rgba(255,255,255,0) 48%,rgba(0,0,0,.24) 100%),linear-gradient(180deg,#192739 0%,#182133 100%);
+  background:linear-gradient(180deg,#1b2a44 0%,#0a101c 24%,#0a101c 76%,#1b2a44 100%);
   border-top-color:rgba(173,207,238,.72);
   box-shadow:0 calc(7 * var(--ui-unit)) calc(15 * var(--ui-unit)) rgba(0,0,0,.40),0 calc(1 * var(--ui-unit)) 0 rgba(180,213,244,.18),inset 0 calc(2 * var(--ui-unit)) calc(4 * var(--ui-unit)) rgba(226,240,255,.20),inset 0 calc(-4 * var(--ui-unit)) calc(7 * var(--ui-unit)) rgba(0,0,0,.36);
 }
