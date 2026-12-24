@@ -189,7 +189,7 @@ button{font:inherit}
       Two equal columns, two equal rows; calc(5 * var(--ui-unit)) horizontal and calc(3 * var(--ui-unit)) vertical gaps.
       Each card is 80% of its grid cell. Upper row aligns to cell bottom;
       lower row aligns to cell top. The lower row's grid position is preserved.
-   4. Processing card: fixed calc(122.175 * var(--ui-unit)) high, bottom offset calc(64 * var(--ui-unit)).
+   4. Processing card: centered in its own reserved band below the four-card grid and above the shared BYPASS row.
    5. BYPASS action row: anchored to panel bottom, calc(62 * var(--ui-unit)) high.
    Mobile adjustments are grouped at the end of each component section.
    ========================================================================== */
@@ -503,11 +503,11 @@ button{font:inherit}
 #status-panel .status-interstitial-card:nth-child(-n+2){align-self:end}
 #status-panel .status-interstitial-card:nth-child(n+3){align-self:start}
 
-/* 4 — Processing control card; its bottom edge is anchored calc(64 * var(--ui-unit)) above panel bottom. */
+/* 4 — Processing control card; centered in the reserved band between the four-card grid and shared BYPASS row. */
 #status-panel .processing-control-card{
   position:absolute;
   right:0;
-  bottom:calc(51.965 * var(--ui-unit));
+  bottom:calc(25.9825 * var(--ui-unit));
   left:0;
   z-index:1;
   width:100%;
