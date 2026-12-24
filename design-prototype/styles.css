@@ -567,17 +567,7 @@ button{font:inherit}
   align-items:center !important;
   justify-content:space-between !important;
 }
-#status-panel .status-bottom-actions{
-  margin-top:auto !important;
-  margin-bottom:0 !important;
-  flex:0 0 calc(62 * var(--ui-unit)) !important;
-  min-height:calc(62 * var(--ui-unit)) !important;
-  height:calc(62 * var(--ui-unit)) !important;
-  display:flex !important;
-  align-items:center !important;
-  justify-content:space-between !important;
-  padding:0 calc(2 * var(--ui-unit)) !important;
-}
+
 #devices-panel .device-bottom-actions .bypass-pill,
 #status-panel .status-bottom-actions .bypass-pill{
   width:calc(260 * var(--ui-unit)) !important;
