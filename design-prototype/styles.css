@@ -184,7 +184,7 @@ button{font:inherit}
    STATUS TAB — SINGLE SOURCE OF TRUTH
    Layout map (all coordinates are relative to #status-panel):
    1. Status card: top 0, height calc(181 * var(--ui-unit)).
-   2. Applied-microphone card: directly below it, height calc(90.5 * var(--ui-unit)).
+   2. Applied-microphone card: starts 10 units below the status card; height calc(90.5 * var(--ui-unit)).
    3. Four-card grid: starts 10 units below the applied-microphone card; the lower cards end 10 units above the processing card.
       Two equal columns, two equal rows; calc(5 * var(--ui-unit)) horizontal and calc(3 * var(--ui-unit)) vertical gaps.
       Each card is 80% of its grid cell. Upper row aligns to cell bottom;
@@ -380,7 +380,7 @@ button{font:inherit}
   width:100%;
   height:calc(90.5 * var(--ui-unit));
   min-height:calc(90.5 * var(--ui-unit));
-  margin:0;
+  margin:calc(10 * var(--ui-unit)) 0 0;
   padding:calc(8 * var(--ui-unit)) calc(22 * var(--ui-unit));
   align-items:center;
   justify-content:space-between;
@@ -468,7 +468,7 @@ button{font:inherit}
    Every dimension remains tied to --ui-unit and the panel's available height. */
 #status-panel .status-interstitial-grid{
   position:absolute;
-  top:calc(281.5 * var(--ui-unit));
+  top:calc(291.5 * var(--ui-unit));
   right:0;
   bottom:calc(174.14 * var(--ui-unit));
   left:0;
