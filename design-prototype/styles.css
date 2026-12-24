@@ -14,7 +14,7 @@ body{
   margin:0;
   display:grid;
   place-items:center;
-  padding:4vh 24px;
+  padding:0;
   box-sizing:border-box;
   overflow:hidden;
   background:radial-gradient(ellipse at 50% 0%,#17334a 0,#091722 48%,#050d14 100%);
@@ -25,7 +25,7 @@ body{
   display:flex;
   flex: none;
   flex-direction:column;
-  width:min(39vw,78.40909091vh,calc(100vw - 48px));
+  width:min(100vw,85.22727273vh);
   height:auto;
   min-height:0;
   aspect-ratio:750 / 880;
@@ -1090,8 +1090,3 @@ html,body{height:100%;min-height:0}
 
 
 
-/* Small screens: enlarge only the outer canvas; preserve its 750:880 ratio. */
-@media(max-width:560px){
-  body{padding:4vh 12px}
-  .window{width:min(calc(100vw - 24px),78.40909091vh)}
-}
