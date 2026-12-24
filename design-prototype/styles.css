@@ -475,8 +475,8 @@ button{font:inherit}
   display:grid;
   grid-template-columns:repeat(2,minmax(0,1fr));
   grid-template-rows:repeat(2,minmax(0,1fr));
-  column-gap:calc(5 * var(--ui-unit));
-  row-gap:calc(3 * var(--ui-unit));
+  column-gap:calc(20 * var(--ui-unit));
+  row-gap:calc(10 * var(--ui-unit));
   width:auto;
   height:auto;
   min-width:0;
