@@ -484,6 +484,7 @@ button{font:inherit}
   margin:0;
   padding:0;
   box-sizing:border-box;
+  border:calc(1 * var(--ui-unit)) solid #ff0000;
   z-index:0;
 }
 #status-panel .status-interstitial-card{
