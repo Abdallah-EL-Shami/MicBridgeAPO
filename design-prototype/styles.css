@@ -25,7 +25,7 @@ body{
   display:flex;
   flex: none;
   flex-direction:column;
-  width:min(39vw,65.4vh,calc(100vw - 48px));
+  width:min(39vw,65.44329897vh,calc(100vw - 48px));
   height:auto;
   min-height:0;
   aspect-ratio:690 / 970;
