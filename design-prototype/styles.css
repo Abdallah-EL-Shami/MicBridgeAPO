@@ -185,8 +185,8 @@ button{font:inherit}
 .device-state{gap:calc(5 * var(--ui-unit))}
 .device-state i{order:0}
 .headphone-visual{filter:drop-shadow(0 calc(7 * var(--ui-unit)) calc(13 * var(--ui-unit)) #0875d744)}
-.headphone-ring-outer{inset:0;border:calc(2 * var(--ui-unit)) solid transparent;background:linear-gradient(145deg,#8bd4ff,#237fe9 55%,#1550a8) border-box;mask:linear-gradient(#fff 0 0) padding-box,linear-gradient(#fff 0 0);mask-composite:exclude;box-shadow:0 0 calc(18 * var(--ui-unit)) #2588f055,inset 0 0 calc(13 * var(--ui-unit)) #2588f022}
-.headphone-ring-inner{inset:calc(21 * var(--ui-unit));border:calc(4 * var(--ui-unit)) solid transparent;background:linear-gradient(135deg,#a5e1ff,#348ef4 48%,#174da4) border-box;mask:linear-gradient(#fff 0 0) padding-box,linear-gradient(#fff 0 0);mask-composite:exclude;box-shadow:0 0 calc(20 * var(--ui-unit)) #2788f077,inset 0 0 calc(12 * var(--ui-unit)) #2788f033}
+.headphone-ring-outer{inset:0;border:calc(2.175 * var(--ui-unit)) solid transparent;background:linear-gradient(145deg,#8bd4ff,#237fe9 55%,#1550a8) border-box;mask:linear-gradient(#fff 0 0) padding-box,linear-gradient(#fff 0 0);mask-composite:exclude;box-shadow:0 0 calc(18 * var(--ui-unit)) #2588f055,inset 0 0 calc(13 * var(--ui-unit)) #2588f022}
+.headphone-ring-inner{inset:calc(21 * var(--ui-unit));border:calc(4.35 * var(--ui-unit)) solid transparent;background:linear-gradient(135deg,#a5e1ff,#348ef4 48%,#174da4) border-box;mask:linear-gradient(#fff 0 0) padding-box,linear-gradient(#fff 0 0);mask-composite:exclude;box-shadow:0 0 calc(20 * var(--ui-unit)) #2788f077,inset 0 0 calc(12 * var(--ui-unit)) #2788f033}
 .headphone-visual svg{position:relative;width:calc(59 * var(--ui-unit));height:calc(59 * var(--ui-unit));fill:none;stroke:none;filter:drop-shadow(0 calc(3 * var(--ui-unit)) calc(5 * var(--ui-unit)) #061d3d99) drop-shadow(0 0 calc(8 * var(--ui-unit)) #3297ff66)}
 
 
@@ -713,7 +713,7 @@ html,body{height:100%;min-height:0}
 }
 #status-panel .status-mic-ring-outer{
   inset:0;
-  border:calc(2 * var(--ui-unit)) solid transparent;
+  border:calc(2.175 * var(--ui-unit)) solid transparent;
   background:linear-gradient(145deg,#c5ffd9 0%,#38ed83 38%,#079b50 72%,#b2ffd0 100%) border-box;
   -webkit-mask:linear-gradient(#fff 0 0) padding-box,linear-gradient(#fff 0 0);
   -webkit-mask-composite:xor;
@@ -723,7 +723,7 @@ html,body{height:100%;min-height:0}
 }
 #status-panel .status-mic-ring-inner{
   inset:calc(20 * var(--ui-unit));
-  border:calc(3 * var(--ui-unit)) solid transparent;
+  border:calc(3.262 * var(--ui-unit)) solid transparent;
   background:linear-gradient(135deg,#e0ffe9 0%,#57f59a 42%,#0fba62 76%,#b5ffd0 100%) border-box;
   -webkit-mask:linear-gradient(#fff 0 0) padding-box,linear-gradient(#fff 0 0);
   -webkit-mask-composite:xor;
