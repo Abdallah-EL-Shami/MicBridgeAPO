@@ -121,14 +121,9 @@ body{
 @keyframes appear{from{opacity:.35;transform:translateY(calc(5 * var(--ui-unit)))}to{opacity:1;transform:none}}
 
 
-
 *{box-sizing:border-box}
 
 button{font:inherit}
-
-
-
-
 
 
 .tab:focus-visible,.switch:focus-visible,.refresh-button:focus-visible,.apply-button:focus-visible{outline:calc(2 * var(--ui-unit)) solid #7ab8ff;outline-offset:calc(3 * var(--ui-unit))}
@@ -154,13 +149,7 @@ button{font:inherit}
 #devices-panel,#status-panel{border-radius:calc(18 * var(--ui-unit))}
 
 
-
-
-
 /* Layout correction: keep the full device workflow inside the window */
-
-
-
 
 
 #devices-panel{
@@ -172,15 +161,6 @@ button{font:inherit}
 }
 
 
-
-
-
-
-
-
-
-
-
 /* Align the vertical center of the BYPASS capsule with the refresh label */
 
 
@@ -188,12 +168,7 @@ button{font:inherit}
 #devices-panel{padding-bottom:0;}
 
 
-
-
 /* Center the minimize glyph on the same horizontal centerline as the close X */
-
-
-
 
 
 .shared-bottom-actions .bypass-pill{
@@ -203,8 +178,6 @@ button{font:inherit}
   min-height:calc(48 * var(--ui-unit));
   flex:none;
 }
-
-
 
 
 /* ==========================================================================
@@ -663,11 +636,7 @@ button{font:inherit}
 .apply-button{border:calc(1 * var(--ui-unit)) solid #58a0fa;background:linear-gradient(180deg,#3289f4,#1b5cb8);color:white;border-radius:calc(10 * var(--ui-unit));padding:calc(9 * var(--ui-unit)) calc(18 * var(--ui-unit));font-size:calc(12 * var(--ui-unit));font-weight:700;box-shadow:0 0 calc(15 * var(--ui-unit)) #227ce244;cursor:pointer}.apply-button:hover{filter:brightness(1.12)}
 
 
-
 /* Requested visual corrections: left-aligned brand, capsule tabs and device intro */
-
-
-
 
 
 .devices-intro-card{min-height:calc(184 * var(--ui-unit));margin:0 0 calc(18 * var(--ui-unit));padding:calc(22 * var(--ui-unit)) calc(25 * var(--ui-unit));display:flex;align-items:center;justify-content:space-between;gap:calc(22 * var(--ui-unit));direction:ltr;border:calc(1 * var(--ui-unit)) solid #23465b;border-radius:calc(19 * var(--ui-unit));background:linear-gradient(115deg,#102a3b 0%,#0d202d 58%,#102431 100%);box-shadow:0 calc(10 * var(--ui-unit)) calc(28 * var(--ui-unit)) #0003,inset 0 calc(1 * var(--ui-unit)) 0 #ffffff08}
@@ -688,7 +657,6 @@ button{font:inherit}
 .selected-count-pill{min-width:calc(70 * var(--ui-unit));padding:calc(6 * var(--ui-unit)) calc(13 * var(--ui-unit));border:calc(1 * var(--ui-unit)) solid #2867a5;border-radius:calc(999 * var(--ui-unit));background:linear-gradient(180deg,#1a4b78,#123557);color:#bfe0ff;text-align:center;font-size:calc(11 * var(--ui-unit));font-weight:800;box-shadow:0 0 calc(12 * var(--ui-unit)) #1978cf33}
 
 
-
 /* Discovered device total and device-row alignment */
 .detected-heading{display:flex;align-items:center;gap:calc(10 * var(--ui-unit));direction:rtl;min-width:0}
 .detected-heading>strong{font-size:calc(13 * var(--ui-unit));font-weight:800;color:#e4eff6;white-space:nowrap}
@@ -705,7 +673,6 @@ button{font:inherit}
 .headphone-ring-outer{inset:0;border:calc(2.175 * var(--ui-unit)) solid transparent;background:linear-gradient(145deg,#8bd4ff,#237fe9 55%,#1550a8) border-box;mask:linear-gradient(#fff 0 0) padding-box,linear-gradient(#fff 0 0);mask-composite:exclude;box-shadow:0 0 calc(18 * var(--ui-unit)) #2588f055,inset 0 0 calc(13 * var(--ui-unit)) #2588f022}
 .headphone-ring-inner{inset:calc(21 * var(--ui-unit));border:calc(4.35 * var(--ui-unit)) solid transparent;background:linear-gradient(135deg,#a5e1ff,#348ef4 48%,#174da4) border-box;mask:linear-gradient(#fff 0 0) padding-box,linear-gradient(#fff 0 0);mask-composite:exclude;box-shadow:0 0 calc(20 * var(--ui-unit)) #2788f077,inset 0 0 calc(12 * var(--ui-unit)) #2788f033}
 .headphone-visual svg{position:relative;width:calc(59 * var(--ui-unit));height:calc(59 * var(--ui-unit));fill:none;stroke:none;filter:drop-shadow(0 calc(3 * var(--ui-unit)) calc(5 * var(--ui-unit)) #061d3d99) drop-shadow(0 0 calc(8 * var(--ui-unit)) #3297ff66)}
-
 
 
 /* Requested selected-device, verification and global bypass presentation */
@@ -730,15 +697,6 @@ button{font:inherit}
 /* Window sizing: 92% viewport height and 39% viewport width */
 
 
-
-
-
-
-
-
-
-
-
 /* Compact spacing and enlarged microphone icons */
 
 
@@ -747,12 +705,7 @@ button{font:inherit}
 .device-list{padding:calc(1 * var(--ui-unit)) calc(1 * var(--ui-unit)) calc(4 * var(--ui-unit))}
 
 
-
-
 /* Requested cleanup and compact device cards/title bar */
-
-
-
 
 
 /* Latest requested refinements */
@@ -829,11 +782,6 @@ button{font:inherit}
 }
 
 
-
-
-
-
-
 /* Fine-tuning: restore active labels and refine selected-device feedback */
 #devices-panel .device-state{display:flex;align-items:center;gap:calc(6 * var(--ui-unit));font-size:calc(11 * var(--ui-unit));color:#65e6a5;white-space:nowrap}
 #devices-panel .device-state i{width:calc(7 * var(--ui-unit));height:calc(7 * var(--ui-unit));border-radius:50%;background:#43dc91;box-shadow:0 0 calc(7 * var(--ui-unit)) #43dc91}
@@ -886,15 +834,9 @@ button{font:inherit}
 #devices-panel .apply-button{height:calc(60 * var(--ui-unit));font-size:calc(17 * var(--ui-unit))}
 
 
-
-
 /* Anchor the device action row to the actual lower edge of the app content.
    The content area now accounts for the calc(62 * var(--ui-unit)) title bar, and its bottom inset
    is reduced from calc(8 * var(--ui-unit)) to calc(3 * var(--ui-unit)) (about 60%). */
-
-
-
-
 
 
 /* Increase the vertical separation above the bottom action row and
@@ -946,28 +888,13 @@ button{font:inherit}
 /* Final hard override: keep the high-contrast luminous frame exactly calc(2 * var(--ui-unit)) on every viewport. */
 
 
-
 /* Remove all exterior blue glow from the window; retain only the neutral depth shadow. */
-
 
 
 /* Final explicit removal of the window box shadow. */
 
 
-
 /* Windows-style title-bar caption controls (visual prototype only) */
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 /* Headphone illustration: luminous outer and inner halo rings */
@@ -981,7 +908,5 @@ button{font:inherit}
 }
 
 /* Responsive status layout */
-
-
 
 
