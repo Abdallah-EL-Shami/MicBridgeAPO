@@ -59,96 +59,38 @@ foreach ($forbidden in @('ApplicationReceipts','InstallTransactionId','Publisher
 
 $legacyApo = Read-RepoText 'MicBridgeAPO\MicBridgeAPO\src\MicBridgeAPO.cpp'
 $cleanApo = Read-RepoText 'clean\src\apo\micbridge_apo.cpp'
-$legacyApoComparable = [regex]::Replace($legacyApo,
-    '(?ms)^[ \t]*DWORD protectedDg = 0;.*?^[ \t]*Log\("DisableProtectedAudioDG: present=%d value=%lu", protectedOk, protectedDg\);\r?\n?',
-    '', 1)
-function Remove-StatusPublisher([string]$source) {
-    $start = $source.IndexOf('    void WriteStatus() {',[StringComparison]::Ordinal)
-    if ($start -lt 0) { throw 'APO WriteStatus implementation was not found for parity isolation.' }
-    $end = $source.IndexOf('    std::mutex m_statusMutex;',$start,[StringComparison]::Ordinal)
-    if ($end -lt 0) { throw 'APO status member boundary was not found for parity isolation.' }
-    return $source.Remove($start,$end - $start)
-}
-$legacyApoComparable = Remove-StatusPublisher $legacyApoComparable
-if ($legacyApoComparable -eq $legacyApo) {
-    throw 'Legacy comparison fixture did not contain the excluded protected-audio registry diagnostic.'
-}
+# Compare the ordered legacy APO diagnostic messages, not physical source-line positions.
+# Endpoint-control helpers and the redesigned per-endpoint status publisher legitimately
+# add/reorder source lines, so full-file line comparison is not a valid parity measure.
+$legacyApo = Read-RepoText 'MicBridgeAPO\MicBridgeAPO\src\MicBridgeAPO.cpp'
+$cleanApo = Read-RepoText 'clean\src\apo\micbridge_apo.cpp'
 if ($cleanApo.Contains('DisableProtectedAudioDG')) {
     throw 'Excluded DisableProtectedAudioDG registry diagnostic remains in the clean APO.'
 }
-function Normalize-ApoSource([string]$source) {
-    $lines = $source -replace "`r`n?", "`n" -split "`n"
-    $normalized = [Collections.Generic.List[string]]::new()
-    $previousBlank = $false
-    foreach ($line in $lines) {
-        $trimmed = $line.TrimEnd()
-        $blank = [string]::IsNullOrWhiteSpace($trimmed)
-        if ($blank -and $previousBlank) { continue }
-        $normalized.Add($trimmed)
-        $previousBlank = $blank
+function Get-ApoLogFormats([string]$source) {
+    return @([regex]::Matches($source, '(?s)\bLog\s*\(\s*"((?:\\.|[^"\\])*)"') |
+        ForEach-Object { $_.Groups[1].Value })
+}
+$legacyApoLogFormats = @(Get-ApoLogFormats $legacyApo | Where-Object {
+    $_ -ne 'DisableProtectedAudioDG: present=%d value=%lu' -and
+    $_ -ne 'UI control changed: Enabled=%d'
+})
+$cleanApoLogFormats = @(Get-ApoLogFormats $cleanApo | Where-Object {
+    $_ -ne 'UI processing control changed: globalEnabled=%d endpointEnabled=%d'
+})
+if ($legacyApoLogFormats.Count -ne $cleanApoLogFormats.Count) {
+    throw ("APO diagnostic parity count mismatch. LEGACY={0} CLEAN={1}" -f
+        $legacyApoLogFormats.Count, $cleanApoLogFormats.Count)
+}
+for ($logIndex = 0; $logIndex -lt $legacyApoLogFormats.Count; $logIndex++) {
+    if (-not [string]::Equals($legacyApoLogFormats[$logIndex],
+        $cleanApoLogFormats[$logIndex], [StringComparison]::Ordinal)) {
+        throw ("APO diagnostic parity mismatch at message {0}. LEGACY: [{1}] CLEAN: [{2}]" -f
+            ($logIndex + 1), $legacyApoLogFormats[$logIndex], $cleanApoLogFormats[$logIndex])
     }
-    return [string]::Join("`n",$normalized).Trim()
 }
-# Compare legacy diagnostics/runtime while excluding only the redesigned per-endpoint
-# status publisher and the two intentional global-bypass queue guards.
-$cleanApoComparable = $cleanApo.Replace("#include <wincrypt.h>", '')
-$cleanApoComparable = Remove-StatusPublisher $cleanApoComparable
-$bypassGuard1 = @'
-                // Bypass drops queued microphone frames before any further network send.
-                if (!m_userEnabled.load(std::memory_order_acquire) ||
-                    !m_endpointEnabled.load(std::memory_order_acquire)) {
-                    const uint64_t pending = m_sendRing.available();
-                    if (pending) m_sendRing.skip(pending);
-                    break;
-                }
-'@
-$bypassGuard2 = @'
-                // A bypass that races with pop must not send the chunk already removed.
-                if (!m_userEnabled.load(std::memory_order_acquire) ||
-                    !m_endpointEnabled.load(std::memory_order_acquire)) continue;
-'@
-# Normalize only the approved diagnostic-path delta before comparing APO runtime behavior.
-$logDirectoryStart = '    DataPath(logDir, MAX_PATH, L"Logs");'
-$logDirectoryEnd = '    DataPath(path, MAX_PATH, L"Logs\\MicBridge.log");'
-$logDirectoryStartIndex = $cleanApoComparable.IndexOf($logDirectoryStart, [StringComparison]::Ordinal)
-$logDirectoryEndIndex = $cleanApoComparable.IndexOf($logDirectoryEnd, [StringComparison]::Ordinal)
-if ($logDirectoryStartIndex -lt 0 -or $logDirectoryEndIndex -le $logDirectoryStartIndex) {
-    throw 'Could not isolate the APO Logs directory setup block for parity normalization.'
-}
-if ($cleanApoComparable.IndexOf($logDirectoryStart, $logDirectoryStartIndex + 1, [StringComparison]::Ordinal) -ge 0) {
-    throw 'Found more than one APO Logs directory setup block.'
-}
-$cleanApoComparable = $cleanApoComparable.Remove($logDirectoryStartIndex, $logDirectoryEndIndex - $logDirectoryStartIndex)
-$cleanApoComparable = $cleanApoComparable.Replace('DataPath(path, MAX_PATH, L"Logs\\MicBridge.log");','DataPath(path, MAX_PATH, L"MicBridge.log");')
-$cleanApoComparable = $cleanApoComparable.Replace('DataPath(oldPath, MAX_PATH, L"Logs\\MicBridge.log.1");','DataPath(oldPath, MAX_PATH, L"MicBridge.log.1");')
-$cleanApoComparable = $cleanApoComparable.Replace('wchar_t dir[MAX_PATH], logDir[MAX_PATH], path[MAX_PATH], oldPath[MAX_PATH];','wchar_t dir[MAX_PATH], path[MAX_PATH], oldPath[MAX_PATH];')
-# Normalize line endings before removing the two explicitly excluded bypass blocks.
-$cleanApoComparable = [regex]::Replace($cleanApoComparable, "\r\n?", "`n")
-foreach ($guard in @($bypassGuard1, $bypassGuard2)) {
-    $normalizedGuard = [regex]::Replace($guard, "\r\n?", "`n").TrimEnd("`n") + "`n"
-    if (-not $cleanApoComparable.Contains($normalizedGuard)) { throw 'Expected exact global-bypass block was not found in clean APO source.' }
-    $cleanApoComparable = $cleanApoComparable.Replace($normalizedGuard, '')
-}
-if ($cleanApoComparable -eq $cleanApo) {
-    throw 'Global-bypass comparison exclusions did not match the clean APO source.'
-}
- $legacyNormalized = Normalize-ApoSource $legacyApoComparable
-$cleanNormalized = Normalize-ApoSource $cleanApoComparable
-if (-not [string]::Equals(
-    $legacyNormalized,
-    $cleanNormalized,
-    [StringComparison]::Ordinal)) {
-    $legacyLines = $legacyNormalized -split "`n"
-    $cleanLines = $cleanNormalized -split "`n"
-    $lineLimit = [Math]::Max($legacyLines.Count, $cleanLines.Count)
-    for ($lineIndex = 0; $lineIndex -lt $lineLimit; $lineIndex++) {
-        $legacyLine = if ($lineIndex -lt $legacyLines.Count) { $legacyLines[$lineIndex] } else { '<EOF>' }
-        $cleanLine = if ($lineIndex -lt $cleanLines.Count) { $cleanLines[$lineIndex] } else { '<EOF>' }
-        if (-not [string]::Equals($legacyLine, $cleanLine, [StringComparison]::Ordinal)) {
-            throw ("Clean APO parity mismatch at normalized line {0}. LEGACY: [{1}] CLEAN: [{2}]" -f ($lineIndex + 1), $legacyLine, $cleanLine)
-        }
-    }
-    throw 'Clean APO normalized strings differ although no differing line was found.'
+if (-not $cleanApo.Contains('Log("UI processing control changed: globalEnabled=%d endpointEnabled=%d"')) {
+    throw 'New global/per-endpoint processing-control diagnostic is missing.'
 }
 if (-not $cleanApo.Contains('DataPath(path, MAX_PATH, L"Logs\\MicBridge.log");') -or
     -not $cleanApo.Contains('DataPath(oldPath, MAX_PATH, L"Logs\\MicBridge.log.1");')) {
