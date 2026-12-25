@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="Interactive visual prototype for MicBridgeAPO Windows Forms UI">
   <title>MicBridgeAPO — UI Prototype</title>
-  <link rel="stylesheet" href="styles.css?v=20261225-verification-0b93566a">
+  <link rel="stylesheet" href="styles.css?v=20261225-applied-mic-ac2ce9d9">
 </head>
 <body>
   <main class="window" aria-label="MicBridgeAPO interface prototype">
@@ -173,7 +173,7 @@
           </div>
         </article>
 
-        <div class="checks-card" aria-label="الجهاز المطبق عليه APO">
+        <div class="checks-card" id="applied-device-card" data-applied-device-state="NO_DATA" aria-label="الجهاز المطبق عليه APO">
           <div class="checks-mic-visual" aria-hidden="true">
             <svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
               <path d="M5 12 C5 16.97 9.03 21 14 21"/>
@@ -183,10 +183,10 @@
             </svg>
           </div>
           <div class="applied-device-copy">
-            <strong>جهاز الميكروفون المطبق عليه APO</strong>
-            <span>AT2040USB</span>
+            <strong id="applied-device-title">جهاز الميكروفون المطبق عليه APO</strong>
+            <span id="applied-device-name">لا توجد بيانات جهاز حديثة</span>
           </div>
-          <span class="applied-device-check" aria-hidden="true">
+          <span class="applied-device-check" id="applied-device-check" aria-hidden="true">
             <span></span>
           </span>
         </div>
@@ -249,6 +249,14 @@
       <option value="FAILURE_TIMEOUT">فشل — انتهت مهلة التحقق</option>
       <option value="FAILURE_INACTIVE">فشل — الجهاز غير نشط</option>
       <option value="FAILURE_ERROR">فشل — خطأ في التحقق</option>
+    </select>
+  </aside>
+  <aside class="applied-device-preview-tools" id="applied-device-preview-tools" hidden aria-label="أداة اختبار حالات بطاقة الميكروفون المرتبط بـ APO">
+    <label for="applied-device-state-preview">اختبار بطاقة الميكروفون المرتبط بـ APO</label>
+    <select id="applied-device-state-preview">
+      <option value="NO_DATA">لا توجد بيانات جهاز</option>
+      <option value="REPORTED">بيانات جهاز دون تأكيد حديث</option>
+      <option value="CONFIRMED">تأكيد حديث — LockForProcess و APOProcess</option>
     </select>
   </aside>
   <script src="./app.js"></script>
