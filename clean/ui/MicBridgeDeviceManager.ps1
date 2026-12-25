@@ -2747,7 +2747,7 @@ $script:layoutStatusPage = {
     $stateCard.Width = $contentWidth
     $telemetryPanel.Top = 235
     $telemetryPanel.Width = $contentWidth
-    $telemetryPanel.Height = 345
+    $telemetryPanel.Height = [Math]::Max(120,$controlCard.Top - 252)
     $controlCard.Top = [Math]::Max(0,$pageHeight - 225)
     $controlCard.Width = $contentWidth
     $endpointCard.Width = $contentWidth
@@ -2894,7 +2894,7 @@ $btn.Add_Paint({
     $iconPen.StartCap = [Drawing.Drawing2D.LineCap]::Round
     $iconPen.EndCap = [Drawing.Drawing2D.LineCap]::Round
     $centerY = [int]($sender.Height/2)
-    if (Get-Enabled) {
+    if ($true) {
         $g.DrawLine($iconPen,25,($centerY-8),25,($centerY+8))
         $g.DrawLine($iconPen,34,($centerY-8),34,($centerY+8))
     } else {
