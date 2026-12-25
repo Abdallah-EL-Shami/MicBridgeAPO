@@ -65,10 +65,10 @@ for ($i = $sendLoopOpen; $i -lt $source.Length; $i++) {
 }
 if ($sendLoopClose -lt 0) { throw 'SendLoop closing brace was not found.' }
 $sendLoop = $source.Substring($sendLoopOpen, $sendLoopClose - $sendLoopOpen + 1)
-$dropPending = $sendLoop.IndexOf('if (!m_userEnabled.load(std::memory_order_acquire))', [StringComparison]::Ordinal)
+$dropPending = $sendLoop.IndexOf('if (!m_userEnabled.load(std::memory_order_acquire) ||', [StringComparison]::Ordinal)
 $pendingSkip = $sendLoop.IndexOf('m_sendRing.skip(pending)', [StringComparison]::Ordinal)
 $popChunk = $sendLoop.IndexOf('m_sendRing.pop(samples, n)', [StringComparison]::Ordinal)
-$raceCheck = $sendLoop.IndexOf('!m_endpointEnabled.load(std::memory_order_acquire)) continue;', [StringComparison]::Ordinal)
+$raceCheck = $sendLoop.IndexOf('if (!m_userEnabled.load(std::memory_order_acquire) ||', $dropPending + 1, [StringComparison]::Ordinal)
 $sendPacket = $sendLoop.IndexOf('sendto(s,', [StringComparison]::Ordinal)
 if ($dropPending -lt 0 -or $pendingSkip -le $dropPending -or
     $popChunk -le $pendingSkip -or $raceCheck -le $popChunk -or $sendPacket -le $raceCheck -or
