@@ -963,3 +963,13 @@ button{font:inherit}
 /* Tighten the inner halos around the microphone and headphone visuals. */
 .headphone-ring-inner{inset:calc(11.5 * var(--ui-unit));border-width:calc(5.35 * var(--ui-unit));box-shadow:0 0 calc(5 * var(--ui-unit)) rgba(52,157,255,.88),0 0 calc(10 * var(--ui-unit)) rgba(26,112,245,.58),inset 0 0 calc(5 * var(--ui-unit)) rgba(55,157,255,.42)}
 #status-panel .status-mic-ring-inner{inset:calc(11.1 * var(--ui-unit));border-width:calc(4.262 * var(--ui-unit));box-shadow:0 0 calc(5 * var(--ui-unit)) rgba(63,255,139,.96),0 0 calc(10 * var(--ui-unit)) rgba(23,229,107,.78),inset 0 0 calc(5 * var(--ui-unit)) rgba(140,255,177,.5)}
+
+
+/* Apply the status-tab card gradient consistently across the device-selection tab. */
+#devices-panel .devices-intro-card,
+#devices-panel .selection-summary,
+#devices-panel .device-card,
+#devices-panel .device-row,
+#devices-panel .verification-card{
+  background:linear-gradient(180deg,#1b2a44 0%,#0a101c 24%,#0a101c 76%,#1b2a44 100%);
+}
