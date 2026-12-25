@@ -975,7 +975,7 @@ button{font:inherit}
 }
 
 /* Main status-card state preview — test control stays outside the app canvas. */
-.status-preview-tools{position:fixed;z-index:20;top:12px;right:12px;display:grid;gap:5px;min-width:210px;padding:10px 12px;border:1px solid #31536b;border-radius:12px;background:rgba(8,19,32,.96);box-shadow:0 8px 24px rgba(0,0,0,.38);color:#edf5fa;font:600 12px 'Cairo','Segoe UI',sans-serif}
+.status-preview-tools{position:relative;display:grid;gap:5px;min-width:0;width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #31536b;border-radius:12px;background:rgba(8,19,32,.96);box-shadow:0 8px 24px rgba(0,0,0,.38);color:#edf5fa;font:600 12px 'Cairo','Segoe UI',sans-serif}
 .status-preview-tools[hidden]{display:none}
 .status-preview-tools label{font-size:11px;color:#9db5c5}
 .status-preview-tools select{width:100%;min-height:32px;padding:4px 8px;border:1px solid #315d78;border-radius:7px;background:#142731;color:#edf5fa;font:600 12px 'Cairo','Segoe UI',sans-serif}
@@ -1059,7 +1059,7 @@ button{font:inherit}
 
 
 /* Applied-microphone card states — preserve the approved card geometry. */
-.applied-device-preview-tools{position:fixed;z-index:20;top:66px;right:12px;display:grid;gap:5px;min-width:250px;padding:10px 12px;border:1px solid #31536b;border-radius:12px;background:rgba(8,19,32,.96);box-shadow:0 8px 24px rgba(0,0,0,.38);color:#edf5fa;font:600 12px 'Cairo','Segoe UI',sans-serif}
+.applied-device-preview-tools{position:relative;display:grid;gap:5px;min-width:0;width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #31536b;border-radius:12px;background:rgba(8,19,32,.96);box-shadow:0 8px 24px rgba(0,0,0,.38);color:#edf5fa;font:600 12px 'Cairo','Segoe UI',sans-serif}
 .applied-device-preview-tools[hidden]{display:none}
 .applied-device-preview-tools label{font-size:11px;color:#9db5c5}
 .applied-device-preview-tools select{width:100%;min-height:32px;padding:4px 8px;border:1px solid #315d78;border-radius:7px;background:#142731;color:#edf5fa;font:600 12px 'Cairo','Segoe UI',sans-serif}
@@ -1070,3 +1070,16 @@ button{font:inherit}
 }
 #status-panel .checks-card[data-applied-device-state="NO_DATA"] .applied-device-check,
 #status-panel .checks-card[data-applied-device-state="REPORTED"] .applied-device-check{display:none}
+
+
+/* Keep status-preview controls in a non-overlapping vertical stack. */
+.status-preview-tools-stack{position:fixed;z-index:20;top:12px;right:12px;display:grid;gap:8px;width:min(310px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow-y:auto;overflow-x:hidden;box-sizing:border-box}
+.status-preview-tools-stack[hidden]{display:none}
+.tx-rx-preview-tools{position:relative;display:grid;gap:5px;min-width:0;width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #31536b;border-radius:12px;background:rgba(8,19,32,.96);box-shadow:0 8px 24px rgba(0,0,0,.38);color:#edf5fa;font:600 12px 'Cairo','Segoe UI',sans-serif}
+.tx-rx-preview-tools label{font-size:11px;color:#9db5c5}
+.tx-rx-preview-tools select{width:100%;min-height:32px;padding:4px 8px;border:1px solid #315d78;border-radius:7px;background:#142731;color:#edf5fa;font:600 12px 'Cairo','Segoe UI',sans-serif}
+.tx-rx-preview-tools select:focus-visible{outline:2px solid #70baff;outline-offset:2px}
+#status-panel .status-interstitial-card .status-stream-value{position:absolute;right:calc(20 * var(--ui-unit));bottom:calc(10 * var(--ui-unit));left:calc(82 * var(--ui-unit));color:#a9b8c5;font-size:calc(11 * var(--ui-unit));line-height:1.35;font-weight:700;text-align:right;direction:rtl}
+#status-panel .status-interstitial-card[data-stream-state="FRESH"] .status-stream-value{color:#8cebb9;text-shadow:0 0 calc(7 * var(--ui-unit)) rgba(53,226,141,.28)}
+#status-panel #rx-status-card[data-stream-state="FRESH"] .status-stream-value{color:#8fc8ff;text-shadow:0 0 calc(7 * var(--ui-unit)) rgba(39,140,255,.28)}
+#status-panel .status-interstitial-card[data-stream-state="STALE"] .status-stream-value{color:#a9b8c5;text-shadow:none}
