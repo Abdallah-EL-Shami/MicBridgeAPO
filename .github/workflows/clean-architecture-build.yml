@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - "rebuild/clean-architecture-20261215"
+      - "work/per-endpoint-processing-control-453"
     tags:
       - "v*"
     paths:
@@ -79,7 +80,7 @@ jobs:
         run: ctest --test-dir build-clean -C Release --output-on-failure
 
   windows-apo-release:
-    if: github.ref == 'refs/heads/rebuild/clean-architecture-20261215' || startsWith(github.ref, 'refs/tags/v')
+    if: github.ref == 'refs/heads/rebuild/clean-architecture-20261215' || github.ref == 'refs/heads/work/per-endpoint-processing-control-453' || startsWith(github.ref, 'refs/tags/v')
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
