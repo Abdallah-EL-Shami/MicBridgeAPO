@@ -1105,3 +1105,16 @@ button{font:inherit}
 #status-panel #connection-quality-card[data-quality-state="INCOMPLETE"] .status-stream-value{color:#ffcb8c;text-shadow:none}
 #status-panel #connection-quality-card[data-quality-state="INTERMITTENT"] .status-stream-value{color:#ffb27a;text-shadow:none}
 #status-panel #connection-quality-card[data-quality-state="UNSTABLE"] .status-stream-value{color:#ff9ba3;text-shadow:none}
+
+
+/* Apply button preview states — the test selector is outside the app canvas. */
+.apply-preview-tools{position:fixed;z-index:20;top:66px;right:12px;display:grid;gap:5px;width:min(310px,calc(100vw - 24px));box-sizing:border-box;padding:10px 12px;border:1px solid #31536b;border-radius:12px;background:rgba(8,19,32,.96);box-shadow:0 8px 24px rgba(0,0,0,.38);color:#edf5fa;font:600 12px 'Cairo','Segoe UI',sans-serif}
+.apply-preview-tools[hidden]{display:none}
+.apply-preview-tools label{font-size:11px;color:#9db5c5}
+.apply-preview-tools select{width:100%;min-height:32px;padding:4px 8px;border:1px solid #315d78;border-radius:7px;background:#142731;color:#edf5fa;font:600 12px 'Cairo','Segoe UI',sans-serif}
+.apply-preview-tools select:focus-visible{outline:2px solid #70baff;outline-offset:2px}
+#devices-panel .apply-button[data-preview-state="READY_APPLY"]{background:linear-gradient(180deg,#35d98b,#12864f);border-color:#6af0aa;color:#052719;box-shadow:0 0 calc(16 * var(--ui-unit)) #29d98255}
+#devices-panel .apply-button[data-preview-state="APPLYING"]{background:linear-gradient(180deg,#367fba,#24577f);border-color:#75baff;color:#eaf5ff;box-shadow:0 0 calc(12 * var(--ui-unit)) #328bd044;cursor:progress}
+#devices-panel .apply-button[data-preview-state="READY_REMOVE"]{background:linear-gradient(180deg,#d96b62,#963d3b);border-color:#ffaaa2;color:#fff0ed;box-shadow:0 0 calc(14 * var(--ui-unit)) #d65b5555}
+#devices-panel .apply-button[data-preview-state="BLOCKED_UNCERTAIN"]{background:linear-gradient(180deg,#765a36,#4f3c27);border-color:#c79a60;color:#ffe0b2;box-shadow:none;cursor:not-allowed}
+#devices-panel .apply-button[data-preview-state="BLOCKED_UNCERTAIN"]:hover{filter:none}
