@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   build-webview2-prototype:
-    runs-on: windows-2022
+    runs-on: windows-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -22,10 +22,33 @@ jobs:
       - name: Build isolated WebView2 host
         run: dotnet build experiments/WebView2Prototype/MicBridge.WebView2Prototype.csproj --configuration Release --verbosity minimal
 
-      - name: Upload standalone test build
+      - name: Configure the real MicBridge APO and CLI
+        run: cmake -S clean -B build-clean-apo -A x64 -DMICBRIDGE_BUILD_WINDOWS_APO=ON -DMICBRIDGE_BUILD_TESTS=ON
+
+      - name: Build the real MicBridge APO and CLI
+        run: cmake --build build-clean-apo --config Release
+
+      - name: Run the real MicBridge native regression tests
+        run: ctest --test-dir build-clean-apo -C Release --output-on-failure
+
+      - name: Assemble the real application components beside the WebView2 host
+        shell: pwsh
+        run: |
+          $output = Join-Path $PWD 'experiments/WebView2Prototype/bin/Release/net48'
+          New-Item -ItemType Directory -Path $output -Force | Out-Null
+          Copy-Item 'build-clean-apo/Release/MicBridgeClean.exe' $output
+          Copy-Item 'build-clean-apo/Release/MicBridgeAPO.dll' $output
+          foreach ($required in @('MicBridge.WebView2Prototype.exe','MicBridgeClean.exe','MicBridgeAPO.dll','Web/index.html','Web/app.js','Web/styles.css')) {
+            $path = Join-Path $output $required
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+              throw "The integrated WebView2 application package is missing required file: $required"
+            }
+          }
+
+      - name: Upload integrated WebView2 and MicBridge application build
         uses: actions/upload-artifact@v4
         with:
-          name: WebView2-Prototype-Windows-x64
+          name: MicBridgeAPO-WebView2-Integrated-Windows-x64
           path: experiments/WebView2Prototype/bin/Release/net48/
           if-no-files-found: error
           retention-days: 14
