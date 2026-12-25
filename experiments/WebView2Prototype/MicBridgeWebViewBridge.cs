@@ -20,7 +20,7 @@ namespace MicBridge.WebView2Prototype
                 return new JavaScriptSerializer().Serialize(new BridgeResponse<IList<CaptureDeviceDto>>
                 {
                     Success = true,
-                    Data = _devices.GetActiveCaptureDevices()
+                    Data = _devices.GetCaptureDevices()
                 });
             }
             catch (Exception ex)
@@ -48,15 +48,16 @@ namespace MicBridge.WebView2Prototype
         public string EndpointId { get; set; }
         public string Name { get; set; }
         public string State { get; set; }
+        public int StateCode { get; set; }
     }
 
     internal sealed class CoreAudioDeviceService
     {
-        private const int DeviceStateActive = 0x00000001;
+        private const int DeviceStateAll = 0x0000000F;
         private const int DataFlowCapture = 1;
         private const int RoleMultimedia = 1;
 
-        public IList<CaptureDeviceDto> GetActiveCaptureDevices()
+        public IList<CaptureDeviceDto> GetCaptureDevices()
         {
             var result = new List<CaptureDeviceDto>();
             IMMDeviceEnumerator enumerator = null;
@@ -64,7 +65,7 @@ namespace MicBridge.WebView2Prototype
             try
             {
                 enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
-                Marshal.ThrowExceptionForHR(enumerator.EnumAudioEndpoints(DataFlowCapture, DeviceStateActive, out collection));
+                Marshal.ThrowExceptionForHR(enumerator.EnumAudioEndpoints(DataFlowCapture, DeviceStateAll, out collection));
                 uint count;
                 Marshal.ThrowExceptionForHR(collection.GetCount(out count));
                 for (uint index = 0; index < count; index++)
@@ -75,8 +76,16 @@ namespace MicBridge.WebView2Prototype
                         Marshal.ThrowExceptionForHR(collection.Item(index, out device));
                         string id;
                         Marshal.ThrowExceptionForHR(device.GetId(out id));
+                        int state;
+                        Marshal.ThrowExceptionForHR(device.GetState(out state));
                         string name = ReadFriendlyName(device);
-                        result.Add(new CaptureDeviceDto { EndpointId = id, Name = name, State = "ACTIVE" });
+                        result.Add(new CaptureDeviceDto
+                        {
+                            EndpointId = id,
+                            Name = name,
+                            StateCode = state,
+                            State = GetStateName(state)
+                        });
                     }
                     finally
                     {
@@ -90,6 +99,15 @@ namespace MicBridge.WebView2Prototype
                 ReleaseCom(enumerator);
             }
             return result;
+        }
+
+        private static string GetStateName(int state)
+        {
+            if ((state & 0x00000001) != 0) return "ACTIVE";
+            if ((state & 0x00000002) != 0) return "DISABLED";
+            if ((state & 0x00000004) != 0) return "NOT_PRESENT";
+            if ((state & 0x00000008) != 0) return "UNPLUGGED";
+            return "UNKNOWN";
         }
 
         private static string ReadFriendlyName(IMMDevice device)
