@@ -5,6 +5,7 @@
     status: document.getElementById('status-panel')
   };
   const statusPreviewTools = document.getElementById('status-preview-tools');
+  const verificationPreviewTools = document.getElementById('verification-preview-tools');
 
   function activateTab(name, moveFocus = false) {
     tabs.forEach(tab => {
@@ -18,6 +19,7 @@
       panel.hidden = key !== name;
     });
     statusPreviewTools.hidden = name !== 'status';
+    verificationPreviewTools.hidden = name !== 'devices';
   }
 
   tabs.forEach((tab, index) => {
@@ -65,23 +67,55 @@
   const applyButton = document.getElementById('apply-button');
   const deviceInputs = [...document.querySelectorAll('input[name="device"]:not(:disabled)')];
   const verificationCard = document.getElementById('verification-card');
-  function updateSelection() {
-    const selected = deviceInputs.filter(input => input.checked).length;
-    applyButton.hidden = selected === 0;
-    verificationCard.hidden = selected === 0;
-  }
-  const detectedDevices = document.querySelectorAll('#device-list .device-row').length;
+  const verificationStatePreview = document.getElementById('verification-state-preview');
+  const refreshButton = document.getElementById('refresh-button');
   const deviceTotal = document.getElementById('device-total');
+  const detectedDevices = document.querySelectorAll('#device-list .device-row').length;
   if (deviceTotal) deviceTotal.textContent = 'أجهزة ' + detectedDevices;
+
+  const verificationCopy = {
+    INITIAL: ['لم يتم التحقق بعد', 'حدد ميكروفونًا لبدء فحص هويته وحالته'],
+    VERIFYING: ['جارٍ التحقق من الجهاز', 'جارٍ التحميل والتحقق من هوية الميكروفون وحالته…'],
+    VERIFIED: ['تم التحقق بنجاح', 'الجهاز جاهز للتطبيق'],
+    FAILURE_DISCONNECTED: ['الميكروفون المحدد غير متصل', 'تم الاحتفاظ بالاختيار؛ ستُعاد قراءة حالة الجهاز عند عودته.'],
+    FAILURE_TIMEOUT: ['تعذّر التحقق من الجهاز', 'انتهت مهلة التحقق دون استلام نتيجة من خدمة الفحص.'],
+    FAILURE_INACTIVE: ['تعذّر التحقق من الجهاز', 'الجهاز موجود لكنه غير نشط حاليًا.'],
+    FAILURE_ERROR: ['تعذّر التحقق من الجهاز', 'تعذّر تعداد أجهزة الالتقاط أو قراءة هوية الجهاز وحالته.']
+  };
+
+  function showVerificationState(state) {
+    const copy = verificationCopy[state] || verificationCopy.FAILURE_ERROR;
+    const visualState = state.startsWith('FAILURE_') ? 'FAILURE' : state;
+    const selected = deviceInputs.some(input => input.checked);
+    const verifying = state === 'VERIFYING';
+    verificationCard.dataset.verificationState = visualState;
+    verificationCard.querySelector('.verification-copy strong').textContent = copy[0];
+    verificationCard.querySelector('.verification-copy span').textContent = copy[1];
+    verificationCard.setAttribute('aria-label', 'بطاقة التحقق — ' + copy[0]);
+    verificationStatePreview.value = state;
+    deviceInputs.forEach(input => { input.disabled = verifying; });
+    refreshButton.disabled = verifying;
+    applyButton.hidden = !selected || (state !== 'VERIFIED' && state !== 'FAILURE_TIMEOUT');
+    applyButton.disabled = state !== 'VERIFIED';
+  }
+
+  function updateSelection(nextState) {
+    const selected = deviceInputs.filter(input => input.checked).length;
+    if (selected === 0) showVerificationState('INITIAL');
+    else if (nextState) showVerificationState(nextState);
+    else showVerificationState(verificationStatePreview.value);
+  }
+
+  verificationStatePreview.addEventListener('change', () => showVerificationState(verificationStatePreview.value));
   deviceInputs.forEach(input => input.addEventListener('change', () => {
     if (input.checked) {
       deviceInputs.forEach(other => {
         if (other !== input) other.checked = false;
       });
     }
-    updateSelection();
+    updateSelection(input.checked ? 'VERIFYING' : 'INITIAL');
   }));
-  updateSelection();
+  updateSelection('INITIAL');
 
   const bypassButtons = [...document.querySelectorAll('#bypass-switch')];
   function setBypass(value) {
