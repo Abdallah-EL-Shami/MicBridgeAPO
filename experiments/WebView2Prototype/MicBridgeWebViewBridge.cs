@@ -359,8 +359,9 @@ namespace MicBridge.WebView2Prototype
             string publishedEndpoint;
             bool matches = values.TryGetValue("endpointId", out publishedEndpoint) &&
                 string.Equals(publishedEndpoint, endpointId, StringComparison.Ordinal);
-            long timestamp;
-            bool hasTimestamp = values.TryGetValue("ts", out string timestampText) &&
+            long timestamp = 0;
+            string timestampText;
+            bool hasTimestamp = values.TryGetValue("ts", out timestampText) &&
                 long.TryParse(timestampText, NumberStyles.Integer, CultureInfo.InvariantCulture, out timestamp);
             double ageMs = double.PositiveInfinity;
             if (hasTimestamp)
