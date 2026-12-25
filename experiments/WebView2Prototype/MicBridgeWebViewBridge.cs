@@ -268,6 +268,17 @@ namespace MicBridge.WebView2Prototype
             if (!File.Exists(_backendPath))
                 throw new FileNotFoundException("MicBridgeClean.exe was not found beside the application.", _backendPath);
 
+            // Re-run the read-only backend verification immediately before consent
+            // and elevation. A stale UI result must never authorize an endpoint mutation.
+            EndpointVerificationDto preflight = Verify(endpointId);
+            bool operationMatchesState =
+                (operation == "attach" && preflight.Status == "NotApplied") ||
+                (operation == "detach" && preflight.Status == "Verified");
+            if (!operationMatchesState)
+                throw new InvalidOperationException(
+                    "The selected endpoint no longer has the expected verified state. " +
+                    "Current status: " + preflight.Status + ". " + preflight.Detail);
+
             var consent = MessageBox.Show(
                 operation == "attach"
                     ? "سيتم تطبيق MicBridge APO على الميكروفون المحدد. هل تريد المتابعة؟"
