@@ -1084,3 +1084,24 @@ button{font:inherit}
 #status-panel .status-interstitial-card[data-stream-state="FRESH"] .status-stream-value{color:#8cebb9;text-shadow:0 0 calc(7 * var(--ui-unit)) rgba(53,226,141,.28)}
 #status-panel #rx-status-card[data-stream-state="FRESH"] .status-stream-value{color:#8fc8ff;text-shadow:0 0 calc(7 * var(--ui-unit)) rgba(39,140,255,.28)}
 #status-panel .status-interstitial-card[data-stream-state="STALE"] .status-stream-value{color:#a9b8c5;text-shadow:none}
+
+
+/* APO readiness and connection quality preview states; preserve card geometry. */
+.quality-preview-tools,.apo-readiness-preview-tools{position:relative;display:grid;gap:5px;min-width:0;width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #31536b;border-radius:12px;background:rgba(8,19,32,.96);box-shadow:0 8px 24px rgba(0,0,0,.38);color:#edf5fa;font:600 12px 'Cairo','Segoe UI',sans-serif}
+.quality-preview-tools label,.apo-readiness-preview-tools label{font-size:11px;color:#9db5c5}
+.quality-preview-tools select,.apo-readiness-preview-tools select{width:100%;min-height:32px;padding:4px 8px;border:1px solid #315d78;border-radius:7px;background:#142731;color:#edf5fa;font:600 12px 'Cairo','Segoe UI',sans-serif}
+.quality-preview-tools select:focus-visible,.apo-readiness-preview-tools select:focus-visible{outline:2px solid #70baff;outline-offset:2px}
+#status-panel #apo-readiness-card[data-readiness-state="NOT_READY"] .status-card-icon-apo{color:#ffb870;filter:drop-shadow(0 0 calc(7 * var(--ui-unit)) rgba(255,184,112,.42))}
+#status-panel #apo-readiness-card[data-readiness-state="WAITING_AUDIO"] .status-card-icon-apo{color:#6eb1ff;filter:drop-shadow(0 0 calc(7 * var(--ui-unit)) rgba(110,177,255,.42))}
+#status-panel #apo-readiness-card[data-readiness-state="RECEIVING_FRAMES"] .status-card-icon-apo{color:#41e0ae;filter:drop-shadow(0 0 calc(7 * var(--ui-unit)) rgba(65,224,174,.48))}
+#status-panel #apo-readiness-card[data-readiness-state="NOT_READY"] .status-stream-value{color:#ffb870;text-shadow:none}
+#status-panel #apo-readiness-card[data-readiness-state="WAITING_AUDIO"] .status-stream-value{color:#8fc4ff;text-shadow:0 0 calc(7 * var(--ui-unit)) rgba(110,177,255,.24)}
+#status-panel #apo-readiness-card[data-readiness-state="RECEIVING_FRAMES"] .status-stream-value{color:#8cebb9;text-shadow:0 0 calc(7 * var(--ui-unit)) rgba(65,224,174,.28)}
+#status-panel #connection-quality-card[data-quality-state="GOOD"] .status-card-icon-signal{color:#35e28d;filter:drop-shadow(0 0 calc(7 * var(--ui-unit)) rgba(53,226,141,.5))}
+#status-panel #connection-quality-card[data-quality-state="INCOMPLETE"] .status-card-icon-signal{color:#ffb870;filter:drop-shadow(0 0 calc(7 * var(--ui-unit)) rgba(255,184,112,.42))}
+#status-panel #connection-quality-card[data-quality-state="INTERMITTENT"] .status-card-icon-signal{color:#ff9d55;filter:drop-shadow(0 0 calc(7 * var(--ui-unit)) rgba(255,157,85,.44))}
+#status-panel #connection-quality-card[data-quality-state="UNSTABLE"] .status-card-icon-signal{color:#ff737d;filter:drop-shadow(0 0 calc(7 * var(--ui-unit)) rgba(255,115,125,.44))}
+#status-panel #connection-quality-card[data-quality-state="GOOD"] .status-stream-value{color:#8cebb9;text-shadow:0 0 calc(7 * var(--ui-unit)) rgba(53,226,141,.28)}
+#status-panel #connection-quality-card[data-quality-state="INCOMPLETE"] .status-stream-value{color:#ffcb8c;text-shadow:none}
+#status-panel #connection-quality-card[data-quality-state="INTERMITTENT"] .status-stream-value{color:#ffb27a;text-shadow:none}
+#status-panel #connection-quality-card[data-quality-state="UNSTABLE"] .status-stream-value{color:#ff9ba3;text-shadow:none}
