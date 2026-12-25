@@ -224,18 +224,37 @@ namespace MicBridge.WebView2Prototype
                 }
                 string stdout = process.StandardOutput.ReadToEnd();
                 string stderr = process.StandardError.ReadToEnd();
-                var result = new EndpointVerificationDto { Status = "Inconsistent", Detail = stderr, ExitCode = process.ExitCode };
+                var result = new EndpointVerificationDto
+                {
+                    Status = process.ExitCode == 0 ? "Verified" :
+                        process.ExitCode == 10 ? "NotApplied" : "Inconsistent",
+                    Detail = stderr,
+                    ExitCode = process.ExitCode
+                };
                 try
                 {
                     var parsed = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(stdout);
                     object value;
-                    if (parsed != null && parsed.TryGetValue("status", out value)) result.Status = Convert.ToString(value, CultureInfo.InvariantCulture);
-                    if (parsed != null && parsed.TryGetValue("detail", out value)) result.Detail = Convert.ToString(value, CultureInfo.InvariantCulture);
+                    if (parsed != null && parsed.TryGetValue("detail", out value))
+                        result.Detail = Convert.ToString(value, CultureInfo.InvariantCulture);
+                    object reportedStatus;
+                    if (parsed != null && parsed.TryGetValue("status", out reportedStatus))
+                    {
+                        string status = Convert.ToString(reportedStatus, CultureInfo.InvariantCulture);
+                        if ((process.ExitCode == 0 && status == "Verified") ||
+                            (process.ExitCode == 10 && status == "NotApplied") ||
+                            (process.ExitCode != 0 && process.ExitCode != 10 && status == "Inconsistent"))
+                            result.Status = status;
+                        else
+                            result.Status = "Inconsistent";
+                    }
                 }
                 catch
                 {
-                    result.Detail = "Verification output was not valid JSON. " + stdout + " " + stderr;
+                    result.Detail = "Verification JSON could not be parsed; the CLI exit code remains authoritative. " + stderr;
                 }
+                if (string.IsNullOrWhiteSpace(result.Detail))
+                    result.Detail = "MicBridgeClean verification exit code: " + process.ExitCode.ToString(CultureInfo.InvariantCulture) + ".";
                 return result;
             }
         }
@@ -340,7 +359,7 @@ namespace MicBridge.WebView2Prototype
             if (!Directory.Exists(statusDirectory)) return EmptyStatusData();
             EnsureExistingDirectory(statusDirectory);
             string path = Path.Combine(statusDirectory, HashEndpoint(endpointId) + ".status");
-            if (File.Exists(path))
+            if (PathEntryExists(path))
             {
                 EnsureRegularFile(path);
                 using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
@@ -427,9 +446,14 @@ namespace MicBridge.WebView2Prototype
 
         public Dictionary<string, object> ReadControlState(string endpointId)
         {
+            if (PathEntryExists(_root)) EnsureExistingDirectory(_root);
+            string stateDirectory = Path.Combine(_root, "State");
+            string endpointDirectory = Path.Combine(stateDirectory, "EndpointControl");
+            if (PathEntryExists(stateDirectory)) EnsureExistingDirectory(stateDirectory);
+            if (PathEntryExists(endpointDirectory)) EnsureExistingDirectory(endpointDirectory);
             bool global = ReadIniEnabled(Path.Combine(_root, "control.ini"), "Control", true);
             bool endpoint = string.IsNullOrWhiteSpace(endpointId) || ReadIniEnabled(
-                Path.Combine(_root, "State", "EndpointControl", HashEndpoint(endpointId) + ".ini"), "Endpoint", true);
+                Path.Combine(endpointDirectory, HashEndpoint(endpointId) + ".ini"), "Endpoint", true);
             return new Dictionary<string, object>
             {
                 { "GlobalEnabled", global },
