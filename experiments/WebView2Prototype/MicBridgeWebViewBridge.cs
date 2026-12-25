@@ -105,7 +105,7 @@ namespace MicBridge.WebView2Prototype
             }
             finally
             {
-                PropVariantClear(ref value);
+                NativeMethods.PropVariantClear(ref value);
                 ReleaseCom(store);
             }
         }
