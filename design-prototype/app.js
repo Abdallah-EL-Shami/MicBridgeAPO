@@ -7,6 +7,7 @@
   const statusPreviewTools = document.getElementById('status-preview-tools');
   const verificationPreviewTools = document.getElementById('verification-preview-tools');
   const appliedDevicePreviewTools = document.getElementById('applied-device-preview-tools');
+  const statusPreviewToolsStack = document.getElementById('status-preview-tools-stack');
 
   function activateTab(name, moveFocus = false) {
     tabs.forEach(tab => {
@@ -20,6 +21,7 @@
       panel.hidden = key !== name;
     });
     statusPreviewTools.hidden = name !== 'status';
+    statusPreviewToolsStack.hidden = name !== 'status';
     verificationPreviewTools.hidden = name !== 'devices';
     appliedDevicePreviewTools.hidden = name !== 'status';
   }
@@ -86,6 +88,28 @@
   }
   appliedDeviceStatePreview.addEventListener('change', () => showAppliedDeviceState(appliedDeviceStatePreview.value));
   showAppliedDeviceState(appliedDeviceStatePreview.value);
+  
+  const txStatusCard = document.getElementById('tx-status-card');
+  const rxStatusCard = document.getElementById('rx-status-card');
+  const txStatusValue = document.getElementById('tx-status-value');
+  const rxStatusValue = document.getElementById('rx-status-value');
+  const txStatePreview = document.getElementById('tx-state-preview');
+  const rxStatePreview = document.getElementById('rx-state-preview');
+  function showStreamState(direction, state) {
+    const isTx = direction === 'TX';
+    const card = isTx ? txStatusCard : rxStatusCard;
+    const value = isTx ? txStatusValue : rxStatusValue;
+    const freshText = isTx ? 'توجد حزم TX حديثة' : 'توجد حزم RX حديثة';
+    const staleText = isTx ? 'لا توجد حزم TX حديثة' : 'لا توجد حزم RX حديثة';
+    card.dataset.streamState = state;
+    value.textContent = state === 'FRESH' ? freshText : staleText;
+    card.setAttribute('aria-label', (isTx ? 'بطاقة الإرسال TX — ' : 'بطاقة الاستقبال RX — ') + value.textContent);
+  }
+  txStatePreview.addEventListener('change', () => showStreamState('TX', txStatePreview.value));
+  rxStatePreview.addEventListener('change', () => showStreamState('RX', rxStatePreview.value));
+  showStreamState('TX', txStatePreview.value);
+  showStreamState('RX', rxStatePreview.value);
+
 
 
   const applyButton = document.getElementById('apply-button');
