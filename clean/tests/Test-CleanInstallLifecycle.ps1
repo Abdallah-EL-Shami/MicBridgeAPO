@@ -34,7 +34,28 @@ Assert-Contains $installer '[IO.Directory]::Move($stage,$target)' 'First install
 Assert-Contains $installer 'Ensure-MBLogsDirectory' 'First install must initialize the shared Logs directory.'
 Assert-Contains $installer 'Ensure-MBEndpointControlDirectory' 'First install must initialize the per-endpoint preference directory.'
 Assert-Contains $updater 'Ensure-MBEndpointControlDirectory' 'Update must initialize a missing per-endpoint preference directory without replacing its contents.'
-Assert-Contains $installer 'Standard Users Modify access is scoped to:' 'First install must scope standard-user write access to Logs.'
+$logsHelperStart = $installer.IndexOf('function Ensure-MBLogsDirectory {', [StringComparison]::Ordinal)
+$logsHelperEnd = $installer.IndexOf('function Ensure-MBEndpointControlDirectory {', $logsHelperStart, [StringComparison]::Ordinal)
+if ($logsHelperStart -lt 0 -or $logsHelperEnd -le $logsHelperStart) {
+    throw 'First install must define a dedicated Logs ACL helper.'
+}
+$logsHelper = $installer.Substring($logsHelperStart, $logsHelperEnd - $logsHelperStart)
+foreach ($required in @(
+    'Join-Path $productData ''Logs''',
+    'New-Object Security.Principal.SecurityIdentifier(''S-1-5-32-545'')',
+    '[Security.AccessControl.FileSystemRights]::Modify',
+    '[Security.AccessControl.InheritanceFlags]::ContainerInherit',
+    '[Security.AccessControl.InheritanceFlags]::ObjectInherit',
+    'Set-Acl -LiteralPath $logsDirectory -AclObject $logsAcl'
+)) {
+    if ($logsHelper.IndexOf($required, [StringComparison]::Ordinal) -lt 0) {
+        throw ('Logs ACL helper is missing required scoped permission behavior: ' + $required)
+    }
+}
+if ($logsHelper.Contains('$stateDirectory') -or $logsHelper.Contains('$controlDirectory')) {
+    throw 'Logs ACL helper must not widen permissions on State or EndpointControl.'
+}
+Assert-Contains $installer '[void](Ensure-MBLogsDirectory)' 'First install must invoke the dedicated Logs ACL helper.'
 Assert-Contains $installer 'No APO endpoint was attached' 'First install must not attach APO.'
 Assert-Contains $installer 'no COM/Registry registration was changed.' 'First install must not attach APO or mutate COM/Registry.'
 Assert-Contains $installer 'Legacy MicBridge.ini and control.ini defaults created only when absent; runtime status is published per Endpoint by the APO.' 'First install must seed only configuration defaults; runtime status belongs to the APO.'
