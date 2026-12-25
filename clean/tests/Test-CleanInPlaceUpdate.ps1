@@ -270,14 +270,17 @@ try {
     try { Invoke-MBInPlaceUpdate -Source $package -Destination $outside -NoProcessStop | Out-Null } catch { $wrongTargetRejected=$true }
     if(-not $wrongTargetRejected) { throw 'Non-canonical installation target was not rejected.' }
 
-    $uiPath=Join-Path $install 'MicBridgeDeviceManager.ps1'
+    $webViewExecutable=Join-Path $install 'MicBridge.WebView2Prototype.exe'
+    $webViewProcess=[pscustomobject]@{ ExecutablePath=$webViewExecutable; CommandLine='MicBridge.WebView2Prototype.exe' }
+    $otherProcess=[pscustomobject]@{ ExecutablePath=(Join-Path $root 'MicBridge.WebView2Prototype.exe'); CommandLine='MicBridge.WebView2Prototype.exe' }
+    $legacyUiPath=Join-Path $install 'MicBridgeDeviceManager.ps1'
     $powershellExe=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    $uiProcess=[pscustomobject]@{ ExecutablePath=$powershellExe; CommandLine=('powershell.exe -NoProfile -File "'+$uiPath+'"') }
-    $otherProcess=[pscustomobject]@{ ExecutablePath=$powershellExe; CommandLine='powershell.exe -NoProfile -File C:\Temp\unrelated.ps1' }
-    $falsePositive=[pscustomobject]@{ ExecutablePath=$powershellExe; CommandLine=('powershell.exe -Command "Write-Output '+$uiPath+'"') }
-    if(-not (Test-MBInstalledProcess -Process $uiProcess -Root $install)) { throw 'Updater failed to recognize the installed UI PowerShell host.' }
-    if((Test-MBInstalledProcess -Process $otherProcess -Root $install) -or (Test-MBInstalledProcess -Process $falsePositive -Root $install)) {
-        throw 'Updater matched an unrelated PowerShell process.'
+    $legacyUiProcess=[pscustomobject]@{ ExecutablePath=$powershellExe; CommandLine=('powershell.exe -NoProfile -File "'+$legacyUiPath+'"') }
+    $unrelatedPowerShell=[pscustomobject]@{ ExecutablePath=$powershellExe; CommandLine='powershell.exe -NoProfile -File C:\Temp\unrelated.ps1' }
+    if(-not (Test-MBInstalledProcess -Process $webViewProcess -Root $install)) { throw 'Updater failed to recognize the installed WebView2 UI process.' }
+    if(-not (Test-MBInstalledProcess -Process $legacyUiProcess -Root $install)) { throw 'Updater failed to recognize the legacy UI process during transition.' }
+    if((Test-MBInstalledProcess -Process $otherProcess -Root $install) -or (Test-MBInstalledProcess -Process $unrelatedPowerShell -Root $install)) {
+        throw 'Updater matched a process outside the installed application.'
     }
     Write-Output 'PASS: complete directory replacement, recursive files/folders, SHA-256 validation, obsolete-content removal, ProgramData/APO/COM boundaries, and full-directory rollback/backup retention.'
 } finally {
