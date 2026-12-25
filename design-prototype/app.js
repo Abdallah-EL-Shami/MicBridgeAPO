@@ -44,7 +44,14 @@
   const detectedDevices = document.querySelectorAll('#device-list .device-row').length;
   const deviceTotal = document.getElementById('device-total');
   if (deviceTotal) deviceTotal.textContent = 'أجهزة ' + detectedDevices;
-  deviceInputs.forEach(input => input.addEventListener('change', updateSelection));
+  deviceInputs.forEach(input => input.addEventListener('change', () => {
+    if (input.checked) {
+      deviceInputs.forEach(other => {
+        if (other !== input) other.checked = false;
+      });
+    }
+    updateSelection();
+  }));
   updateSelection();
 
   const bypassButtons = [...document.querySelectorAll('#bypass-switch')];
