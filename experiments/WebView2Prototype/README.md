@@ -7,9 +7,9 @@ This isolated experiment hosts the existing visual prototype in a borderless Win
 - This project is separate from the production application.
 - It does not reference, compile, load, or call the APO, Blender, or ReaStream components.
 - The prototype's HTML, CSS, and existing JavaScript are copied from `rebuild/clean-architecture-20261215`.
-- JavaScript remains a visual prototype only. Its preview controls do not represent live Windows or APO state.
+- JavaScript remains a visual prototype only. Its preview controls do not represent live Windows or APO state. Preview selectors are hidden during normal use; append `?preview=1` to the local `index.html` URL to show them for visual-state testing.
 - The only added JavaScript bridge messages are window actions: minimize, close, and begin dragging the title bar.
-- The test window is fixed at 750 × 880 client pixels and clips its outer corners to a rounded region.
+- The test window opens at 750 × 880 client pixels, can be resized while preserving the 750:880 aspect ratio, and scales its rounded corners with the window.
 - WebView2 user data is placed beside the extracted test executable for this experiment. It does not use LocalAppData. A production implementation must use an installer-provisioned ProgramData directory with appropriate ACLs.
 
 ## Build
