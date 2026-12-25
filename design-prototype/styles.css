@@ -224,7 +224,8 @@ button{font:inherit}
   overflow:hidden;
   box-sizing:border-box;
   border-radius:calc(21 * var(--ui-unit));
-}
+
+  background:linear-gradient(180deg,#1b2a44 0%,#0a101c 24%,#0a101c 76%,#1b2a44 100%);}
 
 /* Microphone icon and two luminous rings */
 #status-panel .status-mic-visual{
