@@ -134,7 +134,7 @@ try {
         'Update-MicBridge.ps1','Install-MicBridge.ps1','Uninstall-MicBridge.ps1',
         'MicBridge.WebView2Prototype.exe','Microsoft.Web.WebView2.Core.dll',
         'Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll',
-        'Web\index.html','Web\app.js','Web\styles.css'
+        'Web\index.html','Web\app.js','Web\styles.css','Web\webview-host.js'
     )
     foreach($name in $approved) {
         $destination=Join-Path $package $name
@@ -162,7 +162,11 @@ try {
     try { & $installerPath -PackageRoot $package -InstallRoot $installRoot } catch { $publishFailureObserved = $true }
     if(-not $publishFailureObserved) { throw 'First-install failure injection did not fail after publication.' }
     if(Test-Path -LiteralPath $installRoot) { throw 'First-install rollback left the published application directory behind.' }
-    $stageResidue = @(Get-ChildItem -LiteralPath $testProgramFiles -Force | Where-Object { $_.Name -like '.MicBridgeAPO-install-stage-*' })
+    $stageResidue = if (Test-Path -LiteralPath $testProgramFiles -PathType Container) {
+        @(Get-ChildItem -LiteralPath $testProgramFiles -Force | Where-Object { $_.Name -like '.MicBridgeAPO-install-stage-*' })
+    } else {
+        @()
+    }
     if($stageResidue.Count -ne 0) { throw 'First-install rollback left a staging directory behind.' }
     Remove-Item -LiteralPath $testProgramData -Force
     $desktopShortcutTouched = $true
