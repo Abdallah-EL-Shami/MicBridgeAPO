@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="Interactive visual prototype for MicBridgeAPO Windows Forms UI">
   <title>MicBridgeAPO — UI Prototype</title>
-  <link rel="stylesheet" href="styles.css?v=50bf4bb6">
+  <link rel="stylesheet" href="styles.css?v=08e7a987">
 </head>
 <body>
   <main class="window" aria-label="MicBridgeAPO interface prototype">
@@ -200,9 +200,9 @@
 
         <article class="processing-control-card" aria-label="التحكم بالمعالجة">
           <h2>التحكم بالمعالجة</h2>
-          <button class="processing-stop-button" id="stop-processing-button" type="button">
-            <span class="processing-stop-label">إيقاف المعالجة لهذا المايك وتمرير الصوت الأصلي</span>
-            <svg class="processing-pause-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <button class="processing-stop-button" id="stop-processing-button" type="button" data-processing-state="WAITING_APO" disabled aria-label="بانتظار التحقق من ارتباط الميكروفون بمحرك APO">
+            <span class="processing-stop-label">بانتظار التحقق من ارتباط الميكروفون بمحرك APO</span>
+            <svg class="processing-pause-icon" viewBox="0 0 24 24" aria-hidden="true" hidden>
               <path d="M8 5v14M16 5v14" />
             </svg>
           </button>
@@ -280,8 +280,8 @@
   <aside class="processing-control-preview-tools" id="processing-control-preview-tools" hidden aria-label="أداة اختبار حالات زر التحكم بالمعالجة الفردية">
     <label for="processing-control-state-preview">اختبار حالة زر التحكم بالمعالجة الفردية</label>
     <select id="processing-control-state-preview">
-      <option value="WAITING_APO">بانتظار التحقق من ارتباط الميكروفون بـ APO</option>
-      <option value="PLAY" selected>PLAY — تشغيل المعالجة لهذا المايك</option>
+      <option value="WAITING_APO" selected>بانتظار التحقق من ارتباط الميكروفون بمحرك APO</option>
+      <option value="PLAY">PLAY — تشغيل المعالجة لهذا المايك</option>
       <option value="PAUSE">PAUSE — إيقاف المعالجة وتمرير الصوت الأصلي</option>
     </select>
   </aside>

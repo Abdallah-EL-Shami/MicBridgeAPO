@@ -590,7 +590,7 @@ button{font:inherit}
 #status-panel .processing-stop-button.is-play:hover{background:linear-gradient(180deg,#49e99d 0%,#15985d 100%);filter:none}
 #status-panel .processing-stop-button:hover{filter:brightness(1.1)}
 #status-panel .processing-stop-button:focus-visible{outline:calc(2 * var(--ui-unit)) solid #9bcaff;outline-offset:calc(3 * var(--ui-unit))}
-#status-panel .processing-stop-label{direction:rtl;text-align:center;line-height:1.35}
+#status-panel .processing-stop-label{direction:rtl;text-align:center;line-height:1.35;font-size:calc(13 * var(--ui-unit));font-weight:800}
 #status-panel .processing-pause-icon{
   width:calc(23 * var(--ui-unit));
   height:calc(23 * var(--ui-unit));
