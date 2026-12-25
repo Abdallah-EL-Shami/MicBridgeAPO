@@ -55,7 +55,7 @@ foreach ($required in @(
 if ($logsHelper.Contains('$stateDirectory') -or $logsHelper.Contains('$controlDirectory')) {
     throw 'Logs ACL helper must not widen permissions on State or EndpointControl.'
 }
-Assert-Contains $installer '[void](Ensure-MBLogsDirectory)' 'First install must invoke the dedicated Logs ACL helper.'
+Assert-Contains $installer '$logsDirectory = Ensure-MBLogsDirectory' 'First install must invoke the dedicated Logs ACL helper and retain its resolved directory path.'
 Assert-Contains $installer 'No APO endpoint was attached' 'First install must not attach APO.'
 Assert-Contains $installer 'no COM/Registry registration was changed.' 'First install must not attach APO or mutate COM/Registry.'
 Assert-Contains $installer 'Legacy MicBridge.ini and control.ini defaults created only when absent; runtime status is published per Endpoint by the APO.' 'First install must seed only configuration defaults; runtime status belongs to the APO.'
