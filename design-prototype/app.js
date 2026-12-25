@@ -12,6 +12,7 @@
   const applyPreviewTools = document.getElementById('apply-preview-tools');
   const appliedDevicePreviewTools = document.getElementById('applied-device-preview-tools');
   const statusPreviewToolsStack = document.getElementById('status-preview-tools-stack');
+  const processingPreviewTools = document.getElementById('processing-control-preview-tools');
 
   function activateTab(name, moveFocus = false) {
     tabs.forEach(tab => {
@@ -26,6 +27,7 @@
     });
     statusPreviewTools.hidden = !previewMode || name !== 'status';
     statusPreviewToolsStack.hidden = !previewMode || name !== 'status';
+    processingPreviewTools.hidden = !previewMode || name !== 'status';
     verificationPreviewTools.hidden = !previewMode || name !== 'devices';
     applyPreviewTools.hidden = !previewMode || name !== 'devices';
     appliedDevicePreviewTools.hidden = !previewMode || name !== 'status';
@@ -49,6 +51,40 @@
   const applyButton = document.getElementById('apply-button');
 
   if (previewMode) {
+    const processingStatePreview = document.getElementById('processing-control-state-preview');
+    const stopProcessingButton = document.getElementById('stop-processing-button');
+    const stopProcessingLabel = stopProcessingButton.querySelector('.processing-stop-label');
+    const processingIcon = stopProcessingButton.querySelector('.processing-pause-icon');
+    function showProcessingControlState(state) {
+      const waiting = state === 'WAITING_APO';
+      const processingEnabled = state === 'PAUSE';
+      stopProcessingButton.disabled = waiting;
+      stopProcessingButton.dataset.processingState = state;
+      stopProcessingButton.classList.toggle('is-play', !processingEnabled);
+      if (waiting) {
+        stopProcessingLabel.textContent = 'بانتظار التحقق من ارتباط الميكروفون بمحرك APO';
+        stopProcessingButton.title = 'يتطلب التشغيل تأكيدًا حديثًا لارتباط الميكروفون الحالي بـ APO.';
+      } else if (processingEnabled) {
+        stopProcessingLabel.textContent = 'إيقاف المعالجة لهذا المايك وتمرير الصوت الأصلي';
+        stopProcessingButton.title = 'إيقاف المعالجة لهذا الميكروفون فقط وتمرير الصوت الأصلي.';
+      } else {
+        stopProcessingLabel.textContent = 'تشغيل المعالجة لهذا المايك';
+        stopProcessingButton.title = 'تشغيل المعالجة لهذا الميكروفون فقط.';
+      }
+      processingIcon.innerHTML = processingEnabled
+        ? '<path d="M8 5v14M16 5v14" />'
+        : '<path d="M8 5.5v13l10-6.5z" fill="currentColor" stroke="none" />';
+      stopProcessingButton.setAttribute('aria-label', stopProcessingLabel.textContent);
+    }
+    processingStatePreview.addEventListener('change', () => showProcessingControlState(processingStatePreview.value));
+    stopProcessingButton.addEventListener('click', () => {
+      if (stopProcessingButton.disabled) return;
+      const nextState = stopProcessingButton.dataset.processingState === 'PLAY' ? 'PAUSE' : 'PLAY';
+      processingStatePreview.value = nextState;
+      showProcessingControlState(nextState);
+    });
+    showProcessingControlState(processingStatePreview.value);
+
     const statusStatePreview = document.getElementById('status-state-preview');
     const statusCard = document.querySelector('#status-panel .status-card');
     const connectedLabel = statusCard.querySelector('.connected-label');

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="Interactive visual prototype for MicBridgeAPO Windows Forms UI">
   <title>MicBridgeAPO — UI Prototype</title>
-  <link rel="stylesheet" href="styles.css?v=20261225-apply-states-9e12b42a">
+  <link rel="stylesheet" href="styles.css?v=db29a626">
 </head>
 <body>
   <main class="window" aria-label="MicBridgeAPO interface prototype">
@@ -275,6 +275,14 @@
       <option value="NO_DATA">لا توجد بيانات جهاز</option>
       <option value="REPORTED">بيانات جهاز دون تأكيد حديث</option>
       <option value="CONFIRMED">تأكيد حديث — LockForProcess و APOProcess</option>
+    </select>
+  </aside>
+  <aside class="processing-control-preview-tools" id="processing-control-preview-tools" hidden aria-label="أداة اختبار حالات زر التحكم بالمعالجة الفردية">
+    <label for="processing-control-state-preview">اختبار حالة زر التحكم بالمعالجة الفردية</label>
+    <select id="processing-control-state-preview">
+      <option value="WAITING_APO">بانتظار التحقق من ارتباط الميكروفون بـ APO</option>
+      <option value="PLAY" selected>PLAY — تشغيل المعالجة لهذا المايك</option>
+      <option value="PAUSE">PAUSE — إيقاف المعالجة وتمرير الصوت الأصلي</option>
     </select>
   </aside>
   </div>
