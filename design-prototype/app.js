@@ -6,6 +6,7 @@
   };
   const statusPreviewTools = document.getElementById('status-preview-tools');
   const verificationPreviewTools = document.getElementById('verification-preview-tools');
+  const appliedDevicePreviewTools = document.getElementById('applied-device-preview-tools');
 
   function activateTab(name, moveFocus = false) {
     tabs.forEach(tab => {
@@ -20,6 +21,7 @@
     });
     statusPreviewTools.hidden = name !== 'status';
     verificationPreviewTools.hidden = name !== 'devices';
+    appliedDevicePreviewTools.hidden = name !== 'status';
   }
 
   tabs.forEach((tab, index) => {
@@ -63,6 +65,28 @@
   }
   statusStatePreview.addEventListener('change', () => showStatusState(statusStatePreview.value));
   showStatusState(statusStatePreview.value);
+
+  const appliedDeviceCard = document.getElementById('applied-device-card');
+  const appliedDeviceStatePreview = document.getElementById('applied-device-state-preview');
+  const appliedDeviceTitle = document.getElementById('applied-device-title');
+  const appliedDeviceName = document.getElementById('applied-device-name');
+  const appliedDeviceCheck = document.getElementById('applied-device-check');
+  const appliedDeviceCopy = {
+    NO_DATA: ['جهاز الميكروفون المطبق عليه APO', 'لا توجد بيانات جهاز حديثة'],
+    REPORTED: ['آخر معرّف جهاز أبلغ عنه APO', 'AT2040USB — دون تأكيد حديث'],
+    CONFIRMED: ['جهاز الميكروفون المطبق عليه APO', 'AT2040USB']
+  };
+  function showAppliedDeviceState(state) {
+    const copy = appliedDeviceCopy[state] || appliedDeviceCopy.NO_DATA;
+    appliedDeviceCard.dataset.appliedDeviceState = state;
+    appliedDeviceTitle.textContent = copy[0];
+    appliedDeviceName.textContent = copy[1];
+    appliedDeviceCheck.hidden = state !== 'CONFIRMED';
+    appliedDeviceCard.setAttribute('aria-label', 'بطاقة الميكروفون المرتبط بـ APO — ' + copy[0] + '، ' + copy[1]);
+  }
+  appliedDeviceStatePreview.addEventListener('change', () => showAppliedDeviceState(appliedDeviceStatePreview.value));
+  showAppliedDeviceState(appliedDeviceStatePreview.value);
+
 
   const applyButton = document.getElementById('apply-button');
   const deviceInputs = [...document.querySelectorAll('input[name="device"]:not(:disabled)')];
