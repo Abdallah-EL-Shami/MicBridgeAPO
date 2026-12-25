@@ -150,11 +150,11 @@ $allowed=@(
     'Update-MicBridge.ps1','Install-MicBridge.ps1','Uninstall-MicBridge.ps1',
     'MicBridge.WebView2Prototype.exe','Microsoft.Web.WebView2.Core.dll',
     'Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll',
-    'Web\index.html','Web\app.js','Web\styles.css'
+    'Web\index.html','Web\app.js','Web\styles.css','Web\webview-host.js'
 )
 $allowedDirectories=@('Web')
 $files=@(Get-ChildItem -LiteralPath $source -File -Recurse -Force -ErrorAction Stop)
-if($files.Count -ne $allowed.Count) { throw 'First-install package must contain exactly fourteen approved files.' }
+if($files.Count -ne $allowed.Count) { throw 'First-install package must contain exactly fifteen approved files.' }
 foreach($file in $files) {
     if(($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw ('Package contains a reparse point: '+$file.FullName) }
     $relative=$file.FullName.Substring($source.Length).TrimStart([char[]]@('\','/')) -replace '/', '\'
