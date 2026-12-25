@@ -162,10 +162,9 @@ try {
     try { & $installerPath -PackageRoot $package -InstallRoot $installRoot } catch { $publishFailureObserved = $true }
     if(-not $publishFailureObserved) { throw 'First-install failure injection did not fail after publication.' }
     if(Test-Path -LiteralPath $installRoot) { throw 'First-install rollback left the published application directory behind.' }
-    $stageResidue = if (Test-Path -LiteralPath $testProgramFiles -PathType Container) {
-        @(Get-ChildItem -LiteralPath $testProgramFiles -Force | Where-Object { $_.Name -like '.MicBridgeAPO-install-stage-*' })
-    } else {
-        @()
+    $stageResidue = @()
+    if (Test-Path -LiteralPath $testProgramFiles -PathType Container) {
+        $stageResidue = @(Get-ChildItem -LiteralPath $testProgramFiles -Force | Where-Object { $_.Name -like '.MicBridgeAPO-install-stage-*' })
     }
     if($stageResidue.Count -ne 0) { throw 'First-install rollback left a staging directory behind.' }
     Remove-Item -LiteralPath $testProgramData -Force
