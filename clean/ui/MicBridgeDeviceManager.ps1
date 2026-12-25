@@ -592,7 +592,7 @@ $brandIcon.Add_MouseDown({ if ($_.Button -eq [Windows.Forms.MouseButtons]::Left)
 # one custom capsule header plus two ordinary panels for the existing page contents.
 $tabs = New-Object Windows.Forms.Panel
 $tabs.Location = [Drawing.Point]::new(8,70)
-$tabs.Size = New-Object Drawing.Size(712,($form.ClientSize.Height - 148))
+$tabs.Size = New-Object Drawing.Size(712,($form.ClientSize.Height - 78))
 $tabs.Anchor = 'Top,Bottom,Left,Right'
 $tabs.BackColor = [Drawing.Color]::FromArgb(8,14,27)
 $tabs.BorderStyle = [Windows.Forms.BorderStyle]::None
@@ -1780,7 +1780,7 @@ $script:layoutDevicePage = {
     $verificationCardTitle.Width = [Math]::Max(1,$contentWidth - 102)
     $verificationCardSubtitle.Width = [Math]::Max(1,$contentWidth - 102)
 
-    $refreshY = [Math]::Max(0,$pageHeight - 34)
+    $refreshY = [Math]::Max(0,$pageHeight - 54)
     $applyY = [Math]::Max(210,$refreshY - 54 - 10)
     $verificationY = [Math]::Max(210,$applyY - 80 - 12)
     $refresh.Location = [Drawing.Point]::new(18,$refreshY)
@@ -2748,7 +2748,7 @@ $script:layoutStatusPage = {
     $telemetryPanel.Top = 235
     $telemetryPanel.Width = $contentWidth
     $telemetryPanel.Height = 345
-    $controlCard.Top = [Math]::Max(0,$pageHeight - 175)
+    $controlCard.Top = [Math]::Max(0,$pageHeight - 225)
     $controlCard.Width = $contentWidth
     $endpointCard.Width = $contentWidth
     $footerCard.Width = $contentWidth
@@ -2919,8 +2919,8 @@ $btn.Add_Paint({
 })
 $btn.Add_MouseEnter({ $btn.Tag = $true; $btn.Invalidate() })
 $btn.Add_MouseLeave({ $btn.Tag = $false; $btn.I$globalBypassButton = New-Object Windows.Forms.Button
-$globalBypassButton.Location = [Drawing.Point]::new(63,($form.ClientSize.Height - 70))
-$globalBypassButton.Size = New-Object Drawing.Size(($form.ClientSize.Width - 126),60)
+$globalBypassButton.Location = [Drawing.Point]::new(190,($form.ClientSize.Height - 70))
+$globalBypassButton.Size = New-Object Drawing.Size(($form.ClientSize.Width - 210),60)
 $globalBypassButton.Anchor = 'Bottom,Left,Right'
 $globalBypassButton.Font = $script:headingFont
 $globalBypassButton.FlatStyle = [Windows.Forms.FlatStyle]::Flat
@@ -3030,8 +3030,8 @@ $globalBypassButton.Add_Click({
 })
 $script:layoutGlobalBypassButton = {
     if ($null -eq $globalBypassButton -or $globalBypassButton.IsDisposed) { return }
-    $globalBypassButton.Left = [int](($form.ClientSize.Width - $globalBypassButton.Width) / 2)
-    $globalBypassButton.Width = [Math]::Max(1,$form.ClientSize.Width - 126)
+    $globalBypassButton.Left = 190
+    $globalBypassButton.Width = [Math]::Max(1,$form.ClientSize.Width - 210)
     $globalBypassButton.Top = [Math]::Max(0,$form.ClientSize.Height - 70)
 }.GetNewClosure()
 $form.Add_Resize({ if ($null -ne $script:layoutGlobalBypassButton) { & $script:layoutGlobalBypassButton } })
