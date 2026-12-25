@@ -492,8 +492,22 @@ namespace MicBridge.WebView2Prototype
         public void WriteGlobalEnabled(bool enabled)
         {
             EnsureExistingDirectory(_root);
-            WriteAtomic(Path.Combine(_root, "control.ini"),
-                "[Control]\r\nEnabled=" + (enabled ? "1" : "0") + "\r\n");
+            string stateDirectory = Path.Combine(_root, "State");
+            string stagingDirectory = Path.Combine(stateDirectory, "EndpointControl");
+            EnsureExistingDirectory(stateDirectory);
+            EnsureExistingDirectory(stagingDirectory);
+
+            // The installer grants standard users Modify on control.ini itself,
+            // not on the ProgramData product directory. Stage inside the already
+            // writable endpoint-control directory, then atomically replace the
+            // existing file on the same volume. ReplaceFile preserves the target
+            // file's security descriptor; no broader directory ACL is required.
+            string target = Path.Combine(_root, "control.ini");
+            if (!PathEntryExists(target))
+                throw new FileNotFoundException("control.ini must be provisioned by the MicBridge installer.", target);
+            WriteAtomic(target,
+                "[Control]\r\nEnabled=" + (enabled ? "1" : "0") + "\r\n",
+                stagingDirectory);
         }
 
         private static Dictionary<string, object> EmptyStatusData()
@@ -534,10 +548,14 @@ namespace MicBridge.WebView2Prototype
             return defaultValue;
         }
 
-        private static void WriteAtomic(string target, string content)
+        private static void WriteAtomic(string target, string content, string temporaryDirectory = null)
         {
             if (PathEntryExists(target)) EnsureRegularFile(target);
-            string temporary = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            string directory = string.IsNullOrWhiteSpace(temporaryDirectory)
+                ? Path.GetDirectoryName(target) : temporaryDirectory;
+            EnsureExistingDirectory(directory);
+            string temporary = Path.Combine(directory,
+                Path.GetFileName(target) + "." + Guid.NewGuid().ToString("N") + ".tmp");
             try
             {
                 File.WriteAllText(temporary, content, Encoding.ASCII);
