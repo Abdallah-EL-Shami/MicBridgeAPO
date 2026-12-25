@@ -149,8 +149,11 @@ if ($cardButtonStart -lt 0 -or $globalButtonStart -le $cardButtonStart -or $glob
 }
 $cardButtonBlock = $source.Substring($cardButtonStart,$globalButtonStart - $cardButtonStart)
 $globalHandlerBlock = $source.Substring($globalHandlerStart,$globalHandlerEnd - $globalHandlerStart)
-if ($cardButtonBlock.Contains('$btn.Add_Click({') -or $cardButtonBlock.Contains('Get-Enabled') -or $cardButtonBlock.Contains('Set-Enabled')) {
-    throw 'The processing-card button must not read or change global control.ini state.'
+if (-not $cardButtonBlock.Contains('$btn.Add_Click({') -or
+    $cardButtonBlock.Contains('Get-Enabled') -or $cardButtonBlock.Contains('Set-Enabled') -or
+    -not $cardButtonBlock.Contains('Set-EndpointProcessingEnabled') -or
+    -not $cardButtonBlock.Contains('runtimeControlReady')) {
+    throw 'The processing-card button must write only the verified endpoint preference and must not read or change global control.ini state.'
 }
 if (-not $cardButtonBlock.Contains('$controlCard.Controls.Add($btn)') -or
     -not $source.Contains('$form.Controls.Add($globalBypassButton)') -or
@@ -198,8 +201,11 @@ foreach ($writer in $forbiddenRegistryWriters) {
 if ($source -notmatch '\$dir\s*=\s*Join-Path\s+\$env:ProgramData\s+''MicBridgeAPO''' -or
     $source -notmatch '\$ctrlFile\s*=\s*Join-Path\s+\$dir\s+''control[.]ini''' -or
     $source.Contains('status.txt') -or
-    $source -notmatch 'Join-Path\s+\$dir\s+''status''') {
-    throw 'Per-endpoint APO status paths and the existing global control.ini path must remain compatible.'
+    $source -notmatch 'Join-Path\s+\$dir\s+''status''' -or
+    $source -notmatch 'EndpointControl' -or
+    $source -notmatch '\[IO\.File\]::Replace\(' -or
+    $source -notmatch 'globalEnabled' -or $source -notmatch 'endpointEnabled') {
+    throw 'Global control.ini and per-endpoint preference paths must remain separate, atomic, and status-confirmed.'
 }
 $apoPath = Join-Path $PSScriptRoot '..\src\apo\micbridge_apo.cpp'
 $apoSource = [IO.File]::ReadAllText((Resolve-Path -LiteralPath $apoPath).Path)
@@ -221,8 +227,10 @@ if ($source.Contains('Initialize-StatusFile') -or $source.Contains('Status.Boots
 }
 
 if ($source -notmatch '\$script:runtimeApoNotDisabled\s*=\s*-not\s+\[string\]::Equals\(' -or
-    $source -notmatch '\[string\]\$h\[''state''\].*''DISABLED''') {
-    throw 'Green endpoint mark must explicitly reject a DISABLED APO status snapshot.'
+    $source -notmatch '\[string\]\$h\[''state''\].*''DISABLED''' -or
+    $source -notmatch '\$script:runtimeControlReady\s*=\s*\$true' -or
+    $source -notmatch 'runtimeApoProcessObserved') {
+    throw 'Endpoint controls and the green APO mark must require a fresh, matching, ready APO status snapshot.'
 }
 if ($source -notmatch '\[bool\]\$script:runtimeApoNotDisabled') {
     throw 'Green endpoint mark is not gated by the non-DISABLED runtime state.'

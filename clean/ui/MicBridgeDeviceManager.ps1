@@ -2189,6 +2189,40 @@ function Get-EndpointStatusFile([string]$EndpointId) {
     }
     return Join-Path (Join-Path $dir 'status') ($hash + '.status')
 }
+function Get-EndpointControlFile([string]$EndpointId) {
+    if ([string]::IsNullOrWhiteSpace($EndpointId)) { throw 'A verified endpoint ID is required.' }
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        $bytes = [Text.Encoding]::UTF8.GetBytes($EndpointId)
+        $digest = $sha.ComputeHash($bytes)
+        $hash = ([BitConverter]::ToString($digest)).Replace('-','').ToLowerInvariant()
+    } finally { $sha.Dispose() }
+    return Join-Path (Join-Path (Join-Path $dir 'State') 'EndpointControl') ($hash + '.ini')
+}
+function Set-EndpointProcessingEnabled([string]$EndpointId,[bool]$Enabled) {
+    $stateDirectory = Join-Path $dir 'State'
+    $controlDirectory = Join-Path $stateDirectory 'EndpointControl'
+    foreach ($directory in @($dir,$stateDirectory,$controlDirectory)) {
+        if (-not (Test-Path -LiteralPath $directory -PathType Container)) { throw ('Endpoint control directory is missing: ' + $directory) }
+        $item = Get-Item -LiteralPath $directory -Force -ErrorAction Stop
+        if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw ('Refusing a redirected endpoint control directory: ' + $directory) }
+    }
+    $path = Get-EndpointControlFile -EndpointId $EndpointId
+    if (Test-Path -LiteralPath $path) {
+        $existing = Get-Item -LiteralPath $path -Force -ErrorAction Stop
+        if ($existing.PSIsContainer -or (($existing.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) { throw 'Endpoint preference path is not a regular file.' }
+    }
+    $value = if ($Enabled) { 1 } else { 0 }
+    $temporary = $path + '.' + [guid]::NewGuid().ToString('N') + '.tmp'
+    try {
+        $content = '[Endpoint]' + [char]13 + [char]10 + "Enabled=$value" + [char]13 + [char]10
+        [IO.File]::WriteAllText($temporary,$content,[Text.Encoding]::ASCII)
+        if (Test-Path -LiteralPath $path -PathType Leaf) { [IO.File]::Replace($temporary,$path,$null) }
+        else { [IO.File]::Move($temporary,$path) }
+    } finally {
+        if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary -Force -ErrorAction SilentlyContinue }
+    }
+}
 $inv = [Globalization.CultureInfo]::InvariantCulture
 $script:lastTx = $null
 $script:lastTxAt = [DateTime]::UtcNow
@@ -2201,6 +2235,10 @@ $script:lastTransportIssueAt = $null
 $script:lastCpuAt = [DateTime]::UtcNow
 $script:lastCpuSeconds = $null
 $script:cpuPercent = $null
+$script:runtimeControlReady = $false
+$script:runtimeControlEndpointId = ''
+$script:runtimeEndpointEnabled = $false
+$script:runtimeGlobalEnabled = $true
 
 # Read only the status file belonging to the selected endpoint. The UI never
 # creates the APO-owned status directory or any status file.
@@ -2797,6 +2835,7 @@ function Update-EndpointCard([string]$EndpointId,[bool]$IsFresh) {
         [bool]$script:runtimeApoLocked -and [bool]$script:runtimeApoProcessObserved -and
         [bool]$script:runtimeApoNotDisabled
     $endpointAppliedMark.Visible = [bool]$applied
+    if ($null -ne $script:statusToggleButton -and (Get-Command Update-EndpointProcessingButton -ErrorAction SilentlyContinue)) { Update-EndpointProcessingButton }
 }
 
 $script:verificationSummaryLabel = $null
@@ -2845,9 +2884,8 @@ $btn.Add_Paint({
     $path.AddArc(($rect.Right-$d),$rect.Y,$d,$d,270,180)
     $path.CloseFigure()
 
-    # This button is reserved for per-microphone control. Keep its existing
-    # blue processing appearance until endpoint-specific state is implemented.
-    $processingEnabled = $true
+    # This state is per-endpoint and does not read the shared global BYPASS switch.
+    $processingEnabled = [bool]$script:runtimeEndpointEnabled
     if ($processingEnabled) {
         if ([bool]$sender.Tag) {
             $glowOuterColor = [Drawing.Color]::FromArgb(38,42,210,255)
@@ -2893,7 +2931,7 @@ $btn.Add_Paint({
     $iconPen.StartCap = [Drawing.Drawing2D.LineCap]::Round
     $iconPen.EndCap = [Drawing.Drawing2D.LineCap]::Round
     $centerY = [int]($sender.Height/2)
-    if ($true) {
+    if ($processingEnabled) {
         $g.DrawLine($iconPen,25,($centerY-8),25,($centerY+8))
         $g.DrawLine($iconPen,34,($centerY-8),34,($centerY+8))
     } else {
@@ -2918,6 +2956,40 @@ $btn.Add_Paint({
 })
 $btn.Add_MouseEnter({ $btn.Tag = $true; $btn.Invalidate() })
 $btn.Add_MouseLeave({ $btn.Tag = $false; $btn.Invalidate() })
+
+function Update-EndpointProcessingButton {
+    $button = $script:statusToggleButton
+    if ($null -eq $button -or $button.IsDisposed) { return }
+    $endpointId = [string]$script:runtimeControlEndpointId
+    $canControl = $script:runtimeControlReady -and $script:runtimeApoFresh -and
+        $script:runtimeApoLocked -and $script:runtimeApoProcessObserved -and
+        $script:runtimeApoNotDisabled -and
+        -not [string]::IsNullOrWhiteSpace($endpointId) -and
+        [string]::Equals($endpointId,[string]$script:runtimeApoEndpointId,[StringComparison]::OrdinalIgnoreCase)
+    $button.Enabled = [bool]$canControl
+    if (-not $canControl) {
+        $button.Text = 'بانتظار التحقق من ارتباط الميكروفون بمحرك APO'
+    } elseif ($script:runtimeEndpointEnabled) {
+        $button.Text = 'إيقاف المعالجة لهذا المايك وتمرير الصوت الأصلي'
+    } else {
+        $button.Text = 'تشغيل المعالجة لهذا المايك'
+    }
+    $button.Invalidate()
+}
+$btn.Add_Click({
+    try {
+        Update-EndpointProcessingButton
+        if (-not $btn.Enabled) { throw 'لا يمكن تغيير حالة الميكروفون قبل تأكيد ارتباطه الحالي بمحرك APO.' }
+        $endpointId = [string]$script:runtimeControlEndpointId
+        $targetEnabled = -not [bool]$script:runtimeEndpointEnabled
+        Set-EndpointProcessingEnabled -EndpointId $endpointId -Enabled $targetEnabled
+        Write-UiLog -Stage 'EndpointProcessing.Toggle' -Outcome $(if ($targetEnabled) { 'ENABLED' } else { 'BYPASSED' }) -Detail ('endpointId="{0}" endpoint preference saved; APO status confirmation is pending.' -f ($endpointId -replace '"','\"'))
+        Refresh-Ui
+    } catch {
+        Write-UiLog -Stage 'EndpointProcessing.Toggle' -Outcome 'FAIL' -Detail $_.Exception.ToString()
+        [Windows.Forms.MessageBox]::Show("تعذر تغيير معالجة هذا الميكروفون: $($_.Exception.Message)", 'MicBridge') | Out-Null
+    }
+})
 
 $globalBypassButton = New-Object Windows.Forms.Button
 $globalBypassButton.Location = [Drawing.Point]::new(190,($form.ClientSize.Height - 70))
@@ -3078,6 +3150,10 @@ function Refresh-Ui {
         $script:runtimeApoLocked = $false
         $script:runtimeApoProcessObserved = $false
         $script:runtimeApoNotDisabled = $false
+        $script:runtimeControlReady = $false
+        $script:runtimeControlEndpointId = ''
+        $script:runtimeEndpointEnabled = $false
+        $script:runtimeGlobalEnabled = $true
         $stateIcon.Tag = 'BYPASS'
         $stateIcon.Invalidate()
         $lblState.Text = 'الحالة: لم يتم اختيار ميكروفون'
@@ -3114,6 +3190,10 @@ function Refresh-Ui {
     $script:runtimeApoLocked = $false
     $script:runtimeApoProcessObserved = $false
     $script:runtimeApoNotDisabled = $false
+    $script:runtimeControlReady = $false
+    $script:runtimeControlEndpointId = ''
+    $script:runtimeEndpointEnabled = $false
+    $script:runtimeGlobalEnabled = $true
     # Status is published every 500 ms. Use a tighter age bound for the
     # endpoint's green runtime mark so a stopped APO cannot look active merely
     # because the general status panel still accepts a 3.5-second snapshot.
@@ -3132,6 +3212,14 @@ function Refresh-Ui {
                 [string]$h['state'],'DISABLED',[StringComparison]::OrdinalIgnoreCase)
             $script:runtimeApoProcessObserved = (
                 [string]$h['inputReady'] -eq '1' -and $runtimeProcessCalls -gt 0)
+            if ($h.ContainsKey('globalEnabled') -and $h.ContainsKey('endpointEnabled') -and
+                [string]$h['globalEnabled'] -match '^[01]$' -and
+                [string]$h['endpointEnabled'] -match '^[01]$') {
+                $script:runtimeControlReady = $true
+                $script:runtimeControlEndpointId = $runtimeEndpointId
+                $script:runtimeGlobalEnabled = ([string]$h['globalEnabled'] -eq '1')
+                $script:runtimeEndpointEnabled = ([string]$h['endpointEnabled'] -eq '1')
+            }
         }
     }
     if ($null -eq $statusAge) {

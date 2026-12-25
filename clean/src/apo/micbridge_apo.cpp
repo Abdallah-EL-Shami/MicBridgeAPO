@@ -61,6 +61,41 @@ static void DataPath(wchar_t* out, size_t n, const wchar_t* file) {
     swprintf_s(out, n, L"%s\\MicBridgeAPO\\%s", base, file);
 }
 
+// Endpoint preferences are keyed by the exact Windows capture endpoint ID.
+static bool EndpointControlPath(const wchar_t* endpointId, wchar_t* out, size_t chars) {
+    if (!endpointId || !endpointId[0] || !out || chars == 0) return false;
+    char endpointIdUtf8[2048] = {};
+    const int converted = WideCharToMultiByte(CP_UTF8, 0, endpointId, -1,
+        endpointIdUtf8, (int)sizeof(endpointIdUtf8), nullptr, nullptr);
+    if (converted <= 1) return false;
+    HCRYPTPROV provider = 0;
+    HCRYPTHASH endpointHash = 0;
+    BYTE digest[32] = {};
+    DWORD digestBytes = sizeof(digest);
+    bool hashOk = CryptAcquireContextW(&provider, nullptr, nullptr, PROV_RSA_AES, CRYPT_VERIFYCONTEXT) != FALSE;
+    if (hashOk) hashOk = CryptCreateHash(provider, CALG_SHA_256, 0, 0, &endpointHash) != FALSE;
+    if (hashOk) hashOk = CryptHashData(endpointHash,
+        reinterpret_cast<const BYTE*>(endpointIdUtf8), (DWORD)(converted - 1), 0) != FALSE;
+    if (hashOk) hashOk = CryptGetHashParam(endpointHash, HP_HASHVAL, digest, &digestBytes, 0) != FALSE;
+    if (endpointHash) CryptDestroyHash(endpointHash);
+    if (provider) CryptReleaseContext(provider, 0);
+    if (!hashOk || digestBytes != sizeof(digest)) return false;
+    static const wchar_t hex[] = L"0123456789abcdef";
+    wchar_t hashName[65] = {};
+    for (size_t i = 0; i < sizeof(digest); ++i) {
+        hashName[i * 2] = hex[digest[i] >> 4];
+        hashName[i * 2 + 1] = hex[digest[i] & 0x0f];
+    }
+    wchar_t directory[MAX_PATH] = {};
+    DataPath(directory, ARRAYSIZE(directory), L"State\\EndpointControl");
+    return SUCCEEDED(StringCchPrintfW(out, chars, L"%s\\%s.ini", directory, hashName));
+}
+static bool ReadEndpointProcessingEnabled(const wchar_t* endpointId) {
+    wchar_t path[MAX_PATH] = {};
+    if (!EndpointControlPath(endpointId, path, ARRAYSIZE(path))) return true;
+    return GetPrivateProfileIntW(L"Endpoint", L"Enabled", 1, path) != 0;
+}
+
 static ULONG EnumerateLocalIPv4(std::vector<DWORD>& addresses) {
     addresses.clear();
     addresses.push_back(htonl(INADDR_LOOPBACK));
@@ -945,7 +980,8 @@ public:
         out->u32ValidFrameCount = frames;
         out->u32BufferFlags = in->u32BufferFlags;
         const bool bridgeReady = m_active.load(std::memory_order_relaxed) &&
-            m_userEnabled.load(std::memory_order_relaxed) && frames != 0;
+            m_userEnabled.load(std::memory_order_relaxed) &&
+            m_endpointEnabled.load(std::memory_order_relaxed) && frames != 0;
 
         if (!bridgeReady) {
             if (silent) {
@@ -1086,6 +1122,8 @@ private:
         DataPath(controlPath, MAX_PATH, L"control.ini");
         m_userEnabled.store(GetPrivateProfileIntW(L"Control", L"Enabled", 1, controlPath) != 0,
                             std::memory_order_release);
+        m_endpointEnabled.store(ReadEndpointProcessingEnabled(m_hasEndpointId ? m_endpointId : nullptr),
+                                 std::memory_order_release);
         m_lastRxTick.store(0, std::memory_order_release);
         if (!m_cfg.enabled) {
             m_bridgeStartCode.store(1, std::memory_order_release); // disabled by INI
@@ -1262,7 +1300,8 @@ private:
             WaitForSingleObject(m_sendEvt, 5);
             for (;;) {
                 // Bypass drops queued microphone frames before any further network send.
-                if (!m_userEnabled.load(std::memory_order_acquire)) {
+                if (!m_userEnabled.load(std::memory_order_acquire) ||
+                    !m_endpointEnabled.load(std::memory_order_acquire)) {
                     const uint64_t pending = m_sendRing.available();
                     if (pending) m_sendRing.skip(pending);
                     break;
@@ -1272,7 +1311,8 @@ private:
                 if (n > 300) n = 300;
                 m_sendRing.pop(samples, n);
                 // A bypass that races with pop must not send the chunk already removed.
-                if (!m_userEnabled.load(std::memory_order_acquire)) continue;
+                if (!m_userEnabled.load(std::memory_order_acquire) ||
+                    !m_endpointEnabled.load(std::memory_order_acquire)) continue;
                 memset(h, 0, sizeof *h);
                 memcpy(h->magic, "MRSR", 4);
                 strncpy_s(h->id, sizeof h->id, m_cfg.sendId, _TRUNCATE);
@@ -1349,9 +1389,15 @@ private:
                 DataPath(controlPath, MAX_PATH, L"control.ini");
                 const bool requestedEnabled = GetPrivateProfileIntW(L"Control", L"Enabled", 1, controlPath) != 0;
                 const bool previousEnabled = m_userEnabled.exchange(requestedEnabled, std::memory_order_acq_rel);
-                if (previousEnabled != requestedEnabled) {
+                const bool requestedEndpointEnabled = ReadEndpointProcessingEnabled(
+                    m_hasEndpointId ? m_endpointId : nullptr);
+                const bool previousEndpointEnabled = m_endpointEnabled.exchange(
+                    requestedEndpointEnabled, std::memory_order_acq_rel);
+                if (previousEnabled != requestedEnabled ||
+                    previousEndpointEnabled != requestedEndpointEnabled) {
                     m_resetProcessRequested.store(true, std::memory_order_release);
-                    Log("UI control changed: Enabled=%d", requestedEnabled);
+                    Log("UI processing control changed: globalEnabled=%d endpointEnabled=%d",
+                        requestedEnabled, requestedEndpointEnabled);
                 }
                 nextControlPoll = now + 250;
             }
@@ -1392,7 +1438,8 @@ private:
             mb::ExtractMono(parsed.data, frames, chs, -1, in);
             ++m_pktRx;
             m_lastRxTick.store(GetTickCount64(), std::memory_order_release);
-            if (!m_userEnabled.load(std::memory_order_acquire)) continue;
+            if (!m_userEnabled.load(std::memory_order_acquire) ||
+                !m_endpointEnabled.load(std::memory_order_acquire)) continue;
 
             if (sr == m_rate) {
                 m_resampler.Reset();
@@ -1455,6 +1502,7 @@ private:
             L"%s.%lu.%lu.tmp", statusPath, GetCurrentProcessId(), GetCurrentThreadId()))) return;
         const bool configured = m_cfg.enabled;
         const bool userEnabled = m_userEnabled.load(std::memory_order_acquire);
+        const bool endpointEnabled = m_endpointEnabled.load(std::memory_order_acquire);
         const bool active = m_active.load(std::memory_order_acquire);
         const int bridgeStartCode = m_bridgeStartCode.load(std::memory_order_acquire);
         const ULONGLONG now = GetTickCount64();
@@ -1477,7 +1525,7 @@ private:
         const bool wetFull = wetAvailable && wetProcessing && wetGain >= 0.9999f;
         const ULONGLONG rxAgeMs = lastRx == 0 ? ULLONG_MAX : now - lastRx;
         const char* state = !configured ? "DISABLED" :
-            (!userEnabled ? "BYPASS" : (!active || !receiving || !inputReady || !wetAvailable
+            ((!userEnabled || !endpointEnabled) ? "BYPASS" : (!active || !receiving || !inputReady || !wetAvailable
                 ? (wetGain > 0.0f ? "RECOVERING" : "FALLBACK")
                 : (wetFull ? "PROCESSING" : "RECOVERING")));
         FILETIME ft{};
@@ -1487,8 +1535,9 @@ private:
         stamp.HighPart = ft.dwHighDateTime;
         char body[2048] = {};
         const int length = sprintf_s(body, sizeof(body),
-            "ts=%llu\nstate=%s\nendpointId=%s\nbridgeStartCode=%d\nwet=%d\nwetAvailable=%d\nwetPercent=%.1f\ndryPercent=%.1f\nbufMs=%.2f\nblockMs=%.2f\nrate=%u\nch=%u\ntx=%u\nrx=%u\nunderruns=%u\nbind=%d\nprocessCalls=%llu\nprocessFrames=%llu\nrxAgeMs=%llu\nsendErrors=%u\ninvalidCalls=%llu\nprocessRejectCode=%u\nrejectConnection=%llu\nrejectBufferInvalid=%llu\nrejectBufferFlags=%llu\nrejectNullBuffer=%llu\nrejectFrameCapacity=%llu\nrejectDecode=%llu\nrejectEncode=%llu\nsendDrops=%llu\nreceiveDrops=%llu\napoReady=%d\ninputReady=%d\nsendReady=%d\nconnected=%d\n",
-            (unsigned long long)stamp.QuadPart, state, endpointIdUtf8, bridgeStartCode, wetFull ? 1 : 0,
+            "ts=%llu\nstate=%s\nendpointId=%s\nglobalEnabled=%d\nendpointEnabled=%d\nbridgeStartCode=%d\nwet=%d\nwetAvailable=%d\nwetPercent=%.1f\ndryPercent=%.1f\nbufMs=%.2f\nblockMs=%.2f\nrate=%u\nch=%u\ntx=%u\nrx=%u\nunderruns=%u\nbind=%d\nprocessCalls=%llu\nprocessFrames=%llu\nrxAgeMs=%llu\nsendErrors=%u\ninvalidCalls=%llu\nprocessRejectCode=%u\nrejectConnection=%llu\nrejectBufferInvalid=%llu\nrejectBufferFlags=%llu\nrejectNullBuffer=%llu\nrejectFrameCapacity=%llu\nrejectDecode=%llu\nrejectEncode=%llu\nsendDrops=%llu\nreceiveDrops=%llu\napoReady=%d\ninputReady=%d\nsendReady=%d\nconnected=%d\n",
+            (unsigned long long)stamp.QuadPart, state, endpointIdUtf8,
+            userEnabled ? 1 : 0, endpointEnabled ? 1 : 0, bridgeStartCode, wetFull ? 1 : 0,
             wetAvailable ? 1 : 0, wetGain * 100.0f, dryGain * 100.0f,
             m_rate ? (double)m_jitter * 1000.0 / m_rate : 0.0,
             m_rate ? (double)m_maxFrames * 1000.0 / m_rate : 0.0,
@@ -1538,7 +1587,8 @@ private:
     GUID m_audioProcessingMode{};
     Config m_cfg{};
     uint32_t m_rate = 48000, m_ch = 1, m_maxFrames = 0;
-    std::atomic<bool> m_active{false}, m_stop{false}, m_userEnabled{true}, m_apoReady{false};
+    std::atomic<bool> m_active{false}, m_stop{false}, m_userEnabled{true},
+        m_endpointEnabled{true}, m_apoReady{false};
     // 0=starting/unclassified, 1=disabled, 2=bad config, 3=WSA failure,
     // 4=allocation failure, 5=event/thread failure, 6=worker startup failure, 7=active.
     std::atomic<int> m_bridgeStartCode{0};

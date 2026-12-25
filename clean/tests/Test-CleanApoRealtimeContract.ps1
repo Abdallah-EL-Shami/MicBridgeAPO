@@ -68,19 +68,21 @@ $sendLoop = $source.Substring($sendLoopOpen, $sendLoopClose - $sendLoopOpen + 1)
 $dropPending = $sendLoop.IndexOf('if (!m_userEnabled.load(std::memory_order_acquire))', [StringComparison]::Ordinal)
 $pendingSkip = $sendLoop.IndexOf('m_sendRing.skip(pending)', [StringComparison]::Ordinal)
 $popChunk = $sendLoop.IndexOf('m_sendRing.pop(samples, n)', [StringComparison]::Ordinal)
-$raceCheck = $sendLoop.IndexOf('if (!m_userEnabled.load(std::memory_order_acquire)) continue;', [StringComparison]::Ordinal)
+$raceCheck = $sendLoop.IndexOf('!m_endpointEnabled.load(std::memory_order_acquire)) continue;', [StringComparison]::Ordinal)
 $sendPacket = $sendLoop.IndexOf('sendto(s,', [StringComparison]::Ordinal)
 if ($dropPending -lt 0 -or $pendingSkip -le $dropPending -or
-    $popChunk -le $pendingSkip -or $raceCheck -le $popChunk -or $sendPacket -le $raceCheck) {
-    throw "Global bypass send contract order invalid: drop=$dropPending skip=$pendingSkip pop=$popChunk race=$raceCheck send=$sendPacket"
+    $popChunk -le $pendingSkip -or $raceCheck -le $popChunk -or $sendPacket -le $raceCheck -or
+    $sendLoop -notmatch 'm_userEnabled\.load\(std::memory_order_acquire\)\s*\|\|\s*!m_endpointEnabled\.load') {
+    throw "Global and per-endpoint bypass send contract order invalid: drop=$dropPending skip=$pendingSkip pop=$popChunk race=$raceCheck send=$sendPacket"
 }
 
 # Global Bypass must be one shared control path from the UI through every APO instance.
 $bridgeReadyMatch = [regex]::Match($body, '(?s)const bool bridgeReady\s*=\s*(.*?);')
 if (-not $bridgeReadyMatch.Success -or
     $bridgeReadyMatch.Groups[1].Value -notmatch 'm_active\.load' -or
-    $bridgeReadyMatch.Groups[1].Value -notmatch 'm_userEnabled\.load') {
-    throw 'APOProcess must gate bridge processing on both runtime availability and the global user-enabled switch.'
+    $bridgeReadyMatch.Groups[1].Value -notmatch 'm_userEnabled\.load' -or
+    $bridgeReadyMatch.Groups[1].Value -notmatch 'm_endpointEnabled\.load') {
+    throw 'APOProcess must gate bridge processing on runtime availability, global enablement, and the endpoint preference.'
 }
 $passThroughIndex = $body.IndexOf('if (!bridgeReady)', [StringComparison]::Ordinal)
 $passThroughEncode = $body.IndexOf('mb_audio::Encode(inb,', [StringComparison]::Ordinal)
@@ -115,11 +117,15 @@ $recvLoopBody = $source.Substring($recvLoopOpen, $recvLoopClose - $recvLoopOpen 
 if ($recvLoopBody -notmatch 'nextControlPoll' -or
     $recvLoopBody -notmatch 'now\s*\+\s*250' -or
     $recvLoopBody -notmatch 'm_userEnabled\.exchange\(requestedEnabled' -or
-    $recvLoopBody -notmatch 'm_resetProcessRequested\.store\(true') {
-    throw 'Every APO instance must poll the shared bypass switch and refresh its processing state without detach/restart.'
+    $recvLoopBody -notmatch 'ReadEndpointProcessingEnabled' -or
+    $recvLoopBody -notmatch 'm_endpointEnabled\.exchange' -or
+    $recvLoopBody -notmatch 'm_resetProcessRequested\.store\(true' -or
+    $recvLoopBody -notmatch 'm_endpointEnabled\.load\(std::memory_order_acquire\)\)\s*continue') {
+    throw 'Every APO instance must poll both independent switches and refresh processing state without detach/restart.'
 }
-if ($source -notmatch '(?s)const char\* state\s*=.*?!userEnabled\s*\?\s*"BYPASS"') {
-    throw 'Runtime status must publish BYPASS when the global switch is disabled.'
+if ($source -notmatch 'globalEnabled=%d' -or $source -notmatch 'endpointEnabled=%d' -or
+    $source -notmatch '(?s)const char\* state\s*=.*?!userEnabled\s*\|\|\s*!endpointEnabled.*?"BYPASS"') {
+    throw 'Runtime status must publish both independent switches and BYPASS when either one is disabled.'
 }
 
 Write-Host 'APOProcess real-time static contract: PASS (no known blocking, logging, event, or allocation calls).'

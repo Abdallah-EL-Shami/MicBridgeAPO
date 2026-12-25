@@ -83,6 +83,40 @@ function Ensure-MBLogsDirectory {
     }
     return $logsDirectory
 }
+function Ensure-MBEndpointControlDirectory {
+    $productData = Join-Path $env:ProgramData 'MicBridgeAPO'
+    $stateDirectory = Join-Path $productData 'State'
+    $controlDirectory = Join-Path $stateDirectory 'EndpointControl'
+    foreach ($directory in @($productData,$stateDirectory,$controlDirectory)) {
+        if (-not (Test-Path -LiteralPath $directory -PathType Container)) {
+            New-Item -ItemType Directory -Path $directory -Force -ErrorAction Stop | Out-Null
+        }
+        $item = Get-Item -LiteralPath $directory -Force -ErrorAction Stop
+        if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw ('MicBridge endpoint state directory must not be a reparse point: ' + $directory)
+        }
+    }
+    $usersSid = New-Object Security.Principal.SecurityIdentifier('S-1-5-32-545')
+    $controlAcl = Get-Acl -LiteralPath $controlDirectory -ErrorAction Stop
+    $hasModify = @($controlAcl.Access | Where-Object {
+        $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value -eq $usersSid.Value -and
+        $_.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow -and
+        (($_.FileSystemRights -band [Security.AccessControl.FileSystemRights]::Modify) -eq [Security.AccessControl.FileSystemRights]::Modify) -and
+        (($_.InheritanceFlags -band [Security.AccessControl.InheritanceFlags]::ContainerInherit) -ne 0) -and
+        (($_.InheritanceFlags -band [Security.AccessControl.InheritanceFlags]::ObjectInherit) -ne 0)
+    }).Count -gt 0
+    if (-not $hasModify) {
+        $rule = New-Object Security.AccessControl.FileSystemAccessRule(
+            $usersSid,
+            [Security.AccessControl.FileSystemRights]::Modify,
+            ([Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [Security.AccessControl.InheritanceFlags]::ObjectInherit),
+            [Security.AccessControl.PropagationFlags]::None,
+            [Security.AccessControl.AccessControlType]::Allow)
+        [void]$controlAcl.AddAccessRule($rule)
+        Set-Acl -LiteralPath $controlDirectory -AclObject $controlAcl -ErrorAction Stop
+    }
+    return $controlDirectory
+}
 if(-not (Test-MBElevated)) { throw 'Run the first installer from an elevated Windows PowerShell 5.1 session.' }
 $programFiles=Get-MBCanonicalPath $env:ProgramFiles
 $target=Get-MBCanonicalPath $InstallRoot
@@ -147,6 +181,7 @@ try {
         New-Item -ItemType Directory -Path $productData -Force -ErrorAction Stop | Out-Null
     }
     $logsDirectory = Ensure-MBLogsDirectory
+    $endpointControlDirectory = Ensure-MBEndpointControlDirectory
     $bridgeIni=Join-Path $productData 'MicBridge.ini'
     if(-not (Test-Path -LiteralPath $bridgeIni -PathType Leaf)) {
         $bridgeDefaults=@'
@@ -191,7 +226,8 @@ JitterBufferMs=40
 
     Write-Output 'MicBridgeAPO first installation completed.'
     Write-Output 'Legacy MicBridge.ini and control.ini defaults created only when absent; runtime status is published per Endpoint by the APO.'
-    Write-Output ('Standard Users Modify access is scoped to: '+$logsDirectory)
+    Write-Output ('Standard Users Modify access is scoped to Logs: '+$logsDirectory)
+    Write-Output ('Standard Users Modify access is scoped to endpoint preferences: '+$endpointControlDirectory)
     Write-Output ('Desktop shortcut created: '+$desktopShortcut)
     Write-Output 'No APO endpoint was attached and no COM/Registry registration was changed.'
     Write-Output ('Launch with: powershell.exe -NoProfile -File "'+(Join-Path $target 'MicBridgeDeviceManager.ps1')+'"')

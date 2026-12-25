@@ -32,6 +32,8 @@ Assert-Contains $installer '& $packageUpdater -PackageRoot $source -InstallRoot 
 if ($installer.Contains('MicBridgeAPO is already installed; use Update-MicBridge.ps1')) { throw 'Installer must not reject an existing installation.' }
 Assert-Contains $installer '[IO.Directory]::Move($stage,$target)' 'First install must publish only after staging.'
 Assert-Contains $installer 'Ensure-MBLogsDirectory' 'First install must initialize the shared Logs directory.'
+Assert-Contains $installer 'Ensure-MBEndpointControlDirectory' 'First install must initialize the per-endpoint preference directory.'
+Assert-Contains $updater 'Ensure-MBEndpointControlDirectory' 'Update must initialize a missing per-endpoint preference directory without replacing its contents.'
 Assert-Contains $installer 'Standard Users Modify access is scoped to:' 'First install must scope standard-user write access to Logs.'
 Assert-Contains $installer 'No APO endpoint was attached' 'First install must not attach APO.'
 Assert-Contains $installer 'no COM/Registry registration was changed.' 'First install must not attach APO or mutate COM/Registry.'
@@ -160,6 +162,25 @@ try {
     if(-not (Test-Path -LiteralPath $controlIni -PathType Leaf)) { throw 'First install did not create the legacy control.ini defaults.' }
     $logs = Join-Path $productData 'Logs'
     if(-not (Test-Path -LiteralPath $logs -PathType Container)) { throw 'First install did not create ProgramData Logs.' }
+    $state = Join-Path $productData 'State'
+    $endpointControl = Join-Path $state 'EndpointControl'
+    if(-not (Test-Path -LiteralPath $endpointControl -PathType Container)) { throw 'First install did not create the endpoint preference directory.' }
+    $endpointControlAcl = Get-Acl -LiteralPath $endpointControl
+    $usersCanModifyEndpointControl = @($endpointControlAcl.Access | Where-Object {
+        $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value -eq 'S-1-5-32-545' -and
+        $_.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow -and
+        (($_.FileSystemRights -band [Security.AccessControl.FileSystemRights]::Modify) -eq [Security.AccessControl.FileSystemRights]::Modify) -and
+        (($_.InheritanceFlags -band [Security.AccessControl.InheritanceFlags]::ContainerInherit) -ne 0) -and
+        (($_.InheritanceFlags -band [Security.AccessControl.InheritanceFlags]::ObjectInherit) -ne 0)
+    }).Count -gt 0
+    if(-not $usersCanModifyEndpointControl) { throw 'First install did not grant Users Modify on EndpointControl with child inheritance.' }
+    $stateAcl = Get-Acl -LiteralPath $state
+    $usersCanModifyState = @($stateAcl.Access | Where-Object {
+        $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value -eq 'S-1-5-32-545' -and
+        $_.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow -and
+        (($_.FileSystemRights -band [Security.AccessControl.FileSystemRights]::Modify) -eq [Security.AccessControl.FileSystemRights]::Modify)
+    }).Count -gt 0
+    if($usersCanModifyState) { throw 'First install widened Users Modify access to the State parent directory.' }
     $logsAcl = Get-Acl -LiteralPath $logs
     $usersCanModifyLogs = @($logsAcl.Access | Where-Object {
         $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value -eq 'S-1-5-32-545' -and
@@ -186,9 +207,7 @@ try {
     if(-not $usersCanModifyControl) { throw 'First install did not grant standard Users Modify access to control.ini.' }
     if(Test-Path -LiteralPath (Join-Path $productData 'status.txt')) { throw 'First install created the obsolete shared status.txt file.' }
 
-    $productData = Join-Path $testProgramData 'MicBridgeAPO'
-    $state = Join-Path $productData 'State'
-    New-Item -ItemType Directory -Path $state -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $endpointControl 'existing-endpoint.ini') -Value '[Endpoint] Enabled=0'
     Set-Content -LiteralPath (Join-Path $state 'baseline.json') -Value 'baseline-preserved-until-cli-success'
     Set-Content -LiteralPath (Join-Path $logs 'MicBridge-UI.log') -Value 'legacy-log-retained'
 
@@ -210,6 +229,7 @@ try {
     if((Get-Content -LiteralPath $bridgeIni -Raw) -notmatch 'SendId=APO_MIC_RAW' -or
        (Get-Content -LiteralPath (Join-Path $productData 'control.ini') -Raw) -notmatch 'Enabled=1' -or
        (Get-Content -LiteralPath (Join-Path $state 'baseline.json') -Raw).Trim() -ne 'baseline-preserved-until-cli-success' -or
+       (Get-Content -LiteralPath (Join-Path $endpointControl 'existing-endpoint.ini') -Raw).Trim() -ne '[Endpoint] Enabled=0' -or
        (Get-Content -LiteralPath (Join-Path $logs 'MicBridge-UI.log') -Raw).Trim() -ne 'legacy-log-retained') {
         throw 'Installer-dispatched update modified or lost ProgramData settings, device state, or logs.'
     }
@@ -244,7 +264,7 @@ public static class MicBridgeLifecycleFakeCli {
     if(Test-Path -LiteralPath $installRoot) { throw 'Successful final uninstall did not remove application files.' }
     if(Test-Path -LiteralPath $state) { throw 'Successful final uninstall did not remove MicBridge State data.' }
     if(-not (Test-Path -LiteralPath (Join-Path $logs 'MicBridge-UI.log'))) { throw 'Successful final uninstall removed the retained ProgramData log.' }
-    Write-Output 'PASS: isolated first-install runtime, Logs-only Users ACL, failed-uninstall preservation, successful-uninstall cleanup, and ProgramData log retention.'
+    Write-Output 'PASS: isolated first-install runtime, scoped Logs and EndpointControl ACLs, endpoint preference preservation during update, failed-uninstall preservation, successful-uninstall cleanup, and ProgramData log retention.'
 } finally {
     $env:ProgramFiles = $originalProgramFiles
     $env:ProgramData = $originalProgramData
