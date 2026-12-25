@@ -152,7 +152,7 @@
       </section>
 
       <section class="panel" id="status-panel" role="tabpanel" aria-labelledby="status-tab" hidden>
-        <article class="status-card" aria-label="بطاقة الحالة">
+        <article class="status-card" data-status-state="NO_SELECTION" aria-label="بطاقة الحالة — لا يوجد ميكروفون محدد">
           <div class="status-mic-visual" aria-hidden="true">
             <span class="status-mic-ring status-mic-ring-outer"></span>
             <span class="status-mic-ring status-mic-ring-inner"></span>
@@ -163,13 +163,13 @@
               <path d="M14 21v4m-4 0h8"/>
             </svg>
           </div>
-          <div class="connected-pill" aria-label="متصل">
-            <span class="connected-label">متصل</span>
+          <div class="connected-pill" aria-label="لا يوجد جهاز">
+            <span class="connected-label">لا يوجد جهاز</span>
             <span class="connected-check" aria-hidden="true"></span>
           </div>
           <div class="status-message">
-            <strong>المعالجة نشطة</strong>
-            <span>الصوت يمر عبر مسار المعالجة الحالي</span>
+            <strong>لا يوجد ميكروفون محدد</strong>
+            <span>اختر ميكروفونًا من تبويب اختيار الأجهزة.</span>
           </div>
         </article>
 
@@ -192,10 +192,10 @@
         </div>
 
         <div class="status-interstitial-grid" aria-label="مساحة البطاقات الأربع">
-          <div class="status-interstitial-card" id="rx-status-card" data-stream-state="FRESH"><h2 class="status-interstitial-title" dir="auto">ReaStream (RX): الإستقبال</h2><span class="status-stream-value" id="rx-status-value">توجد بيانات RX حديثة</span><svg class="status-card-icon status-card-icon-rx" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 6v29M11 23l13 13 13-13" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-          <div class="status-interstitial-card" id="tx-status-card" data-stream-state="FRESH"><h2 class="status-interstitial-title" dir="auto">(TX) الإرسال: الميكروفون</h2><span class="status-stream-value" id="tx-status-value">توجد بيانات TX حديثة</span><svg class="status-card-icon status-card-icon-tx" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 36V6M11 19L24 6 37 19" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-          <div class="status-interstitial-card" id="connection-quality-card" data-quality-state="GOOD"><h2 class="status-interstitial-title" dir="auto">جودة الإتصال</h2><span class="status-stream-value" id="connection-quality-value">جيدة</span><svg class="status-card-icon status-card-icon-signal" viewBox="0 0 50 48" aria-hidden="true"><path d="M6 39h7V30H6zM18 39h7V22h-7zM30 39h7V13h-7zM42 39h7V1h-7z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></div>
-          <div class="status-interstitial-card" id="apo-readiness-card" data-readiness-state="WAITING_AUDIO"><h2 class="status-interstitial-title">APO مرور الصوت عبر </h2><span class="status-stream-value" id="apo-readiness-value">جاهز؛ بانتظار تدفق الصوت</span><svg class="status-card-icon status-card-icon-apo" viewBox="0 0 62 48" aria-hidden="true"><path d="M6 39h7V24H6zM18 39h7V13h-7zM30 47h7V1h-7zM42 39h7V13h-7zM54 39h7V24h-7z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></div>
+          <div class="status-interstitial-card" id="rx-status-card" data-stream-state="STALE"><h2 class="status-interstitial-title" dir="auto">ReaStream (RX): الإستقبال</h2><span class="status-stream-value" id="rx-status-value">لا توجد بيانات RX حديثة</span><svg class="status-card-icon status-card-icon-rx" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 6v29M11 23l13 13 13-13" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+          <div class="status-interstitial-card" id="tx-status-card" data-stream-state="STALE"><h2 class="status-interstitial-title" dir="auto">(TX) الإرسال: الميكروفون</h2><span class="status-stream-value" id="tx-status-value">لا توجد بيانات TX حديثة</span><svg class="status-card-icon status-card-icon-tx" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 36V6M11 19L24 6 37 19" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+          <div class="status-interstitial-card" id="connection-quality-card" data-quality-state="INCOMPLETE"><h2 class="status-interstitial-title" dir="auto">جودة الإتصال</h2><span class="status-stream-value" id="connection-quality-value">الاتصال غير مكتمل</span><svg class="status-card-icon status-card-icon-signal" viewBox="0 0 50 48" aria-hidden="true"><path d="M6 39h7V30H6zM18 39h7V22h-7zM30 39h7V13h-7zM42 39h7V1h-7z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></div>
+          <div class="status-interstitial-card" id="apo-readiness-card" data-readiness-state="NOT_READY"><h2 class="status-interstitial-title">APO مرور الصوت عبر </h2><span class="status-stream-value" id="apo-readiness-value">APO غير جاهز</span><svg class="status-card-icon status-card-icon-apo" viewBox="0 0 62 48" aria-hidden="true"><path d="M6 39h7V24H6zM18 39h7V13h-7zM30 47h7V1h-7zM42 39h7V13h-7zM54 39h7V24h-7z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></div>
         </div>
 
         <article class="processing-control-card" aria-label="التحكم بالمعالجة">
