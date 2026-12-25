@@ -20,10 +20,10 @@ function New-MBDesktopShortcut([string]$InstallDirectory) {
         throw "The current user's Desktop folder is unavailable; MicBridge APO shortcut was not created."
     }
 
-    $uiScript = Join-Path $InstallDirectory 'MicBridgeDeviceManager.ps1'
+    $uiExecutable = Join-Path $InstallDirectory 'MicBridge.WebView2Prototype.exe'
     $iconPath = Join-Path $InstallDirectory 'MicBridgeAPO.ico'
-    if (-not (Test-Path -LiteralPath $uiScript -PathType Leaf)) {
-        throw 'Installed MicBridge device manager script is missing; cannot create Desktop shortcut.'
+    if (-not (Test-Path -LiteralPath $uiExecutable -PathType Leaf)) {
+        throw 'Installed MicBridge WebView2 application is missing; cannot create Desktop shortcut.'
     }
     if (-not (Test-Path -LiteralPath $iconPath -PathType Leaf)) {
         throw 'Installed MicBridge product icon is missing; cannot create Desktop shortcut.'
@@ -35,8 +35,8 @@ function New-MBDesktopShortcut([string]$InstallDirectory) {
     try {
         $shell = New-Object -ComObject WScript.Shell
         $shortcut = $shell.CreateShortcut($shortcutPath)
-        $shortcut.TargetPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-        $shortcut.Arguments = '-NoProfile -File "' + $uiScript + '"'
+        $shortcut.TargetPath = $uiExecutable
+        $shortcut.Arguments = ''
         $shortcut.WorkingDirectory = $InstallDirectory
         $shortcut.IconLocation = $iconPath
         $shortcut.Description = 'MicBridge APO Device Manager'
@@ -145,21 +145,38 @@ if(Test-Path -LiteralPath $target) {
     & $packageUpdater -PackageRoot $source -InstallRoot $target
     return
 }
-$allowed=@('MicBridgeAPO.dll','MicBridgeClean.exe','MicBridgeDeviceManager.ps1','MicBridgeAPO.ico','Update-MicBridge.ps1','Install-MicBridge.ps1','Uninstall-MicBridge.ps1')
+$allowed=@(
+    'MicBridgeAPO.dll','MicBridgeClean.exe','MicBridgeDeviceManager.ps1','MicBridgeAPO.ico',
+    'Update-MicBridge.ps1','Install-MicBridge.ps1','Uninstall-MicBridge.ps1',
+    'MicBridge.WebView2Prototype.exe','Microsoft.Web.WebView2.Core.dll',
+    'Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll',
+    'Web\index.html','Web\app.js','Web\styles.css'
+)
+$allowedDirectories=@('Web')
 $files=@(Get-ChildItem -LiteralPath $source -File -Recurse -Force -ErrorAction Stop)
-if($files.Count -ne $allowed.Count) { throw 'First-install package must contain exactly seven approved files.' }
+if($files.Count -ne $allowed.Count) { throw 'First-install package must contain exactly fourteen approved files.' }
 foreach($file in $files) {
     if(($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw ('Package contains a reparse point: '+$file.FullName) }
-    $relative=$file.FullName.Substring($source.Length).TrimStart('\\')
-    if($relative.Contains('\\') -or $allowed -notcontains $relative) { throw ('Unexpected package file: '+$relative) }
+    $relative=$file.FullName.Substring($source.Length).TrimStart([char[]]@('\','/')) -replace '/', '\'
+    if($allowed -notcontains $relative) { throw ('Unexpected package file: '+$relative) }
 }
-foreach($name in $allowed) {
-    if(@($files | Where-Object { [string]::Equals($_.Name,$name,[StringComparison]::OrdinalIgnoreCase) }).Count -ne 1) {
-        throw ('Package is missing or duplicates '+$name)
+foreach($relative in $allowed) {
+    if(@($files | Where-Object {
+        [string]::Equals(($_.FullName.Substring($source.Length).TrimStart([char[]]@('\','/')) -replace '/', '\'),$relative,[StringComparison]::OrdinalIgnoreCase)
+    }).Count -ne 1) {
+        throw ('Package is missing or duplicates '+$relative)
     }
 }
-foreach($dir in @(Get-ChildItem -LiteralPath $source -Directory -Recurse -Force)) {
+$directories=@(Get-ChildItem -LiteralPath $source -Directory -Recurse -Force)
+foreach($dir in $directories) {
     if(($dir.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw ('Package contains a reparse directory: '+$dir.FullName) }
+    $relative=$dir.FullName.Substring($source.Length).TrimStart([char[]]@('\','/')) -replace '/', '\'
+    if($allowedDirectories -notcontains $relative) { throw ('Unexpected package directory: '+$relative) }
+}
+foreach($directory in $allowedDirectories) {
+    if(@($directories | Where-Object {
+        [string]::Equals(($_.FullName.Substring($source.Length).TrimStart([char[]]@('\','/')) -replace '/', '\'),$directory,[StringComparison]::OrdinalIgnoreCase)
+    }).Count -ne 1) { throw ('Package is missing or duplicates directory '+$directory) }
 }
 $parent=Split-Path -Parent $target
 $stage=Join-Path $parent ('.MicBridgeAPO-install-stage-'+[guid]::NewGuid().ToString('N'))
@@ -167,11 +184,16 @@ $published=$false
 try {
     New-Item -ItemType Directory -Path $stage -ErrorAction Stop | Out-Null
     foreach($file in $files) {
-        $destination=Join-Path $stage $file.Name
+        $relative=$file.FullName.Substring($source.Length).TrimStart([char[]]@('\','/'))
+        $destination=Join-Path $stage $relative
+        $destinationParent=Split-Path -Parent $destination
+        if(-not (Test-Path -LiteralPath $destinationParent -PathType Container)) {
+            New-Item -ItemType Directory -Path $destinationParent -Force -ErrorAction Stop | Out-Null
+        }
         Copy-Item -LiteralPath $file.FullName -Destination $destination -ErrorAction Stop
-        if((Get-Item -LiteralPath $destination).Length -ne $file.Length) { throw ('Staging verification failed: '+$file.Name) }
+        if((Get-Item -LiteralPath $destination).Length -ne $file.Length) { throw ('Staging verification failed: '+$relative) }
     }
-    # Publish only after the complete six-file payload has been staged and verified.
+    # Publish only after the complete fourteen-file payload and Web assets are staged and verified.
     [IO.Directory]::Move($stage,$target)
     $published=$true
 
@@ -230,7 +252,7 @@ JitterBufferMs=40
     Write-Output ('Standard Users Modify access is scoped to endpoint preferences: '+$endpointControlDirectory)
     Write-Output ('Desktop shortcut created: '+$desktopShortcut)
     Write-Output 'No APO endpoint was attached and no COM/Registry registration was changed.'
-    Write-Output ('Launch with: powershell.exe -NoProfile -File "'+(Join-Path $target 'MicBridgeDeviceManager.ps1')+'"')
+    Write-Output ('Launch with: "'+(Join-Path $target 'MicBridge.WebView2Prototype.exe')+'"')
 } catch {
     if(Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue }
     # If any first-install state initialization fails after publication, remove
