@@ -1107,6 +1107,14 @@ button{font:inherit}
 #status-panel #connection-quality-card[data-quality-state="UNSTABLE"] .status-stream-value{color:#ff9ba3;text-shadow:none}
 
 
+/* Preview selectors remain in the DOM and keep every test state, but are not part of the normal application surface. */
+body:not(.preview-mode) .status-preview-tools-stack,
+body:not(.preview-mode) .verification-preview-tools,
+body:not(.preview-mode) .apply-preview-tools,
+body:not(.preview-mode) .applied-device-preview-tools{
+  display:none !important;
+}
+
 /* Apply button preview states — the test selector is outside the app canvas. */
 .apply-preview-tools{position:fixed;z-index:20;top:66px;right:12px;display:grid;gap:5px;width:min(310px,calc(100vw - 24px));box-sizing:border-box;padding:10px 12px;border:1px solid #31536b;border-radius:12px;background:rgba(8,19,32,.96);box-shadow:0 8px 24px rgba(0,0,0,.38);color:#edf5fa;font:600 12px 'Cairo','Segoe UI',sans-serif}
 .apply-preview-tools[hidden]{display:none}
