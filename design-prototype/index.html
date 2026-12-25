@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="Interactive visual prototype for MicBridgeAPO Windows Forms UI">
   <title>MicBridgeAPO — UI Prototype</title>
-  <link rel="stylesheet" href="styles.css?v=20261225-apo-purple-5435ea93">
+  <link rel="stylesheet" href="styles.css?v=20261225-apply-states-9e12b42a">
 </head>
 <body>
   <main class="window" aria-label="MicBridgeAPO interface prototype">
@@ -288,6 +288,16 @@
       <option value="FAILURE_TIMEOUT">فشل — انتهت مهلة التحقق</option>
       <option value="FAILURE_INACTIVE">فشل — الجهاز غير نشط</option>
       <option value="FAILURE_ERROR">فشل — خطأ في التحقق</option>
+    </select>
+  </aside>
+  <aside class="apply-preview-tools" id="apply-preview-tools" hidden aria-label="أداة اختبار حالات زر تطبيق المعالجة">
+    <label for="apply-state-preview">اختبار حالات زر تطبيق المعالجة</label>
+    <select id="apply-state-preview">
+      <option value="HIDDEN">مخفي — لم يكتمل التحقق</option>
+      <option value="READY_APPLY">جاهز — تطبيق المعالجة</option>
+      <option value="APPLYING">جارٍ تطبيق المعالجة</option>
+      <option value="READY_REMOVE">تم الربط — إزالة APO من هذا الميكروفون</option>
+      <option value="BLOCKED_UNCERTAIN">حالة APO غير مؤكدة — التطبيق متوقف</option>
     </select>
   </aside>
   <script src="./app.js"></script>
