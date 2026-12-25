@@ -13,6 +13,7 @@ namespace MicBridge.WebView2Prototype
     internal sealed class MainForm : Form
     {
         private readonly WebView2 _webView;
+        private readonly bool _previewMode;
 
         private const int WmNcLButtonDown = 0x00A1;
         private const int HtCaption = 0x0002;
@@ -23,8 +24,9 @@ namespace MicBridge.WebView2Prototype
         [DllImport("user32.dll")]
         private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
-        public MainForm()
+        public MainForm(bool previewMode)
         {
+            _previewMode = previewMode;
             Text = "MicBridgeAPO — WebView2 Prototype";
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.CenterScreen;
@@ -175,6 +177,11 @@ namespace MicBridge.WebView2Prototype
                 _webView.CoreWebView2.WebMessageReceived += CoreWebView2_WebMessageReceived;
 
                 var webUri = new Uri(startPage);
+                if (_previewMode)
+                {
+                    var previewUri = new UriBuilder(webUri) { Query = "preview=1" };
+                    webUri = previewUri.Uri;
+                }
                 _webView.Source = webUri;
             }
             catch (Exception ex)
