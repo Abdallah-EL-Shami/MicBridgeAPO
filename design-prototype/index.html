@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="Interactive visual prototype for MicBridgeAPO Windows Forms UI">
   <title>MicBridgeAPO — UI Prototype</title>
-  <link rel="stylesheet" href="styles.css?v=20261225-applied-mic-ac2ce9d9">
+  <link rel="stylesheet" href="styles.css?v=20261225-tx-rx-c1ebbb40">
 </head>
 <body>
   <main class="window" aria-label="MicBridgeAPO interface prototype">
@@ -192,8 +192,8 @@
         </div>
 
         <div class="status-interstitial-grid" aria-label="مساحة البطاقات الأربع">
-          <div class="status-interstitial-card"><h2 class="status-interstitial-title" dir="auto">ReaStream (RX): الإستقبال</h2><svg class="status-card-icon status-card-icon-rx" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 6v29M11 23l13 13 13-13" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-          <div class="status-interstitial-card"><h2 class="status-interstitial-title" dir="auto">(TX) الإرسال: الميكروفون</h2><svg class="status-card-icon status-card-icon-tx" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 36V6M11 19L24 6 37 19" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+          <div class="status-interstitial-card" id="rx-status-card" data-stream-state="FRESH"><h2 class="status-interstitial-title" dir="auto">ReaStream (RX): الإستقبال</h2><span class="status-stream-value" id="rx-status-value">توجد بيانات RX حديثة</span><svg class="status-card-icon status-card-icon-rx" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 6v29M11 23l13 13 13-13" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+          <div class="status-interstitial-card" id="tx-status-card" data-stream-state="FRESH"><h2 class="status-interstitial-title" dir="auto">(TX) الإرسال: الميكروفون</h2><span class="status-stream-value" id="tx-status-value">توجد بيانات TX حديثة</span><svg class="status-card-icon status-card-icon-tx" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 36V6M11 19L24 6 37 19" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
           <div class="status-interstitial-card"><h2 class="status-interstitial-title" dir="auto">جودة الإتصال</h2><svg class="status-card-icon status-card-icon-signal" viewBox="0 0 50 48" aria-hidden="true"><path d="M6 39h7V30H6zM18 39h7V22h-7zM30 39h7V13h-7zM42 39h7V1h-7z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></div>
           <div class="status-interstitial-card"><h2 class="status-interstitial-title">APO مرور الصوت عبر </h2><svg class="status-card-icon status-card-icon-apo" viewBox="0 0 62 48" aria-hidden="true"><path d="M6 39h7V24H6zM18 39h7V13h-7zM30 47h7V1h-7zM42 39h7V13h-7zM54 39h7V24h-7z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></div>
         </div>
@@ -225,6 +225,7 @@
       </div>
     </section>
   </main>
+  <div class="status-preview-tools-stack" id="status-preview-tools-stack" hidden aria-label="أدوات اختبار بطاقات الحالة">
   <aside class="status-preview-tools" id="status-preview-tools" hidden aria-label="أداة اختبار حالات بطاقة الحالة">
     <label for="status-state-preview">اختبار حالة البطاقة</label>
     <select id="status-state-preview">
@@ -251,6 +252,18 @@
       <option value="FAILURE_ERROR">فشل — خطأ في التحقق</option>
     </select>
   </aside>
+  <aside class="tx-rx-preview-tools" id="tx-rx-preview-tools" aria-label="أداة اختبار بطاقتي TX و RX">
+    <label>اختبار بطاقة TX — الإرسال</label>
+    <select id="tx-state-preview">
+      <option value="FRESH">توجد بيانات TX حديثة</option>
+      <option value="STALE">لا توجد بيانات TX حديثة / قديمة</option>
+    </select>
+    <label>اختبار بطاقة RX — الاستقبال</label>
+    <select id="rx-state-preview">
+      <option value="FRESH">توجد بيانات RX حديثة</option>
+      <option value="STALE">لا توجد بيانات RX حديثة / قديمة</option>
+    </select>
+  </aside>
   <aside class="applied-device-preview-tools" id="applied-device-preview-tools" hidden aria-label="أداة اختبار حالات بطاقة الميكروفون المرتبط بـ APO">
     <label for="applied-device-state-preview">اختبار بطاقة الميكروفون المرتبط بـ APO</label>
     <select id="applied-device-state-preview">
@@ -259,6 +272,7 @@
       <option value="CONFIRMED">تأكيد حديث — LockForProcess و APOProcess</option>
     </select>
   </aside>
+  </div>
   <script src="./app.js"></script>
 </body>
 </html>
