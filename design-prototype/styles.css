@@ -1093,7 +1093,7 @@ button{font:inherit}
 .quality-preview-tools select:focus-visible,.apo-readiness-preview-tools select:focus-visible{outline:2px solid #70baff;outline-offset:2px}
 #status-panel #apo-readiness-card[data-readiness-state="NOT_READY"] .status-card-icon-apo{color:#ffb870;filter:drop-shadow(0 0 calc(7 * var(--ui-unit)) rgba(255,184,112,.42))}
 #status-panel #apo-readiness-card[data-readiness-state="WAITING_AUDIO"] .status-card-icon-apo{color:#6eb1ff;filter:drop-shadow(0 0 calc(7 * var(--ui-unit)) rgba(110,177,255,.42))}
-#status-panel #apo-readiness-card[data-readiness-state="RECEIVING_FRAMES"] .status-card-icon-apo{color:#41e0ae;filter:drop-shadow(0 0 calc(7 * var(--ui-unit)) rgba(65,224,174,.48))}
+#status-panel #apo-readiness-card[data-readiness-state="RECEIVING_FRAMES"] .status-card-icon-apo{color:#a855f7;filter:drop-shadow(0 0 calc(7 * var(--ui-unit)) rgba(168,85,247,.48))}
 #status-panel #apo-readiness-card[data-readiness-state="NOT_READY"] .status-stream-value{color:#ffb870;text-shadow:none}
 #status-panel #apo-readiness-card[data-readiness-state="WAITING_AUDIO"] .status-stream-value{color:#8fc4ff;text-shadow:0 0 calc(7 * var(--ui-unit)) rgba(110,177,255,.24)}
 #status-panel #apo-readiness-card[data-readiness-state="RECEIVING_FRAMES"] .status-stream-value{color:#8cebb9;text-shadow:0 0 calc(7 * var(--ui-unit)) rgba(65,224,174,.28)}
