@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Interactive visual prototype for MicBridgeAPO Windows Forms UI">
+  <title>MicBridgeAPO — UI Prototype</title>
+  <link rel="stylesheet" href="styles.css?v=08e7a987">
+</head>
+<body>
+  <main class="window" aria-label="MicBridgeAPO interface prototype">
+    <header class="titlebar">
+      <div class="brand" aria-label="MicBridgeAPO">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3m-4 0h8"/></svg>
+        </span>
+        <span class="brand-name">MicBridgeAPO</span>
+        <span class="version">v1.0.0</span>
+      </div>
+      <div class="window-controls" aria-label="عناصر التحكم بالنافذة">
+        <button class="window-control minimize-control" type="button" aria-label="تصغير النافذة" title="تصغير">
+          <span aria-hidden="true">−</span>
+        </button>
+        <button class="window-control close-control" type="button" aria-label="إغلاق النافذة" title="إغلاق">
+          <span aria-hidden="true">×</span>
+        </button>
+      </div>
+    </header>
+
+    <section class="app-shell">
+      <nav class="tabs" role="tablist" aria-label="أقسام التطبيق">
+        <button class="tab" id="status-tab" type="button" role="tab" aria-selected="false" aria-controls="status-panel" data-tab="status">
+          <svg class="tab-icon wave-icon" viewBox="0 0 28 28" aria-hidden="true"><path d="M2 14h4l3-8 5 16 4-13 3 5h5"/></svg>
+          <span>الحالة</span>
+        </button>
+        <button class="tab is-active" id="devices-tab" type="button" role="tab" aria-selected="true" aria-controls="devices-panel" data-tab="devices">
+          <svg class="tab-icon" viewBox="0 0 28 28" aria-hidden="true"><path d="M11.4 3.2 12.2 1h3.6l.8 2.2 2 .9 2.1-1 2.5 2.5-1 2.1.9 2 2.2.8v3.6l-2.2.8-.9 2 1 2.1-2.5 2.5-2.1-1-2 .9-.8 2.2h-3.6l-.8-2.2-2-.9-2.1 1-2.5-2.5 1-2.1-.9-2-2.2-.8v-3.6l2.2-.8.9-2-1-2.1 2.5-2.5 2.1 1 2-.9Z"/><circle cx="14" cy="13.3" r="4"/></svg>
+          <span>اختيار الأجهزة</span>
+        </button>
+      </nav>
+
+      <section class="panel" id="devices-panel" role="tabpanel" aria-labelledby="devices-tab">
+        <div class="devices-intro-card">
+          <div class="headphone-visual" aria-hidden="true">
+            <span class="headphone-ring headphone-ring-outer"></span>
+            <span class="headphone-ring headphone-ring-inner"></span>
+            <svg viewBox="0 0 64 64">
+              <defs>
+                <linearGradient id="headphoneMetal" x1="8" y1="8" x2="55" y2="55" gradientUnits="userSpaceOnUse">
+                  <stop offset="0" stop-color="#9bd8ff"/>
+                  <stop offset=".42" stop-color="#398ff4"/>
+                  <stop offset="1" stop-color="#1451a7"/>
+                </linearGradient>
+                <linearGradient id="headphoneCushion" x1="10" y1="28" x2="26" y2="53" gradientUnits="userSpaceOnUse">
+                  <stop offset="0" stop-color="#70c5ff"/>
+                  <stop offset=".5" stop-color="#247bd7"/>
+                  <stop offset="1" stop-color="#103d79"/>
+                </linearGradient>
+              </defs>
+              <path d="M10 34v-5a22 22 0 0 1 44 0v5" fill="none" stroke="#0b3261" stroke-width="8" stroke-linecap="round"/>
+              <path d="M10 32v-3a22 22 0 0 1 44 0v3" fill="none" stroke="url(#headphoneMetal)" stroke-width="5.5" stroke-linecap="round"/>
+              <path d="M10 32h7.5a5 5 0 0 1 5 5v11a5 5 0 0 1-5 5H15a5 5 0 0 1-5-5V32Z" fill="#103d79" opacity=".9"/>
+              <path d="M54 32h-7.5a5 5 0 0 0-5 5v11a5 5 0 0 0 5 5H49a5 5 0 0 0 5-5V32Z" fill="#103d79" opacity=".9"/>
+              <path d="M9 31h8a5 5 0 0 1 5 5v10a5 5 0 0 1-5 5h-3a5 5 0 0 1-5-5V31Z" fill="url(#headphoneCushion)" stroke="#83caff" stroke-width="1.4"/>
+              <path d="M55 31h-8a5 5 0 0 0-5 5v10a5 5 0 0 0 5 5h3a5 5 0 0 0 5-5V31Z" fill="url(#headphoneCushion)" stroke="#83caff" stroke-width="1.4"/>
+              <path d="M12.5 34v12M51.5 34v12" stroke="#c2e8ff" stroke-opacity=".7" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div class="intro-copy">
+            <p class="eyebrow">AUDIO INPUT</p>
+            <h1>اختيار أجهزة التسجيل</h1>
+            <p class="subheading">اختر الميكروفون الذي تريد تفعيل المعالجة عليه.</p>
+          </div>
+        </div>
+
+        <div class="selection-summary" aria-live="polite">
+          <div class="detected-heading">
+            <strong>أجهزة الالتقاط المكتشفة</strong>
+
+          </div>
+          <div class="selection-count">
+            <span class="selected-count-pill" id="device-total">أجهزة 3</span>
+          </div>
+        </div>
+
+        <div class="device-card">
+          <div class="device-list" id="device-list">
+            <label class="device-row">
+              <input type="checkbox" name="device" value="at2040">
+              <span class="fake-check" aria-hidden="true"></span>
+              <span class="device-symbol"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12 C5 16.97 9.03 21 14 21"/><path d="M14 21 C18.97 21 23 16.97 23 12"/><rect x="11" y="2" width="6" height="11" rx="3"/><path d="M14 21v4m-4 0h8"/></svg></span>
+              <span class="device-copy"><strong>AT2040USB</strong><small>Microphone · USB Audio</small></span>
+              <span class="device-state"><i></i> نشط</span>
+            </label>
+            <label class="device-row">
+              <input type="checkbox" name="device" value="realtek">
+              <span class="fake-check" aria-hidden="true"></span>
+              <span class="device-symbol"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12 C5 16.97 9.03 21 14 21"/><path d="M14 21 C18.97 21 23 16.97 23 12"/><rect x="11" y="2" width="6" height="11" rx="3"/><path d="M14 21v4m-4 0h8"/></svg></span>
+              <span class="device-copy"><strong>Microphone (Realtek Audio)</strong><small>Microphone · Built-in Audio</small></span>
+              <span class="device-state"><i></i> نشط</span>
+            </label>
+            <label class="device-row is-disabled">
+              <input type="checkbox" name="device" value="webcam" disabled>
+              <span class="fake-check" aria-hidden="true"></span>
+              <span class="device-symbol"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12 C5 16.97 9.03 21 14 21"/><path d="M14 21 C18.97 21 23 16.97 23 12"/><rect x="11" y="2" width="6" height="11" rx="3"/><path d="M14 21v4m-4 0h8"/></svg></span>
+              <span class="device-copy"><strong>Webcam Microphone</strong><small>Microphone · Disconnected</small></span>
+              <span class="device-state offline">غير متصل</span>
+            </label>
+            <label class="device-row">
+              <input type="checkbox" name="device" value="usb-pnp">
+              <span class="fake-check" aria-hidden="true"></span>
+              <span class="device-symbol"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12 C5 16.97 9.03 21 14 21"/><path d="M14 21 C18.97 21 23 16.97 23 12"/><rect x="11" y="2" width="6" height="11" rx="3"/><path d="M14 21v4m-4 0h8"/></svg></span>
+              <span class="device-copy"><strong>USB PnP Sound Device</strong><small>Microphone · USB Audio</small></span>
+              <span class="device-state"><i></i> نشط</span>
+            </label>
+            <label class="device-row">
+              <input type="checkbox" name="device" value="headset-mic">
+              <span class="fake-check" aria-hidden="true"></span>
+              <span class="device-symbol"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12 C5 16.97 9.03 21 14 21"/><path d="M14 21 C18.97 21 23 16.97 23 12"/><rect x="11" y="2" width="6" height="11" rx="3"/><path d="M14 21v4m-4 0h8"/></svg></span>
+              <span class="device-copy"><strong>Headset Microphone</strong><small>Microphone · Bluetooth Audio</small></span>
+              <span class="device-state"><i></i> نشط</span>
+            </label>
+            <label class="device-row">
+              <input type="checkbox" name="device" value="nvidia-audio">
+              <span class="fake-check" aria-hidden="true"></span>
+              <span class="device-symbol"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12 C5 16.97 9.03 21 14 21"/><path d="M14 21 C18.97 21 23 16.97 23 12"/><rect x="11" y="2" width="6" height="11" rx="3"/><path d="M14 21v4m-4 0h8"/></svg></span>
+              <span class="device-copy"><strong>NVIDIA Broadcast</strong><small>Microphone · Virtual Audio</small></span>
+              <span class="device-state"><i></i> نشط</span>
+            </label>
+            <label class="device-row">
+              <input type="checkbox" name="device" value="line-in">
+              <span class="fake-check" aria-hidden="true"></span>
+              <span class="device-symbol"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12 C5 16.97 9.03 21 14 21"/><path d="M14 21 C18.97 21 23 16.97 23 12"/><rect x="11" y="2" width="6" height="11" rx="3"/><path d="M14 21v4m-4 0h8"/></svg></span>
+              <span class="device-copy"><strong>Line In (High Definition Audio)</strong><small>Audio Input · Analog</small></span>
+              <span class="device-state"><i></i> نشط</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="verification-card" id="verification-card" data-verification-state="INITIAL" aria-live="polite">
+          <div class="verification-copy">
+            <strong>تم التحقق بنجاح</strong>
+            <span>الجهاز جاهز للتطبيق</span>
+          </div>
+          <span class="verification-orb" aria-hidden="true"></span>
+        </div>
+
+        <div class="apply-row">
+          <button class="apply-button" id="apply-button" type="button" hidden>تطبيق المعالجة على الجهاز</button>
+        </div>
+
+      </section>
+
+      <section class="panel" id="status-panel" role="tabpanel" aria-labelledby="status-tab" hidden>
+        <article class="status-card" data-status-state="NO_SELECTION" aria-label="بطاقة الحالة — لا يوجد ميكروفون محدد">
+          <div class="status-mic-visual" aria-hidden="true">
+            <span class="status-mic-ring status-mic-ring-outer"></span>
+            <span class="status-mic-ring status-mic-ring-inner"></span>
+            <svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 12 C5 16.97 9.03 21 14 21"/>
+              <path d="M14 21 C18.97 21 23 16.97 23 12"/>
+              <rect x="11" y="2" width="6" height="11" rx="3"/>
+              <path d="M14 21v4m-4 0h8"/>
+            </svg>
+          </div>
+          <div class="connected-pill" aria-label="لا يوجد جهاز">
+            <span class="connected-label">لا يوجد جهاز</span>
+            <span class="connected-check" aria-hidden="true"></span>
+          </div>
+          <div class="status-message">
+            <strong>لا يوجد ميكروفون محدد</strong>
+            <span>اختر ميكروفونًا من تبويب اختيار الأجهزة.</span>
+          </div>
+        </article>
+
+        <div class="checks-card" id="applied-device-card" data-applied-device-state="NO_DATA" aria-label="الجهاز المطبق عليه APO">
+          <div class="checks-mic-visual" aria-hidden="true">
+            <svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 12 C5 16.97 9.03 21 14 21"/>
+              <path d="M14 21 C18.97 21 23 16.97 23 12"/>
+              <rect x="11" y="2" width="6" height="11" rx="3"/>
+              <path d="M14 21v4m-4 0h8"/>
+            </svg>
+          </div>
+          <div class="applied-device-copy">
+            <strong id="applied-device-title">جهاز الميكروفون المطبق عليه APO</strong>
+            <span id="applied-device-name">لا توجد بيانات جهاز حديثة</span>
+          </div>
+          <span class="applied-device-check" id="applied-device-check" aria-hidden="true">
+            <span></span>
+          </span>
+        </div>
+
+        <div class="status-interstitial-grid" aria-label="مساحة البطاقات الأربع">
+          <div class="status-interstitial-card" id="rx-status-card" data-stream-state="STALE"><h2 class="status-interstitial-title" dir="auto">ReaStream (RX): الإستقبال</h2><span class="status-stream-value" id="rx-status-value">لا توجد بيانات RX حديثة</span><svg class="status-card-icon status-card-icon-rx" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 6v29M11 23l13 13 13-13" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+          <div class="status-interstitial-card" id="tx-status-card" data-stream-state="STALE"><h2 class="status-interstitial-title" dir="auto">(TX) الإرسال: الميكروفون</h2><span class="status-stream-value" id="tx-status-value">لا توجد بيانات TX حديثة</span><svg class="status-card-icon status-card-icon-tx" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 36V6M11 19L24 6 37 19" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+          <div class="status-interstitial-card" id="connection-quality-card" data-quality-state="INCOMPLETE"><h2 class="status-interstitial-title" dir="auto">جودة الإتصال</h2><span class="status-stream-value" id="connection-quality-value">الاتصال غير مكتمل</span><svg class="status-card-icon status-card-icon-signal" viewBox="0 0 50 48" aria-hidden="true"><path d="M6 39h7V30H6zM18 39h7V22h-7zM30 39h7V13h-7zM42 39h7V1h-7z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></div>
+          <div class="status-interstitial-card" id="apo-readiness-card" data-readiness-state="NOT_READY"><h2 class="status-interstitial-title">APO مرور الصوت عبر </h2><span class="status-stream-value" id="apo-readiness-value">APO غير جاهز</span><svg class="status-card-icon status-card-icon-apo" viewBox="0 0 62 48" aria-hidden="true"><path d="M6 39h7V24H6zM18 39h7V13h-7zM30 47h7V1h-7zM42 39h7V13h-7zM54 39h7V24h-7z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></div>
+        </div>
+
+        <article class="processing-control-card" aria-label="التحكم بالمعالجة">
+          <h2>التحكم بالمعالجة</h2>
+          <button class="processing-stop-button" id="stop-processing-button" type="button" data-processing-state="WAITING_APO" disabled aria-label="بانتظار التحقق من ارتباط الميكروفون بمحرك APO">
+            <span class="processing-stop-label">بانتظار التحقق من ارتباط الميكروفون بمحرك APO</span>
+            <svg class="processing-pause-icon" viewBox="0 0 24 24" aria-hidden="true" hidden>
+              <path d="M8 5v14M16 5v14" />
+            </svg>
+          </button>
+          <p class="processing-info">
+            <span class="processing-info-icon" aria-hidden="true">i</span>
+            <span>عند الايقاف يستمر صوت الميكروفون الخام بلا مؤثرات</span>
+          </p>
+        </article>
+
+      </section>
+      <div class="shared-bottom-actions">
+        <button class="refresh-button" id="refresh-button" type="button">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.5 7A7 7 0 1 0 17 11M16.5 3v4h-4"/></svg>
+          <span>تحديث القائمة</span>
+        </button>
+        <button class="bypass-pill" id="bypass-switch" type="button" aria-pressed="false">
+          <strong>BYPASS</strong>
+          <span>إيقاف المعالجة مؤقتًا لجميع الأجهزة</span>
+        </button>
+      </div>
+    </section>
+  </main>
+  <div class="status-preview-tools-stack" id="status-preview-tools-stack" hidden aria-label="أدوات اختبار بطاقات الحالة">
+  <aside class="status-preview-tools" id="status-preview-tools" hidden aria-label="أداة اختبار حالات بطاقة الحالة">
+    <label for="status-state-preview">اختبار حالة البطاقة</label>
+    <select id="status-state-preview">
+      <option value="NO_SELECTION">لا يوجد جهاز</option>
+      <option value="WAITING_APO">بانتظار APO</option>
+      <option value="IDLE">IDLE — جاهز وينتظر الصوت</option>
+      <option value="PROCESSING" selected>PROCESSING — معالجة نشطة</option>
+      <option value="RECOVERING">RECOVERING — استعادة</option>
+      <option value="FALLBACK">FALLBACK — وضع احتياطي</option>
+      <option value="BYPASS">BYPASS — تجاوز المعالجة</option>
+      <option value="DISABLED">DISABLED — متوقف</option>
+      <option value="STALE">STALE — بيانات قديمة</option>
+    </select>
+  </aside>
+  <aside class="tx-rx-preview-tools" id="tx-rx-preview-tools" aria-label="أداة اختبار بطاقتي TX و RX">
+    <label>اختبار بطاقة TX — الإرسال</label>
+    <select id="tx-state-preview">
+      <option value="FRESH">توجد بيانات TX حديثة</option>
+      <option value="STALE">لا توجد بيانات TX حديثة / قديمة</option>
+    </select>
+    <label>اختبار بطاقة RX — الاستقبال</label>
+    <select id="rx-state-preview">
+      <option value="FRESH">توجد بيانات RX حديثة</option>
+      <option value="STALE">لا توجد بيانات RX حديثة / قديمة</option>
+    </select>
+  </aside>
+  <aside class="apo-readiness-preview-tools" id="apo-readiness-preview-tools" aria-label="أداة اختبار حالات جاهزية APO">
+    <label for="apo-readiness-state-preview">اختبار بطاقة جاهزية APO</label>
+    <select id="apo-readiness-state-preview">
+      <option value="NOT_READY">APO غير جاهز</option>
+      <option value="WAITING_AUDIO">جاهز؛ بانتظار تدفق الصوت</option>
+      <option value="RECEIVING_FRAMES">يستقبل إطارات صوتية</option>
+    </select>
+  </aside>
+  <aside class="quality-preview-tools" id="quality-preview-tools" aria-label="أداة اختبار حالات جودة الاتصال">
+    <label for="quality-state-preview">اختبار بطاقة جودة الاتصال</label>
+    <select id="quality-state-preview">
+      <option value="GOOD">جيدة</option>
+      <option value="INCOMPLETE">الاتصال غير مكتمل</option>
+      <option value="INTERMITTENT">متقطعة</option>
+      <option value="UNSTABLE">غير مستقرة</option>
+    </select>
+  </aside>
+  <aside class="applied-device-preview-tools" id="applied-device-preview-tools" hidden aria-label="أداة اختبار حالات بطاقة الميكروفون المرتبط بـ APO">
+    <label for="applied-device-state-preview">اختبار بطاقة الميكروفون المرتبط بـ APO</label>
+    <select id="applied-device-state-preview">
+      <option value="NO_DATA">لا توجد بيانات جهاز</option>
+      <option value="REPORTED">بيانات جهاز دون تأكيد حديث</option>
+      <option value="CONFIRMED">تأكيد حديث — LockForProcess و APOProcess</option>
+    </select>
+  </aside>
+  <aside class="processing-control-preview-tools" id="processing-control-preview-tools" hidden aria-label="أداة اختبار حالات زر التحكم بالمعالجة الفردية">
+    <label for="processing-control-state-preview">اختبار حالة زر التحكم بالمعالجة الفردية</label>
+    <select id="processing-control-state-preview">
+      <option value="WAITING_APO" selected>بانتظار التحقق من ارتباط الميكروفون بمحرك APO</option>
+      <option value="PLAY">PLAY — تشغيل المعالجة لهذا المايك</option>
+      <option value="PAUSE">PAUSE — إيقاف المعالجة وتمرير الصوت الأصلي</option>
+    </select>
+  </aside>
+  </div>
+  <div class="device-preview-tools-stack" id="device-preview-tools-stack" hidden aria-label="أدوات اختبار حالات تبويب اختيار الأجهزة">
+<aside class="verification-preview-tools" id="verification-preview-tools" hidden aria-label="أداة اختبار حالات بطاقة التحقق">
+    <label for="verification-state-preview">اختبار حالة بطاقة التحقق</label>
+    <select id="verification-state-preview">
+      <option value="INITIAL">لم يتم التحقق بعد</option>
+      <option value="VERIFYING">جارٍ التحقق من الجهاز</option>
+      <option value="VERIFIED">تم التحقق بنجاح</option>
+      <option value="FAILURE_DISCONNECTED">فشل — الميكروفون غير متصل</option>
+      <option value="FAILURE_TIMEOUT">فشل — انتهت مهلة التحقق</option>
+      <option value="FAILURE_INACTIVE">فشل — الجهاز غير نشط</option>
+      <option value="FAILURE_ERROR">فشل — خطأ في التحقق</option>
+    </select>
+  </aside>
+  <aside class="apply-preview-tools" id="apply-preview-tools" hidden aria-label="أداة اختبار حالات زر تطبيق المعالجة">
+    <label for="apply-state-preview">اختبار حالات زر تطبيق المعالجة</label>
+    <select id="apply-state-preview">
+      <option value="HIDDEN">مخفي — لم يكتمل التحقق</option>
+      <option value="READY_APPLY">جاهز — تطبيق المعالجة</option>
+      <option value="APPLYING">جارٍ تطبيق المعالجة</option>
+      <option value="READY_REMOVE">تم الربط — إزالة APO من هذا الميكروفون</option>
+      <option value="BLOCKED_UNCERTAIN">حالة APO غير مؤكدة — التطبيق متوقف</option>
+    </select>
+  </aside>
+</div>
+  
+  <script src="./app.js"></script>
+</body>
+</html>
