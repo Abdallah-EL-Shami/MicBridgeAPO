@@ -80,12 +80,14 @@ jobs:
         run: ctest --test-dir build-clean -C Release --output-on-failure
 
   windows-apo-release:
-    if: github.ref == 'refs/heads/rebuild/clean-architecture-20261215' || github.ref == 'refs/heads/work/per-endpoint-processing-control-453' || startsWith(github.ref, 'refs/tags/v')
+    if: github.ref == 'refs/heads/rebuild/clean-architecture-20261215' || github.ref == 'refs/heads/work/per-endpoint-processing-control-453' || github.ref == 'refs/heads/experiment/webview2-prototype-20261225' || startsWith(github.ref, 'refs/tags/v')
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Build integrated WebView2 application host
+        run: dotnet build experiments/WebView2Prototype/MicBridge.WebView2Prototype.csproj --configuration Release --verbosity minimal
       - name: Configure clean Windows APO with WDK
         run: cmake -S clean -B build-clean-apo -A x64 -DMICBRIDGE_BUILD_WINDOWS_APO=ON -DMICBRIDGE_BUILD_TESTS=ON
       - name: Build clean Windows APO and all registered test executables
@@ -101,35 +103,65 @@ jobs:
             build-clean-apo/Release/MicBridgeClean.exe
           if-no-files-found: error
           retention-days: 90
-      - name: Assemble clean in-place update package
-        shell: powershell
+      - name: Assemble complete WebView2 in-place update package
+        shell: pwsh
         run: |
+          $output = Join-Path $PWD 'experiments/WebView2Prototype/bin/Release/net48'
           $package = Join-Path $PWD 'build-clean-apo/clean-update-package'
           New-Item -ItemType Directory -Path $package -Force | Out-Null
           Copy-Item 'build-clean-apo/Release/MicBridgeAPO.dll' $package
           Copy-Item 'build-clean-apo/Release/MicBridgeClean.exe' $package
           Copy-Item 'clean/ui/MicBridgeDeviceManager.ps1' $package
           Copy-Item 'clean/assets/MicBridgeAPO.ico' $package
+          Copy-Item 'clean/installer/Update-MicBridge.ps1' $package
+          Copy-Item 'clean/installer/Install-MicBridge.ps1' $package
+          Copy-Item 'clean/installer/Uninstall-MicBridge.ps1' $package
+          foreach ($name in @('MicBridge.WebView2Prototype.exe','Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll')) {
+            $source = Join-Path $output $name
+            if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { throw "WebView2 build output is missing required dependency: $name" }
+            Copy-Item -LiteralPath $source -Destination $package
+          }
+          $nugetPackage = Join-Path $env:USERPROFILE '.nuget/packages/microsoft.web.webview2/1.0.2903.40'
+          $loaderCandidates = @(
+            (Join-Path $output 'WebView2Loader.dll'),
+            (Join-Path $output 'runtimes/win-x64/native/WebView2Loader.dll'),
+            (Join-Path $nugetPackage 'runtimes/win-x64/native/WebView2Loader.dll')
+          )
+          $loaderSource = $loaderCandidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+          if (-not $loaderSource) { throw ('No x64 WebView2Loader.dll found. Checked: ' + ($loaderCandidates -join ', ')) }
+          Copy-Item -LiteralPath $loaderSource -Destination (Join-Path $package 'WebView2Loader.dll')
+          $webSource = Join-Path $output 'Web'
+          if (-not (Test-Path -LiteralPath $webSource -PathType Container)) { throw 'WebView2 Web asset directory is missing.' }
+          Copy-Item -LiteralPath $webSource -Destination $package -Recurse
           $version = (& git describe --tags --always).Trim()
           if ([string]::IsNullOrWhiteSpace($version)) { throw 'Unable to derive the MicBridge package version from Git metadata.' }
           $uiPackagePath = Join-Path $package 'MicBridgeDeviceManager.ps1'
           $uiText = [IO.File]::ReadAllText($uiPackagePath)
           $versionMarker = '$appVersion = ''0.1.1-dev'''
-          if (-not $uiText.Contains($versionMarker)) { throw 'The UI version marker was not found; refusing to publish an unstamped package.' }
+          if (-not $uiText.Contains($versionMarker)) { throw 'The legacy UI version marker was not found; refusing to publish an unstamped compatibility UI.' }
           $versionLine = '$appVersion = ''' + $version.Replace("'","''") + ''''
           $uiText = $uiText.Replace($versionMarker,$versionLine)
           [IO.File]::WriteAllText($uiPackagePath,$uiText,[Text.UTF8Encoding]::new($true))
-          if (-not ([IO.File]::ReadAllText($uiPackagePath).Contains($versionLine))) { throw 'The package UI version stamp did not persist.' }
-          Copy-Item 'clean/installer/Update-MicBridge.ps1' $package
-          Copy-Item 'clean/installer/Install-MicBridge.ps1' $package
-          Copy-Item 'clean/installer/Uninstall-MicBridge.ps1' $package
-          if ((Get-ChildItem -LiteralPath $package -File).Count -ne 7) {
-            throw 'The clean deployment package must contain exactly the APO DLL, CLI executable, legacy WinForms UI, product icon, updater, first installer, and final uninstaller.'
+          $expected = @(
+            'MicBridgeAPO.dll','MicBridgeClean.exe','MicBridgeDeviceManager.ps1','MicBridgeAPO.ico',
+            'Update-MicBridge.ps1','Install-MicBridge.ps1','Uninstall-MicBridge.ps1',
+            'MicBridge.WebView2Prototype.exe','Microsoft.Web.WebView2.Core.dll',
+            'Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll',
+            'Web/index.html','Web/app.js','Web/styles.css','Web/webview-host.js'
+          )
+          $actual = @(Get-ChildItem -LiteralPath $package -File -Recurse | ForEach-Object { $_.FullName.Substring($package.Length).TrimStart('/','\') -replace '\\','/' } | Sort-Object)
+          $expectedSorted = @($expected | ForEach-Object { $_ -replace '\\','/' } | Sort-Object)
+          if (($actual -join [Environment]::NewLine) -ne ($expectedSorted -join [Environment]::NewLine)) {
+            throw ('Complete package file list differs from strict allowlist. Actual: ' + ($actual -join ', '))
+          }
+          $packageDirectories = @(Get-ChildItem -LiteralPath $package -Directory -Recurse)
+          if ($packageDirectories.Count -ne 1 -or -not (Test-Path -LiteralPath (Join-Path $package 'Web') -PathType Container)) {
+            throw 'Complete package contains an unexpected directory tree.'
           }
       - name: Upload clean in-place update package
         uses: actions/upload-artifact@v4
         with:
-          name: MicBridgeAPO-clean-update-package
-          path: build-clean-apo/clean-update-package/*
+          name: MicBridgeAPO-WebView2-Complete-Install-Update-Windows-x64
+          path: build-clean-apo/clean-update-package/
           if-no-files-found: error
           retention-days: 90
