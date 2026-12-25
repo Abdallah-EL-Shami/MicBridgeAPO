@@ -1068,6 +1068,7 @@ button{font:inherit}
 #status-panel .checks-card[data-applied-device-state="REPORTED"] .applied-device-copy span{
   color:#a9b8c5;text-shadow:none;
 }
+#status-panel .checks-card[data-applied-device-state="NO_DATA"] .checks-mic-visual{color:#a8b0b9}
 #status-panel .checks-card[data-applied-device-state="NO_DATA"] .applied-device-check,
 #status-panel .checks-card[data-applied-device-state="REPORTED"] .applied-device-check{display:none}
 
