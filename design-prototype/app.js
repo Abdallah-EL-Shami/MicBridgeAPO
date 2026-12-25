@@ -4,6 +4,7 @@
     devices: document.getElementById('devices-panel'),
     status: document.getElementById('status-panel')
   };
+  const statusPreviewTools = document.getElementById('status-preview-tools');
 
   function activateTab(name, moveFocus = false) {
     tabs.forEach(tab => {
@@ -16,6 +17,7 @@
     Object.entries(panels).forEach(([key, panel]) => {
       panel.hidden = key !== name;
     });
+    statusPreviewTools.hidden = name !== 'status';
   }
 
   tabs.forEach((tab, index) => {
@@ -32,6 +34,33 @@
     });
   });
   activateTab('devices');
+
+  const statusStatePreview = document.getElementById('status-state-preview');
+  const statusCard = document.querySelector('#status-panel .status-card');
+  const connectedLabel = statusCard.querySelector('.connected-label');
+  const statusMessageTitle = statusCard.querySelector('.status-message strong');
+  const statusMessageDetail = statusCard.querySelector('.status-message span');
+  const statusStateCopy = {
+    NO_SELECTION: ['لا يوجد جهاز', 'لا يوجد ميكروفون محدد', 'اختر ميكروفونًا من تبويب اختيار الأجهزة.'],
+    WAITING_APO: ['بانتظار APO', 'جارٍ انتظار تهيئة APO', 'لم يصل تأكيد جاهزية مسار المعالجة بعد.'],
+    IDLE: ['جاهز', 'APO جاهز — IDLE', 'المسار جاهز وينتظر وصول إطارات الصوت.'],
+    PROCESSING: ['متصل', 'المعالجة نشطة', 'الصوت يمر عبر مسار المعالجة الحالي.'],
+    RECOVERING: ['استعادة', 'RECOVERING', 'يجري استعادة اتصال مسار المعالجة.'],
+    FALLBACK: ['وضع احتياطي', 'FALLBACK', 'الصوت يعمل عبر مسار احتياطي دون تأكيد المعالجة المعتادة.'],
+    BYPASS: ['BYPASS', 'المعالجة متجاوزة', 'يمر الصوت الأصلي دون مؤثرات المعالجة.'],
+    DISABLED: ['متوقف', 'DISABLED', 'محرك المعالجة متوقف حاليًا.'],
+    STALE: ['بيانات قديمة', 'STALE', 'لا توجد بيانات حالة حديثة؛ لا يمكن تأكيد النشاط الحالي.']
+  };
+  function showStatusState(state) {
+    const copy = statusStateCopy[state] || statusStateCopy.PROCESSING;
+    statusCard.dataset.statusState = state;
+    connectedLabel.textContent = copy[0];
+    statusMessageTitle.textContent = copy[1];
+    statusMessageDetail.textContent = copy[2];
+    statusCard.setAttribute('aria-label', 'بطاقة الحالة — ' + copy[1]);
+  }
+  statusStatePreview.addEventListener('change', () => showStatusState(statusStatePreview.value));
+  showStatusState(statusStatePreview.value);
 
   const applyButton = document.getElementById('apply-button');
   const deviceInputs = [...document.querySelectorAll('input[name="device"]:not(:disabled)')];
