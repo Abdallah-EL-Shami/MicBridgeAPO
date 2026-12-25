@@ -1,5 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
 using System.Runtime.InteropServices;
 using System.Web.Script.Serialization;
 
@@ -12,6 +19,8 @@ namespace MicBridge.WebView2Prototype
     public sealed class MicBridgeWebViewBridge
     {
         private readonly CoreAudioDeviceService _devices = new CoreAudioDeviceService();
+        private readonly ProgramDataStateService _state = new ProgramDataStateService();
+        private readonly EndpointCommandService _commands = new EndpointCommandService();
 
         public string GetCaptureDevicesJson()
         {
@@ -33,6 +42,123 @@ namespace MicBridge.WebView2Prototype
                 });
             }
         }
+
+        public string VerifyEndpointJson(string endpointId)
+        {
+            try
+            {
+                return new JavaScriptSerializer().Serialize(new BridgeResponse<EndpointVerificationDto>
+                {
+                    Success = true,
+                    Data = _commands.Verify(endpointId)
+                });
+            }
+            catch (Exception ex)
+            {
+                return SerializeError("VERIFY_FAILED", ex);
+            }
+        }
+
+        public string RunEndpointOperationJson(string operation, string endpointId)
+        {
+            try
+            {
+                return new JavaScriptSerializer().Serialize(new BridgeResponse<EndpointOperationDto>
+                {
+                    Success = true,
+                    Data = _commands.RunElevated(operation, endpointId)
+                });
+            }
+            catch (Exception ex)
+            {
+                return SerializeError("ENDPOINT_OPERATION_FAILED", ex);
+            }
+        }
+
+        public string GetEndpointStatusJson(string endpointId)
+        {
+            try
+            {
+                return new JavaScriptSerializer().Serialize(new BridgeResponse<Dictionary<string, object>>
+                {
+                    Success = true,
+                    Data = _state.ReadEndpointStatus(endpointId)
+                });
+            }
+            catch (Exception ex)
+            {
+                return SerializeError("STATUS_READ_FAILED", ex);
+            }
+        }
+
+        public string GetControlStateJson(string endpointId)
+        {
+            try
+            {
+                return new JavaScriptSerializer().Serialize(new BridgeResponse<Dictionary<string, object>>
+                {
+                    Success = true,
+                    Data = _state.ReadControlState(endpointId)
+                });
+            }
+            catch (Exception ex)
+            {
+                return SerializeError("CONTROL_READ_FAILED", ex);
+            }
+        }
+
+        public string SetEndpointProcessingJson(string endpointId, bool enabled)
+        {
+            try
+            {
+                Dictionary<string, object> status = _state.ReadEndpointStatus(endpointId);
+                if (!GetBool(status, "runtimeReady"))
+                    throw new InvalidOperationException("A fresh APO lock and input-process confirmation for this exact endpoint is required.");
+                _state.WriteEndpointProcessing(endpointId, enabled);
+                return new JavaScriptSerializer().Serialize(new BridgeResponse<Dictionary<string, object>>
+                {
+                    Success = true,
+                    Data = _state.ReadControlState(endpointId)
+                });
+            }
+            catch (Exception ex)
+            {
+                return SerializeError("ENDPOINT_CONTROL_WRITE_FAILED", ex);
+            }
+        }
+
+        public string SetGlobalBypassJson(bool bypassEnabled)
+        {
+            try
+            {
+                _state.WriteGlobalEnabled(!bypassEnabled);
+                return new JavaScriptSerializer().Serialize(new BridgeResponse<Dictionary<string, object>>
+                {
+                    Success = true,
+                    Data = _state.ReadControlState(null)
+                });
+            }
+            catch (Exception ex)
+            {
+                return SerializeError("GLOBAL_BYPASS_WRITE_FAILED", ex);
+            }
+        }
+
+        private static bool GetBool(IDictionary<string, object> values, string key)
+        {
+            object value;
+            return values != null && values.TryGetValue(key, out value) && value is bool && (bool)value;
+        }
+
+        private static string SerializeError(string code, Exception ex)
+        {
+            return new JavaScriptSerializer().Serialize(new BridgeResponse<object>
+            {
+                Success = false,
+                Error = code,
+                Message = ex.Message
+            });
+        }
     }
 
     public sealed class BridgeResponse<T>
@@ -49,6 +175,371 @@ namespace MicBridge.WebView2Prototype
         public string Name { get; set; }
         public string State { get; set; }
         public int StateCode { get; set; }
+    }
+
+    public sealed class EndpointVerificationDto
+    {
+        public string Status { get; set; }
+        public string Detail { get; set; }
+        public int ExitCode { get; set; }
+    }
+
+    public sealed class EndpointOperationDto
+    {
+        public string Operation { get; set; }
+        public bool Success { get; set; }
+        public bool ElevationCancelled { get; set; }
+        public int ExitCode { get; set; }
+        public string Message { get; set; }
+    }
+
+    internal sealed class EndpointCommandService
+    {
+        private readonly string _backendPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "MicBridgeClean.exe");
+
+        public EndpointVerificationDto Verify(string endpointId)
+        {
+            ValidateEndpointId(endpointId);
+            if (!File.Exists(_backendPath))
+                throw new FileNotFoundException("MicBridgeClean.exe was not found beside the application.", _backendPath);
+
+            var info = new ProcessStartInfo
+            {
+                FileName = _backendPath,
+                Arguments = "verify --endpoint-id " + QuoteArgument(endpointId),
+                WorkingDirectory = Path.GetDirectoryName(_backendPath),
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            using (var process = Process.Start(info))
+            {
+                if (process == null) throw new InvalidOperationException("Could not start the read-only verification command.");
+                if (!process.WaitForExit(30000))
+                {
+                    try { process.Kill(); } catch { }
+                    throw new TimeoutException("Endpoint verification exceeded 30 seconds.");
+                }
+                string stdout = process.StandardOutput.ReadToEnd();
+                string stderr = process.StandardError.ReadToEnd();
+                var result = new EndpointVerificationDto { Status = "Inconsistent", Detail = stderr, ExitCode = process.ExitCode };
+                try
+                {
+                    var parsed = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(stdout);
+                    object value;
+                    if (parsed != null && parsed.TryGetValue("status", out value)) result.Status = Convert.ToString(value, CultureInfo.InvariantCulture);
+                    if (parsed != null && parsed.TryGetValue("detail", out value)) result.Detail = Convert.ToString(value, CultureInfo.InvariantCulture);
+                }
+                catch
+                {
+                    result.Detail = "Verification output was not valid JSON. " + stdout + " " + stderr;
+                }
+                return result;
+            }
+        }
+
+        public EndpointOperationDto RunElevated(string operation, string endpointId)
+        {
+            ValidateEndpointId(endpointId);
+            if (!string.Equals(operation, "attach", StringComparison.Ordinal) &&
+                !string.Equals(operation, "detach", StringComparison.Ordinal))
+                throw new ArgumentException("Only the typed attach and detach operations are permitted.", "operation");
+            if (!File.Exists(_backendPath))
+                throw new FileNotFoundException("MicBridgeClean.exe was not found beside the application.", _backendPath);
+
+            var info = new ProcessStartInfo
+            {
+                FileName = _backendPath,
+                Arguments = operation + " --endpoint-id " + QuoteArgument(endpointId),
+                WorkingDirectory = Path.GetDirectoryName(_backendPath),
+                UseShellExecute = true,
+                Verb = "runas",
+                WindowStyle = ProcessWindowStyle.Hidden
+            };
+            try
+            {
+                using (var process = Process.Start(info))
+                {
+                    if (process == null) throw new InvalidOperationException("The elevated endpoint operation did not start.");
+                    if (!process.WaitForExit(120000))
+                    {
+                        try { process.Kill(); } catch { }
+                        throw new TimeoutException("The elevated endpoint operation exceeded 120 seconds.");
+                    }
+                    return new EndpointOperationDto
+                    {
+                        Operation = operation,
+                        Success = process.ExitCode == 0,
+                        ExitCode = process.ExitCode,
+                        Message = process.ExitCode == 0 ? "Operation completed." : "MicBridgeClean returned exit code " + process.ExitCode.ToString(CultureInfo.InvariantCulture) + "."
+                    };
+                }
+            }
+            catch (Win32Exception ex)
+            {
+                if (ex.NativeErrorCode == 1223)
+                    return new EndpointOperationDto { Operation = operation, Success = false, ElevationCancelled = true, ExitCode = 1223, Message = "The administrator approval prompt was cancelled." };
+                throw;
+            }
+        }
+
+        private static void ValidateEndpointId(string endpointId)
+        {
+            if (string.IsNullOrWhiteSpace(endpointId) || endpointId.Length > 1024 || endpointId.IndexOf('\0') >= 0)
+                throw new ArgumentException("A valid capture endpoint ID is required.", "endpointId");
+        }
+
+        private static string QuoteArgument(string value)
+        {
+            var result = new StringBuilder();
+            result.Append('"');
+            int slashes = 0;
+            foreach (char ch in value)
+            {
+                if (ch == '\\') { slashes++; continue; }
+                if (ch == '"')
+                {
+                    result.Append('\\', slashes * 2 + 1);
+                    result.Append('"');
+                    slashes = 0;
+                    continue;
+                }
+                if (slashes > 0) { result.Append('\\', slashes); slashes = 0; }
+                result.Append(ch);
+            }
+            if (slashes > 0) result.Append('\\', slashes * 2);
+            result.Append('"');
+            return result.ToString();
+        }
+    }
+
+    internal sealed class ProgramDataStateService
+    {
+        private readonly string _root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "MicBridgeAPO");
+        private readonly Dictionary<string, TxObservation> _tx = new Dictionary<string, TxObservation>(StringComparer.Ordinal);
+
+        public Dictionary<string, object> ReadEndpointStatus(string endpointId)
+        {
+            ValidateEndpointId(endpointId);
+            string statusDirectory = Path.Combine(_root, "status");
+            EnsureExistingDirectory(_root);
+            EnsureExistingDirectory(statusDirectory);
+            string path = Path.Combine(statusDirectory, HashEndpoint(endpointId) + ".status");
+            var values = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (File.Exists(path))
+            {
+                EnsureRegularFile(path);
+                using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (var reader = new StreamReader(stream, Encoding.UTF8, true))
+                {
+                    string line;
+                    while ((line = reader.ReadLine()) != null)
+                    {
+                        int split = line.IndexOf('=');
+                        if (split <= 0) continue;
+                        values[line.Substring(0, split).Trim()] = line.Substring(split + 1).Trim();
+                    }
+                }
+            }
+
+            string publishedEndpoint;
+            bool matches = values.TryGetValue("endpointId", out publishedEndpoint) &&
+                string.Equals(publishedEndpoint, endpointId, StringComparison.Ordinal);
+            long timestamp;
+            bool hasTimestamp = values.TryGetValue("ts", out string timestampText) &&
+                long.TryParse(timestampText, NumberStyles.Integer, CultureInfo.InvariantCulture, out timestamp);
+            double ageMs = double.PositiveInfinity;
+            if (hasTimestamp)
+            {
+                try { ageMs = (DateTime.UtcNow - DateTime.FromFileTimeUtc(timestamp)).TotalMilliseconds; }
+                catch { ageMs = double.PositiveInfinity; }
+            }
+            bool fresh = matches && ageMs >= 0 && ageMs < 3500;
+            bool runtimeFresh = matches && ageMs >= 0 && ageMs < 1500;
+            bool apoReady = ValueIsOne(values, "apoReady");
+            bool inputReady = ValueIsOne(values, "inputReady");
+            long processCalls = ParseLong(values, "processCalls");
+            bool runtimeReady = runtimeFresh && apoReady && inputReady && processCalls > 0 &&
+                !ValueEquals(values, "state", "DISABLED");
+
+            long txCount = ParseLong(values, "tx");
+            DateTime now = DateTime.UtcNow;
+            TxObservation observation;
+            bool sendOk;
+            lock (_tx)
+            {
+                if (!_tx.TryGetValue(endpointId, out observation))
+                {
+                    observation = new TxObservation { Count = txCount, LastChangedUtc = now };
+                    _tx[endpointId] = observation;
+                }
+                else if (observation.Count != txCount)
+                {
+                    observation.Count = txCount;
+                    observation.LastChangedUtc = now;
+                }
+                sendOk = txCount > 0 && (now - observation.LastChangedUtc).TotalSeconds < 3.0;
+            }
+            double rxAgeMs = ParseDouble(values, "rxAgeMs", double.PositiveInfinity);
+            bool receiveOk = ParseLong(values, "rx") > 0 && rxAgeMs >= 0 && rxAgeMs < 1500;
+            bool waveActive = fresh && ValueEquals(values, "state", "PROCESSING") && sendOk && receiveOk;
+
+            var data = new Dictionary<string, object>(StringComparer.Ordinal)
+            {
+                { "Available", values.Count > 0 },
+                { "EndpointMatches", matches },
+                { "Fresh", fresh },
+                { "RuntimeFresh", runtimeFresh },
+                { "AgeMs", ageMs },
+                { "RuntimeReady", runtimeReady },
+                { "ApoReady", apoReady },
+                { "InputReady", inputReady },
+                { "ProcessCalls", processCalls },
+                { "SendRecent", sendOk },
+                { "ReceiveRecent", receiveOk },
+                { "WaveActive", waveActive }
+            };
+            foreach (var pair in values) data[pair.Key] = pair.Value;
+            if (!matches)
+            {
+                data["Fresh"] = false;
+                data["RuntimeFresh"] = false;
+                data["RuntimeReady"] = false;
+                data["WaveActive"] = false;
+            }
+            return data;
+        }
+
+        public Dictionary<string, object> ReadControlState(string endpointId)
+        {
+            bool global = ReadIniEnabled(Path.Combine(_root, "control.ini"), "Control", true);
+            bool endpoint = string.IsNullOrWhiteSpace(endpointId) || ReadIniEnabled(
+                Path.Combine(_root, "State", "EndpointControl", HashEndpoint(endpointId) + ".ini"), "Endpoint", true);
+            return new Dictionary<string, object>
+            {
+                { "GlobalEnabled", global },
+                { "GlobalBypass", !global },
+                { "EndpointEnabled", endpoint },
+                { "EndpointId", endpointId ?? string.Empty }
+            };
+        }
+
+        public void WriteEndpointProcessing(string endpointId, bool enabled)
+        {
+            ValidateEndpointId(endpointId);
+            string stateDirectory = Path.Combine(_root, "State");
+            string controlDirectory = Path.Combine(stateDirectory, "EndpointControl");
+            EnsureExistingDirectory(_root);
+            EnsureExistingDirectory(stateDirectory);
+            EnsureExistingDirectory(controlDirectory);
+            WriteAtomic(Path.Combine(controlDirectory, HashEndpoint(endpointId) + ".ini"),
+                "[Endpoint]\r\nEnabled=" + (enabled ? "1" : "0") + "\r\n");
+        }
+
+        public void WriteGlobalEnabled(bool enabled)
+        {
+            EnsureExistingDirectory(_root);
+            WriteAtomic(Path.Combine(_root, "control.ini"),
+                "[Control]\r\nEnabled=" + (enabled ? "1" : "0") + "\r\n");
+        }
+
+        private static bool ReadIniEnabled(string path, string section, bool defaultValue)
+        {
+            if (!File.Exists(path)) return defaultValue;
+            EnsureRegularFile(path);
+            string content = File.ReadAllText(path, Encoding.ASCII);
+            bool inSection = false;
+            foreach (string raw in content.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line = raw.Trim();
+                if (line.StartsWith("[", StringComparison.Ordinal) && line.EndsWith("]", StringComparison.Ordinal))
+                {
+                    inSection = string.Equals(line.Substring(1, line.Length - 2), section, StringComparison.OrdinalIgnoreCase);
+                    continue;
+                }
+                if (!inSection) continue;
+                Match match = Regex.Match(line, @"^Enabled\s*=\s*([01])\s*$", RegexOptions.IgnoreCase);
+                if (match.Success) return match.Groups[1].Value == "1";
+            }
+            return defaultValue;
+        }
+
+        private static void WriteAtomic(string target, string content)
+        {
+            if (File.Exists(target)) EnsureRegularFile(target);
+            string temporary = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllText(temporary, content, Encoding.ASCII);
+                if (File.Exists(target)) File.Replace(temporary, target, null);
+                else File.Move(temporary, target);
+            }
+            finally
+            {
+                try { if (File.Exists(temporary)) File.Delete(temporary); } catch { }
+            }
+        }
+
+        private static void EnsureExistingDirectory(string path)
+        {
+            if (!Directory.Exists(path)) throw new DirectoryNotFoundException("Required ProgramData directory is missing: " + path);
+            FileAttributes attributes = File.GetAttributes(path);
+            if ((attributes & FileAttributes.Directory) == 0 || (attributes & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("Refusing a redirected or invalid ProgramData directory: " + path);
+        }
+
+        private static void EnsureRegularFile(string path)
+        {
+            FileAttributes attributes = File.GetAttributes(path);
+            if ((attributes & FileAttributes.Directory) != 0 || (attributes & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("Refusing a redirected or non-file ProgramData path: " + path);
+        }
+
+        private static string HashEndpoint(string endpointId)
+        {
+            using (var sha = SHA256.Create())
+            {
+                byte[] digest = sha.ComputeHash(Encoding.UTF8.GetBytes(endpointId));
+                var result = new StringBuilder(64);
+                foreach (byte value in digest) result.Append(value.ToString("x2", CultureInfo.InvariantCulture));
+                return result.ToString();
+            }
+        }
+
+        private static void ValidateEndpointId(string endpointId)
+        {
+            if (string.IsNullOrWhiteSpace(endpointId) || endpointId.Length > 1024 || endpointId.IndexOf('\0') >= 0)
+                throw new ArgumentException("A valid capture endpoint ID is required.", "endpointId");
+        }
+
+        private static bool ValueIsOne(IDictionary<string, string> values, string key)
+        {
+            return values.ContainsKey(key) && values[key] == "1";
+        }
+
+        private static bool ValueEquals(IDictionary<string, string> values, string key, string expected)
+        {
+            return values.ContainsKey(key) && string.Equals(values[key], expected, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static long ParseLong(IDictionary<string, string> values, string key)
+        {
+            long result;
+            return values.ContainsKey(key) && long.TryParse(values[key], NumberStyles.Integer, CultureInfo.InvariantCulture, out result) ? result : 0;
+        }
+
+        private static double ParseDouble(IDictionary<string, string> values, string key, double fallback)
+        {
+            double result;
+            return values.ContainsKey(key) && double.TryParse(values[key], NumberStyles.Float, CultureInfo.InvariantCulture, out result) ? result : fallback;
+        }
+
+        private sealed class TxObservation
+        {
+            public long Count;
+            public DateTime LastChangedUtc;
+        }
     }
 
     internal sealed class CoreAudioDeviceService
