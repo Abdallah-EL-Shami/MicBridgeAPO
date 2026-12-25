@@ -55,11 +55,15 @@ jobs:
             if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { throw "WebView2 build output is missing required dependency: $name" }
             Copy-Item -LiteralPath $source -Destination $package
           }
+          $nugetPackage = Join-Path $env:USERPROFILE '.nuget/packages/microsoft.web.webview2/1.0.2903.40'
           $loaderCandidates = @(
             (Join-Path $output 'WebView2Loader.dll'),
-            (Join-Path $output 'runtimes/win-x64/native/WebView2Loader.dll')
-          ) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
-          if ($loaderCandidates.Count -ne 1) { throw 'Expected exactly one x64 WebView2Loader.dll in the WebView2 build output.' }
+            (Join-Path $output 'runtimes/win-x64/native/WebView2Loader.dll'),
+            (Join-Path $nugetPackage 'runtimes/win-x64/native/WebView2Loader.dll')
+          ) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -Unique
+          if ($loaderCandidates.Count -ne 1) {
+            throw ('Expected exactly one x64 WebView2Loader.dll in build output or the pinned WebView2 NuGet package. Candidates found: ' + ($loaderCandidates -join ', '))
+          }
           Copy-Item -LiteralPath $loaderCandidates[0] -Destination (Join-Path $package 'WebView2Loader.dll')
           $webSource = Join-Path $output 'Web'
           if (-not (Test-Path -LiteralPath $webSource -PathType Container)) { throw 'WebView2 Web asset directory is missing.' }
