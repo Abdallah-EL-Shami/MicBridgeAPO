@@ -446,16 +446,19 @@
     }
 
     async function refreshRuntimeStatus() {
-      if (!bridge || !selectedEndpointId || statusRefreshBusy) {
-        if (!selectedEndpointId) showNoSelectedRuntime();
-        return;
-      }
+      if (!bridge || statusRefreshBusy) return;
       statusRefreshBusy = true;
       try {
+        // Global BYPASS is independent of endpoint selection and must remain
+        // visible and controllable even when no microphone is selected.
+        controlState = bridgeResponse(await bridge.GetControlStateJson(selectedEndpointId || null));
+        updateGlobalBypass();
+        if (!selectedEndpointId) {
+          showNoSelectedRuntime();
+          return;
+        }
         const data = bridgeResponse(await bridge.GetEndpointStatusJson(selectedEndpointId));
         renderRuntimeStatus(data);
-        controlState = bridgeResponse(await bridge.GetControlStateJson(selectedEndpointId));
-        updateGlobalBypass();
         updateProcessingButton(Boolean(data.RuntimeReady && data.EndpointMatches), Boolean(controlState.EndpointEnabled));
       } catch (error) {
         const statusCard = document.querySelector('#status-panel .status-card');
@@ -551,8 +554,8 @@
             selectedEndpointWasActive = true;
             await verifySelectedEndpoint();
           }
-          await refreshRuntimeStatus();
         }
+        await refreshRuntimeStatus();
       } catch (error) {
         showDeviceReadError('تعذرت قراءة قائمة الأجهزة من Windows: ' + error.message);
       } finally {
