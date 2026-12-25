@@ -24,7 +24,9 @@ foreach ($path in @($installerPath,$uninstallerPath,$updaterPath)) {
 }
 
 Assert-Contains $installer "Join-Path `$env:ProgramFiles 'MicBridgeAPO'" 'First install must target Program Files\\MicBridgeAPO.'
-Assert-Contains $installer 'exactly seven approved files' 'First install must enforce the seven-file allowlist.'
+Assert-Contains $installer 'exactly fourteen approved files' 'First install must enforce the complete WebView2 application allowlist.'
+Assert-Contains $installer "'Web\index.html','Web\app.js','Web\styles.css'" 'First install must allow only the required WebView2 assets in the Web directory.'
+Assert-Contains $installer '$destination=Join-Path $stage $relative' 'First install must preserve nested Web asset paths during staging.'
 Assert-Contains $installer 'MicBridgeAPO.ico' 'First install must require and use the product icon for the Desktop shortcut.'
 Assert-Contains $updater 'MicBridgeAPO.ico' 'In-place update must refresh the Desktop shortcut with the installed product icon.'
 Assert-Contains $installer "`$packageUpdater=Join-Path `$source 'Update-MicBridge.ps1'" 'Existing installations must dispatch to the updater supplied in the incoming package.'
@@ -100,7 +102,7 @@ $desktopShortcutPath = Join-Path $desktopPath 'MicBridge APO.lnk'
 $originalDesktopShortcutBytes = if (Test-Path -LiteralPath $desktopShortcutPath -PathType Leaf) { [IO.File]::ReadAllBytes($desktopShortcutPath) } else { $null }
 $desktopShortcutTouched = $false
 function Assert-MBDesktopShortcut([string]$InstallDirectory) {
-    $expectedUi = Join-Path $InstallDirectory 'MicBridgeDeviceManager.ps1'
+    $expectedApplication = Join-Path $InstallDirectory 'MicBridge.WebView2Prototype.exe'
     $expectedIcon = Join-Path $InstallDirectory 'MicBridgeAPO.ico'
     if (-not (Test-Path -LiteralPath $expectedIcon -PathType Leaf)) { throw 'Installed product icon file is missing.' }
     Add-Type -AssemblyName System.Drawing
@@ -110,15 +112,10 @@ function Assert-MBDesktopShortcut([string]$InstallDirectory) {
     try {
         $shell = New-Object -ComObject WScript.Shell
         $link = $shell.CreateShortcut($desktopShortcutPath)
-        $expectedPowerShell = Join-Path (Join-Path (Join-Path $env:SystemRoot 'System32') 'WindowsPowerShell') 'v1.0/powershell.exe'
-        if (-not [string]::Equals([IO.Path]::GetFullPath($link.TargetPath),[IO.Path]::GetFullPath($expectedPowerShell),[StringComparison]::OrdinalIgnoreCase)) { throw 'Desktop shortcut target was not refreshed to Windows PowerShell 5.1.' }
+        if (-not [string]::Equals([IO.Path]::GetFullPath($link.TargetPath),[IO.Path]::GetFullPath($expectedApplication),[StringComparison]::OrdinalIgnoreCase)) { throw 'Desktop shortcut target was not refreshed to the installed WebView2 application.' }
+        if (-not [string]::IsNullOrWhiteSpace([string]$link.Arguments)) { throw 'Desktop shortcut must launch the WebView2 application without legacy PowerShell arguments.' }
+        if (-not (Test-Path -LiteralPath $expectedApplication -PathType Leaf)) { throw 'Desktop shortcut WebView2 executable does not resolve to an installed file.' }
         if (-not [string]::Equals([IO.Path]::GetFullPath($link.WorkingDirectory),[IO.Path]::GetFullPath($InstallDirectory),[StringComparison]::OrdinalIgnoreCase)) { throw 'Desktop shortcut working directory was not refreshed.' }
-        $argumentMatch = [regex]::Match([string]$link.Arguments,'(?i)-File\s+"(?<path>[^"]+\.ps1)"')
-        if (-not $argumentMatch.Success) { throw 'Desktop shortcut does not contain a quoted PowerShell UI script argument.' }
-        $shortcutUiPath = $argumentMatch.Groups['path'].Value
-        if (-not [string]::Equals([IO.Path]::GetFileName($shortcutUiPath),[IO.Path]::GetFileName($expectedUi),[StringComparison]::OrdinalIgnoreCase)) { throw 'Desktop shortcut does not target the MicBridge device manager script.' }
-        if (-not (Test-Path -LiteralPath $shortcutUiPath -PathType Leaf)) { throw 'Desktop shortcut UI script argument does not resolve to an installed file.' }
-        if (-not [string]::Equals([IO.Path]::GetFullPath((Split-Path -Parent $shortcutUiPath)),[IO.Path]::GetFullPath($link.WorkingDirectory),[StringComparison]::OrdinalIgnoreCase)) { throw 'Desktop shortcut UI script argument is outside its installed working directory.' }
         $actualIcon = ([string]$link.IconLocation) -replace ',0$',''
         if (-not [string]::Equals([IO.Path]::GetFullPath($actualIcon),[IO.Path]::GetFullPath($expectedIcon),[StringComparison]::OrdinalIgnoreCase)) { throw 'Desktop shortcut icon does not point to the installed MicBridge APO icon.' }
     } finally {
@@ -132,22 +129,29 @@ try {
     $package = Join-Path $sandbox 'package'
     $installRoot = Join-Path $testProgramFiles 'MicBridgeAPO'
     New-Item -ItemType Directory -Path $package -Force | Out-Null
-    $approved = @('MicBridgeAPO.dll','MicBridgeClean.exe','MicBridgeDeviceManager.ps1','MicBridgeAPO.ico','Update-MicBridge.ps1','Install-MicBridge.ps1','Uninstall-MicBridge.ps1')
+    $approved = @(
+        'MicBridgeAPO.dll','MicBridgeClean.exe','MicBridgeDeviceManager.ps1','MicBridgeAPO.ico',
+        'Update-MicBridge.ps1','Install-MicBridge.ps1','Uninstall-MicBridge.ps1',
+        'MicBridge.WebView2Prototype.exe','Microsoft.Web.WebView2.Core.dll',
+        'Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll',
+        'Web\index.html','Web\app.js','Web\styles.css'
+    )
     foreach($name in $approved) {
-        Copy-Item -LiteralPath (Join-Path $root ('ui/'+$name)) -Destination (Join-Path $package $name) -ErrorAction SilentlyContinue
-        if(-not (Test-Path -LiteralPath (Join-Path $package $name))) {
-            $source = switch($name) {
-                'MicBridgeAPO.dll' { Join-Path $root 'bin/MicBridgeAPO.dll' }
-                'MicBridgeClean.exe' { Join-Path $root 'bin/MicBridgeClean.exe' }
-                'MicBridgeDeviceManager.ps1' { Join-Path $root 'ui/MicBridgeDeviceManager.ps1' }
-                'MicBridgeAPO.ico' { Join-Path $root 'assets/MicBridgeAPO.ico' }
-                'Update-MicBridge.ps1' { $updaterPath }
-                'Install-MicBridge.ps1' { $installerPath }
-                'Uninstall-MicBridge.ps1' { $uninstallerPath }
-            }
-            if(Test-Path -LiteralPath $source -PathType Leaf) { Copy-Item -LiteralPath $source -Destination (Join-Path $package $name) }
-            else { Set-Content -LiteralPath (Join-Path $package $name) -Value ('isolated-test-payload-'+$name) }
+        $destination=Join-Path $package $name
+        $destinationParent=Split-Path -Parent $destination
+        if(-not (Test-Path -LiteralPath $destinationParent -PathType Container)) { New-Item -ItemType Directory -Path $destinationParent -Force | Out-Null }
+        $source = switch($name) {
+            'MicBridgeAPO.dll' { Join-Path $root 'bin/MicBridgeAPO.dll' }
+            'MicBridgeClean.exe' { Join-Path $root 'bin/MicBridgeClean.exe' }
+            'MicBridgeDeviceManager.ps1' { Join-Path $root 'ui/MicBridgeDeviceManager.ps1' }
+            'MicBridgeAPO.ico' { Join-Path $root 'assets/MicBridgeAPO.ico' }
+            'Update-MicBridge.ps1' { $updaterPath }
+            'Install-MicBridge.ps1' { $installerPath }
+            'Uninstall-MicBridge.ps1' { $uninstallerPath }
+            default { $null }
         }
+        if($source -and (Test-Path -LiteralPath $source -PathType Leaf)) { Copy-Item -LiteralPath $source -Destination $destination }
+        else { Set-Content -LiteralPath $destination -Value ('isolated-test-payload-'+$name) }
     }
     $env:ProgramFiles = $testProgramFiles
     $env:ProgramData = $testProgramData
@@ -296,4 +300,4 @@ public static class MicBridgeLifecycleFakeCli {
     if(Test-Path -LiteralPath $sandbox) { Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
-Write-Output 'PASS: first-install staging, no-attach/no-registry mutation, seven-file allowlist, final-uninstall restore-before-cleanup, ProgramData log retention, reparse protection, update boundaries, and PowerShell 5.1 syntax.'
+Write-Output 'PASS: first-install staging of the strict WebView2 package tree, WebView2 Desktop shortcut, no-attach/no-registry mutation, final-uninstall restore-before-cleanup, ProgramData log retention, reparse protection, update boundaries, and PowerShell 5.1 syntax.'
