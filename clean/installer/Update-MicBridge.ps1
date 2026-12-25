@@ -40,43 +40,6 @@ function Ensure-MBLogsDirectory {
     return $logsDirectory
 }
 
-function Ensure-MBWebView2Directory {
-    $productData = Join-Path $env:ProgramData 'MicBridgeAPO'
-    $webViewDirectory = Join-Path $productData 'WebView2'
-    if (-not (Test-Path -LiteralPath $productData -PathType Container)) {
-        New-Item -ItemType Directory -Path $productData -Force -ErrorAction Stop | Out-Null
-    }
-    if (-not (Test-Path -LiteralPath $webViewDirectory -PathType Container)) {
-        New-Item -ItemType Directory -Path $webViewDirectory -Force -ErrorAction Stop | Out-Null
-    }
-    foreach ($directory in @($productData,$webViewDirectory)) {
-        $item = Get-Item -LiteralPath $directory -Force -ErrorAction Stop
-        if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
-            throw ('MicBridge WebView2 data directory must not be a reparse point: ' + $directory)
-        }
-    }
-    $usersSid = New-Object Security.Principal.SecurityIdentifier('S-1-5-32-545')
-    $acl = Get-Acl -LiteralPath $webViewDirectory -ErrorAction Stop
-    $hasModify = @($acl.Access | Where-Object {
-        $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value -eq $usersSid.Value -and
-        $_.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow -and
-        (($_.FileSystemRights -band [Security.AccessControl.FileSystemRights]::Modify) -eq [Security.AccessControl.FileSystemRights]::Modify) -and
-        (($_.InheritanceFlags -band [Security.AccessControl.InheritanceFlags]::ContainerInherit) -ne 0) -and
-        (($_.InheritanceFlags -band [Security.AccessControl.InheritanceFlags]::ObjectInherit) -ne 0)
-    }).Count -gt 0
-    if (-not $hasModify) {
-        $rule = New-Object Security.AccessControl.FileSystemAccessRule(
-            $usersSid,
-            [Security.AccessControl.FileSystemRights]::Modify,
-            ([Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [Security.AccessControl.InheritanceFlags]::ObjectInherit),
-            [Security.AccessControl.PropagationFlags]::None,
-            [Security.AccessControl.AccessControlType]::Allow)
-        [void]$acl.AddAccessRule($rule)
-        Set-Acl -LiteralPath $webViewDirectory -AclObject $acl -ErrorAction Stop
-    }
-    return $webViewDirectory
-}
-
 function Ensure-MBEndpointControlDirectory {
     $productData = Join-Path $env:ProgramData 'MicBridgeAPO'
     $stateDirectory = Join-Path $productData 'State'
@@ -351,7 +314,6 @@ function Invoke-MBInPlaceUpdate {
        (Test-MBPathInside $programData $targetPath)) { throw 'ProgramData is never an update target or staging location.' }
     [void](Ensure-MBLogsDirectory)
     [void](Ensure-MBEndpointControlDirectory)
-    [void](Ensure-MBWebView2Directory)
 
     $manifest=@(Get-MBTreeManifest -Root $sourcePath)
     # Capture the existing installation DACLs before staging or renaming.
