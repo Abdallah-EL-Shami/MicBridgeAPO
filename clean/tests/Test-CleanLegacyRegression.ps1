@@ -88,10 +88,11 @@ if ($cardButtonStart -lt 0 -or $globalButtonStart -le $cardButtonStart -or
 }
 $cardButtonBlock = $uiText.Substring($cardButtonStart,$globalButtonStart - $cardButtonStart)
 $globalHandlerBlock = $uiText.Substring($globalHandlerStart,$globalHandlerEnd - $globalHandlerStart)
-if ($cardButtonBlock.Contains('$btn.Add_Click({') -or
+if (-not $cardButtonBlock.Contains('$btn.Add_Click({') -or
+    -not $cardButtonBlock.Contains('Set-EndpointProcessingEnabled') -or
     $cardButtonBlock.Contains('Get-Enabled') -or
     $cardButtonBlock.Contains('Set-Enabled')) {
-    throw 'The in-card processing button must not read or change global control.ini state.'
+    throw 'The in-card processing button must write only the selected endpoint preference and must not read or change global control.ini state.'
 }
 if (-not $uiText.Contains('$form.Controls.Add($globalBypassButton)') -or
     -not $globalHandlerBlock.Contains('if (Get-Enabled) { Set-Enabled 0 } else { Set-Enabled 1 }') -or
