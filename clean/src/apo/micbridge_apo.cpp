@@ -983,46 +983,36 @@ public:
             m_userEnabled.load(std::memory_order_relaxed) &&
             m_endpointEnabled.load(std::memory_order_relaxed) && frames != 0;
 
-        if (!bridgeReady) {
+        // Only enabled endpoints publish microphone frames to ReaStream.
+        // Blender still runs on every valid callback so a disabled endpoint can
+        // discard stale wet frames and ramp smoothly back to the original input.
+        if (bridgeReady) {
+            float* sendMono = m_scratch.data();
             if (silent) {
-                out->u32BufferFlags = BUFFER_SILENT;
-                return;
+                memset(sendMono, 0, frames * sizeof(float));
+            } else if (ch == 1) {
+                memcpy(sendMono, inb, frames * sizeof(float));
+            } else {
+                for (UINT32 i = 0; i < frames; ++i) {
+                    float sum = 0.0f;
+                    for (uint32_t channel = 0; channel < ch; ++channel) sum += inb[i * ch + channel];
+                    sendMono[i] = sum / static_cast<float>(ch);
+                }
             }
-            if (!mb_audio::Encode(inb, reinterpret_cast<void*>(out->pBuffer), frames, m_audioFormat)) {
-                ++m_invalidCalls; ++m_processRejectEncode;
-                m_lastProcessReject.store(7, std::memory_order_relaxed);
-                out->u32ValidFrameCount = 0;
-                out->u32BufferFlags = BUFFER_INVALID;
-            }
-            return;
+            const uint64_t sendDropped = m_sendRing.push(sendMono, frames);
+            if (sendDropped) m_sendRingDrops.fetch_add(sendDropped, std::memory_order_relaxed);
+            // The send worker polls its bounded ring; do not signal a kernel event
+            // from this real-time callback.
         }
 
-        // 1) إرسال المايك بصيغة Float32 أحادية إلى ReaStream.
-        float* tmp = m_scratch.data();
-        if (silent) {
-            memset(tmp, 0, frames * sizeof(float));
-        } else if (ch == 1) {
-            memcpy(tmp, inb, frames * sizeof(float));
-        } else {
-            for (UINT32 i = 0; i < frames; ++i) {
-                float sum = 0.0f;
-                for (uint32_t channel = 0; channel < ch; ++channel) sum += inb[i * ch + channel];
-                tmp[i] = sum / static_cast<float>(ch);
-            }
-        }
-        const uint64_t sendDropped = m_sendRing.push(tmp, frames);
-        if (sendDropped) m_sendRingDrops.fetch_add(sendDropped, std::memory_order_relaxed);
-        // The send worker polls its bounded ring; do not signal a kernel event
-        // from this real-time callback.
-
-        // Blender and bridge remain Float32 internally. Encode only after the
-        // complete wet/dry mix, so the Windows connection format stays native.
+        // Preserve the dry input, then always let Blender apply the wet/dry ramp.
+        // inb is safe scratch here: decoding is complete and output uses outb.
         if (silent) {
             memset(outb, 0, static_cast<size_t>(frames) * ch * sizeof(float));
         } else {
             memcpy(outb, inb, static_cast<size_t>(frames) * ch * sizeof(float));
         }
-        m_blender.Process(outb, frames, ch, m_recvRing, true, tmp);
+        m_blender.Process(outb, frames, ch, m_recvRing, bridgeReady, inb);
         const bool wetAvailable = m_blender.wetOk();
         const float wetGain = m_blender.wetGain();
         m_wetAvailable.store(wetAvailable, std::memory_order_release);
@@ -1395,7 +1385,9 @@ private:
                     requestedEndpointEnabled, std::memory_order_acq_rel);
                 if (previousEnabled != requestedEnabled ||
                     previousEndpointEnabled != requestedEndpointEnabled) {
-                    m_resetProcessRequested.store(true, std::memory_order_release);
+                    // Refresh resampling continuity without resetting Blender's
+                    // wet gain; the next APOProcess callback performs the crossfade.
+                    m_resetRecvRequested.store(true, std::memory_order_release);
                     Log("UI processing control changed: globalEnabled=%d endpointEnabled=%d",
                         requestedEnabled, requestedEndpointEnabled);
                 }

@@ -315,14 +315,36 @@ static void TestBlender() {
         CHECK(md2 <= (0.5 - 0.25) / 240.0 + 1e-6);
     }
     {
-        Sim s;  // حزم قديمة (stale): المايك الأصلي ويُفرغ المخزن
+        Sim s;  // إيقاف المعالجة: تفريغ البيانات القديمة مع انتقال Wet إلى Dry تدريجيًا
         s.FeedWet(5000);
         s.Block(true);
         s.Block(true);
         CHECK(s.bl.wetOk());
-        for (int i = 0; i < 4; ++i) s.Block(false);
+        CHECK(std::fabs(s.bl.wetGain() - 1.0f) < 1e-6f);
+        const size_t before = s.out.size();
+        s.Block(false);
+        CHECK(!s.bl.wetOk());
         CHECK(s.ring.available() == 0);
+        CHECK(std::fabs(s.bl.wetGain()) < 1e-6f);
+        CHECK(std::fabs(s.out[before] - 0.25f) < 1e-6f);
         CHECK(std::fabs(s.out.back() - 0.5f) < 1e-6f);
+        double maxd = 0;
+        for (size_t i = before + 1; i < s.out.size(); ++i)
+            maxd = std::max(maxd, (double)std::fabs(s.out[i] - s.out[i - 1]));
+        CHECK(maxd <= (0.5 - 0.25) / 240.0 + 1e-6);
+
+        // إعادة التشغيل لا تستخدم أي بيانات قديمة: تنتظر امتلاء مخزن الجيتر من جديد.
+        s.FeedWet(480);
+        s.Block(true);
+        CHECK(!s.bl.wetOk());
+        CHECK(std::fabs(s.out.back() - 0.5f) < 1e-6f);
+        s.FeedWet(2400);
+        const size_t reenableStart = s.out.size();
+        s.Block(true);
+        CHECK(s.bl.wetOk());
+        CHECK(s.bl.primings() >= 2);
+        CHECK(s.out[reenableStart] > 0.25f);
+        CHECK(std::fabs(s.out.back() - 0.25f) < 1e-6f);
     }
     {
         Sim s;  // تراكم زائد: يُقتطع إلى حد الجيتر ويُحسب

@@ -84,13 +84,14 @@ if (-not $bridgeReadyMatch.Success -or
     $bridgeReadyMatch.Groups[1].Value -notmatch 'm_endpointEnabled\.load') {
     throw 'APOProcess must gate bridge processing on runtime availability, global enablement, and the endpoint preference.'
 }
-$passThroughIndex = $body.IndexOf('if (!bridgeReady)', [StringComparison]::Ordinal)
-$passThroughEncode = $body.IndexOf('mb_audio::Encode(inb,', [StringComparison]::Ordinal)
+$sendGateIndex = $body.IndexOf('if (bridgeReady)', [StringComparison]::Ordinal)
 $sendPushIndex = $body.IndexOf('m_sendRing.push', [StringComparison]::Ordinal)
 $wetProcessIndex = $body.IndexOf('m_blender.Process', [StringComparison]::Ordinal)
-if ($passThroughIndex -lt 0 -or $passThroughEncode -le $passThroughIndex -or
-    $sendPushIndex -le $passThroughEncode -or $wetProcessIndex -le $sendPushIndex) {
-    throw 'Global bypass must copy the original input to output and return before bridge send or wet processing.'
+$wetCall = [regex]::Match($body, 'm_blender\.Process\(outb,\s*frames,\s*ch,\s*m_recvRing,\s*bridgeReady,\s*inb\)')
+if ($body.Contains('if (!bridgeReady)') -or $sendGateIndex -lt 0 -or
+    $sendPushIndex -le $sendGateIndex -or $wetProcessIndex -le $sendPushIndex -or
+    -not $wetCall.Success) {
+    throw 'APOProcess must gate only microphone transmission while always calling Blender with the combined global/endpoint wet permission.'
 }
 
 $startBridge = [regex]::Match($source, '(?s)void\s+StartBridge\s*\(\)\s*\{(.*?)\n\s*\}\s*\n\s*void\s+StopBridge')
@@ -119,9 +120,14 @@ if ($recvLoopBody -notmatch 'nextControlPoll' -or
     $recvLoopBody -notmatch 'm_userEnabled\.exchange\(requestedEnabled' -or
     $recvLoopBody -notmatch 'ReadEndpointProcessingEnabled' -or
     $recvLoopBody -notmatch 'm_endpointEnabled\.exchange' -or
-    $recvLoopBody -notmatch 'm_resetProcessRequested\.store\(true' -or
+    $recvLoopBody -notmatch 'm_resetRecvRequested\.store\(true' -or
     $recvLoopBody -notmatch 'm_endpointEnabled\.load\(std::memory_order_acquire\)\)\s*continue') {
     throw 'Every APO instance must poll both independent switches and refresh processing state without detach/restart.'
+}
+$controlChange = [regex]::Match($recvLoopBody, '(?s)if\s*\(previousEnabled\s*!=\s*requestedEnabled.*?\)\s*\{(.*?)\n\s*\}')
+if (-not $controlChange.Success -or
+    $controlChange.Groups[1].Value -match 'm_resetProcessRequested\.store') {
+    throw 'A user bypass toggle must not reset Blender gain; it must allow the realtime crossfade to complete.'
 }
 if ($source -notmatch 'globalEnabled=%d' -or $source -notmatch 'endpointEnabled=%d' -or
     $source -notmatch '(?s)const char\* state\s*=.*?!userEnabled\s*\|\|\s*!endpointEnabled.*?"BYPASS"') {
