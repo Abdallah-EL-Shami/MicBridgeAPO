@@ -240,18 +240,6 @@
       <option value="STALE">STALE — بيانات قديمة</option>
     </select>
   </aside>
-  <aside class="verification-preview-tools" id="verification-preview-tools" hidden aria-label="أداة اختبار حالات بطاقة التحقق">
-    <label for="verification-state-preview">اختبار حالة بطاقة التحقق</label>
-    <select id="verification-state-preview">
-      <option value="INITIAL">لم يتم التحقق بعد</option>
-      <option value="VERIFYING">جارٍ التحقق من الجهاز</option>
-      <option value="VERIFIED">تم التحقق بنجاح</option>
-      <option value="FAILURE_DISCONNECTED">فشل — الميكروفون غير متصل</option>
-      <option value="FAILURE_TIMEOUT">فشل — انتهت مهلة التحقق</option>
-      <option value="FAILURE_INACTIVE">فشل — الجهاز غير نشط</option>
-      <option value="FAILURE_ERROR">فشل — خطأ في التحقق</option>
-    </select>
-  </aside>
   <aside class="tx-rx-preview-tools" id="tx-rx-preview-tools" aria-label="أداة اختبار بطاقتي TX و RX">
     <label>اختبار بطاقة TX — الإرسال</label>
     <select id="tx-state-preview">
@@ -273,6 +261,18 @@
     </select>
   </aside>
   </div>
+  <aside class="verification-preview-tools" id="verification-preview-tools" hidden aria-label="أداة اختبار حالات بطاقة التحقق">
+    <label for="verification-state-preview">اختبار حالة بطاقة التحقق</label>
+    <select id="verification-state-preview">
+      <option value="INITIAL">لم يتم التحقق بعد</option>
+      <option value="VERIFYING">جارٍ التحقق من الجهاز</option>
+      <option value="VERIFIED">تم التحقق بنجاح</option>
+      <option value="FAILURE_DISCONNECTED">فشل — الميكروفون غير متصل</option>
+      <option value="FAILURE_TIMEOUT">فشل — انتهت مهلة التحقق</option>
+      <option value="FAILURE_INACTIVE">فشل — الجهاز غير نشط</option>
+      <option value="FAILURE_ERROR">فشل — خطأ في التحقق</option>
+    </select>
+  </aside>
   <script src="./app.js"></script>
 </body>
 </html>
