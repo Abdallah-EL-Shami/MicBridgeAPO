@@ -326,7 +326,9 @@ static void TestBlender() {
         CHECK(!s.bl.wetOk());
         CHECK(s.ring.available() == 0);
         CHECK(std::fabs(s.bl.wetGain()) < 1e-6f);
-        CHECK(std::fabs(s.out[before] - 0.25f) < 1e-6f);
+        // The first sample has already advanced one ramp step toward dry.
+        const float firstFadeSample = 0.5f * (1.0f / 240.0f) + 0.25f * (239.0f / 240.0f);
+        CHECK(std::fabs(s.out[before] - firstFadeSample) < 1e-6f);
         CHECK(std::fabs(s.out.back() - 0.5f) < 1e-6f);
         double maxd = 0;
         for (size_t i = before + 1; i < s.out.size(); ++i)
