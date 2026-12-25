@@ -1,0 +1,394 @@
+(() => {
+  const previewMode = new URLSearchParams(window.location.search).get('preview') === '1';
+  document.body.classList.toggle('preview-mode', previewMode);
+
+  const tabs = [...document.querySelectorAll('[role="tab"]')];
+  const panels = {
+    devices: document.getElementById('devices-panel'),
+    status: document.getElementById('status-panel')
+  };
+  const statusPreviewTools = document.getElementById('status-preview-tools');
+  const verificationPreviewTools = document.getElementById('verification-preview-tools');
+  const applyPreviewTools = document.getElementById('apply-preview-tools');
+  const appliedDevicePreviewTools = document.getElementById('applied-device-preview-tools');
+  const statusPreviewToolsStack = document.getElementById('status-preview-tools-stack');
+  const processingPreviewTools = document.getElementById('processing-control-preview-tools');
+  const devicePreviewToolsStack = document.getElementById('device-preview-tools-stack');
+
+  function activateTab(name, moveFocus = false) {
+    tabs.forEach(tab => {
+      const active = tab.dataset.tab === name;
+      tab.classList.toggle('is-active', active);
+      tab.setAttribute('aria-selected', String(active));
+      tab.tabIndex = active ? 0 : -1;
+      if (active && moveFocus) tab.focus();
+    });
+    Object.entries(panels).forEach(([key, panel]) => {
+      panel.hidden = key !== name;
+    });
+    statusPreviewTools.hidden = !previewMode || name !== 'status';
+    statusPreviewToolsStack.hidden = !previewMode || name !== 'status';
+    processingPreviewTools.hidden = !previewMode || name !== 'status';
+    devicePreviewToolsStack.hidden = !previewMode || name !== 'devices';
+    verificationPreviewTools.hidden = !previewMode || name !== 'devices';
+    applyPreviewTools.hidden = !previewMode || name !== 'devices';
+    appliedDevicePreviewTools.hidden = !previewMode || name !== 'status';
+  }
+
+  tabs.forEach((tab, index) => {
+    tab.addEventListener('click', () => activateTab(tab.dataset.tab));
+    tab.addEventListener('keydown', event => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      event.preventDefault();
+      let next = index;
+      if (event.key === 'ArrowLeft') next = (index + 1) % tabs.length;
+      if (event.key === 'ArrowRight') next = (index - 1 + tabs.length) % tabs.length;
+      if (event.key === 'Home') next = 0;
+      if (event.key === 'End') next = tabs.length - 1;
+      activateTab(tabs[next].dataset.tab, true);
+    });
+  });
+  activateTab('devices');
+
+  const applyButton = document.getElementById('apply-button');
+
+  if (previewMode) {
+    const processingStatePreview = document.getElementById('processing-control-state-preview');
+    const stopProcessingButton = document.getElementById('stop-processing-button');
+    const stopProcessingLabel = stopProcessingButton.querySelector('.processing-stop-label');
+    const processingIcon = stopProcessingButton.querySelector('.processing-pause-icon');
+    function showProcessingControlState(state) {
+      const waiting = state === 'WAITING_APO';
+      const processingEnabled = state === 'PAUSE';
+      const playRequested = state === 'PLAY';
+      stopProcessingButton.disabled = waiting;
+      stopProcessingButton.dataset.processingState = state;
+      stopProcessingButton.classList.toggle('is-play', playRequested);
+      processingIcon.hidden = waiting;
+      if (waiting) {
+        stopProcessingLabel.textContent = 'بانتظار التحقق من ارتباط الميكروفون بمحرك APO';
+        stopProcessingButton.title = 'يتطلب التشغيل تأكيدًا حديثًا لارتباط الميكروفون الحالي بـ APO.';
+      } else if (processingEnabled) {
+        stopProcessingLabel.textContent = 'إيقاف المعالجة لهذا المايك وتمرير الصوت الأصلي';
+        stopProcessingButton.title = 'إيقاف المعالجة لهذا الميكروفون فقط وتمرير الصوت الأصلي.';
+      } else {
+        stopProcessingLabel.textContent = 'تشغيل المعالجة لهذا المايك';
+        stopProcessingButton.title = 'تشغيل المعالجة لهذا الميكروفون فقط.';
+      }
+      processingIcon.innerHTML = processingEnabled
+        ? '<path d="M8 5v14M16 5v14" />'
+        : '<path d="M5 3L21 12L5 21Z" fill="currentColor" stroke="none" />';
+      stopProcessingButton.setAttribute('aria-label', stopProcessingLabel.textContent);
+    }
+    processingStatePreview.addEventListener('change', () => showProcessingControlState(processingStatePreview.value));
+    stopProcessingButton.addEventListener('click', () => {
+      if (stopProcessingButton.disabled) return;
+      const nextState = stopProcessingButton.dataset.processingState === 'PLAY' ? 'PAUSE' : 'PLAY';
+      processingStatePreview.value = nextState;
+      showProcessingControlState(nextState);
+    });
+    showProcessingControlState(processingStatePreview.value);
+
+    const statusStatePreview = document.getElementById('status-state-preview');
+    const statusCard = document.querySelector('#status-panel .status-card');
+    const connectedLabel = statusCard.querySelector('.connected-label');
+    const statusMessageTitle = statusCard.querySelector('.status-message strong');
+    const statusMessageDetail = statusCard.querySelector('.status-message span');
+    const statusStateCopy = {
+      NO_SELECTION: ['لا يوجد جهاز', 'لا يوجد ميكروفون محدد', 'اختر ميكروفونًا من تبويب اختيار الأجهزة.'],
+      WAITING_APO: ['بانتظار APO', 'جارٍ انتظار تهيئة APO', 'لم يصل تأكيد جاهزية مسار المعالجة بعد.'],
+      IDLE: ['جاهز', 'APO جاهز — IDLE', 'المسار جاهز وينتظر وصول إطارات الصوت.'],
+      PROCESSING: ['متصل', 'المعالجة نشطة', 'الصوت يمر عبر مسار المعالجة الحالي.'],
+      RECOVERING: ['استعادة', 'RECOVERING', 'يجري استعادة اتصال مسار المعالجة.'],
+      FALLBACK: ['وضع احتياطي', 'FALLBACK', 'الصوت يعمل عبر مسار احتياطي دون تأكيد المعالجة المعتادة.'],
+      BYPASS: ['BYPASS', 'المعالجة متجاوزة', 'يمر الصوت الأصلي دون مؤثرات المعالجة.'],
+      DISABLED: ['متوقف', 'DISABLED', 'محرك المعالجة متوقف حاليًا.'],
+      STALE: ['بيانات قديمة', 'STALE', 'لا توجد بيانات حالة حديثة؛ لا يمكن تأكيد النشاط الحالي.']
+    };
+    function showStatusState(state) {
+      const copy = statusStateCopy[state] || statusStateCopy.PROCESSING;
+      statusCard.dataset.statusState = state;
+      connectedLabel.textContent = copy[0];
+      statusMessageTitle.textContent = copy[1];
+      statusMessageDetail.textContent = copy[2];
+      statusCard.setAttribute('aria-label', 'بطاقة الحالة — ' + copy[1]);
+    }
+    statusStatePreview.addEventListener('change', () => showStatusState(statusStatePreview.value));
+    showStatusState(statusStatePreview.value);
+  
+    const appliedDeviceCard = document.getElementById('applied-device-card');
+    const appliedDeviceStatePreview = document.getElementById('applied-device-state-preview');
+    const appliedDeviceTitle = document.getElementById('applied-device-title');
+    const appliedDeviceName = document.getElementById('applied-device-name');
+    const appliedDeviceCheck = document.getElementById('applied-device-check');
+    const appliedDeviceCopy = {
+      NO_DATA: ['جهاز الميكروفون المطبق عليه APO', 'لا توجد بيانات جهاز حديثة'],
+      REPORTED: ['آخر معرّف جهاز أبلغ عنه APO', 'AT2040USB — دون تأكيد حديث'],
+      CONFIRMED: ['جهاز الميكروفون المطبق عليه APO', 'AT2040USB']
+    };
+    function showAppliedDeviceState(state) {
+      const copy = appliedDeviceCopy[state] || appliedDeviceCopy.NO_DATA;
+      appliedDeviceCard.dataset.appliedDeviceState = state;
+      appliedDeviceTitle.textContent = copy[0];
+      appliedDeviceName.textContent = copy[1];
+      appliedDeviceCheck.hidden = state !== 'CONFIRMED';
+      appliedDeviceCard.setAttribute('aria-label', 'بطاقة الميكروفون المرتبط بـ APO — ' + copy[0] + '، ' + copy[1]);
+    }
+    appliedDeviceStatePreview.addEventListener('change', () => showAppliedDeviceState(appliedDeviceStatePreview.value));
+    showAppliedDeviceState(appliedDeviceStatePreview.value);
+    
+    const txStatusCard = document.getElementById('tx-status-card');
+    const rxStatusCard = document.getElementById('rx-status-card');
+    const txStatusValue = document.getElementById('tx-status-value');
+    const rxStatusValue = document.getElementById('rx-status-value');
+    const txStatePreview = document.getElementById('tx-state-preview');
+    const rxStatePreview = document.getElementById('rx-state-preview');
+    function showStreamState(direction, state) {
+      const isTx = direction === 'TX';
+      const card = isTx ? txStatusCard : rxStatusCard;
+      const value = isTx ? txStatusValue : rxStatusValue;
+      const freshText = isTx ? 'توجد حزم TX حديثة' : 'توجد حزم RX حديثة';
+      const staleText = isTx ? 'لا توجد حزم TX حديثة' : 'لا توجد حزم RX حديثة';
+      card.dataset.streamState = state;
+      value.textContent = state === 'FRESH' ? freshText : staleText;
+      card.setAttribute('aria-label', (isTx ? 'بطاقة الإرسال TX — ' : 'بطاقة الاستقبال RX — ') + value.textContent);
+    }
+    txStatePreview.addEventListener('change', () => showStreamState('TX', txStatePreview.value));
+    rxStatePreview.addEventListener('change', () => showStreamState('RX', rxStatePreview.value));
+    showStreamState('TX', txStatePreview.value);
+    showStreamState('RX', rxStatePreview.value);
+  
+    const apoReadinessCard = document.getElementById('apo-readiness-card');
+    const apoReadinessValue = document.getElementById('apo-readiness-value');
+    const apoReadinessPreview = document.getElementById('apo-readiness-state-preview');
+    const apoReadinessCopy = {
+      NOT_READY: 'APO غير جاهز',
+      WAITING_AUDIO: 'جاهز؛ بانتظار تدفق الصوت',
+      RECEIVING_FRAMES: 'يستقبل إطارات صوتية'
+    };
+    function showApoReadiness(state) {
+      apoReadinessCard.dataset.readinessState = state;
+      apoReadinessValue.textContent = apoReadinessCopy[state] || apoReadinessCopy.NOT_READY;
+      apoReadinessCard.setAttribute('aria-label', 'بطاقة جاهزية APO — ' + apoReadinessValue.textContent);
+    }
+    apoReadinessPreview.addEventListener('change', () => showApoReadiness(apoReadinessPreview.value));
+    showApoReadiness(apoReadinessPreview.value);
+  
+    const connectionQualityCard = document.getElementById('connection-quality-card');
+    const connectionQualityValue = document.getElementById('connection-quality-value');
+    const qualityStatePreview = document.getElementById('quality-state-preview');
+    const qualityCopy = {
+      GOOD: 'جيدة',
+      INCOMPLETE: 'الاتصال غير مكتمل',
+      INTERMITTENT: 'متقطعة',
+      UNSTABLE: 'غير مستقرة'
+    };
+    function showConnectionQuality(state) {
+      connectionQualityCard.dataset.qualityState = state;
+      connectionQualityValue.textContent = qualityCopy[state] || qualityCopy.UNSTABLE;
+      connectionQualityCard.setAttribute('aria-label', 'بطاقة جودة الاتصال — ' + connectionQualityValue.textContent);
+    }
+    qualityStatePreview.addEventListener('change', () => showConnectionQuality(qualityStatePreview.value));
+    showConnectionQuality(qualityStatePreview.value);
+  
+  
+  
+  
+    const applyStatePreview = document.getElementById('apply-state-preview');
+    function showApplyPreviewState(state) {
+      const labels = {
+        HIDDEN: 'تطبيق المعالجة على الجهاز',
+        READY_APPLY: 'تطبيق المعالجة على الجهاز',
+        APPLYING: 'جارٍ تطبيق المعالجة…',
+        READY_REMOVE: 'إزالة APO من هذا الميكروفون',
+        BLOCKED_UNCERTAIN: 'حالة APO غير مؤكدة — تم إيقاف التطبيق'
+      };
+      applyButton.dataset.previewState = state;
+      applyButton.textContent = labels[state] || labels.HIDDEN;
+      applyButton.hidden = state === 'HIDDEN';
+      applyButton.disabled = state === 'APPLYING' || state === 'BLOCKED_UNCERTAIN' || state === 'HIDDEN';
+    }
+    applyStatePreview.addEventListener('change', () => showApplyPreviewState(applyStatePreview.value));
+    showApplyPreviewState(applyStatePreview.value);
+  }
+
+
+  const deviceInputs = [...document.querySelectorAll('input[name="device"]:not(:disabled)')];
+  const verificationCard = document.getElementById('verification-card');
+  const verificationStatePreview = document.getElementById('verification-state-preview');
+  const refreshButton = document.getElementById('refresh-button');
+  const deviceTotal = document.getElementById('device-total');
+  if (previewMode) {
+    const detectedDevices = document.querySelectorAll('#device-list .device-row').length;
+    if (deviceTotal) deviceTotal.textContent = 'أجهزة ' + detectedDevices;
+  }
+
+  if (previewMode) {
+    const verificationCopy = {
+      INITIAL: ['لم يتم التحقق بعد', 'حدد ميكروفونًا لبدء فحص هويته وحالته'],
+      VERIFYING: ['جارٍ التحقق من الجهاز', 'جارٍ التحميل والتحقق من هوية الميكروفون وحالته…'],
+      VERIFIED: ['تم التحقق بنجاح', 'الجهاز جاهز للتطبيق'],
+      FAILURE_DISCONNECTED: ['الميكروفون المحدد غير متصل', 'تم الاحتفاظ بالاختيار؛ ستُعاد قراءة حالة الجهاز عند عودته.'],
+      FAILURE_TIMEOUT: ['تعذّر التحقق من الجهاز', 'انتهت مهلة التحقق دون استلام نتيجة من خدمة الفحص.'],
+      FAILURE_INACTIVE: ['تعذّر التحقق من الجهاز', 'الجهاز موجود لكنه غير نشط حاليًا.'],
+      FAILURE_ERROR: ['تعذّر التحقق من الجهاز', 'تعذّر تعداد أجهزة الالتقاط أو قراءة هوية الجهاز وحالته.']
+    };
+  
+    function showVerificationState(state) {
+      const copy = verificationCopy[state] || verificationCopy.FAILURE_ERROR;
+      const visualState = state.startsWith('FAILURE_') ? 'FAILURE' : state;
+      const selected = deviceInputs.some(input => input.checked);
+      const verifying = state === 'VERIFYING';
+      verificationCard.dataset.verificationState = visualState;
+      verificationCard.querySelector('.verification-copy strong').textContent = copy[0];
+      verificationCard.querySelector('.verification-copy span').textContent = copy[1];
+      verificationCard.setAttribute('aria-label', 'بطاقة التحقق — ' + copy[0]);
+      verificationStatePreview.value = state;
+      deviceInputs.forEach(input => { input.disabled = verifying; });
+      refreshButton.disabled = verifying;
+      applyButton.hidden = !selected || (state !== 'VERIFIED' && state !== 'FAILURE_TIMEOUT');
+      applyButton.disabled = state !== 'VERIFIED';
+    }
+  
+    function updateSelection(nextState) {
+      const selected = deviceInputs.filter(input => input.checked).length;
+      if (selected === 0) showVerificationState('INITIAL');
+      else if (nextState) showVerificationState(nextState);
+      else showVerificationState(verificationStatePreview.value);
+    }
+  
+    verificationStatePreview.addEventListener('change', () => showVerificationState(verificationStatePreview.value));
+    deviceInputs.forEach(input => input.addEventListener('change', () => {
+      if (input.checked) {
+        deviceInputs.forEach(other => {
+          if (other !== input) other.checked = false;
+        });
+      }
+      updateSelection(input.checked ? 'VERIFYING' : 'INITIAL');
+    }));
+    updateSelection('INITIAL');
+  } else {
+    const detectedHeading = document.querySelector('.detected-heading strong');
+    if (detectedHeading) detectedHeading.textContent = 'أجهزة نموذجية للمعاينة — ليست مكتشفة من Windows';
+    if (deviceTotal) deviceTotal.textContent = 'نماذج';
+    const showUnverifiedSelection = () => {
+      const selected = deviceInputs.some(input => input.checked);
+      verificationCard.dataset.verificationState = 'INITIAL';
+      verificationCard.querySelector('.verification-copy strong').textContent = selected ? 'تم اختيار جهاز للمعاينة' : 'لم يتم اختيار جهاز';
+      verificationCard.querySelector('.verification-copy span').textContent = selected
+        ? 'لا يتوفر تحقق فعلي من Windows قبل ربط خدمة الأجهزة.'
+        : 'يمكنك اختيار الميكروفون أو إلغاء اختياره بحرية.';
+      verificationCard.setAttribute('aria-label', selected ? 'تم اختيار جهاز للمعاينة' : 'لم يتم اختيار جهاز');
+    };
+    deviceInputs.forEach(input => input.addEventListener('change', () => {
+      if (input.checked) deviceInputs.forEach(other => { if (other !== input) other.checked = false; });
+      showUnverifiedSelection();
+    }));
+    showUnverifiedSelection();
+
+    document.querySelectorAll('.device-state').forEach(state => {
+      state.classList.remove('offline');
+      state.textContent = 'نموذج';
+    });
+
+    const statusCard = document.querySelector('#status-panel .status-card');
+    if (statusCard) {
+      statusCard.dataset.statusState = 'NO_SELECTION';
+      statusCard.querySelector('.connected-label').textContent = 'لا يوجد جهاز';
+      statusCard.querySelector('.status-message strong').textContent = 'لا يوجد ميكروفون محدد';
+      statusCard.querySelector('.status-message span').textContent = 'اختر ميكروفونًا من تبويب اختيار الأجهزة.';
+      statusCard.setAttribute('aria-label', 'بطاقة الحالة — لا يوجد ميكروفون محدد');
+    }
+
+    const appliedDeviceCard = document.getElementById('applied-device-card');
+    if (appliedDeviceCard) {
+      appliedDeviceCard.dataset.appliedDeviceState = 'NO_DATA';
+      const appliedCheck = document.getElementById('applied-device-check');
+      if (appliedCheck) appliedCheck.hidden = true;
+    }
+
+    [['tx-status-card', 'tx-status-value', 'لا توجد بيانات TX حديثة'],
+     ['rx-status-card', 'rx-status-value', 'لا توجد بيانات RX حديثة']].forEach(([cardId, valueId, label]) => {
+      const card = document.getElementById(cardId);
+      const value = document.getElementById(valueId);
+      if (card && value) {
+        card.dataset.streamState = 'STALE';
+        value.textContent = label;
+      }
+    });
+
+    const qualityCard = document.getElementById('connection-quality-card');
+    const qualityValue = document.getElementById('connection-quality-value');
+    if (qualityCard && qualityValue) {
+      qualityCard.dataset.qualityState = 'INCOMPLETE';
+      qualityValue.textContent = 'الاتصال غير مكتمل';
+    }
+
+    const readinessCard = document.getElementById('apo-readiness-card');
+    const readinessValue = document.getElementById('apo-readiness-value');
+    if (readinessCard && readinessValue) {
+      readinessCard.dataset.readinessState = 'NOT_READY';
+      readinessValue.textContent = 'APO غير جاهز';
+    }
+
+    const stopProcessingButton = document.getElementById('stop-processing-button');
+    if (stopProcessingButton) {
+      stopProcessingButton.disabled = true;
+      stopProcessingButton.title = 'يتطلب التشغيل تأكيدًا حديثًا لارتباط الميكروفون الحالي بـ APO.';
+    }
+
+    applyButton.hidden = true;
+    applyButton.disabled = true;
+    refreshButton.disabled = true;
+    refreshButton.removeAttribute('title');
+  }
+
+
+  if (previewMode) {
+    const bypassButtons = [...document.querySelectorAll('#bypass-switch')];
+    function setBypass(value) {
+      bypassButtons.forEach(button => {
+        button.setAttribute('aria-pressed', String(value));
+        button.classList.toggle('is-on', value);
+      });
+      document.querySelectorAll('.bypass-pill span').forEach(label => {
+        label.textContent = value ? 'التجاوز مفعّل — المعالجة متوقفة مؤقتًا' : 'إيقاف المعالجة مؤقتًا لجميع الأجهزة';
+      });
+    }
+    bypassButtons.forEach(button => button.addEventListener('click', () => {
+      const current = button.getAttribute('aria-pressed') === 'true';
+      setBypass(!current);
+    }));
+  } else {
+    document.querySelectorAll('#bypass-switch').forEach(button => {
+      button.disabled = true;
+      button.removeAttribute('title');
+    });
+  }
+
+  if (previewMode) {
+    const refresh = document.getElementById('refresh-button');
+    refresh.addEventListener('click', () => {
+      refresh.classList.remove('is-refreshing');
+      void refresh.offsetWidth;
+      refresh.classList.add('is-refreshing');
+      const label = refresh.querySelector('span');
+      label.textContent = 'تم التحديث';
+      window.setTimeout(() => {
+        label.textContent = 'تحديث';
+        refresh.classList.remove('is-refreshing');
+      }, 1000);
+    });
+  
+    applyButton.addEventListener('click', () => {
+      const selected = deviceInputs.filter(input => input.checked).map(input => input.value);
+      if (!selected.length) return;
+      applyButton.textContent = 'تم التطبيق (محاكاة)';
+      window.setTimeout(() => { applyButton.textContent = 'تطبيق المعالجة على الجهاز'; }, 1300);
+    });
+  
+  } else {
+    applyButton.hidden = true;
+    applyButton.disabled = true;
+  }
+})();
