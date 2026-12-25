@@ -578,16 +578,16 @@ button{font:inherit}
   font:700 calc(13 * var(--ui-unit)) 'Cairo','Segoe UI',sans-serif;
 }
 #status-panel .processing-stop-button.is-play{
-  border-color:rgba(115,165,205,.72);
-  background:linear-gradient(180deg,#233858 0%,#355377 100%);
-  box-shadow:0 0 0 calc(1 * var(--ui-unit)) rgba(125,175,220,.18) inset,0 0 calc(17 * var(--ui-unit)) rgba(75,130,180,.20),0 calc(4 * var(--ui-unit)) calc(10 * var(--ui-unit)) rgba(0,0,0,.28);
+  border-color:#6af0aa;color:#052719;
+  background:linear-gradient(180deg,#35d98b 0%,#12864f 100%);
+  box-shadow:0 0 calc(16 * var(--ui-unit)) #29d98255,0 calc(4 * var(--ui-unit)) calc(10 * var(--ui-unit)) rgba(0,0,0,.28);
 }
 #status-panel .processing-stop-button:disabled{
   cursor:not-allowed;
   filter:saturate(.72);
   opacity:.82;
 }
-#status-panel .processing-stop-button.is-play:hover{background:linear-gradient(180deg,#314c74 0%,#497097 100%);filter:none}
+#status-panel .processing-stop-button.is-play:hover{background:linear-gradient(180deg,#49e99d 0%,#15985d 100%);filter:none}
 #status-panel .processing-stop-button:hover{filter:brightness(1.1)}
 #status-panel .processing-stop-button:focus-visible{outline:calc(2 * var(--ui-unit)) solid #9bcaff;outline-offset:calc(3 * var(--ui-unit))}
 #status-panel .processing-stop-label{direction:rtl;text-align:center;line-height:1.35}
@@ -600,6 +600,7 @@ button{font:inherit}
   stroke-width:3;
   stroke-linecap:round;
 }
+#status-panel .processing-pause-icon[hidden]{display:none}
 #status-panel .processing-info{
   margin:0;
   display:flex;
@@ -1118,8 +1119,33 @@ button{font:inherit}
 #status-panel #connection-quality-card[data-quality-state="UNSTABLE"] .status-stream-value{color:#ff9ba3;text-shadow:none}
 
 
+/* Device-tab preview controls share one aligned vertical stack. */
+.device-preview-tools-stack{position:fixed;z-index:20;top:12px;right:12px;display:grid;gap:8px;width:min(310px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow-y:auto;overflow-x:hidden;box-sizing:border-box}
+.device-preview-tools-stack[hidden]{display:none}
+.device-preview-tools-stack .verification-preview-tools,
+.device-preview-tools-stack .apply-preview-tools,
+.processing-control-preview-tools{
+  position:relative;top:auto;right:auto;display:grid;gap:5px;min-width:0;width:100%;box-sizing:border-box;
+  padding:10px 12px;border:1px solid #31536b;border-radius:12px;background:rgba(8,19,32,.96);
+  box-shadow:0 8px 24px rgba(0,0,0,.38);color:#edf5fa;font:600 12px 'Cairo','Segoe UI',sans-serif
+}
+.device-preview-tools-stack .verification-preview-tools[hidden],
+.device-preview-tools-stack .apply-preview-tools[hidden],
+.processing-control-preview-tools[hidden]{display:none}
+.device-preview-tools-stack .verification-preview-tools label,
+.device-preview-tools-stack .apply-preview-tools label,
+.processing-control-preview-tools label{font-size:11px;color:#9db5c5}
+.device-preview-tools-stack .verification-preview-tools select,
+.device-preview-tools-stack .apply-preview-tools select,
+.processing-control-preview-tools select{
+  width:100%;min-height:32px;padding:4px 8px;border:1px solid #315d78;border-radius:7px;
+  background:#142731;color:#edf5fa;font:600 12px 'Cairo','Segoe UI',sans-serif
+}
+.device-preview-tools-stack .verification-preview-tools select:focus-visible,
+.device-preview-tools-stack .apply-preview-tools select:focus-visible,
+.processing-control-preview-tools select:focus-visible{outline:2px solid #70baff;outline-offset:2px}
 /* Apply button preview states — the test selector is outside the app canvas. */
-.apply-preview-tools{position:fixed;z-index:20;top:66px;right:12px;display:grid;gap:5px;width:min(310px,calc(100vw - 24px));box-sizing:border-box;padding:10px 12px;border:1px solid #31536b;border-radius:12px;background:rgba(8,19,32,.96);box-shadow:0 8px 24px rgba(0,0,0,.38);color:#edf5fa;font:600 12px 'Cairo','Segoe UI',sans-serif}
+.apply-preview-tools{position:relative;top:auto;right:auto;display:grid;gap:5px;min-width:0;width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #31536b;border-radius:12px;background:rgba(8,19,32,.96);box-shadow:0 8px 24px rgba(0,0,0,.38);color:#edf5fa;font:600 12px 'Cairo','Segoe UI',sans-serif}
 .apply-preview-tools[hidden]{display:none}
 .apply-preview-tools label{font-size:11px;color:#9db5c5}
 .apply-preview-tools select{width:100%;min-height:32px;padding:4px 8px;border:1px solid #315d78;border-radius:7px;background:#142731;color:#edf5fa;font:600 12px 'Cairo','Segoe UI',sans-serif}

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="Interactive visual prototype for MicBridgeAPO Windows Forms UI">
   <title>MicBridgeAPO — UI Prototype</title>
-  <link rel="stylesheet" href="styles.css?v=60f11308">
+  <link rel="stylesheet" href="styles.css?v=50bf4bb6">
 </head>
 <body>
   <main class="window" aria-label="MicBridgeAPO interface prototype">
@@ -286,7 +286,8 @@
     </select>
   </aside>
   </div>
-  <aside class="verification-preview-tools" id="verification-preview-tools" hidden aria-label="أداة اختبار حالات بطاقة التحقق">
+  <div class="device-preview-tools-stack" id="device-preview-tools-stack" hidden aria-label="أدوات اختبار حالات تبويب اختيار الأجهزة">
+<aside class="verification-preview-tools" id="verification-preview-tools" hidden aria-label="أداة اختبار حالات بطاقة التحقق">
     <label for="verification-state-preview">اختبار حالة بطاقة التحقق</label>
     <select id="verification-state-preview">
       <option value="INITIAL">لم يتم التحقق بعد</option>
@@ -308,6 +309,8 @@
       <option value="BLOCKED_UNCERTAIN">حالة APO غير مؤكدة — التطبيق متوقف</option>
     </select>
   </aside>
+</div>
+  
   <script src="./app.js"></script>
 </body>
 </html>

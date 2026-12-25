@@ -13,6 +13,7 @@
   const appliedDevicePreviewTools = document.getElementById('applied-device-preview-tools');
   const statusPreviewToolsStack = document.getElementById('status-preview-tools-stack');
   const processingPreviewTools = document.getElementById('processing-control-preview-tools');
+  const devicePreviewToolsStack = document.getElementById('device-preview-tools-stack');
 
   function activateTab(name, moveFocus = false) {
     tabs.forEach(tab => {
@@ -28,6 +29,7 @@
     statusPreviewTools.hidden = !previewMode || name !== 'status';
     statusPreviewToolsStack.hidden = !previewMode || name !== 'status';
     processingPreviewTools.hidden = !previewMode || name !== 'status';
+    devicePreviewToolsStack.hidden = !previewMode || name !== 'devices';
     verificationPreviewTools.hidden = !previewMode || name !== 'devices';
     applyPreviewTools.hidden = !previewMode || name !== 'devices';
     appliedDevicePreviewTools.hidden = !previewMode || name !== 'status';
@@ -58,9 +60,11 @@
     function showProcessingControlState(state) {
       const waiting = state === 'WAITING_APO';
       const processingEnabled = state === 'PAUSE';
+      const playRequested = state === 'PLAY';
       stopProcessingButton.disabled = waiting;
       stopProcessingButton.dataset.processingState = state;
-      stopProcessingButton.classList.toggle('is-play', !processingEnabled);
+      stopProcessingButton.classList.toggle('is-play', playRequested);
+      processingIcon.hidden = waiting;
       if (waiting) {
         stopProcessingLabel.textContent = 'بانتظار التحقق من ارتباط الميكروفون بمحرك APO';
         stopProcessingButton.title = 'يتطلب التشغيل تأكيدًا حديثًا لارتباط الميكروفون الحالي بـ APO.';
@@ -73,7 +77,7 @@
       }
       processingIcon.innerHTML = processingEnabled
         ? '<path d="M8 5v14M16 5v14" />'
-        : '<path d="M8 5.5v13l10-6.5z" fill="currentColor" stroke="none" />';
+        : '<path d="M5 3L21 12L5 21Z" fill="currentColor" stroke="none" />';
       stopProcessingButton.setAttribute('aria-label', stopProcessingLabel.textContent);
     }
     processingStatePreview.addEventListener('change', () => showProcessingControlState(processingStatePreview.value));
