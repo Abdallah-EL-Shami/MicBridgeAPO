@@ -295,9 +295,9 @@
     if (statusCard) {
       statusCard.dataset.statusState = 'NO_SELECTION';
       statusCard.querySelector('.connected-label').textContent = 'لا يوجد جهاز';
-      statusCard.querySelector('.status-message strong').textContent = 'لا توجد حالة معالجة مؤكدة';
-      statusCard.querySelector('.status-message span').textContent = 'ستظهر الحالة الفعلية بعد ربط خدمة Windows.';
-      statusCard.setAttribute('aria-label', 'بطاقة الحالة — لا توجد حالة معالجة مؤكدة');
+      statusCard.querySelector('.status-message strong').textContent = 'لا يوجد ميكروفون محدد';
+      statusCard.querySelector('.status-message span').textContent = 'اختر ميكروفونًا من تبويب اختيار الأجهزة.';
+      statusCard.setAttribute('aria-label', 'بطاقة الحالة — لا يوجد ميكروفون محدد');
     }
 
     const appliedDeviceCard = document.getElementById('applied-device-card');
@@ -321,26 +321,26 @@
     const qualityValue = document.getElementById('connection-quality-value');
     if (qualityCard && qualityValue) {
       qualityCard.dataset.qualityState = 'INCOMPLETE';
-      qualityValue.textContent = 'غير متاحة قبل ربط الخدمة';
+      qualityValue.textContent = 'الاتصال غير مكتمل';
     }
 
     const readinessCard = document.getElementById('apo-readiness-card');
     const readinessValue = document.getElementById('apo-readiness-value');
     if (readinessCard && readinessValue) {
       readinessCard.dataset.readinessState = 'NOT_READY';
-      readinessValue.textContent = 'بانتظار ربط خدمة Windows';
+      readinessValue.textContent = 'APO غير جاهز';
     }
 
     const stopProcessingButton = document.getElementById('stop-processing-button');
     if (stopProcessingButton) {
       stopProcessingButton.disabled = true;
-      stopProcessingButton.title = 'سيُفعّل التحكم بعد ربط المعالجة في Windows.';
+      stopProcessingButton.title = 'يتطلب التشغيل تأكيدًا حديثًا لارتباط الميكروفون الحالي بـ APO.';
     }
 
     applyButton.hidden = true;
     applyButton.disabled = true;
     refreshButton.disabled = true;
-    refreshButton.title = 'سيُفعّل التحديث بعد ربط اكتشاف أجهزة Windows.';
+    refreshButton.removeAttribute('title');
   }
 
 
@@ -362,7 +362,7 @@
   } else {
     document.querySelectorAll('#bypass-switch').forEach(button => {
       button.disabled = true;
-      button.title = 'سيُفعّل BYPASS بعد ربط التحكم بالمعالجة في Windows.';
+      button.removeAttribute('title');
     });
   }
 
