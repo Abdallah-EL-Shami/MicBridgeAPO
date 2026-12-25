@@ -2727,7 +2727,7 @@ foreach ($card in @($ioCard,$qualityCard,$latCard,$cpuCard)) {
 $telemetryPanel.Controls.Add($endpointCard)
 
 $controlCard = New-Object Windows.Forms.Panel
-# The target places the global processing control beneath all telemetry cards.
+# The target places the selected-microphone processing control beneath all telemetry cards.
 $controlCard.Location = [Drawing.Point]::new(18,597)
 $controlCard.Size = New-Object Drawing.Size(638,160)
 $controlCard.BackColor = [Drawing.Color]::FromArgb(22,32,51)
@@ -2747,8 +2747,8 @@ $script:layoutStatusPage = {
     $stateCard.Width = $contentWidth
     $telemetryPanel.Top = 235
     $telemetryPanel.Width = $contentWidth
-    $telemetryPanel.Height = [Math]::Max(120,$controlCard.Top - 252)
     $controlCard.Top = [Math]::Max(0,$pageHeight - 225)
+    $telemetryPanel.Height = [Math]::Max(120,$controlCard.Top - 252)
     $controlCard.Width = $contentWidth
     $endpointCard.Width = $contentWidth
     $footerCard.Width = $contentWidth
@@ -2831,7 +2831,7 @@ $btn.BackColor = $controlCard.BackColor
 $btn.ForeColor = [Drawing.Color]::White
 $btn.UseVisualStyleBackColor = $false
 $btn.Cursor = [Windows.Forms.Cursors]::Hand
-$btn.Text = 'إيقاف المعالجة وتمرير الصوت الأصلي'
+$btn.Text = 'إيقاف المعالجة لهذا المايك وتمرير الصوت الأصلي'
 $controlCard.Controls.Add($btn)
 $btn.Add_Paint({
     param($sender,$paintArgs)
@@ -2845,9 +2845,8 @@ $btn.Add_Paint({
     $path.AddArc(($rect.Right-$d),$rect.Y,$d,$d,270,180)
     $path.CloseFigure()
 
-    # The button communicates the GLOBAL engine state with two distinct palettes:
-    # cyan/blue while processing is enabled; muted indigo/teal while bypassed.
-    # Hover brightens the current state without changing its meaning.
+    # This button is reserved for per-microphone control. Keep its existing
+    # blue processing appearance until endpoint-specific state is implemented.
     $processingEnabled = $true
     if ($processingEnabled) {
         if ([bool]$sender.Tag) {

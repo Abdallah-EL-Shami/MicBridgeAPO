@@ -61,7 +61,7 @@ $required = @(
     '$deviceWatchTimer.Interval = 2500',
     '$timer.Interval = 1000',
     'function Refresh-Ui',
-    '$btn.Add_Click({',
+    '$globalBypassButton.Add_Click({',
     'function Get-Enabled',
     'function Set-Enabled',
     'function Update-ApplyButtonState',
@@ -74,6 +74,29 @@ $required = @(
 )
 foreach ($marker in $required) {
     if (-not $uiText.Contains($marker)) { throw "Legacy UI behavior was lost during port: $marker" }
+}
+
+# The shared global BYPASS owns control.ini; the in-card button is reserved
+# for future per-endpoint control and must not change the global setting.
+$cardButtonStart = $uiText.IndexOf('$btn = New-Object Windows.Forms.Button',[StringComparison]::Ordinal)
+$globalButtonStart = $uiText.IndexOf('$globalBypassButton = New-Object Windows.Forms.Button',[StringComparison]::Ordinal)
+$globalHandlerStart = $uiText.IndexOf('$globalBypassButton.Add_Click({',[StringComparison]::Ordinal)
+$globalHandlerEnd = $uiText.IndexOf('$script:layoutGlobalBypassButton = {',$globalHandlerStart,[StringComparison]::Ordinal)
+if ($cardButtonStart -lt 0 -or $globalButtonStart -le $cardButtonStart -or
+    $globalHandlerStart -le $globalButtonStart -or $globalHandlerEnd -le $globalHandlerStart) {
+    throw 'Could not isolate the card button and shared global BYPASS handler.'
+}
+$cardButtonBlock = $uiText.Substring($cardButtonStart,$globalButtonStart - $cardButtonStart)
+$globalHandlerBlock = $uiText.Substring($globalHandlerStart,$globalHandlerEnd - $globalHandlerStart)
+if ($cardButtonBlock.Contains('$btn.Add_Click({') -or
+    $cardButtonBlock.Contains('Get-Enabled') -or
+    $cardButtonBlock.Contains('Set-Enabled')) {
+    throw 'The in-card processing button must not read or change global control.ini state.'
+}
+if (-not $uiText.Contains('$form.Controls.Add($globalBypassButton)') -or
+    -not $globalHandlerBlock.Contains('if (Get-Enabled) { Set-Enabled 0 } else { Set-Enabled 1 }') -or
+    -not $globalHandlerBlock.Contains("GlobalBypass.Toggle")) {
+    throw 'Only the shared form-level BYPASS button may toggle global control.ini [Control] Enabled.'
 }
 
 # Verify the legacy Apply-button decision tree was retained while the

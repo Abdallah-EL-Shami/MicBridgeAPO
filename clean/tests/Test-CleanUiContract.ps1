@@ -74,7 +74,8 @@ $required = @(
     '$g.DrawLine($micPen,28,39,28,43)',
     '$g.DrawLine($micPen,22,43,34,43)',
     '$telemetryPanel.Location = [Drawing.Point]::new(18,235)',
-    '$telemetryPanel.Height = 345',
+    '$telemetryPanel.Size = New-Object Drawing.Size(638,345)',
+    '$telemetryPanel.Height = [Math]::Max(120,$controlCard.Top - 252)',
     '$controlCard.Location = [Drawing.Point]::new(18,597)',
     '$controlCard.Size = New-Object Drawing.Size(638,160)',
     '$lblWarn = New-CardLabel $stateCard 202 130 400 24 ''muted''',
@@ -129,8 +130,35 @@ $layoutDefinitionIndex = $source.IndexOf('$script:layoutStatusPage = {',[StringC
 $controlCardCreationIndex = $source.IndexOf('$controlCard = New-Object Windows.Forms.Panel',[StringComparison]::Ordinal)
 $layoutInvocationIndex = $source.IndexOf('if ($null -ne $script:layoutStatusPage) { & $script:layoutStatusPage }',[StringComparison]::Ordinal)
 if ($controlCardCreationIndex -lt 0 -or $controlCardCreationIndex -gt $layoutDefinitionIndex -or $controlCardCreationIndex -gt $layoutInvocationIndex) {
-    throw 'Global bypass control card must exist before the status layout closure is created or invoked.'
+    throw 'Processing control card must exist before the status layout closure is created or invoked.'
 }
+
+$layoutBody = $source.Substring($layoutDefinitionIndex,$layoutInvocationIndex - $layoutDefinitionIndex)
+$controlTopUpdateIndex = $layoutBody.IndexOf('$controlCard.Top = [Math]::Max(0,$pageHeight - 225)',[StringComparison]::Ordinal)
+$telemetryHeightUpdateIndex = $layoutBody.IndexOf('$telemetryPanel.Height = [Math]::Max(120,$controlCard.Top - 252)',[StringComparison]::Ordinal)
+if ($controlTopUpdateIndex -lt 0 -or $telemetryHeightUpdateIndex -le $controlTopUpdateIndex) {
+    throw 'Telemetry viewport must be recalculated after the responsive control-card position.'
+}
+
+$cardButtonStart = $source.IndexOf('$btn = New-Object Windows.Forms.Button',[StringComparison]::Ordinal)
+$globalButtonStart = $source.IndexOf('$globalBypassButton = New-Object Windows.Forms.Button',[StringComparison]::Ordinal)
+$globalHandlerStart = $source.IndexOf('$globalBypassButton.Add_Click({',[StringComparison]::Ordinal)
+$globalHandlerEnd = $source.IndexOf('$script:layoutGlobalBypassButton = {',$globalHandlerStart,[StringComparison]::Ordinal)
+if ($cardButtonStart -lt 0 -or $globalButtonStart -le $cardButtonStart -or $globalHandlerStart -le $globalButtonStart -or $globalHandlerEnd -le $globalHandlerStart) {
+    throw 'Both processing-card and shared global BYPASS controls must exist.'
+}
+$cardButtonBlock = $source.Substring($cardButtonStart,$globalButtonStart - $cardButtonStart)
+$globalHandlerBlock = $source.Substring($globalHandlerStart,$globalHandlerEnd - $globalHandlerStart)
+if ($cardButtonBlock.Contains('$btn.Add_Click({') -or $cardButtonBlock.Contains('Get-Enabled') -or $cardButtonBlock.Contains('Set-Enabled')) {
+    throw 'The processing-card button must not read or change global control.ini state.'
+}
+if (-not $cardButtonBlock.Contains('$controlCard.Controls.Add($btn)') -or
+    -not $source.Contains('$form.Controls.Add($globalBypassButton)') -or
+    -not $globalHandlerBlock.Contains('if (Get-Enabled) { Set-Enabled 0 } else { Set-Enabled 1 }') -or
+    -not $globalHandlerBlock.Contains('GlobalBypass.Toggle')) {
+    throw 'Only the shared form-level BYPASS button may toggle global control.ini [Control] Enabled.'
+}
+
 if ($source.Contains('$formatCard = New-Card')) {
     throw 'The target status page must not display the extra audio-format card.'
 }
@@ -142,7 +170,7 @@ if ($source.IndexOf('$controlCard.Location = [Drawing.Point]::new(18,597)',[Stri
     $source.IndexOf('$telemetryPanel.AutoScroll = $false',[StringComparison]::Ordinal) -lt 0 -or
     -not $source.Contains('$controlHeading.Text =') -or
     -not $source.Contains('$controlHelper.Text =')) {
-    throw 'Status page must show all telemetry without scrolling and place the titled global control beneath it.'
+    throw 'Status page must show all telemetry without scrolling and place the titled processing control beneath it.'
 }
 if ($source.IndexOf('$list.AutoScroll = $true',[StringComparison]::Ordinal) -lt 0) {
     throw 'Device-list scrolling must remain available while the status page remains fixed.'
