@@ -29,8 +29,8 @@ namespace MicBridge.WebView2Prototype
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(750, 880);
-            MinimumSize = new Size(750, 880);
-            MaximumSize = new Size(750, 880);
+            MinimumSize = new Size(500, 587);
+            MaximumSize = Size.Empty;
             AutoScaleMode = AutoScaleMode.None;
             BackColor = Color.FromArgb(12, 19, 32);
             ShowInTaskbar = true;
@@ -51,8 +51,9 @@ namespace MicBridge.WebView2Prototype
         {
             using (var path = new GraphicsPath())
             {
-                const int radiusX = 26;
-                const int radiusY = 22;
+                // Match the prototype's proportional corner radii at every window size.
+                int radiusX = Math.Max(1, (int)Math.Round(ClientSize.Width * 0.03478));
+                int radiusY = Math.Max(1, (int)Math.Round(ClientSize.Height * 0.02474));
                 path.AddArc(0, 0, radiusX * 2, radiusY * 2, 180, 90);
                 path.AddArc(ClientSize.Width - radiusX * 2 - 1, 0, radiusX * 2, radiusY * 2, 270, 90);
                 path.AddArc(ClientSize.Width - radiusX * 2 - 1, ClientSize.Height - radiusY * 2 - 1, radiusX * 2, radiusY * 2, 0, 90);
@@ -60,6 +61,96 @@ namespace MicBridge.WebView2Prototype
                 path.CloseFigure();
                 Region = new Region(path);
             }
+        }
+
+        private const int WmNcHitTest = 0x0084;
+        private const int WmSizing = 0x0214;
+        private const int HtLeft = 10, HtRight = 11, HtTop = 12, HtTopLeft = 13;
+        private const int HtTopRight = 14, HtBottom = 15, HtBottomLeft = 16, HtBottomRight = 17;
+        private const int WmszLeft = 1, WmszRight = 2, WmszTop = 3, WmszTopLeft = 4;
+        private const int WmszTopRight = 5, WmszBottom = 6, WmszBottomLeft = 7, WmszBottomRight = 8;
+        private const double WindowAspectRatio = 750.0 / 880.0;
+        private const int ResizeGrip = 9;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct NativeRect
+        {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == WmNcHitTest)
+            {
+                base.WndProc(ref m);
+                if (m.Result.ToInt32() == 1)
+                {
+                    Point point = PointToClient(Cursor.Position);
+                    bool left = point.X <= ResizeGrip;
+                    bool right = point.X >= ClientSize.Width - ResizeGrip;
+                    bool top = point.Y <= ResizeGrip;
+                    bool bottom = point.Y >= ClientSize.Height - ResizeGrip;
+
+                    if (top && left) m.Result = (IntPtr)HtTopLeft;
+                    else if (top && right) m.Result = (IntPtr)HtTopRight;
+                    else if (bottom && left) m.Result = (IntPtr)HtBottomLeft;
+                    else if (bottom && right) m.Result = (IntPtr)HtBottomRight;
+                    else if (left) m.Result = (IntPtr)HtLeft;
+                    else if (right) m.Result = (IntPtr)HtRight;
+                    else if (top) m.Result = (IntPtr)HtTop;
+                    else if (bottom) m.Result = (IntPtr)HtBottom;
+                }
+                return;
+            }
+
+            if (m.Msg == WmSizing)
+            {
+                base.WndProc(ref m);
+                var rect = Marshal.PtrToStructure<NativeRect>(m.LParam);
+                int edge = m.WParam.ToInt32();
+                int width = rect.Right - rect.Left;
+                int height = rect.Bottom - rect.Top;
+
+                if (edge == WmszLeft || edge == WmszRight)
+                    height = (int)Math.Round(width / WindowAspectRatio);
+                else if (edge == WmszTop || edge == WmszBottom)
+                    width = (int)Math.Round(height * WindowAspectRatio);
+                else if (width / (double)Math.Max(1, height) > WindowAspectRatio)
+                    width = (int)Math.Round(height * WindowAspectRatio);
+                else
+                    height = (int)Math.Round(width / WindowAspectRatio);
+
+                const int minimumWidth = 500;
+                const int minimumHeight = 587;
+                if (width < minimumWidth)
+                {
+                    width = minimumWidth;
+                    height = (int)Math.Round(width / WindowAspectRatio);
+                }
+                if (height < minimumHeight)
+                {
+                    height = minimumHeight;
+                    width = (int)Math.Round(height * WindowAspectRatio);
+                }
+
+                if (edge == WmszLeft || edge == WmszTopLeft || edge == WmszBottomLeft)
+                    rect.Left = rect.Right - width;
+                else
+                    rect.Right = rect.Left + width;
+
+                if (edge == WmszTop || edge == WmszTopLeft || edge == WmszTopRight)
+                    rect.Top = rect.Bottom - height;
+                else
+                    rect.Bottom = rect.Top + height;
+
+                Marshal.StructureToPtr(rect, m.LParam, false);
+                return;
+            }
+
+            base.WndProc(ref m);
         }
 
         private async void MainForm_Load(object? sender, EventArgs e)
