@@ -176,6 +176,10 @@ namespace MicBridge.WebView2Prototype
                 _webView.CoreWebView2.Settings.IsZoomControlEnabled = false;
                 _webView.CoreWebView2.WebMessageReceived += CoreWebView2_WebMessageReceived;
 
+                // Preview remains a pure UI-state simulator and never receives the real bridge.
+                if (!_previewMode)
+                    _webView.CoreWebView2.AddHostObjectToScript("micBridge", new MicBridgeWebViewBridge());
+
                 var webUri = new Uri(startPage);
                 if (_previewMode)
                 {
