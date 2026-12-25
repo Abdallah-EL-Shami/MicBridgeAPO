@@ -416,7 +416,10 @@
       statusCard.querySelector('.status-message span').textContent = copy[2];
       statusCard.setAttribute('aria-label', 'بطاقة الحالة — ' + copy[1]);
 
-      const confirmed = Boolean(data.RuntimeReady && data.EndpointMatches && data.endpointId === selectedEndpointId);
+      // Runtime status alone cannot replace the CLI's read-only registry,
+      // endpoint-binding and APO-object verification.
+      const confirmed = Boolean(verificationState === 'VERIFIED' && lastVerificationStatus === 'Verified' &&
+        data.RuntimeReady && data.EndpointMatches && data.endpointId === selectedEndpointId);
       const applied = document.getElementById('applied-device-card');
       applied.dataset.appliedDeviceState = confirmed ? 'CONFIRMED' : (data.EndpointMatches && data.Available ? 'REPORTED' : 'NO_DATA');
       document.getElementById('applied-device-title').textContent = confirmed
@@ -459,7 +462,9 @@
         }
         const data = bridgeResponse(await bridge.GetEndpointStatusJson(selectedEndpointId));
         renderRuntimeStatus(data);
-        updateProcessingButton(Boolean(data.RuntimeReady && data.EndpointMatches), Boolean(controlState.EndpointEnabled));
+        const verifiedRuntime = Boolean(verificationState === 'VERIFIED' && lastVerificationStatus === 'Verified' &&
+          data.RuntimeReady && data.EndpointMatches && data.endpointId === selectedEndpointId);
+        updateProcessingButton(verifiedRuntime, Boolean(controlState.EndpointEnabled));
       } catch (error) {
         const statusCard = document.querySelector('#status-panel .status-card');
         statusCard.dataset.statusState = 'STALE';
