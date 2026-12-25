@@ -213,7 +213,7 @@
   }
 
 
-  const deviceInputs = [...document.querySelectorAll('input[name="device"]:not(:disabled)')];
+  let deviceInputs = [...document.querySelectorAll('input[name="device"]:not(:disabled)')];
   const verificationCard = document.getElementById('verification-card');
   const verificationStatePreview = document.getElementById('verification-state-preview');
   const refreshButton = document.getElementById('refresh-button');
@@ -269,27 +269,104 @@
     updateSelection('INITIAL');
   } else {
     const detectedHeading = document.querySelector('.detected-heading strong');
-    if (detectedHeading) detectedHeading.textContent = 'أجهزة نموذجية للمعاينة — ليست مكتشفة من Windows';
-    if (deviceTotal) deviceTotal.textContent = 'نماذج';
-    const showUnverifiedSelection = () => {
-      const selected = deviceInputs.some(input => input.checked);
-      verificationCard.dataset.verificationState = 'INITIAL';
-      verificationCard.querySelector('.verification-copy strong').textContent = selected ? 'تم اختيار جهاز للمعاينة' : 'لم يتم اختيار جهاز';
-      verificationCard.querySelector('.verification-copy span').textContent = selected
-        ? 'لا يتوفر تحقق فعلي من Windows قبل ربط خدمة الأجهزة.'
-        : 'يمكنك اختيار الميكروفون أو إلغاء اختياره بحرية.';
-      verificationCard.setAttribute('aria-label', selected ? 'تم اختيار جهاز للمعاينة' : 'لم يتم اختيار جهاز');
-    };
-    deviceInputs.forEach(input => input.addEventListener('change', () => {
-      if (input.checked) deviceInputs.forEach(other => { if (other !== input) other.checked = false; });
-      showUnverifiedSelection();
-    }));
-    showUnverifiedSelection();
+    if (detectedHeading) detectedHeading.textContent = 'أجهزة الالتقاط النشطة في Windows';
+    const deviceList = document.getElementById('device-list');
+    const bridge = window.chrome && window.chrome.webview &&
+      window.chrome.webview.hostObjects && window.chrome.webview.hostObjects.sync
+      ? window.chrome.webview.hostObjects.sync.micBridge : null;
+    let selectedEndpointId = null;
 
-    document.querySelectorAll('.device-state').forEach(state => {
-      state.classList.remove('offline');
-      state.textContent = 'نموذج';
+    function showDeviceReadError(message) {
+      verificationCard.dataset.verificationState = 'FAILURE';
+      verificationCard.querySelector('.verification-copy strong').textContent = 'تعذّر تعداد أجهزة الالتقاط';
+      verificationCard.querySelector('.verification-copy span').textContent = message;
+      verificationCard.setAttribute('aria-label', 'تعذّر تعداد أجهزة الالتقاط');
+    }
+
+    function renderCaptureDevices(devices) {
+      deviceList.replaceChildren();
+      devices.forEach((device, index) => {
+        const row = document.createElement('label');
+        row.className = 'device-row';
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.name = 'device';
+        input.value = String(index);
+        input.dataset.endpointId = device.EndpointId;
+        const fakeCheck = document.createElement('span');
+        fakeCheck.className = 'fake-check';
+        fakeCheck.setAttribute('aria-hidden', 'true');
+        const symbol = document.createElement('span');
+        symbol.className = 'device-symbol';
+        const sourceSymbol = document.querySelector('.device-symbol');
+        if (sourceSymbol) symbol.innerHTML = sourceSymbol.innerHTML;
+        const copy = document.createElement('span');
+        copy.className = 'device-copy';
+        const name = document.createElement('strong');
+        name.textContent = device.Name || 'Microphone';
+        const detail = document.createElement('small');
+        detail.textContent = 'Windows Recording Device';
+        copy.append(name, detail);
+        const state = document.createElement('span');
+        state.className = 'device-state';
+        const dot = document.createElement('i');
+        state.append(dot, document.createTextNode(' نشط'));
+        row.append(input, fakeCheck, symbol, copy, state);
+        deviceList.appendChild(row);
+      });
+      deviceInputs = [...deviceList.querySelectorAll('input[name="device"]')];
+      if (deviceTotal) deviceTotal.textContent = 'أجهزة ' + devices.length;
+      if (selectedEndpointId) {
+        const retained = deviceInputs.find(input => input.dataset.endpointId === selectedEndpointId);
+        if (retained) retained.checked = true;
+        else selectedEndpointId = null;
+      }
+      if (!selectedEndpointId) {
+        verificationCard.dataset.verificationState = 'INITIAL';
+        verificationCard.querySelector('.verification-copy strong').textContent = 'لم يتم اختيار جهاز';
+        verificationCard.querySelector('.verification-copy span').textContent = 'اختر ميكروفونًا من القائمة لعرض حالته.';
+      }
+    }
+
+    function refreshCaptureDevices() {
+      if (!bridge) {
+        showDeviceReadError('لم يتم تهيئة جسر Windows بين الواجهة والتطبيق.');
+        return;
+      }
+      refreshButton.disabled = true;
+      try {
+        const response = JSON.parse(bridge.GetCaptureDevicesJson());
+        if (!response.Success || !Array.isArray(response.Data)) {
+          showDeviceReadError(response.Message || 'لم تُرجع خدمة Windows قائمة أجهزة صالحة.');
+          return;
+        }
+        renderCaptureDevices(response.Data);
+      } catch (error) {
+        showDeviceReadError('تعذرت قراءة قائمة الأجهزة من Windows: ' + error.message);
+      } finally {
+        refreshButton.disabled = false;
+      }
+    }
+
+    deviceList.addEventListener('change', event => {
+      const input = event.target;
+      if (!input || input.name !== 'device') return;
+      if (input.checked) {
+        deviceInputs.forEach(other => { if (other !== input) other.checked = false; });
+        selectedEndpointId = input.dataset.endpointId;
+        verificationCard.dataset.verificationState = 'INITIAL';
+        verificationCard.querySelector('.verification-copy strong').textContent = 'تم اختيار الميكروفون';
+        verificationCard.querySelector('.verification-copy span').textContent = 'لم يتم تنفيذ أي تغيير على إعدادات Windows.';
+      } else {
+        selectedEndpointId = null;
+        verificationCard.querySelector('.verification-copy strong').textContent = 'لم يتم اختيار جهاز';
+        verificationCard.querySelector('.verification-copy span').textContent = 'اختر ميكروفونًا من القائمة لعرض حالته.';
+      }
+      verificationCard.setAttribute('aria-label', verificationCard.querySelector('.verification-copy strong').textContent);
     });
+
+    refreshButton.addEventListener('click', refreshCaptureDevices);
+    refreshCaptureDevices();
 
     const statusCard = document.querySelector('#status-panel .status-card');
     if (statusCard) {
