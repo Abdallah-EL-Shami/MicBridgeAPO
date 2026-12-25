@@ -592,7 +592,7 @@ $brandIcon.Add_MouseDown({ if ($_.Button -eq [Windows.Forms.MouseButtons]::Left)
 # one custom capsule header plus two ordinary panels for the existing page contents.
 $tabs = New-Object Windows.Forms.Panel
 $tabs.Location = [Drawing.Point]::new(8,70)
-$tabs.Size = New-Object Drawing.Size(712,($form.ClientSize.Height - 78))
+$tabs.Size = New-Object Drawing.Size(712,($form.ClientSize.Height - 148))
 $tabs.Anchor = 'Top,Bottom,Left,Right'
 $tabs.BackColor = [Drawing.Color]::FromArgb(8,14,27)
 $tabs.BorderStyle = [Windows.Forms.BorderStyle]::None
@@ -2748,7 +2748,7 @@ $script:layoutStatusPage = {
     $telemetryPanel.Top = 235
     $telemetryPanel.Width = $contentWidth
     $telemetryPanel.Height = 345
-    $controlCard.Top = 597
+    $controlCard.Top = [Math]::Max(0,$pageHeight - 175)
     $controlCard.Width = $contentWidth
     $endpointCard.Width = $contentWidth
     $footerCard.Width = $contentWidth
@@ -2848,7 +2848,7 @@ $btn.Add_Paint({
     # The button communicates the GLOBAL engine state with two distinct palettes:
     # cyan/blue while processing is enabled; muted indigo/teal while bypassed.
     # Hover brightens the current state without changing its meaning.
-    $processingEnabled = [bool](Get-Enabled)
+    $processingEnabled = $true
     if ($processingEnabled) {
         if ([bool]$sender.Tag) {
             $glowOuterColor = [Drawing.Color]::FromArgb(38,42,210,255)
@@ -2918,7 +2918,124 @@ $btn.Add_Paint({
     $path.Dispose()
 })
 $btn.Add_MouseEnter({ $btn.Tag = $true; $btn.Invalidate() })
-$btn.Add_MouseLeave({ $btn.Tag = $false; $btn.Invalidate() })
+$btn.Add_MouseLeave({ $btn.Tag = $false; $btn.I$globalBypassButton = New-Object Windows.Forms.Button
+$globalBypassButton.Location = [Drawing.Point]::new(63,($form.ClientSize.Height - 70))
+$globalBypassButton.Size = New-Object Drawing.Size(($form.ClientSize.Width - 126),60)
+$globalBypassButton.Anchor = 'Bottom,Left,Right'
+$globalBypassButton.Font = $script:headingFont
+$globalBypassButton.FlatStyle = [Windows.Forms.FlatStyle]::Flat
+$globalBypassButton.FlatAppearance.BorderSize = 0
+$globalBypassButton.BackColor = $controlCard.BackColor
+$globalBypassButton.ForeColor = [Drawing.Color]::White
+$globalBypassButton.UseVisualStyleBackColor = $false
+$globalBypassButton.Cursor = [Windows.Forms.Cursors]::Hand
+$globalBypassButton.Text = 'إيقاف المعالجة وتمرير الصوت الأصلي'
+$form.Controls.Add($globalBypassButton)
+$globalBypassButton.Add_Paint({
+    param($sender,$paintArgs)
+    $g = $paintArgs.Graphics
+    $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $g.Clear($sender.Parent.BackColor)
+    $rect = [Drawing.Rectangle]::new(4,4,($sender.Width-8),($sender.Height-8))
+    $path = New-Object Drawing.Drawing2D.GraphicsPath
+    $d = $rect.Height
+    $path.AddArc($rect.X,$rect.Y,$d,$d,90,180)
+    $path.AddArc(($rect.Right-$d),$rect.Y,$d,$d,270,180)
+    $path.CloseFigure()
+
+    # The button communicates the GLOBAL engine state with two distinct palettes:
+    # cyan/blue while processing is enabled; muted indigo/teal while bypassed.
+    # Hover brightens the current state without changing its meaning.
+    $processingEnabled = [bool](Get-Enabled)
+    if ($processingEnabled) {
+        if ([bool]$sender.Tag) {
+            $glowOuterColor = [Drawing.Color]::FromArgb(38,42,210,255)
+            $glowInnerColor = [Drawing.Color]::FromArgb(72,72,220,255)
+            $colorA = [Drawing.Color]::FromArgb(20,132,205)
+            $colorB = [Drawing.Color]::FromArgb(55,194,239)
+        } else {
+            $glowOuterColor = [Drawing.Color]::FromArgb(28,35,165,245)
+            $glowInnerColor = [Drawing.Color]::FromArgb(55,55,185,255)
+            $colorA = [Drawing.Color]::FromArgb(15,104,190)
+            $colorB = [Drawing.Color]::FromArgb(38,157,224)
+        }
+        $outlineColor = [Drawing.Color]::FromArgb(175,111,220,255)
+    } else {
+        if ([bool]$sender.Tag) {
+            $glowOuterColor = [Drawing.Color]::FromArgb(34,105,165,205)
+            $glowInnerColor = [Drawing.Color]::FromArgb(66,125,185,220)
+            $colorA = [Drawing.Color]::FromArgb(49,76,116)
+            $colorB = [Drawing.Color]::FromArgb(73,112,151)
+        } else {
+            $glowOuterColor = [Drawing.Color]::FromArgb(22,75,130,175)
+            $glowInnerColor = [Drawing.Color]::FromArgb(42,91,151,190)
+            $colorA = [Drawing.Color]::FromArgb(35,56,88)
+            $colorB = [Drawing.Color]::FromArgb(53,83,119)
+        }
+        $outlineColor = [Drawing.Color]::FromArgb(150,115,165,205)
+    }
+    $glowOuter = New-Object Drawing.Pen($glowOuterColor,7.0)
+    $glowInner = New-Object Drawing.Pen($glowInnerColor,3.0)
+    $g.DrawPath($glowOuter,$path)
+    $g.DrawPath($glowInner,$path)
+    $glowOuter.Dispose()
+    $glowInner.Dispose()
+
+    $gradient = New-Object Drawing.Drawing2D.LinearGradientBrush($rect,$colorA,$colorB,0.0)
+    $g.FillPath($gradient,$path)
+    $gradient.Dispose()
+    $outline = New-Object Drawing.Pen($outlineColor,1.15)
+    $g.DrawPath($outline,$path)
+    $outline.Dispose()
+
+    $iconPen = New-Object Drawing.Pen([Drawing.Color]::White,3.4)
+    $iconPen.StartCap = [Drawing.Drawing2D.LineCap]::Round
+    $iconPen.EndCap = [Drawing.Drawing2D.LineCap]::Round
+    $centerY = [int]($sender.Height/2)
+    if (Get-Enabled) {
+        $g.DrawLine($iconPen,25,($centerY-8),25,($centerY+8))
+        $g.DrawLine($iconPen,34,($centerY-8),34,($centerY+8))
+    } else {
+        $g.FillPolygon([Drawing.Brushes]::White,[Drawing.Point[]]@(
+            ([Drawing.Point]::new(24,($centerY-10))),
+            ([Drawing.Point]::new(24,($centerY+10))),
+            ([Drawing.Point]::new(40,$centerY))
+        ))
+    }
+    $iconPen.Dispose()
+
+    $textRect = [Drawing.RectangleF]::new(52,0,($sender.Width-66),$sender.Height)
+    $format = New-Object Drawing.StringFormat
+    $format.Alignment = [Drawing.StringAlignment]::Center
+    $format.LineAlignment = [Drawing.StringAlignment]::Center
+    $format.FormatFlags = [Drawing.StringFormatFlags]::DirectionRightToLeft
+    $textBrush = New-Object Drawing.SolidBrush([Drawing.Color]::White)
+    $g.DrawString($sender.Text,$sender.Font,$textBrush,$textRect,$format)
+    $textBrush.Dispose()
+    $format.Dispose()
+    $path.Dispose()
+})
+$globalBypassButton.Add_MouseEnter({ $globalBypassButton.Tag = $true; $globalBypassButton.Invalidate() })
+$globalBypassButton.Add_MouseLeave({ $globalBypassButton.Tag = $false; $globalBypassButton.Invalidate() })
+
+$globalBypassButton.Add_Click({
+    try {
+        if (Get-Enabled) { Set-Enabled 0 } else { Set-Enabled 1 }
+        Refresh-Ui
+        Write-UiLog -Stage 'GlobalBypass.Toggle' -Outcome $(if (Get-Enabled) { 'ENABLED' } else { 'BYPASSED' }) -Detail 'control.ini [Control] Enabled updated from shared global BYPASS button.'
+    } catch {
+        Write-UiLog -Stage 'GlobalBypass.Toggle' -Outcome 'FAIL' -Detail $_.Exception.ToString()
+        [Windows.Forms.MessageBox]::Show("تعذر تغيير حالة BYPASS العام: $($_.Exception.Message)", 'MicBridge') | Out-Null
+    }
+})
+$script:layoutGlobalBypassButton = {
+    if ($null -eq $globalBypassButton -or $globalBypassButton.IsDisposed) { return }
+    $globalBypassButton.Left = [int](($form.ClientSize.Width - $globalBypassButton.Width) / 2)
+    $globalBypassButton.Width = [Math]::Max(1,$form.ClientSize.Width - 126)
+    $globalBypassButton.Top = [Math]::Max(0,$form.ClientSize.Height - 70)
+}.GetNewClosure()
+$form.Add_Resize({ if ($null -ne $script:layoutGlobalBypassButton) { & $script:layoutGlobalBypassButton } })
+nvalidate() })
 
 $controlHeading = New-Object Windows.Forms.Label
 $controlHeading.Location = [Drawing.Point]::new(18,7)
@@ -2938,6 +3055,7 @@ $controlHelper.TextAlign = 'MiddleRight'
 $controlHelper.Text = 'عند الإيقاف يستمر صوت الميكروفون الخام دون مؤثرات'
 $controlCard.Controls.Add($controlHelper)
 $script:statusToggleButton = $btn
+if ($null -ne $script:layoutGlobalBypassButton) { & $script:layoutGlobalBypassButton }
 $script:statusControlHeading = $controlHeading
 $script:statusControlHelper = $controlHelper
 if ($null -ne $script:layoutStatusPage) { & $script:layoutStatusPage }
@@ -2947,8 +3065,8 @@ function Refresh-Ui {
     $cpuEstimateText = if ($null -ne $script:cpuPercent) { ('AudioDG التقريبي: {0:N1}%' -f $script:cpuPercent) } else { 'AudioDG التقريبي: غير متاح حالياً' }
     $script:cpuToolTip.SetToolTip($cpuCard,$cpuEstimateText)
     $controlEnabled = Get-Enabled
-    if ($controlEnabled) { $btn.Text = 'إيقاف المعالجة وتمرير الصوت الأصلي' } else { $btn.Text = 'تشغيل المعالجة' }
-    $btn.Invalidate()
+    if ($controlEnabled) { $globalBypassButton.Text = 'إيقاف المعالجة وتمرير الصوت الأصلي' } else { $globalBypassButton.Text = 'تشغيل المعالجة' }
+    $globalBypassButton.Invalidate()
     $selectedEndpointId = if ($script:selectedIds.Count -eq 1) { [string]@($script:selectedIds)[0] } else { '' }
     if ([string]::IsNullOrWhiteSpace($selectedEndpointId)) {
         # No selection is a neutral UI state, not a stale-runtime warning.
@@ -3198,10 +3316,7 @@ function Refresh-Ui {
     else { $lblFmt.Text = '—' }
     if ($h['bind'] -eq '0') { $lblWarn.Text = 'تعذر فتح منفذ الاستقبال؛ راجع سجل الصوت.' }
 }
-$btn.Add_Click({
-    try { if (Get-Enabled) { Set-Enabled 0 } else { Set-Enabled 1 }; Refresh-Ui }
-    catch { [Windows.Forms.MessageBox]::Show("تعذر تغيير الحالة: $($_.Exception.Message)", 'MicBridge') | Out-Null }
-})
+# The in-card button is intentionally left without a click handler; it is reserved for per-endpoint control.
 $timer = New-Object Windows.Forms.Timer
 $timer.Interval = 1000
 $timer.Add_Tick({ Refresh-Ui })
