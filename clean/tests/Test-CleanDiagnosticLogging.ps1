@@ -95,7 +95,8 @@ $cleanApoComparable = $cleanApo.Replace("#include <wincrypt.h>", '')
 $cleanApoComparable = Remove-StatusPublisher $cleanApoComparable
 $bypassGuard1 = @'
                 // Bypass drops queued microphone frames before any further network send.
-                if (!m_userEnabled.load(std::memory_order_acquire)) {
+                if (!m_userEnabled.load(std::memory_order_acquire) ||
+                    !m_endpointEnabled.load(std::memory_order_acquire)) {
                     const uint64_t pending = m_sendRing.available();
                     if (pending) m_sendRing.skip(pending);
                     break;
@@ -103,7 +104,8 @@ $bypassGuard1 = @'
 '@
 $bypassGuard2 = @'
                 // A bypass that races with pop must not send the chunk already removed.
-                if (!m_userEnabled.load(std::memory_order_acquire)) continue;
+                if (!m_userEnabled.load(std::memory_order_acquire) ||
+                    !m_endpointEnabled.load(std::memory_order_acquire)) continue;
 '@
 # Normalize only the approved diagnostic-path delta before comparing APO runtime behavior.
 $logDirectoryStart = '    DataPath(logDir, MAX_PATH, L"Logs");'
