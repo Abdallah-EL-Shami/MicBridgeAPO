@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="Interactive visual prototype for MicBridgeAPO Windows Forms UI">
   <title>MicBridgeAPO — UI Prototype</title>
-  <link rel="stylesheet" href="styles.css?v=20261225-status-state-69ebb176">
+  <link rel="stylesheet" href="styles.css?v=20261225-verification-0b93566a">
 </head>
 <body>
   <main class="window" aria-label="MicBridgeAPO interface prototype">
@@ -137,7 +137,7 @@
           </div>
         </div>
 
-        <div class="verification-card" id="verification-card" hidden aria-live="polite">
+        <div class="verification-card" id="verification-card" data-verification-state="INITIAL" aria-live="polite">
           <div class="verification-copy">
             <strong>تم التحقق بنجاح</strong>
             <span>الجهاز جاهز للتطبيق</span>
@@ -237,6 +237,18 @@
       <option value="BYPASS">BYPASS — تجاوز المعالجة</option>
       <option value="DISABLED">DISABLED — متوقف</option>
       <option value="STALE">STALE — بيانات قديمة</option>
+    </select>
+  </aside>
+  <aside class="verification-preview-tools" id="verification-preview-tools" hidden aria-label="أداة اختبار حالات بطاقة التحقق">
+    <label for="verification-state-preview">اختبار حالة بطاقة التحقق</label>
+    <select id="verification-state-preview">
+      <option value="INITIAL">لم يتم التحقق بعد</option>
+      <option value="VERIFYING">جارٍ التحقق من الجهاز</option>
+      <option value="VERIFIED">تم التحقق بنجاح</option>
+      <option value="FAILURE_DISCONNECTED">فشل — الميكروفون غير متصل</option>
+      <option value="FAILURE_TIMEOUT">فشل — انتهت مهلة التحقق</option>
+      <option value="FAILURE_INACTIVE">فشل — الجهاز غير نشط</option>
+      <option value="FAILURE_ERROR">فشل — خطأ في التحقق</option>
     </select>
   </aside>
   <script src="./app.js"></script>
