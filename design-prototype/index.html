@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="Interactive visual prototype for MicBridgeAPO Windows Forms UI">
   <title>MicBridgeAPO — UI Prototype</title>
-  <link rel="stylesheet" href="styles.css?v=20261225-no-data-mic-5e44cde5">
+  <link rel="stylesheet" href="styles.css?v=20261225-apo-quality-4afc2720">
 </head>
 <body>
   <main class="window" aria-label="MicBridgeAPO interface prototype">
@@ -194,8 +194,8 @@
         <div class="status-interstitial-grid" aria-label="مساحة البطاقات الأربع">
           <div class="status-interstitial-card" id="rx-status-card" data-stream-state="FRESH"><h2 class="status-interstitial-title" dir="auto">ReaStream (RX): الإستقبال</h2><span class="status-stream-value" id="rx-status-value">توجد بيانات RX حديثة</span><svg class="status-card-icon status-card-icon-rx" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 6v29M11 23l13 13 13-13" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
           <div class="status-interstitial-card" id="tx-status-card" data-stream-state="FRESH"><h2 class="status-interstitial-title" dir="auto">(TX) الإرسال: الميكروفون</h2><span class="status-stream-value" id="tx-status-value">توجد بيانات TX حديثة</span><svg class="status-card-icon status-card-icon-tx" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 36V6M11 19L24 6 37 19" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-          <div class="status-interstitial-card"><h2 class="status-interstitial-title" dir="auto">جودة الإتصال</h2><svg class="status-card-icon status-card-icon-signal" viewBox="0 0 50 48" aria-hidden="true"><path d="M6 39h7V30H6zM18 39h7V22h-7zM30 39h7V13h-7zM42 39h7V1h-7z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></div>
-          <div class="status-interstitial-card"><h2 class="status-interstitial-title">APO مرور الصوت عبر </h2><svg class="status-card-icon status-card-icon-apo" viewBox="0 0 62 48" aria-hidden="true"><path d="M6 39h7V24H6zM18 39h7V13h-7zM30 47h7V1h-7zM42 39h7V13h-7zM54 39h7V24h-7z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></div>
+          <div class="status-interstitial-card" id="connection-quality-card" data-quality-state="GOOD"><h2 class="status-interstitial-title" dir="auto">جودة الإتصال</h2><span class="status-stream-value" id="connection-quality-value">جيدة</span><svg class="status-card-icon status-card-icon-signal" viewBox="0 0 50 48" aria-hidden="true"><path d="M6 39h7V30H6zM18 39h7V22h-7zM30 39h7V13h-7zM42 39h7V1h-7z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></div>
+          <div class="status-interstitial-card" id="apo-readiness-card" data-readiness-state="WAITING_AUDIO"><h2 class="status-interstitial-title">APO مرور الصوت عبر </h2><span class="status-stream-value" id="apo-readiness-value">جاهز؛ بانتظار تدفق الصوت</span><svg class="status-card-icon status-card-icon-apo" viewBox="0 0 62 48" aria-hidden="true"><path d="M6 39h7V24H6zM18 39h7V13h-7zM30 47h7V1h-7zM42 39h7V13h-7zM54 39h7V24h-7z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></div>
         </div>
 
         <article class="processing-control-card" aria-label="التحكم بالمعالجة">
@@ -250,6 +250,23 @@
     <select id="rx-state-preview">
       <option value="FRESH">توجد بيانات RX حديثة</option>
       <option value="STALE">لا توجد بيانات RX حديثة / قديمة</option>
+    </select>
+  </aside>
+  <aside class="apo-readiness-preview-tools" id="apo-readiness-preview-tools" aria-label="أداة اختبار حالات جاهزية APO">
+    <label for="apo-readiness-state-preview">اختبار بطاقة جاهزية APO</label>
+    <select id="apo-readiness-state-preview">
+      <option value="NOT_READY">APO غير جاهز</option>
+      <option value="WAITING_AUDIO">جاهز؛ بانتظار تدفق الصوت</option>
+      <option value="RECEIVING_FRAMES">يستقبل إطارات صوتية</option>
+    </select>
+  </aside>
+  <aside class="quality-preview-tools" id="quality-preview-tools" aria-label="أداة اختبار حالات جودة الاتصال">
+    <label for="quality-state-preview">اختبار بطاقة جودة الاتصال</label>
+    <select id="quality-state-preview">
+      <option value="GOOD">جيدة</option>
+      <option value="INCOMPLETE">الاتصال غير مكتمل</option>
+      <option value="INTERMITTENT">متقطعة</option>
+      <option value="UNSTABLE">غير مستقرة</option>
     </select>
   </aside>
   <aside class="applied-device-preview-tools" id="applied-device-preview-tools" hidden aria-label="أداة اختبار حالات بطاقة الميكروفون المرتبط بـ APO">
