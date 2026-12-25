@@ -84,7 +84,7 @@ jobs:
             'Update-MicBridge.ps1','Install-MicBridge.ps1','Uninstall-MicBridge.ps1',
             'MicBridge.WebView2Prototype.exe','Microsoft.Web.WebView2.Core.dll',
             'Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll',
-            'Web/index.html','Web/app.js','Web/styles.css'
+            'Web/index.html','Web/app.js','Web/styles.css','Web/webview-host.js'
           )
           $actual = @(Get-ChildItem -LiteralPath $package -File -Recurse | ForEach-Object { $_.FullName.Substring($package.Length).TrimStart('/','\') -replace '\\','/' } | Sort-Object)
           $expectedSorted = @($expected | ForEach-Object { $_ -replace '\\','/' } | Sort-Object)
