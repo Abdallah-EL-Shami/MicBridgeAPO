@@ -1056,3 +1056,17 @@ button{font:inherit}
   content:"×";width:auto;height:auto;left:50%;top:50%;border:0;transform:translate(-50%,-54%);
   color:#6b2432;font:800 calc(32 * var(--ui-unit))/1 'Segoe UI',sans-serif;filter:none;
 }
+
+
+/* Applied-microphone card states — preserve the approved card geometry. */
+.applied-device-preview-tools{position:fixed;z-index:20;top:66px;right:12px;display:grid;gap:5px;min-width:250px;padding:10px 12px;border:1px solid #31536b;border-radius:12px;background:rgba(8,19,32,.96);box-shadow:0 8px 24px rgba(0,0,0,.38);color:#edf5fa;font:600 12px 'Cairo','Segoe UI',sans-serif}
+.applied-device-preview-tools[hidden]{display:none}
+.applied-device-preview-tools label{font-size:11px;color:#9db5c5}
+.applied-device-preview-tools select{width:100%;min-height:32px;padding:4px 8px;border:1px solid #315d78;border-radius:7px;background:#142731;color:#edf5fa;font:600 12px 'Cairo','Segoe UI',sans-serif}
+.applied-device-preview-tools select:focus-visible{outline:2px solid #70baff;outline-offset:2px}
+#status-panel .checks-card[data-applied-device-state="NO_DATA"] .applied-device-copy span,
+#status-panel .checks-card[data-applied-device-state="REPORTED"] .applied-device-copy span{
+  color:#a9b8c5;text-shadow:none;
+}
+#status-panel .checks-card[data-applied-device-state="NO_DATA"] .applied-device-check,
+#status-panel .checks-card[data-applied-device-state="REPORTED"] .applied-device-check{display:none}
