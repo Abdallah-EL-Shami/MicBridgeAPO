@@ -164,10 +164,23 @@ namespace MicBridge.WebView2Prototype
                 if (!File.Exists(startPage))
                     throw new FileNotFoundException("The prototype HTML file is missing.", startPage);
 
-                // Experiment-only writable location beside the extracted test build.
-                // Production will use an installer-provisioned ProgramData folder; LocalAppData is not used.
-                var userData = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "WebView2UserData");
+                // WebView2 must not write under Program Files or LocalAppData.
+                // Keep its persistent profile in the application's ProgramData tree.
+                var appDataRoot = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+                    "MicBridgeAPO");
+                Directory.CreateDirectory(appDataRoot);
+                var appDataAttributes = File.GetAttributes(appDataRoot);
+                if ((appDataAttributes & FileAttributes.Directory) == 0 ||
+                    (appDataAttributes & FileAttributes.ReparsePoint) != 0)
+                    throw new IOException("The MicBridgeAPO ProgramData directory is redirected or invalid.");
+
+                var userData = Path.Combine(appDataRoot, "WebView2UserData");
                 Directory.CreateDirectory(userData);
+                var userDataAttributes = File.GetAttributes(userData);
+                if ((userDataAttributes & FileAttributes.Directory) == 0 ||
+                    (userDataAttributes & FileAttributes.ReparsePoint) != 0)
+                    throw new IOException("The WebView2 ProgramData directory is redirected or invalid.");
 
                 var environment = await CoreWebView2Environment.CreateAsync(null, userData);
                 await _webView.EnsureCoreWebView2Async(environment);
