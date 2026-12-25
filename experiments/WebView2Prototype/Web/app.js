@@ -467,6 +467,7 @@
     }
     let selectedEndpointId = null;
     let selectedEndpointName = null;
+    let selectedEndpointWasActive = false;
 
     function showDeviceReadError(message) {
       verificationCard.dataset.verificationState = 'FAILURE';
@@ -513,14 +514,6 @@
         if (retained) {
           retained.checked = true;
           selectedEndpointName = retained.closest('.device-row')?.querySelector('.device-copy strong')?.textContent || selectedEndpointName;
-          verificationCard.dataset.verificationState = 'INITIAL';
-          verificationCard.querySelector('.verification-copy strong').textContent = 'تم اختيار الميكروفون';
-          verificationCard.querySelector('.verification-copy span').textContent = 'لم يتم تنفيذ أي تغيير على إعدادات Windows.';
-        } else {
-          verificationCard.dataset.verificationState = 'FAILURE';
-          verificationCard.querySelector('.verification-copy strong').textContent = 'الميكروفون المحدد غير نشط';
-          verificationCard.querySelector('.verification-copy span').textContent =
-            (selectedEndpointName || 'الميكروفون المحدد') + ' — تم الاحتفاظ بالاختيار؛ ستُعاد قراءته عند عودته كجهاز نشط.';
         }
       } else {
         verificationCard.dataset.verificationState = 'INITIAL';
@@ -541,12 +534,19 @@
         const response = bridgeResponse(await bridge.GetCaptureDevicesJson());
         if (!Array.isArray(response)) throw new Error('لم تُرجع خدمة Windows قائمة أجهزة صالحة.');
         renderCaptureDevices(response);
-        if (selectedEndpointId && !deviceInputs.some(input => input.dataset.endpointId === selectedEndpointId)) {
+        const selectedIsActive = Boolean(selectedEndpointId &&
+          deviceInputs.some(input => input.dataset.endpointId === selectedEndpointId));
+        if (selectedEndpointId && !selectedIsActive) {
+          selectedEndpointWasActive = false;
           setVerification('FAILURE_DISCONNECTED', 'الميكروفون المحدد غير نشط',
             (selectedEndpointName || 'الميكروفون المحدد') + ' — تم الاحتفاظ بالاختيار؛ ستُعاد قراءته عند عودته كجهاز نشط.');
           setApplyButton('UNKNOWN');
           showNoSelectedRuntime();
         } else if (selectedEndpointId) {
+          if (!selectedEndpointWasActive) {
+            selectedEndpointWasActive = true;
+            await verifySelectedEndpoint();
+          }
           await refreshRuntimeStatus();
         }
       } catch (error) {
@@ -563,6 +563,7 @@
       if (input.checked) {
         deviceInputs.forEach(other => { if (other !== input) other.checked = false; });
         selectedEndpointId = input.dataset.endpointId;
+        selectedEndpointWasActive = true;
         selectedEndpointName = input.closest('.device-row')?.querySelector('.device-copy strong')?.textContent || null;
         endpointStatus = null;
         await verifySelectedEndpoint();
@@ -570,6 +571,7 @@
       } else {
         selectedEndpointId = null;
         selectedEndpointName = null;
+        selectedEndpointWasActive = false;
         setVerification('INITIAL', 'لم يتم اختيار جهاز', 'اختر ميكروفونًا من القائمة لعرض حالته.');
         setApplyButton('UNKNOWN');
         showNoSelectedRuntime();
