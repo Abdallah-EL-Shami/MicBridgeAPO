@@ -949,3 +949,11 @@ button{font:inherit}
 #status-panel .status-card-icon-tx{color:#35e28d;filter:drop-shadow(0 0 calc(7 * var(--ui-unit)) rgba(53,226,141,.5))}
 #status-panel .status-card-icon-signal{color:#35e28d;filter:drop-shadow(0 0 calc(7 * var(--ui-unit)) rgba(53,226,141,.5))}
 #status-panel .status-card-icon-apo{width:calc(52.08 * var(--ui-unit));color:#b66cff;filter:drop-shadow(0 0 calc(7 * var(--ui-unit)) rgba(182,108,255,.55))}
+
+
+/* Device list: retain the current three-row viewport and scroll internally. */
+#devices-panel .device-list{max-height:calc(224 * var(--ui-unit));overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:#315d78 #0c1b25;direction:rtl}
+#devices-panel .device-list::-webkit-scrollbar{width:calc(5 * var(--ui-unit))}
+#devices-panel .device-list::-webkit-scrollbar-track{background:#0c1b25;border-radius:calc(8 * var(--ui-unit))}
+#devices-panel .device-list::-webkit-scrollbar-thumb{background:#315d78;border-radius:calc(8 * var(--ui-unit))}
+#devices-panel .device-state.offline{color:#ff626b}
