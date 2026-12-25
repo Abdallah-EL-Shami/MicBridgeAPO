@@ -2918,7 +2918,9 @@ $btn.Add_Paint({
     $path.Dispose()
 })
 $btn.Add_MouseEnter({ $btn.Tag = $true; $btn.Invalidate() })
-$btn.Add_MouseLeave({ $btn.Tag = $false; $btn.I$globalBypassButton = New-Object Windows.Forms.Button
+$btn.Add_MouseLeave({ $btn.Tag = $false; $btn.Invalidate() })
+
+$globalBypassButton = New-Object Windows.Forms.Button
 $globalBypassButton.Location = [Drawing.Point]::new(190,($form.ClientSize.Height - 70))
 $globalBypassButton.Size = New-Object Drawing.Size(($form.ClientSize.Width - 210),60)
 $globalBypassButton.Anchor = 'Bottom,Left,Right'
@@ -3016,26 +3018,6 @@ $globalBypassButton.Add_Paint({
     $path.Dispose()
 })
 $globalBypassButton.Add_MouseEnter({ $globalBypassButton.Tag = $true; $globalBypassButton.Invalidate() })
-$globalBypassButton.Add_MouseLeave({ $globalBypassButton.Tag = $false; $globalBypassButton.Invalidate() })
-
-$globalBypassButton.Add_Click({
-    try {
-        if (Get-Enabled) { Set-Enabled 0 } else { Set-Enabled 1 }
-        Refresh-Ui
-        Write-UiLog -Stage 'GlobalBypass.Toggle' -Outcome $(if (Get-Enabled) { 'ENABLED' } else { 'BYPASSED' }) -Detail 'control.ini [Control] Enabled updated from shared global BYPASS button.'
-    } catch {
-        Write-UiLog -Stage 'GlobalBypass.Toggle' -Outcome 'FAIL' -Detail $_.Exception.ToString()
-        [Windows.Forms.MessageBox]::Show("تعذر تغيير حالة BYPASS العام: $($_.Exception.Message)", 'MicBridge') | Out-Null
-    }
-})
-$script:layoutGlobalBypassButton = {
-    if ($null -eq $globalBypassButton -or $globalBypassButton.IsDisposed) { return }
-    $globalBypassButton.Left = 190
-    $globalBypassButton.Width = [Math]::Max(1,$form.ClientSize.Width - 210)
-    $globalBypassButton.Top = [Math]::Max(0,$form.ClientSize.Height - 70)
-}.GetNewClosure()
-$form.Add_Resize({ if ($null -ne $script:layoutGlobalBypassButton) { & $script:layoutGlobalBypassButton } })
-nvalidate() })
 
 $controlHeading = New-Object Windows.Forms.Label
 $controlHeading.Location = [Drawing.Point]::new(18,7)
