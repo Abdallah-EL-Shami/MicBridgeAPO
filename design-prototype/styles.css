@@ -957,3 +957,8 @@ button{font:inherit}
 #devices-panel .device-list::-webkit-scrollbar-track{background:#0c1b25;border-radius:calc(8 * var(--ui-unit))}
 #devices-panel .device-list::-webkit-scrollbar-thumb{background:#315d78;border-radius:calc(8 * var(--ui-unit))}
 #devices-panel .device-state.offline{color:#ff626b}
+
+
+/* Tighten the inner halos around the microphone and headphone visuals. */
+.headphone-ring-inner{inset:calc(11.5 * var(--ui-unit));border-width:calc(5.35 * var(--ui-unit));box-shadow:0 0 calc(5 * var(--ui-unit)) rgba(52,157,255,.88),0 0 calc(10 * var(--ui-unit)) rgba(26,112,245,.58),inset 0 0 calc(5 * var(--ui-unit)) rgba(55,157,255,.42)}
+#status-panel .status-mic-ring-inner{inset:calc(11.1 * var(--ui-unit));border-width:calc(4.262 * var(--ui-unit));box-shadow:0 0 calc(5 * var(--ui-unit)) rgba(63,255,139,.96),0 0 calc(10 * var(--ui-unit)) rgba(23,229,107,.78),inset 0 0 calc(5 * var(--ui-unit)) rgba(140,255,177,.5)}
