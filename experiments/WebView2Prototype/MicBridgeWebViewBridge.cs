@@ -8,6 +8,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Runtime.InteropServices;
+using System.Windows.Forms;
 using System.Web.Script.Serialization;
 
 namespace MicBridge.WebView2Prototype
@@ -248,6 +249,16 @@ namespace MicBridge.WebView2Prototype
             if (!File.Exists(_backendPath))
                 throw new FileNotFoundException("MicBridgeClean.exe was not found beside the application.", _backendPath);
 
+            var consent = MessageBox.Show(
+                operation == "attach"
+                    ? "سيتم تطبيق MicBridge APO على الميكروفون المحدد. هل تريد المتابعة؟"
+                    : "سيتم إزالة MicBridge APO من الميكروفون المحدد فقط. هل تريد المتابعة؟",
+                "MicBridgeAPO",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question);
+            if (consent != DialogResult.Yes)
+                return new EndpointOperationDto { Operation = operation, Success = false, ElevationCancelled = true, ExitCode = 0, Message = "The operation was declined by the user." };
+
             var info = new ProcessStartInfo
             {
                 FileName = _backendPath,
@@ -323,10 +334,12 @@ namespace MicBridge.WebView2Prototype
         {
             ValidateEndpointId(endpointId);
             string statusDirectory = Path.Combine(_root, "status");
+            var values = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (!Directory.Exists(_root)) return EmptyStatusData();
             EnsureExistingDirectory(_root);
+            if (!Directory.Exists(statusDirectory)) return EmptyStatusData();
             EnsureExistingDirectory(statusDirectory);
             string path = Path.Combine(statusDirectory, HashEndpoint(endpointId) + ".status");
-            var values = new Dictionary<string, string>(StringComparer.Ordinal);
             if (File.Exists(path))
             {
                 EnsureRegularFile(path);
@@ -444,9 +457,26 @@ namespace MicBridge.WebView2Prototype
                 "[Control]\r\nEnabled=" + (enabled ? "1" : "0") + "\r\n");
         }
 
+        private static Dictionary<string, object> EmptyStatusData()
+        {
+            return new Dictionary<string, object>
+            {
+                { "Available", false }, { "EndpointMatches", false }, { "Fresh", false },
+                { "RuntimeFresh", false }, { "AgeMs", double.PositiveInfinity },
+                { "RuntimeReady", false }, { "ApoReady", false }, { "InputReady", false },
+                { "ProcessCalls", 0L }, { "SendRecent", false }, { "ReceiveRecent", false },
+                { "WaveActive", false }
+            };
+        }
+
         private static bool ReadIniEnabled(string path, string section, bool defaultValue)
         {
-            if (!File.Exists(path)) return defaultValue;
+            if (!File.Exists(path))
+            {
+                string directory = Path.GetDirectoryName(path);
+                if (Directory.Exists(directory)) EnsureExistingDirectory(directory);
+                return defaultValue;
+            }
             EnsureRegularFile(path);
             string content = File.ReadAllText(path, Encoding.ASCII);
             bool inSection = false;
@@ -467,12 +497,12 @@ namespace MicBridge.WebView2Prototype
 
         private static void WriteAtomic(string target, string content)
         {
-            if (File.Exists(target)) EnsureRegularFile(target);
+            if (PathEntryExists(target)) EnsureRegularFile(target);
             string temporary = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
                 File.WriteAllText(temporary, content, Encoding.ASCII);
-                if (File.Exists(target)) File.Replace(temporary, target, null);
+                if (PathEntryExists(target)) File.Replace(temporary, target, null);
                 else File.Move(temporary, target);
             }
             finally
@@ -481,9 +511,16 @@ namespace MicBridge.WebView2Prototype
             }
         }
 
+        private static bool PathEntryExists(string path)
+        {
+            try { File.GetAttributes(path); return true; }
+            catch (FileNotFoundException) { return false; }
+            catch (DirectoryNotFoundException) { return false; }
+        }
+
         private static void EnsureExistingDirectory(string path)
         {
-            if (!Directory.Exists(path)) throw new DirectoryNotFoundException("Required ProgramData directory is missing: " + path);
+            if (!PathEntryExists(path)) throw new DirectoryNotFoundException("Required ProgramData directory is missing: " + path);
             FileAttributes attributes = File.GetAttributes(path);
             if ((attributes & FileAttributes.Directory) == 0 || (attributes & FileAttributes.ReparsePoint) != 0)
                 throw new IOException("Refusing a redirected or invalid ProgramData directory: " + path);
