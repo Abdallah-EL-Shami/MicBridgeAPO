@@ -91,10 +91,10 @@ function New-MBDesktopShortcut([string]$InstallDirectory) {
         -not (Test-Path -LiteralPath $desktopPath -PathType Container)) {
         throw "The current user's Desktop folder is unavailable; MicBridge APO shortcut was not updated."
     }
-    $uiScript = Join-Path $InstallDirectory 'MicBridgeDeviceManager.ps1'
+    $uiExecutable = Join-Path $InstallDirectory 'MicBridge.WebView2Prototype.exe'
     $iconPath = Join-Path $InstallDirectory 'MicBridgeAPO.ico'
-    if (-not (Test-Path -LiteralPath $uiScript -PathType Leaf)) {
-        throw 'Installed MicBridge device manager script is missing; cannot update Desktop shortcut.'
+    if (-not (Test-Path -LiteralPath $uiExecutable -PathType Leaf)) {
+        throw 'Installed MicBridge WebView2 application is missing; cannot update Desktop shortcut.'
     }
     if (-not (Test-Path -LiteralPath $iconPath -PathType Leaf)) {
         throw 'Installed MicBridge product icon is missing; cannot update Desktop shortcut.'
@@ -105,8 +105,8 @@ function New-MBDesktopShortcut([string]$InstallDirectory) {
     try {
         $shell = New-Object -ComObject WScript.Shell
         $shortcut = $shell.CreateShortcut($shortcutPath)
-        $shortcut.TargetPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-        $shortcut.Arguments = '-NoProfile -File "' + $uiScript + '"'
+        $shortcut.TargetPath = $uiExecutable
+        $shortcut.Arguments = ''
         $shortcut.WorkingDirectory = $InstallDirectory
         $shortcut.IconLocation = $iconPath
         $shortcut.Description = 'MicBridge APO Device Manager'
@@ -135,7 +135,7 @@ function Test-MBInstalledProcess {
     $exePath=[IO.Path]::GetFullPath([string]$Process.ExecutablePath)
     $rootPath=(Get-MBCanonicalPath $Root)+'\'
     $exeName=[IO.Path]::GetFileName($exePath)
-    $knownNames=@('MicBridgeUI.exe','MicBridgeDeviceManager.exe','MicBridgeClean.exe')
+    $knownNames=@('MicBridgeUI.exe','MicBridgeDeviceManager.exe','MicBridgeClean.exe','MicBridge.WebView2Prototype.exe')
     if ($knownNames -contains $exeName) {
         return $exePath.StartsWith($rootPath,[StringComparison]::OrdinalIgnoreCase)
     }
