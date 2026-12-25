@@ -271,6 +271,7 @@
     const detectedHeading = document.querySelector('.detected-heading strong');
     if (detectedHeading) detectedHeading.textContent = 'أجهزة الالتقاط النشطة في Windows';
     const deviceList = document.getElementById('device-list');
+    const microphoneSymbolMarkup = deviceList.querySelector('.device-symbol')?.innerHTML || '';
     const bridge = window.chrome && window.chrome.webview &&
       window.chrome.webview.hostObjects && window.chrome.webview.hostObjects.sync
       ? window.chrome.webview.hostObjects.sync.micBridge : null;
@@ -298,8 +299,7 @@
         fakeCheck.setAttribute('aria-hidden', 'true');
         const symbol = document.createElement('span');
         symbol.className = 'device-symbol';
-        const sourceSymbol = document.querySelector('.device-symbol');
-        if (sourceSymbol) symbol.innerHTML = sourceSymbol.innerHTML;
+        symbol.innerHTML = microphoneSymbolMarkup;
         const copy = document.createElement('span');
         copy.className = 'device-copy';
         const name = document.createElement('strong');
@@ -416,7 +416,6 @@
 
     applyButton.hidden = true;
     applyButton.disabled = true;
-    refreshButton.disabled = true;
     refreshButton.removeAttribute('title');
   }
 
