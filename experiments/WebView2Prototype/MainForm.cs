@@ -23,6 +23,18 @@ namespace MicBridge.WebView2Prototype
         [DllImport("user32.dll")]
         private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
+        // Keep the custom borderless appearance while enabling native Windows resize handling.
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                const int WsThickFrame = 0x00040000;
+                var cp = base.CreateParams;
+                cp.Style |= WsThickFrame;
+                return cp;
+            }
+        }
+
         public MainForm()
         {
             Text = "MicBridgeAPO — WebView2 Prototype";
@@ -85,23 +97,28 @@ namespace MicBridge.WebView2Prototype
         {
             if (m.Msg == WmNcHitTest)
             {
-                base.WndProc(ref m);
-                if (m.Result.ToInt32() == 1)
-                {
-                    Point point = PointToClient(Cursor.Position);
-                    bool left = point.X <= ResizeGrip;
-                    bool right = point.X >= ClientSize.Width - ResizeGrip;
-                    bool top = point.Y <= ResizeGrip;
-                    bool bottom = point.Y >= ClientSize.Height - ResizeGrip;
+                // WM_NCHITTEST carries screen coordinates in lParam; do not rely on Cursor.Position.
+                long packed = m.LParam.ToInt64();
+                int screenX = unchecked((short)(packed & 0xFFFF));
+                int screenY = unchecked((short)((packed >> 16) & 0xFFFF));
+                Point point = PointToClient(new Point(screenX, screenY));
 
-                    if (top && left) m.Result = (IntPtr)HtTopLeft;
-                    else if (top && right) m.Result = (IntPtr)HtTopRight;
-                    else if (bottom && left) m.Result = (IntPtr)HtBottomLeft;
-                    else if (bottom && right) m.Result = (IntPtr)HtBottomRight;
-                    else if (left) m.Result = (IntPtr)HtLeft;
-                    else if (right) m.Result = (IntPtr)HtRight;
-                    else if (top) m.Result = (IntPtr)HtTop;
-                    else if (bottom) m.Result = (IntPtr)HtBottom;
+                bool left = point.X >= 0 && point.X < ResizeGrip;
+                bool right = point.X <= ClientSize.Width && point.X > ClientSize.Width - ResizeGrip;
+                bool top = point.Y >= 0 && point.Y < ResizeGrip;
+                bool bottom = point.Y <= ClientSize.Height && point.Y > ClientSize.Height - ResizeGrip;
+
+                if (top && left) m.Result = (IntPtr)HtTopLeft;
+                else if (top && right) m.Result = (IntPtr)HtTopRight;
+                else if (bottom && left) m.Result = (IntPtr)HtBottomLeft;
+                else if (bottom && right) m.Result = (IntPtr)HtBottomRight;
+                else if (left) m.Result = (IntPtr)HtLeft;
+                else if (right) m.Result = (IntPtr)HtRight;
+                else if (top) m.Result = (IntPtr)HtTop;
+                else if (bottom) m.Result = (IntPtr)HtBottom;
+                else
+                {
+                    base.WndProc(ref m);
                 }
                 return;
             }
