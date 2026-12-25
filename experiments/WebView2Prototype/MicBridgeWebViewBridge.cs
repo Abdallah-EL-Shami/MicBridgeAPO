@@ -404,7 +404,9 @@ namespace MicBridge.WebView2Prototype
             {
                 if (!_tx.TryGetValue(endpointId, out observation))
                 {
-                    observation = new TxObservation { Count = txCount, LastChangedUtc = now };
+                    // A first sample is only a baseline, not proof of fresh TX.
+                    // Require a subsequent counter change before showing active traffic.
+                    observation = new TxObservation { Count = txCount, LastChangedUtc = DateTime.MinValue };
                     _tx[endpointId] = observation;
                 }
                 else if (observation.Count != txCount)
@@ -412,7 +414,8 @@ namespace MicBridge.WebView2Prototype
                     observation.Count = txCount;
                     observation.LastChangedUtc = now;
                 }
-                sendOk = txCount > 0 && (now - observation.LastChangedUtc).TotalSeconds < 3.0;
+                sendOk = txCount > 0 && observation.LastChangedUtc != DateTime.MinValue &&
+                    (now - observation.LastChangedUtc).TotalSeconds < 3.0;
             }
             double rxAgeMs = ParseDouble(values, "rxAgeMs", double.PositiveInfinity);
             bool receiveOk = ParseLong(values, "rx") > 0 && rxAgeMs >= 0 && rxAgeMs < 1500;
@@ -496,10 +499,10 @@ namespace MicBridge.WebView2Prototype
 
         private static bool ReadIniEnabled(string path, string section, bool defaultValue)
         {
-            if (!File.Exists(path))
+            if (!PathEntryExists(path))
             {
                 string directory = Path.GetDirectoryName(path);
-                if (Directory.Exists(directory)) EnsureExistingDirectory(directory);
+                if (PathEntryExists(directory)) EnsureExistingDirectory(directory);
                 return defaultValue;
             }
             EnsureRegularFile(path);
