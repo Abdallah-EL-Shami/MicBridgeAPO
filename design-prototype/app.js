@@ -245,6 +245,58 @@
       showUnverifiedSelection();
     }));
     showUnverifiedSelection();
+
+    document.querySelectorAll('.device-state').forEach(state => {
+      state.classList.remove('offline');
+      state.textContent = 'نموذج';
+    });
+
+    const statusCard = document.querySelector('#status-panel .status-card');
+    if (statusCard) {
+      statusCard.dataset.statusState = 'NO_SELECTION';
+      statusCard.querySelector('.connected-label').textContent = 'لا يوجد جهاز';
+      statusCard.querySelector('.status-message strong').textContent = 'لا توجد حالة معالجة مؤكدة';
+      statusCard.querySelector('.status-message span').textContent = 'ستظهر الحالة الفعلية بعد ربط خدمة Windows.';
+      statusCard.setAttribute('aria-label', 'بطاقة الحالة — لا توجد حالة معالجة مؤكدة');
+    }
+
+    const appliedDeviceCard = document.getElementById('applied-device-card');
+    if (appliedDeviceCard) {
+      appliedDeviceCard.dataset.appliedDeviceState = 'NO_DATA';
+      const appliedCheck = document.getElementById('applied-device-check');
+      if (appliedCheck) appliedCheck.hidden = true;
+    }
+
+    [['tx-status-card', 'tx-status-value', 'لا توجد بيانات TX حديثة'],
+     ['rx-status-card', 'rx-status-value', 'لا توجد بيانات RX حديثة']].forEach(([cardId, valueId, label]) => {
+      const card = document.getElementById(cardId);
+      const value = document.getElementById(valueId);
+      if (card && value) {
+        card.dataset.streamState = 'STALE';
+        value.textContent = label;
+      }
+    });
+
+    const qualityCard = document.getElementById('connection-quality-card');
+    const qualityValue = document.getElementById('connection-quality-value');
+    if (qualityCard && qualityValue) {
+      qualityCard.dataset.qualityState = 'INCOMPLETE';
+      qualityValue.textContent = 'غير متاحة قبل ربط الخدمة';
+    }
+
+    const readinessCard = document.getElementById('apo-readiness-card');
+    const readinessValue = document.getElementById('apo-readiness-value');
+    if (readinessCard && readinessValue) {
+      readinessCard.dataset.readinessState = 'NOT_READY';
+      readinessValue.textContent = 'بانتظار ربط خدمة Windows';
+    }
+
+    const stopProcessingButton = document.getElementById('stop-processing-button');
+    if (stopProcessingButton) {
+      stopProcessingButton.disabled = true;
+      stopProcessingButton.title = 'سيُفعّل التحكم بعد ربط المعالجة في Windows.';
+    }
+
     applyButton.hidden = true;
     applyButton.disabled = true;
     refreshButton.disabled = true;
