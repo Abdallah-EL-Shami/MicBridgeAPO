@@ -1,4 +1,7 @@
 (() => {
+  // Test selectors are hidden in normal use; append ?preview=1 to the local page to expose them.
+  const previewMode = new URLSearchParams(window.location.search).get('preview') === '1';
+  document.body.classList.toggle('preview-mode', previewMode);
   const tabs = [...document.querySelectorAll('[role="tab"]')];
   const panels = {
     devices: document.getElementById('devices-panel'),
@@ -21,11 +24,11 @@
     Object.entries(panels).forEach(([key, panel]) => {
       panel.hidden = key !== name;
     });
-    statusPreviewTools.hidden = name !== 'status';
-    statusPreviewToolsStack.hidden = name !== 'status';
-    verificationPreviewTools.hidden = name !== 'devices';
-    applyPreviewTools.hidden = name !== 'devices';
-    appliedDevicePreviewTools.hidden = name !== 'status';
+    statusPreviewTools.hidden = !previewMode || name !== 'status';
+    statusPreviewToolsStack.hidden = !previewMode || name !== 'status';
+    verificationPreviewTools.hidden = !previewMode || name !== 'devices';
+    applyPreviewTools.hidden = !previewMode || name !== 'devices';
+    appliedDevicePreviewTools.hidden = !previewMode || name !== 'status';
   }
 
   tabs.forEach((tab, index) => {
