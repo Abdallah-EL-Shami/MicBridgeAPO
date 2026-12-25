@@ -110,6 +110,40 @@
   showStreamState('TX', txStatePreview.value);
   showStreamState('RX', rxStatePreview.value);
 
+  const apoReadinessCard = document.getElementById('apo-readiness-card');
+  const apoReadinessValue = document.getElementById('apo-readiness-value');
+  const apoReadinessPreview = document.getElementById('apo-readiness-state-preview');
+  const apoReadinessCopy = {
+    NOT_READY: 'APO غير جاهز',
+    WAITING_AUDIO: 'جاهز؛ بانتظار تدفق الصوت',
+    RECEIVING_FRAMES: 'يستقبل إطارات صوتية'
+  };
+  function showApoReadiness(state) {
+    apoReadinessCard.dataset.readinessState = state;
+    apoReadinessValue.textContent = apoReadinessCopy[state] || apoReadinessCopy.NOT_READY;
+    apoReadinessCard.setAttribute('aria-label', 'بطاقة جاهزية APO — ' + apoReadinessValue.textContent);
+  }
+  apoReadinessPreview.addEventListener('change', () => showApoReadiness(apoReadinessPreview.value));
+  showApoReadiness(apoReadinessPreview.value);
+
+  const connectionQualityCard = document.getElementById('connection-quality-card');
+  const connectionQualityValue = document.getElementById('connection-quality-value');
+  const qualityStatePreview = document.getElementById('quality-state-preview');
+  const qualityCopy = {
+    GOOD: 'جيدة',
+    INCOMPLETE: 'الاتصال غير مكتمل',
+    INTERMITTENT: 'متقطعة',
+    UNSTABLE: 'غير مستقرة'
+  };
+  function showConnectionQuality(state) {
+    connectionQualityCard.dataset.qualityState = state;
+    connectionQualityValue.textContent = qualityCopy[state] || qualityCopy.UNSTABLE;
+    connectionQualityCard.setAttribute('aria-label', 'بطاقة جودة الاتصال — ' + connectionQualityValue.textContent);
+  }
+  qualityStatePreview.addEventListener('change', () => showConnectionQuality(qualityStatePreview.value));
+  showConnectionQuality(qualityStatePreview.value);
+
+
 
 
   const applyButton = document.getElementById('apply-button');
