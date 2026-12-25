@@ -1,0 +1,31 @@
+name: WebView2 Prototype (isolated)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - experiment/webview2-prototype-20261225
+    paths:
+      - 'experiments/WebView2Prototype/**'
+      - '.github/workflows/webview2-prototype.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-webview2-prototype:
+    runs-on: windows-2022
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build isolated WebView2 host
+        run: dotnet build experiments/WebView2Prototype/MicBridge.WebView2Prototype.csproj --configuration Release --verbosity minimal
+
+      - name: Upload standalone test build
+        uses: actions/upload-artifact@v4
+        with:
+          name: WebView2-Prototype-Windows-x64
+          path: experiments/WebView2Prototype/bin/Release/net48/
+          if-no-files-found: error
+          retention-days: 14
