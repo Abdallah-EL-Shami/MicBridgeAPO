@@ -113,7 +113,7 @@ namespace MicBridge.WebView2Prototype
             try
             {
                 Dictionary<string, object> status = _state.ReadEndpointStatus(endpointId);
-                if (!GetBool(status, "runtimeReady"))
+                if (!GetBool(status, "RuntimeReady"))
                     throw new InvalidOperationException("A fresh APO lock and input-process confirmation for this exact endpoint is required.");
                 _state.WriteEndpointProcessing(endpointId, enabled);
                 return new JavaScriptSerializer().Serialize(new BridgeResponse<Dictionary<string, object>>
