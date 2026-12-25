@@ -5,6 +5,7 @@ on:
     branches:
       - "rebuild/clean-architecture-20261215"
       - "work/per-endpoint-processing-control-453"
+      - "experiment/webview2-prototype-20261225"
     tags:
       - "v*"
     paths:
