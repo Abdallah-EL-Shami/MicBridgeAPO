@@ -276,6 +276,7 @@
       window.chrome.webview.hostObjects
       ? window.chrome.webview.hostObjects.micBridge : null;
     let verificationState = 'INITIAL';
+    let lastVerificationStatus = 'Unknown';
     let endpointStatus = null;
     let controlState = { GlobalEnabled: true, GlobalBypass: false, EndpointEnabled: true };
     let deviceRefreshBusy = false;
@@ -317,6 +318,7 @@
       setApplyButton('UNKNOWN');
       try {
         const result = bridgeResponse(await bridge.VerifyEndpointJson(selectedEndpointId));
+        lastVerificationStatus = result.Status || 'Inconsistent';
         if (result.Status === 'Verified') {
           setVerification('VERIFIED', 'تم التحقق بنجاح', 'تأكد التطبيق من حالة APO لهذا الميكروفون.');
         } else if (result.Status === 'NotApplied') {
@@ -326,6 +328,7 @@
         }
         setApplyButton(result.Status);
       } catch (error) {
+        lastVerificationStatus = 'Inconsistent';
         setVerification('FAILURE', 'تعذّر التحقق من الجهاز', error.message);
         setApplyButton('UNKNOWN');
       }
@@ -485,6 +488,7 @@
         const input = document.createElement('input');
         input.type = 'checkbox';
         input.name = 'device';
+        input.disabled = operationBusy;
         input.value = String(index);
         input.dataset.endpointId = device.EndpointId;
         const fakeCheck = document.createElement('span');
@@ -524,7 +528,7 @@
     }
 
     async function refreshCaptureDevices() {
-      if (!bridge || deviceRefreshBusy) {
+      if (!bridge || deviceRefreshBusy || operationBusy) {
         if (!bridge) showDeviceReadError('لم يتم تهيئة جسر Windows بين الواجهة والتطبيق.');
         return;
       }
@@ -572,6 +576,7 @@
         selectedEndpointId = null;
         selectedEndpointName = null;
         selectedEndpointWasActive = false;
+        lastVerificationStatus = 'Unknown';
         setVerification('INITIAL', 'لم يتم اختيار جهاز', 'اختر ميكروفونًا من القائمة لعرض حالته.');
         setApplyButton('UNKNOWN');
         showNoSelectedRuntime();
@@ -584,6 +589,8 @@
       if (!operation) return;
       operationBusy = true;
       applyButton.disabled = true;
+      refreshButton.disabled = true;
+      deviceInputs.forEach(input => { input.disabled = true; });
       updateProcessingButton(false, false);
       setVerification('VERIFYING', operation === 'attach' ? 'جارٍ تطبيق APO' : 'جارٍ إزالة APO', 'قد يظهر طلب صلاحيات المسؤول لإتمام العملية.');
       try {
@@ -598,6 +605,10 @@
         setApplyButton('UNKNOWN');
       } finally {
         operationBusy = false;
+        deviceInputs.forEach(input => { input.disabled = false; });
+        refreshButton.disabled = false;
+        setApplyButton(lastVerificationStatus);
+        await refreshCaptureDevices();
         await refreshRuntimeStatus();
       }
     });
