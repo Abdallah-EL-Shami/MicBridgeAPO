@@ -6,6 +6,7 @@
   };
   const statusPreviewTools = document.getElementById('status-preview-tools');
   const verificationPreviewTools = document.getElementById('verification-preview-tools');
+  const applyPreviewTools = document.getElementById('apply-preview-tools');
   const appliedDevicePreviewTools = document.getElementById('applied-device-preview-tools');
   const statusPreviewToolsStack = document.getElementById('status-preview-tools-stack');
 
@@ -23,6 +24,7 @@
     statusPreviewTools.hidden = name !== 'status';
     statusPreviewToolsStack.hidden = name !== 'status';
     verificationPreviewTools.hidden = name !== 'devices';
+    applyPreviewTools.hidden = name !== 'devices';
     appliedDevicePreviewTools.hidden = name !== 'status';
   }
 
@@ -147,6 +149,24 @@
 
 
   const applyButton = document.getElementById('apply-button');
+
+  const applyStatePreview = document.getElementById('apply-state-preview');
+  function showApplyPreviewState(state) {
+    const labels = {
+      HIDDEN: 'تطبيق المعالجة على الجهاز',
+      READY_APPLY: 'تطبيق المعالجة على الجهاز',
+      APPLYING: 'جارٍ تطبيق المعالجة…',
+      READY_REMOVE: 'إزالة APO من هذا الميكروفون',
+      BLOCKED_UNCERTAIN: 'حالة APO غير مؤكدة — تم إيقاف التطبيق'
+    };
+    applyButton.dataset.previewState = state;
+    applyButton.textContent = labels[state] || labels.HIDDEN;
+    applyButton.hidden = state === 'HIDDEN';
+    applyButton.disabled = state === 'APPLYING' || state === 'BLOCKED_UNCERTAIN' || state === 'HIDDEN';
+  }
+  applyStatePreview.addEventListener('change', () => showApplyPreviewState(applyStatePreview.value));
+  showApplyPreviewState(applyStatePreview.value);
+
   const deviceInputs = [...document.querySelectorAll('input[name="device"]:not(:disabled)')];
   const verificationCard = document.getElementById('verification-card');
   const verificationStatePreview = document.getElementById('verification-state-preview');
