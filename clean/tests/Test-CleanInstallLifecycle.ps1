@@ -24,7 +24,7 @@ foreach ($path in @($installerPath,$uninstallerPath,$updaterPath)) {
 }
 
 Assert-Contains $installer "Join-Path `$env:ProgramFiles 'MicBridgeAPO'" 'First install must target Program Files\\MicBridgeAPO.'
-Assert-Contains $installer 'exactly fourteen approved files' 'First install must enforce the complete WebView2 application allowlist.'
+Assert-Contains $installer 'exactly fifteen approved files' 'First install must enforce the complete WebView2 application allowlist.'
 Assert-Contains $installer "'Web\index.html','Web\app.js','Web\styles.css','Web\webview-host.js'" 'First install must allow only the required WebView2 assets in the Web directory.'
 Assert-Contains $installer '$destination=Join-Path $stage $relative' 'First install must preserve nested Web asset paths during staging.'
 Assert-Contains $installer 'MicBridgeAPO.ico' 'First install must require and use the product icon for the Desktop shortcut.'
