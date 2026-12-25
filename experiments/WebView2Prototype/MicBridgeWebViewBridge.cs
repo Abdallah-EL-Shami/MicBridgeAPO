@@ -644,6 +644,7 @@ namespace MicBridge.WebView2Prototype
 
         public IList<CaptureDeviceDto> GetCaptureDevices()
         {
+            ValidateInteropLayouts();
             var result = new List<CaptureDeviceDto>();
             IMMDeviceEnumerator enumerator = null;
             IMMDeviceCollection collection = null;
@@ -684,6 +685,23 @@ namespace MicBridge.WebView2Prototype
                 ReleaseCom(enumerator);
             }
             return result;
+        }
+
+        private static void ValidateInteropLayouts()
+        {
+            // The host is intentionally x64. PROPVARIANT contains an 8-byte
+            // header followed by a 16-byte union on x64 (24 bytes total).
+            // Fail closed before crossing the COM boundary if the runtime
+            // layout ever changes due to a build/platform configuration change.
+            int propVariantSize = Marshal.SizeOf(typeof(PropVariant));
+            long pointerOffset = Marshal.OffsetOf(typeof(PropVariant), "PointerValue").ToInt64();
+            int propertyKeySize = Marshal.SizeOf(typeof(PropertyKey));
+            if (IntPtr.Size != 8 || propVariantSize != 24 ||
+                pointerOffset != 8 || propertyKeySize != 20)
+            {
+                throw new PlatformNotSupportedException(
+                    "Core Audio interop requires x64 layouts: PROPVARIANT=24 bytes, pointer offset=8, PROPERTYKEY=20 bytes.");
+            }
         }
 
         private static string GetStateName(int state)
