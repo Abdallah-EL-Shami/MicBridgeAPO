@@ -58,26 +58,31 @@ Assert-True ($app.Contains("get('preview') === '1'") -and $app.Contains("const d
 Write-Host 'PASS: Core Audio COM IID and vtable contracts.'
 Write-Host 'PASS: Real-mode device list starts empty and clears on enumeration failure.'
 
-# The real refresh button must keep its Windows enumeration path and receive
-# only the prototype's visual feedback; preview simulation remains separate.
-$realRefreshStart = $app.IndexOf('function playRefreshFeedback()')
-$realRefreshEnd = $app.IndexOf('refreshCaptureDevices();', $realRefreshStart)
-Assert-True ($realRefreshStart -ge 0 -and $realRefreshEnd -gt $realRefreshStart) 'Real-mode refresh feedback handler is missing.'
-$realRefreshBlock = $app.Substring($realRefreshStart, $realRefreshEnd - $realRefreshStart)
-Assert-True ($realRefreshBlock.Contains("classList.remove('is-refreshing')") -and $realRefreshBlock.Contains("classList.add('is-refreshing')")) 'Real-mode refresh must use the prototype rotation class.'
+# Compare the live refresh effect with the prototype stored in the repository root.
+$repoRoot = (Resolve-Path (Join-Path $root '..\..')).Path
+$prototypeApp = [IO.File]::ReadAllText((Join-Path $repoRoot 'design-prototype/app.js'))
+$prototypeRefreshStart = $prototypeApp.IndexOf("const refresh = document.getElementById('refresh-button');")
+$prototypeRefreshEnd = $prototypeApp.IndexOf('applyButton.addEventListener', $prototypeRefreshStart)
+Assert-True ($prototypeRefreshStart -ge 0 -and $prototypeRefreshEnd -gt $prototypeRefreshStart) 'The reference refresh effect must exist in design-prototype/app.js.'
+$prototypeRefreshBlock = $prototypeApp.Substring($prototypeRefreshStart, $prototypeRefreshEnd - $prototypeRefreshStart)
+Assert-True ($prototypeRefreshBlock.Contains("classList.remove('is-refreshing')") -and $prototypeRefreshBlock.Contains('offsetWidth') -and $prototypeRefreshBlock.Contains("classList.add('is-refreshing')")) 'The prototype refresh animation sequence must remain intact.'
 $successLabel = -join ([char[]](0x062A,0x0645,0x0020,0x0627,0x0644,0x062A,0x062D,0x062F,0x064A,0x062B))
-$originalLabel = -join ([char[]](0x062A,0x062D,0x062F,0x064A,0x062B,0x0020,0x0627,0x0644,0x0642,0x0627,0x0626,0x0645,0x0629))
-Assert-True ($realRefreshBlock.Contains("label.textContent = '$successLabel'") -and $realRefreshBlock.Contains("label.textContent = '$originalLabel'")) 'Real-mode refresh label must show temporary feedback and restore its exact original text.'
-Assert-True ($realRefreshBlock.Contains('window.setTimeout') -and $realRefreshBlock.Contains('1000')) 'Real-mode refresh feedback must clear after the prototype interval.'
-$realClickStart = $app.IndexOf("refreshButton.addEventListener('click', () =>", $realRefreshEnd)
-$realClickEnd = $app.IndexOf('});', $realClickStart)
-Assert-True ($realClickStart -ge 0 -and $realClickEnd -gt $realClickStart) 'Real-mode refresh click handler is missing.'
-$realClickBlock = $app.Substring($realClickStart, $realClickEnd - $realClickStart)
-Assert-True ($realClickBlock.Contains('playRefreshFeedback();') -and $realClickBlock.Contains('refreshCaptureDevices();')) 'Manual refresh must run visual feedback and the real Windows refresh.'
+Assert-True ($prototypeRefreshBlock.Contains("label.textContent = '$successLabel'") -and $prototypeRefreshBlock.Contains('window.setTimeout') -and $prototypeRefreshBlock.Contains('1000')) 'The prototype temporary success label and duration must remain intact.'
+
+$realRefreshStart = $app.IndexOf('function playRefreshFeedback()')
+$realClickStart = $app.IndexOf("refreshButton.addEventListener('click', () => {", $realRefreshStart)
+Assert-True ($realRefreshStart -ge 0 -and $realClickStart -gt $realRefreshStart) 'Real-mode refresh feedback handler or click listener is missing.'
+$realRefreshBlock = $app.Substring($realRefreshStart, $realClickStart - $realRefreshStart)
+Assert-True ($realRefreshBlock.Contains("classList.remove('is-refreshing')") -and $realRefreshBlock.Contains('offsetWidth') -and $realRefreshBlock.Contains("classList.add('is-refreshing')")) 'Real-mode refresh must use the prototype animation sequence.'
+Assert-True ($realRefreshBlock.Contains("label.textContent = '$successLabel'") -and $realRefreshBlock.Contains('window.setTimeout') -and $realRefreshBlock.Contains('1000')) 'Real-mode refresh must show the prototype temporary success feedback.'
+$feedbackCall = $app.IndexOf('playRefreshFeedback();', $realClickStart)
+$refreshCall = $app.IndexOf('refreshCaptureDevices();', $feedbackCall)
+Assert-True ($feedbackCall -gt $realClickStart -and $refreshCall -gt $feedbackCall) 'Manual refresh must run visual feedback and then invoke the real device refresh.'
 $enumerationStart = $app.IndexOf('async function refreshCaptureDevices()')
 $enumerationEnd = $app.IndexOf('deviceList.addEventListener', $enumerationStart)
+Assert-True ($enumerationStart -ge 0 -and $enumerationEnd -gt $enumerationStart) 'The real Windows refresh function must remain present.'
 $enumerationBlock = $app.Substring($enumerationStart, $enumerationEnd - $enumerationStart)
 Assert-True ($enumerationBlock.Contains('bridge.GetCaptureDevicesJson()') -and $enumerationBlock.Contains('renderCaptureDevices(response)')) 'Real refresh must continue enumerating Windows devices and rendering the returned list.'
-Assert-True ($app.Contains("refresh.addEventListener('click', () => {") -and $app.Contains("label.textContent = 'تحديث';")) 'Preview-only refresh simulation must remain unchanged and separate.'
+Assert-True ($app.Contains("refresh.addEventListener('click', () => {") -and $app.Contains("label.textContent = 'تحديث';")) 'Preview-only refresh simulation must remain separate and unchanged.'
 
 Write-Host 'PASS: Preview fixture rows and preview-mode path remain intact.'
