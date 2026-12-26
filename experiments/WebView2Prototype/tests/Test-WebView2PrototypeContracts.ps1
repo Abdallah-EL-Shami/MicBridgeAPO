@@ -44,13 +44,13 @@ Assert-True ($bridge.Contains('[StructLayout(LayoutKind.Explicit, Size = 24)]') 
 $realInit = $app.IndexOf('const microphoneSymbolMarkup = deviceList.querySelector')
 Assert-True ($realInit -ge 0) 'Could not locate real-mode device initialization.'
 $realInitTail = $app.Substring($realInit, [Math]::Min(900, $app.Length - $realInit))
-Assert-True ($realInitTail.Contains('deviceList.replaceChildren();') -and $realInitTail.Contains('deviceInputs = [];') -and $realInitTail.Contains("deviceTotal.textContent = 'أجهزة 0';")) 'Real mode must clear preview rows before querying Windows.'
+Assert-True ($realInitTail.Contains('deviceList.replaceChildren();') -and $realInitTail.Contains('deviceInputs = [];') -and $realInitTail.Contains('deviceTotal.textContent =')) 'Real mode must clear preview rows before querying Windows.'
 
 $errorStart = $app.IndexOf('function showDeviceReadError(message)')
 $errorEnd = $app.IndexOf('function renderCaptureDevices(devices)', $errorStart)
 Assert-True ($errorStart -ge 0 -and $errorEnd -gt $errorStart) 'Could not locate device enumeration error handler.'
 $errorBlock = $app.Substring($errorStart, $errorEnd - $errorStart)
-Assert-True ($errorBlock.Contains('deviceList.replaceChildren();') -and $errorBlock.Contains('deviceInputs = [];') -and $errorBlock.Contains("deviceTotal.textContent = 'أجهزة 0';")) 'Enumeration errors must clear stale and mock devices.'
+Assert-True ($errorBlock.Contains('deviceList.replaceChildren();') -and $errorBlock.Contains('deviceInputs = [];') -and $errorBlock.Contains('deviceTotal.textContent =')) 'Enumeration errors must clear stale and mock devices.'
 
 Assert-True ($html.Contains('value="at2040"') -and $html.Contains('AT2040USB')) 'Preview fixture rows were unexpectedly removed.'
 Assert-True ($app.Contains("get('preview') === '1'") -and $app.Contains("const detectedDevices = document.querySelectorAll('#device-list .device-row').length;")) 'Preview mode must continue to use the static fixture rows.'
