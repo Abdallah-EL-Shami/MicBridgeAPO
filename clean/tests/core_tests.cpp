@@ -356,11 +356,51 @@ static void TestBlender() {
         CHECK(s.ring.available() <= s.jitter + 4800);
     }
     {
-        // وضع الصمت بدل المايك عند فقدان الصوت المعالج (Fallback=0)
+        // Fallback=0 must still fail open to the original microphone before wet audio arrives.
         Sim s;
         s.bl.Configure(48000, 1920, 6720, false, 240);
         s.Block(true);
-        CHECK(std::fabs(s.out.back()) < 1e-6f);
+        CHECK(!s.bl.wetOk());
+        CHECK(std::fabs(s.bl.wetGain()) < 1e-6f);
+        CHECK(std::fabs(s.out.back() - 0.5f) < 1e-6f);
+    }
+    {
+        // Fallback=0 must crossfade back to the original microphone when wet audio underruns.
+        Sim s;
+        s.bl.Configure(48000, 1920, 6720, false, 240);
+        s.FeedWet(2880);
+        s.Block(true);
+        s.Block(true);
+        CHECK(s.bl.wetOk());
+        CHECK(std::fabs(s.bl.wetGain() - 1.0f) < 1e-6f);
+        const size_t before = s.out.size();
+        for (int i = 0; i < 5; ++i) s.Block(true);
+        CHECK(!s.bl.wetOk());
+        CHECK(std::fabs(s.out.back() - 0.5f) < 1e-6f);
+        double maxd = 0;
+        for (size_t i = before + 1; i < s.out.size(); ++i)
+            maxd = std::max(maxd, (double)std::fabs(s.out[i] - s.out[i - 1]));
+        CHECK(maxd <= (0.5 - 0.25) / 240.0 + 1e-6);
+    }
+    {
+        // Explicit BYPASS must crossfade to dry mic even when Fallback=0.
+        Sim s;
+        s.bl.Configure(48000, 1920, 6720, false, 240);
+        s.FeedWet(2880);
+        s.Block(true);
+        s.Block(true);
+        CHECK(s.bl.wetOk());
+        CHECK(std::fabs(s.bl.wetGain() - 1.0f) < 1e-6f);
+        const size_t before = s.out.size();
+        s.Block(false);
+        CHECK(!s.bl.wetOk());
+        CHECK(s.ring.available() == 0);
+        CHECK(std::fabs(s.bl.wetGain()) < 1e-6f);
+        CHECK(std::fabs(s.out.back() - 0.5f) < 1e-6f);
+        double maxd = 0;
+        for (size_t i = before + 1; i < s.out.size(); ++i)
+            maxd = std::max(maxd, (double)std::fabs(s.out[i] - s.out[i - 1]));
+        CHECK(maxd <= (0.5 - 0.25) / 240.0 + 1e-6);
     }
     {
         // قنوات متعددة: الصوت المعالج الأحادي يُنسخ لكل القنوات

@@ -247,7 +247,10 @@ public:
             // This avoids a discontinuity; the ramp bounds the hold duration.
             const float w = (i < n) ? wetScratch[i] : last_;
             last_ = w;
-            const float dryG = dryOnFallback_ ? (1.f - g_) : 0.f;
+            // Fail open to the original microphone whenever valid wet audio is unavailable.
+            // Fallback only controls dry blending while a valid wet stream is active;
+            // it must never silence the microphone during startup, underrun, or BYPASS.
+            const float dryG = (dryOnFallback_ || !wetOk_) ? (1.f - g_) : 0.f;
             if (g_ > 0.f) touched_ = true;
             for (uint32_t c = 0; c < ch; ++c) io[(size_t)i * ch + c] = io[(size_t)i * ch + c] * dryG + w * g_;
         }
