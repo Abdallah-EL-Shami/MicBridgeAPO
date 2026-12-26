@@ -1,4 +1,11 @@
 (() => {
+  const versionMeta = document.querySelector('meta[name="micbridge-version"]');
+  const versionBadge = document.getElementById('app-version');
+  const packageVersion = versionMeta?.content?.trim();
+  if (versionBadge && packageVersion && packageVersion !== '__MICBRIDGE_PACKAGE_VERSION__') {
+    versionBadge.textContent = packageVersion;
+  }
+
   const previewMode = new URLSearchParams(window.location.search).get('preview') === '1';
   document.body.classList.toggle('preview-mode', previewMode);
 
