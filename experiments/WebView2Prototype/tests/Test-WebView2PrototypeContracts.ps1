@@ -55,6 +55,17 @@ Assert-True ($errorBlock.Contains('deviceList.replaceChildren();') -and $errorBl
 Assert-True ($html.Contains('value="at2040"') -and $html.Contains('AT2040USB')) 'Preview fixture rows were unexpectedly removed.'
 Assert-True ($app.Contains("get('preview') === '1'") -and $app.Contains("const detectedDevices = document.querySelectorAll('#device-list .device-row').length;")) 'Preview mode must continue to use the static fixture rows.'
 
+
+# The title-bar badge must display the exact version stamped into the packaged WebView2 HTML.
+$workflowPath = Join-Path $repoRoot '.github/workflows/clean-architecture-build.yml'
+$workflow = [IO.File]::ReadAllText($workflowPath)
+Assert-True ($html.Contains('<meta name="micbridge-version" content="__MICBRIDGE_PACKAGE_VERSION__">')) 'The WebView2 HTML must expose the package-version stamp marker.'
+Assert-True ($html.Contains('<span class="version" id="app-version">DEV</span>')) 'The development UI must use a neutral DEV label instead of a fabricated release number.'
+Assert-True ($app.Contains('meta[name="micbridge-version"]') -and $app.Contains("versionBadge.textContent = packageVersion;")) 'The title-bar badge must read and display the stamped package version.'
+Assert-True ($workflow.Contains("git describe --tags --always")) 'The package version must continue to come from Git tag/commit metadata.'
+Assert-True ($workflow.Contains('$versionMetaMarker = ''<meta name="micbridge-version" content="__MICBRIDGE_PACKAGE_VERSION__">''')) 'The package workflow must require the WebView2 version marker before stamping.'
+Assert-True ($workflow.Contains('Web/index.html')) 'The package workflow must stamp the packaged WebView2 HTML.'
+
 Write-Host 'PASS: Core Audio COM IID and vtable contracts.'
 Write-Host 'PASS: Real-mode device list starts empty and clears on enumeration failure.'
 
