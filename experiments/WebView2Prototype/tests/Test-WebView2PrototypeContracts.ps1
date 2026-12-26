@@ -83,6 +83,11 @@ $enumerationEnd = $app.IndexOf('deviceList.addEventListener', $enumerationStart)
 Assert-True ($enumerationStart -ge 0 -and $enumerationEnd -gt $enumerationStart) 'The real Windows refresh function must remain present.'
 $enumerationBlock = $app.Substring($enumerationStart, $enumerationEnd - $enumerationStart)
 Assert-True ($enumerationBlock.Contains('bridge.GetCaptureDevicesJson()') -and $enumerationBlock.Contains('renderCaptureDevices(response)')) 'Real refresh must continue enumerating Windows devices and rendering the returned list.'
-Assert-True ($app.Contains("refresh.addEventListener('click', () => {") -and $app.Contains("label.textContent = 'تحديث';")) 'Preview-only refresh simulation must remain separate and unchanged.'
+$previewRefreshStart = $app.IndexOf("if (previewMode) {
+    const refresh = document.getElementById('refresh-button');")
+$previewRefreshEnd = $app.IndexOf('applyButton.addEventListener', $previewRefreshStart)
+Assert-True ($previewRefreshStart -ge 0 -and $previewRefreshEnd -gt $previewRefreshStart) 'Preview-only refresh simulation must remain present and separate.'
+$previewRefreshBlock = $app.Substring($previewRefreshStart, $previewRefreshEnd - $previewRefreshStart)
+Assert-True ($previewRefreshBlock.Contains("refresh.addEventListener('click', () => {") -and $previewRefreshBlock.Contains("classList.add('is-refreshing')") -and $previewRefreshBlock.Contains('window.setTimeout')) 'Preview-only refresh simulation must retain its own click animation and timeout.'
 
 Write-Host 'PASS: Preview fixture rows and preview-mode path remain intact.'
