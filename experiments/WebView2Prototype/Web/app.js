@@ -669,7 +669,22 @@
       }
     }));
 
-    refreshButton.addEventListener('click', refreshCaptureDevices);
+    function playRefreshFeedback() {
+      refreshButton.classList.remove('is-refreshing');
+      void refreshButton.offsetWidth;
+      refreshButton.classList.add('is-refreshing');
+      const label = refreshButton.querySelector('span');
+      label.textContent = 'تم التحديث';
+      window.setTimeout(() => {
+        label.textContent = 'تحديث القائمة';
+        refreshButton.classList.remove('is-refreshing');
+      }, 1000);
+    }
+
+    refreshButton.addEventListener('click', () => {
+      playRefreshFeedback();
+      refreshCaptureDevices();
+    });
     refreshCaptureDevices();
     window.setInterval(refreshCaptureDevices, 2500);
     window.setInterval(refreshRuntimeStatus, 1000);

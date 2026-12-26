@@ -57,4 +57,25 @@ Assert-True ($app.Contains("get('preview') === '1'") -and $app.Contains("const d
 
 Write-Host 'PASS: Core Audio COM IID and vtable contracts.'
 Write-Host 'PASS: Real-mode device list starts empty and clears on enumeration failure.'
+
+# The real refresh button must keep its Windows enumeration path and receive
+# only the prototype's visual feedback; preview simulation remains separate.
+$realRefreshStart = $app.IndexOf('function playRefreshFeedback()')
+$realRefreshEnd = $app.IndexOf('refreshCaptureDevices();', $realRefreshStart)
+Assert-True ($realRefreshStart -ge 0 -and $realRefreshEnd -gt $realRefreshStart) 'Real-mode refresh feedback handler is missing.'
+$realRefreshBlock = $app.Substring($realRefreshStart, $realRefreshEnd - $realRefreshStart)
+Assert-True ($realRefreshBlock.Contains("classList.remove('is-refreshing')") -and $realRefreshBlock.Contains("classList.add('is-refreshing')")) 'Real-mode refresh must use the prototype rotation class.'
+Assert-True ($realRefreshBlock.Contains("label.textContent = 'تم التحديث'") -and $realRefreshBlock.Contains("label.textContent = 'تحديث القائمة'")) 'Real-mode refresh label must show temporary feedback and restore its exact original text.'
+Assert-True ($realRefreshBlock.Contains('window.setTimeout') -and $realRefreshBlock.Contains('1000')) 'Real-mode refresh feedback must clear after the prototype interval.'
+$realClickStart = $app.IndexOf("refreshButton.addEventListener('click', () =>", $realRefreshEnd)
+$realClickEnd = $app.IndexOf('});', $realClickStart)
+Assert-True ($realClickStart -ge 0 -and $realClickEnd -gt $realClickStart) 'Real-mode refresh click handler is missing.'
+$realClickBlock = $app.Substring($realClickStart, $realClickEnd - $realClickStart)
+Assert-True ($realClickBlock.Contains('playRefreshFeedback();') -and $realClickBlock.Contains('refreshCaptureDevices();')) 'Manual refresh must run visual feedback and the real Windows refresh.'
+$enumerationStart = $app.IndexOf('async function refreshCaptureDevices()')
+$enumerationEnd = $app.IndexOf('deviceList.addEventListener', $enumerationStart)
+$enumerationBlock = $app.Substring($enumerationStart, $enumerationEnd - $enumerationStart)
+Assert-True ($enumerationBlock.Contains('bridge.GetCaptureDevicesJson()') -and $enumerationBlock.Contains('renderCaptureDevices(response)')) 'Real refresh must continue enumerating Windows devices and rendering the returned list.'
+Assert-True ($app.Contains("refresh.addEventListener('click', () => {") -and $app.Contains("label.textContent = 'تحديث';")) 'Preview-only refresh simulation must remain unchanged and separate.'
+
 Write-Host 'PASS: Preview fixture rows and preview-mode path remain intact.'
