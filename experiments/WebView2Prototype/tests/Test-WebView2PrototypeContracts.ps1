@@ -57,6 +57,7 @@ Assert-True ($app.Contains("get('preview') === '1'") -and $app.Contains("const d
 
 
 # The title-bar badge must display the exact version stamped into the packaged WebView2 HTML.
+$repoRoot = (Resolve-Path (Join-Path $root '..\..')).Path
 $workflowPath = Join-Path $repoRoot '.github/workflows/clean-architecture-build.yml'
 $workflow = [IO.File]::ReadAllText($workflowPath)
 Assert-True ($html.Contains('<meta name="micbridge-version" content="__MICBRIDGE_PACKAGE_VERSION__">')) 'The WebView2 HTML must expose the package-version stamp marker.'
