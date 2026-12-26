@@ -65,7 +65,9 @@ $realRefreshEnd = $app.IndexOf('refreshCaptureDevices();', $realRefreshStart)
 Assert-True ($realRefreshStart -ge 0 -and $realRefreshEnd -gt $realRefreshStart) 'Real-mode refresh feedback handler is missing.'
 $realRefreshBlock = $app.Substring($realRefreshStart, $realRefreshEnd - $realRefreshStart)
 Assert-True ($realRefreshBlock.Contains("classList.remove('is-refreshing')") -and $realRefreshBlock.Contains("classList.add('is-refreshing')")) 'Real-mode refresh must use the prototype rotation class.'
-Assert-True ($realRefreshBlock.Contains("label.textContent = 'تم التحديث'") -and $realRefreshBlock.Contains("label.textContent = 'تحديث القائمة'")) 'Real-mode refresh label must show temporary feedback and restore its exact original text.'
+$successLabel = -join ([char[]](0x062A,0x0645,0x0020,0x0627,0x0644,0x062A,0x062D,0x062F,0x064A,0x062B))
+$originalLabel = -join ([char[]](0x062A,0x062D,0x062F,0x064A,0x062B,0x0020,0x0627,0x0644,0x0642,0x0627,0x0626,0x0645,0x0629))
+Assert-True ($realRefreshBlock.Contains("label.textContent = '$successLabel'") -and $realRefreshBlock.Contains("label.textContent = '$originalLabel'")) 'Real-mode refresh label must show temporary feedback and restore its exact original text.'
 Assert-True ($realRefreshBlock.Contains('window.setTimeout') -and $realRefreshBlock.Contains('1000')) 'Real-mode refresh feedback must clear after the prototype interval.'
 $realClickStart = $app.IndexOf("refreshButton.addEventListener('click', () =>", $realRefreshEnd)
 $realClickEnd = $app.IndexOf('});', $realClickStart)
