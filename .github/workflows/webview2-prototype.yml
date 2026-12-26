@@ -19,6 +19,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Validate WebView2 COM and UI contracts
+        shell: powershell
+        run: |
+          powershell -NoProfile -File experiments/WebView2Prototype/tests/Test-WebView2PrototypeContracts.ps1
+
       - name: Build isolated WebView2 host
         run: dotnet build experiments/WebView2Prototype/MicBridge.WebView2Prototype.csproj --configuration Release --verbosity minimal
 

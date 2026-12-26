@@ -272,6 +272,11 @@
     if (detectedHeading) detectedHeading.textContent = 'أجهزة الالتقاط النشطة في Windows';
     const deviceList = document.getElementById('device-list');
     const microphoneSymbolMarkup = deviceList.querySelector('.device-symbol')?.innerHTML || '';
+    // Static device rows belong to the preview only. Real mode starts empty and
+    // renders only endpoints returned by the Windows Core Audio bridge.
+    deviceList.replaceChildren();
+    deviceInputs = [];
+    if (deviceTotal) deviceTotal.textContent = 'أجهزة 0';
     const bridge = window.chrome && window.chrome.webview &&
       window.chrome.webview.hostObjects
       ? window.chrome.webview.hostObjects.micBridge : null;
@@ -481,10 +486,22 @@
     let selectedEndpointWasActive = false;
 
     function showDeviceReadError(message) {
-      verificationCard.dataset.verificationState = 'FAILURE';
-      verificationCard.querySelector('.verification-copy strong').textContent = 'تعذّر تعداد أجهزة الالتقاط';
-      verificationCard.querySelector('.verification-copy span').textContent = message;
-      verificationCard.setAttribute('aria-label', 'تعذّر تعداد أجهزة الالتقاط');
+      // Never leave stale or HTML preview devices visible after a real Windows
+      // enumeration failure. Keep the endpoint ID internally for reconnection.
+      deviceList.replaceChildren();
+      deviceInputs = [];
+      if (deviceTotal) deviceTotal.textContent = 'أجهزة 0';
+      if (selectedEndpointId) {
+        selectedEndpointWasActive = false;
+        setVerification('FAILURE_DISCONNECTED', 'تعذّر تعداد أجهزة الالتقاط', message);
+        setApplyButton('UNKNOWN');
+        showNoSelectedRuntime();
+      } else {
+        verificationCard.dataset.verificationState = 'FAILURE';
+        verificationCard.querySelector('.verification-copy strong').textContent = 'تعذّر تعداد أجهزة الالتقاط';
+        verificationCard.querySelector('.verification-copy span').textContent = message;
+        verificationCard.setAttribute('aria-label', 'تعذّر تعداد أجهزة الالتقاط');
+      }
     }
 
     function renderCaptureDevices(devices) {
@@ -645,7 +662,7 @@
         controlState = bridgeResponse(await bridge.SetGlobalBypassJson(!controlState.GlobalBypass));
         updateGlobalBypass();
       } catch (error) {
-        showDeviceReadError('تعذر تغيير BYPASS العام: ' + error.message);
+        setVerification('FAILURE', 'تعذر تغيير BYPASS العام', error.message);
       } finally {
         operationBusy = false;
         updateGlobalBypass();
