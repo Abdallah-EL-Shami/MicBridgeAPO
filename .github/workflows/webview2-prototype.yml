@@ -77,6 +77,14 @@ jobs:
           Copy-Item -LiteralPath $webSource -Destination $package -Recurse
           $version = (& git describe --tags --always).Trim()
           if ([string]::IsNullOrWhiteSpace($version)) { throw 'Unable to derive the MicBridge package version from Git metadata.' }
+          $webHtmlPath = Join-Path $package 'Web/index.html'
+          if (-not (Test-Path -LiteralPath $webHtmlPath -PathType Leaf)) { throw 'Packaged WebView2 index.html is missing.' }
+          $webHtml = [IO.File]::ReadAllText($webHtmlPath)
+          $versionMetaMarker = '<meta name="micbridge-version" content="__MICBRIDGE_PACKAGE_VERSION__">'
+          if (-not $webHtml.Contains($versionMetaMarker)) { throw 'The WebView2 package-version marker was not found; refusing to publish an unstamped WebView2 UI.' }
+          $versionMeta = '<meta name="micbridge-version" content="' + [Net.WebUtility]::HtmlEncode($version) + '">'
+          $webHtml = $webHtml.Replace($versionMetaMarker,$versionMeta)
+          [IO.File]::WriteAllText($webHtmlPath,$webHtml,[Text.UTF8Encoding]::new($true))
           $uiPackagePath = Join-Path $package 'MicBridgeDeviceManager.ps1'
           $uiText = [IO.File]::ReadAllText($uiPackagePath)
           $versionMarker = '$appVersion = ''0.1.1-dev'''
