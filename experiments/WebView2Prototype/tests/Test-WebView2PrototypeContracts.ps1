@@ -58,13 +58,13 @@ Assert-True ($app.Contains("get('preview') === '1'") -and $app.Contains("const d
 
 # The title-bar badge must display the exact version stamped into the packaged WebView2 HTML.
 $repoRoot = (Resolve-Path (Join-Path $root '..\..')).Path
-$workflowPath = Join-Path $repoRoot '.github/workflows/clean-architecture-build.yml'
+$workflowPath = Join-Path $repoRoot '.github/workflows/webview2-prototype.yml'
 $workflow = [IO.File]::ReadAllText($workflowPath)
 Assert-True ($html.Contains('<meta name="micbridge-version" content="__MICBRIDGE_PACKAGE_VERSION__">')) 'The WebView2 HTML must expose the package-version stamp marker.'
 Assert-True ($html.Contains('<span class="version" id="app-version">DEV</span>')) 'The development UI must use a neutral DEV label instead of a fabricated release number.'
 Assert-True ($app.Contains('meta[name="micbridge-version"]') -and $app.Contains("versionBadge.textContent = packageVersion;")) 'The title-bar badge must read and display the stamped package version.'
 Assert-True ($workflow.Contains("git describe --tags --always")) 'The package version must continue to come from Git tag/commit metadata.'
-Assert-True ($workflow.Contains('$versionMetaMarker = ''<meta name="micbridge-version" content="__MICBRIDGE_PACKAGE_VERSION__">''')) 'The package workflow must require the WebView2 version marker before stamping.'
+Assert-True ($workflow.Contains("`$versionMetaMarker = '<meta name=`"micbridge-version`" content=`"__MICBRIDGE_PACKAGE_VERSION__`">'")) 'The package workflow must require the WebView2 version marker before stamping.'
 Assert-True ($workflow.Contains('Web/index.html')) 'The package workflow must stamp the packaged WebView2 HTML.'
 
 Write-Host 'PASS: Core Audio COM IID and vtable contracts.'
