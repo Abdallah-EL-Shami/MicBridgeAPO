@@ -320,6 +320,136 @@ bool TestInterruptedDetachRecoveryAfterCompositeWrite(const std::wstring& root_d
     return ok;
 }
 
+
+struct SimulatedSecurityDescriptor {
+    std::vector<std::uint8_t> owner;
+    std::vector<std::uint8_t> group;
+    std::vector<std::uint8_t> dacl;
+};
+
+class FaultInjectedAclStore {
+public:
+    SimulatedSecurityDescriptor live;
+    enum class FailurePoint { None, AfterOwner, AfterDacl };
+    FailurePoint failure_once = FailurePoint::None;
+
+    bool ApplyComplete(const SimulatedSecurityDescriptor& baseline) {
+        live.owner = baseline.owner;
+        if (failure_once == FailurePoint::AfterOwner) {
+            failure_once = FailurePoint::None;
+            return false; // Simulated process loss after the Owner side effect.
+        }
+        live.group = baseline.group;
+        live.dacl = baseline.dacl;
+        if (failure_once == FailurePoint::AfterDacl) {
+            failure_once = FailurePoint::None;
+            return false; // Simulated process loss before journal completion.
+        }
+        return true;
+    }
+
+    bool Matches(const SimulatedSecurityDescriptor& baseline) const {
+        return live.owner == baseline.owner &&
+               live.group == baseline.group &&
+               live.dacl == baseline.dacl;
+    }
+};
+
+// Test-only orchestration model. It deliberately does not call the Windows
+// Registry adapter or production Attach/Detach/Recovery code.
+bool SimulateAclRecovery(FileEndpointOperationJournal& journal,
+                         const std::wstring& endpoint,
+                         const EndpointBaseline& baseline,
+                         bool live_fx_key_exists,
+                         FaultInjectedAclStore& acl_store) {
+    std::vector<std::wstring> pending;
+    if (!journal.LoadPending(&pending) || pending.size() != 1 ||
+        pending.front() != endpoint) return false;
+
+    const auto target = DetermineAclRestoreTarget(baseline, live_fx_key_exists);
+    if (target != AclRestoreTarget::EndpointKey &&
+        target != AclRestoreTarget::FxPropertiesKey) return false;
+
+    const SimulatedSecurityDescriptor expected{
+        {0x10, 0x11}, {0x20, 0x21}, {0x30, 0x31, 0x32}};
+    if (!acl_store.ApplyComplete(expected)) return false;
+    if (!acl_store.Matches(expected)) return false;
+    return journal.Complete(endpoint);
+}
+
+bool TestSimulatedAclRecoveryRetriesAfterOwnerInterruption(
+    const std::wstring& root_dir) {
+    bool ok = true;
+    const std::wstring dir = root_dir + L"\\AclOwnerFaultCase";
+    if (!CreateDirectoryW(dir.c_str(), nullptr)) {
+        ok &= Check(false, "create isolated ACL owner-fault directory");
+        return false;
+    }
+    const std::wstring endpoint =
+        L"{0.0.1.00000006}.{11111111-2222-3333-4444-555555555555}";
+    EndpointBaseline baseline;
+    baseline.fx_key_existed = false;
+    baseline.device_key_security.captured = true;
+    baseline.device_key_security.self_relative_descriptor = {0x01};
+    baseline.fx_key_security.captured = true; // Captured absence of original FxProperties.
+    FaultInjectedAclStore acl_store;
+    {
+        FileEndpointOperationJournal journal(dir);
+        ok &= Check(journal.Begin(endpoint), "persist intent before simulated ACL recovery");
+        acl_store.failure_once = FaultInjectedAclStore::FailurePoint::AfterOwner;
+        ok &= Check(!SimulateAclRecovery(journal, endpoint, baseline, true, acl_store),
+                    "owner-stage interruption stops simulated ACL recovery");
+        std::vector<std::wstring> pending;
+        ok &= Check(journal.LoadPending(&pending) && pending.size() == 1,
+                    "owner-stage interruption retains durable journal");
+        ok &= Check(SimulateAclRecovery(journal, endpoint, baseline, true, acl_store),
+                    "retry reapplies the complete baseline descriptor");
+        ok &= Check(acl_store.Matches({{0x10, 0x11}, {0x20, 0x21}, {0x30, 0x31, 0x32}}),
+                    "retry verifies Owner, Group and DACL against baseline");
+        ok &= Check(journal.LoadPending(&pending) && pending.empty(),
+                    "journal clears only after simulated ACL postcondition succeeds");
+    }
+    RemoveDirectoryW(dir.c_str());
+    return ok;
+}
+
+bool TestSimulatedAclRecoveryRetriesAfterDaclInterruption(
+    const std::wstring& root_dir) {
+    bool ok = true;
+    const std::wstring dir = root_dir + L"\\AclDaclFaultCase";
+    if (!CreateDirectoryW(dir.c_str(), nullptr)) {
+        ok &= Check(false, "create isolated ACL DACL-fault directory");
+        return false;
+    }
+    const std::wstring endpoint =
+        L"{0.0.1.00000007}.{11111111-2222-3333-4444-555555555555}";
+    EndpointBaseline baseline;
+    baseline.fx_key_existed = true;
+    baseline.device_key_security.captured = true;
+    baseline.device_key_security.self_relative_descriptor = {0x01};
+    baseline.fx_key_security.captured = true;
+    baseline.fx_key_security.self_relative_descriptor = {0x02};
+    FaultInjectedAclStore acl_store;
+    {
+        FileEndpointOperationJournal journal(dir);
+        ok &= Check(journal.Begin(endpoint), "persist intent before simulated FxProperties ACL recovery");
+        acl_store.failure_once = FaultInjectedAclStore::FailurePoint::AfterDacl;
+        ok &= Check(!SimulateAclRecovery(journal, endpoint, baseline, true, acl_store),
+                    "DACL-stage interruption leaves recovery pending");
+        std::vector<std::wstring> pending;
+        ok &= Check(journal.LoadPending(&pending) && pending.size() == 1,
+                    "DACL-stage interruption retains durable journal");
+        ok &= Check(SimulateAclRecovery(journal, endpoint, baseline, true, acl_store),
+                    "recovery after DACL-stage interruption is repeatable");
+        ok &= Check(acl_store.Matches({{0x10, 0x11}, {0x20, 0x21}, {0x30, 0x31, 0x32}}),
+                    "repeat recovery leaves the complete baseline descriptor");
+        ok &= Check(journal.LoadPending(&pending) && pending.empty(),
+                    "DACL-stage recovery clears journal after verification");
+    }
+    RemoveDirectoryW(dir.c_str());
+    return ok;
+}
+
 int wmain() {
     const std::wstring dir = TempDirectory();
     if (!Check(!dir.empty(), "temporary journal directory")) return 1;
@@ -327,6 +457,8 @@ int wmain() {
     ok &= TestFailedRecoveryKeepsJournalForRetry(dir);
     ok &= TestDetachRollbackAndRetryAfterSecondRegistryWrite(dir);
     ok &= TestInterruptedDetachRecoveryAfterCompositeWrite(dir);
+    ok &= TestSimulatedAclRecoveryRetriesAfterOwnerInterruption(dir);
+    ok &= TestSimulatedAclRecoveryRetriesAfterDaclInterruption(dir);
     const std::wstring endpoint =
         L"{0.0.1.00000001}.{11111111-2222-3333-4444-555555555555}";
     const std::wstring invalid = L"{0.0.1.00000001}.{NOT-A-GUID}";
