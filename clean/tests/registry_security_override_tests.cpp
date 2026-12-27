@@ -277,6 +277,70 @@ int main() {
         }
     }
 
+    // A missing target is a real RestoreTo failure. The override must stay
+    // active so the caller can retry after the endpoint key is recreated.
+    constexpr wchar_t retry_path[] =
+        L"Software\\MicBridgeAPO\\Tests\\RegistrySecurityOverrideRetry";
+    HKEY retry_key = nullptr;
+    DWORD retry_disposition = 0;
+    status = RegCreateKeyExW(HKEY_CURRENT_USER, retry_path, 0, nullptr, 0,
+        KEY_READ | KEY_WRITE | READ_CONTROL | WRITE_DAC | WRITE_OWNER,
+        nullptr, &retry_key, &retry_disposition);
+    Check(status == ERROR_SUCCESS, "create restore retry fixture");
+    if (status == ERROR_SUCCESS) {
+        std::vector<std::uint8_t> retry_original;
+        Check(CaptureDescriptor(retry_key, &retry_original),
+              "capture restore retry baseline descriptor");
+        RegCloseKey(retry_key);
+
+        micbridge::platform::windows::RegistrySecurityOverride retry_override(
+            HKEY_CURRENT_USER, retry_path);
+        Check(retry_override.active(),
+              "restore retry override should become active");
+        if (retry_override.active()) {
+            status = RegDeleteKeyW(HKEY_CURRENT_USER, retry_path);
+            Check(status == ERROR_SUCCESS,
+                  "remove target key to force durable restore failure");
+            if (status == ERROR_SUCCESS) {
+                Check(!retry_override.RestoreTo(retry_original),
+                      "RestoreTo must fail when its target key is missing");
+                Check(retry_override.active(),
+                      "failed RestoreTo must retain active retry state");
+
+                retry_key = nullptr;
+                status = RegCreateKeyExW(HKEY_CURRENT_USER, retry_path, 0,
+                    nullptr, 0,
+                    KEY_READ | KEY_WRITE | READ_CONTROL | WRITE_DAC | WRITE_OWNER,
+                    nullptr, &retry_key, &retry_disposition);
+                Check(status == ERROR_SUCCESS,
+                      "recreate target key after restore failure");
+                if (status == ERROR_SUCCESS) {
+                    RegCloseKey(retry_key);
+                    Check(retry_override.RestoreTo(retry_original),
+                          "RestoreTo should succeed when missing target is recreated");
+                    Check(!retry_override.active(),
+                          "successful retry should clear active override state");
+                    retry_key = nullptr;
+                    status = RegOpenKeyExW(HKEY_CURRENT_USER, retry_path, 0,
+                        READ_CONTROL, &retry_key);
+                    Check(status == ERROR_SUCCESS,
+                          "open recreated key after successful restore retry");
+                    if (status == ERROR_SUCCESS) {
+                        std::vector<std::uint8_t> retry_restored;
+                        Check(CaptureDescriptor(retry_key, &retry_restored),
+                              "capture descriptor after successful restore retry");
+                        Check(!retry_original.empty() &&
+                                  retry_original == retry_restored,
+                              "retry must apply exact baseline descriptor");
+                        RegCloseKey(retry_key);
+                    }
+                }
+            }
+        }
+    }
+    RegDeleteTreeW(HKEY_CURRENT_USER, retry_path);
+    RegDeleteKeyW(HKEY_CURRENT_USER, retry_path);
+
     RegCloseKey(key);
     RegDeleteTreeW(HKEY_CURRENT_USER, path);
     std::printf("registry_security_override_tests: %s (%d failures)\n",
