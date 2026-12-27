@@ -188,6 +188,19 @@ Assert-True ($attachHandler.Contains("setVerification('APO_ATTACHING'") -and $at
 Assert-True ($attachHandler.Contains("verificationState === 'VERIFIED' || verificationState === 'APO_ATTACH_FAILED'")) 'After attach completion, the Apply button must be restored according to the verified endpoint and actual APO result, including retry after attach failure.'
 Write-Host 'PASS: Real APPLYING operation drives APO_ATTACHING and APO_ATTACH_FAILED verification states.'
 
+# The privileged operation must run outside the WebView2 UI call so APPLYING/animation can paint.
+Assert-True ($bridge.Contains('public string BeginEndpointOperationJson(string operation, string endpointId)')) 'Bridge must expose asynchronous endpoint-operation start.'
+Assert-True ($bridge.Contains('public string GetEndpointOperationJson(string operationId)')) 'Bridge must expose endpoint-operation polling.'
+Assert-True ($bridge.Contains('ConcurrentDictionary<string, EndpointOperationProgressDto>')) 'Async operation results must be stored in a thread-safe registry.'
+Assert-True ($bridge.Contains('Task.Run(() =>')) 'Elevated attach/detach must execute away from the WebView2 UI thread.'
+Assert-True ($bridge.Contains('RunElevated(operation, endpointId)')) 'Async operation must retain the existing validated elevated command path.'
+Assert-True ($bridge.Contains('ElevationCancelled') -and $bridge.Contains('EndpointOperationDto Result')) 'Async operation result must preserve elevation cancellation and the original operation result.'
+Assert-True (-not $attachHandler.Contains('RunEndpointOperationJson(')) 'WebView2 Apply/Remove handler must not synchronously wait for the elevated operation.'
+Assert-True ($attachHandler.Contains('BeginEndpointOperationJson(operation, selectedEndpointId)') -and $attachHandler.Contains('GetEndpointOperationJson(started)') -and $attachHandler.Contains('while (!operationProgress.Completed)')) 'WebView2 must poll the async operation until it completes.'
+Assert-True ($attachHandler.Contains('window.setTimeout(resolve, 150)')) 'WebView2 must yield between operation polls so the APPLYING button and verification animation can render.'
+Write-Host 'PASS: Elevated APO operation runs asynchronously while APPLYING and APO_ATTACHING remain renderable.'
+
+
 
 
 
