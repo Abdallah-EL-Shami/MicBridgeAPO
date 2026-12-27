@@ -309,18 +309,26 @@
       verificationCard.setAttribute('aria-label', 'بطاقة التحقق — ' + title);
     }
 
-    function setApplyButton(status) {
+    function setApplyButton(status, identityVerified = false) {
       applyButton.hidden = true;
       applyButton.disabled = true;
+      applyButton.dataset.previewState = 'HIDDEN';
       if (!selectedEndpointId || operationBusy) return;
       if (status === 'Verified') {
+        applyButton.dataset.previewState = 'READY_REMOVE';
         applyButton.textContent = 'إزالة APO من هذا الميكروفون';
         applyButton.hidden = false;
         applyButton.disabled = false;
       } else if (status === 'NotApplied') {
+        applyButton.dataset.previewState = 'READY_APPLY';
         applyButton.textContent = 'تطبيق المعالجة على الجهاز';
         applyButton.hidden = false;
         applyButton.disabled = false;
+      } else if (identityVerified) {
+        applyButton.dataset.previewState = 'BLOCKED_UNCERTAIN';
+        applyButton.textContent = 'حالة APO غير مؤكدة — تم إيقاف التطبيق';
+        applyButton.hidden = false;
+        applyButton.disabled = true;
       }
     }
 
@@ -354,7 +362,7 @@
         } catch (apoError) {
           lastApoStatus = 'Inconsistent';
         }
-        setApplyButton(lastApoStatus);
+        setApplyButton(lastApoStatus, true);
       } catch (error) {
         lastApoStatus = 'Unknown';
         setVerification('FAILURE', 'تعذّر التحقق من الجهاز', error.message);
