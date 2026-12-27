@@ -68,11 +68,11 @@ bool RegistrySecurityOverride::EnableRequiredPrivileges() noexcept {
         error_ = GetLastError();
         return false;
     }
-    if (!EnablePrivilege(token_, SE_TAKE_OWNERSHIP_NAME,
+    if (!EnablePrivilege(token_, L"SeTakeOwnershipPrivilege",
                          &previous_take_ownership_,
                          &take_ownership_changed_, &error_))
         return false;
-    if (!EnablePrivilege(token_, SE_RESTORE_NAME, &previous_restore_,
+    if (!EnablePrivilege(token_, L"SeRestorePrivilege", &previous_restore_,
                          &restore_changed_, &error_))
         return false;
     return true;
