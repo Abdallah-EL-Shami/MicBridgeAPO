@@ -49,8 +49,22 @@ RegistrySecurityOverride::RegistrySecurityOverride(
         error_ = ERROR_INVALID_PARAMETER;
         return;
     }
-    if (!EnableRequiredPrivileges() || !CaptureOriginalDescriptor() ||
-        !ApplyTemporaryOwnerAndDacl()) {
+    failure_stage_ = 1;
+    if (!EnableRequiredPrivileges()) {
+        const DWORD failure = error_ == ERROR_SUCCESS ? ERROR_ACCESS_DENIED : error_;
+        Restore();
+        error_ = failure;
+        return;
+    }
+    failure_stage_ = 2;
+    if (!CaptureOriginalDescriptor()) {
+        const DWORD failure = error_ == ERROR_SUCCESS ? ERROR_ACCESS_DENIED : error_;
+        Restore();
+        error_ = failure;
+        return;
+    }
+    failure_stage_ = 3;
+    if (!ApplyTemporaryOwnerAndDacl()) {
         const DWORD failure = error_ == ERROR_SUCCESS ? ERROR_ACCESS_DENIED : error_;
         Restore();
         error_ = failure;
@@ -63,15 +77,18 @@ RegistrySecurityOverride::~RegistrySecurityOverride() {
 }
 
 bool RegistrySecurityOverride::EnableRequiredPrivileges() noexcept {
+    failure_stage_ = 10;
     if (!OpenProcessToken(GetCurrentProcess(),
             TOKEN_QUERY | TOKEN_ADJUST_PRIVILEGES, &token_)) {
         error_ = GetLastError();
         return false;
     }
+    failure_stage_ = 11;
     if (!EnablePrivilege(token_, L"SeTakeOwnershipPrivilege",
                          &previous_take_ownership_,
                          &take_ownership_changed_, &error_))
         return false;
+    failure_stage_ = 12;
     if (!EnablePrivilege(token_, L"SeRestorePrivilege", &previous_restore_,
                          &restore_changed_, &error_))
         return false;
@@ -92,12 +109,14 @@ void RegistrySecurityOverride::RestorePrivileges() noexcept {
 }
 
 bool RegistrySecurityOverride::CaptureOriginalDescriptor() noexcept {
+    failure_stage_ = 20;
     HKEY key = nullptr;
     LONG status = RegOpenKeyExW(root_, subkey_.c_str(), 0, READ_CONTROL, &key);
     if (status != ERROR_SUCCESS) {
         error_ = static_cast<DWORD>(status);
         return false;
     }
+    failure_stage_ = 21;
     DWORD bytes = 0;
     status = RegGetKeySecurity(key,
         OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION |
@@ -109,6 +128,7 @@ bool RegistrySecurityOverride::CaptureOriginalDescriptor() noexcept {
         error_ = status == ERROR_SUCCESS ? ERROR_INVALID_DATA : static_cast<DWORD>(status);
         return false;
     }
+    failure_stage_ = 22;
     original_descriptor_.resize(bytes);
     status = RegGetKeySecurity(key,
         OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION |
@@ -131,12 +151,14 @@ bool RegistrySecurityOverride::CaptureOriginalDescriptor() noexcept {
 }
 
 bool RegistrySecurityOverride::ApplyTemporaryOwnerAndDacl() noexcept {
+    failure_stage_ = 30;
     PSID administrators = nullptr;
     if (!ConvertStringSidToSidW(L"S-1-5-32-544", &administrators)) {
         error_ = GetLastError();
         return false;
     }
 
+    failure_stage_ = 31;
     HKEY owner_key = nullptr;
     LONG status = RegOpenKeyExW(root_, subkey_.c_str(), 0, WRITE_OWNER, &owner_key);
     if (status != ERROR_SUCCESS) {
@@ -144,6 +166,7 @@ bool RegistrySecurityOverride::ApplyTemporaryOwnerAndDacl() noexcept {
         error_ = static_cast<DWORD>(status);
         return false;
     }
+    failure_stage_ = 32;
     const DWORD owner_status = SetSecurityInfo(owner_key, SE_REGISTRY_KEY,
         OWNER_SECURITY_INFORMATION, administrators, nullptr, nullptr, nullptr);
     RegCloseKey(owner_key);
@@ -153,6 +176,7 @@ bool RegistrySecurityOverride::ApplyTemporaryOwnerAndDacl() noexcept {
         return false;
     }
 
+    failure_stage_ = 33;
     HKEY dacl_key = nullptr;
     status = RegOpenKeyExW(root_, subkey_.c_str(), 0,
                            READ_CONTROL | WRITE_DAC, &dacl_key);
@@ -162,6 +186,7 @@ bool RegistrySecurityOverride::ApplyTemporaryOwnerAndDacl() noexcept {
         return false;
     }
 
+    failure_stage_ = 34;
     PACL old_dacl = nullptr;
     PSECURITY_DESCRIPTOR current_descriptor = nullptr;
     const DWORD query_status = GetSecurityInfo(dacl_key, SE_REGISTRY_KEY,
@@ -182,10 +207,12 @@ bool RegistrySecurityOverride::ApplyTemporaryOwnerAndDacl() noexcept {
     grant.Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
     grant.Trustee.ptstrName = static_cast<LPWSTR>(administrators);
 
+    failure_stage_ = 35;
     PACL updated_dacl = nullptr;
     const DWORD acl_status = SetEntriesInAclW(1, &grant, old_dacl, &updated_dacl);
     DWORD apply_status = acl_status;
     if (acl_status == ERROR_SUCCESS) {
+        failure_stage_ = 36;
         apply_status = SetSecurityInfo(dacl_key, SE_REGISTRY_KEY,
             DACL_SECURITY_INFORMATION, nullptr, nullptr, updated_dacl, nullptr);
     }

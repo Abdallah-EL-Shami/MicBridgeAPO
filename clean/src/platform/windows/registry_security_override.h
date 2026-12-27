@@ -24,6 +24,7 @@ public:
 
     bool active() const noexcept { return active_; }
     DWORD error() const noexcept { return error_; }
+    DWORD failure_stage() const noexcept { return failure_stage_; }
     bool Restore() noexcept;
 
 private:
@@ -43,6 +44,7 @@ private:
     bool active_ = false;
     bool restored_ = false;
     DWORD error_ = ERROR_SUCCESS;
+    DWORD failure_stage_ = 0;
 };
 
 } // namespace micbridge::platform::windows

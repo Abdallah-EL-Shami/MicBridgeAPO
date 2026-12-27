@@ -94,6 +94,8 @@ int main() {
         if (!override.active()) {
             std::printf("DIAGNOSTIC: temporary override inactive, Win32 error=%lu\\n",
                         static_cast<unsigned long>(override.error()));
+            std::printf("DIAGNOSTIC: failure stage=%lu\\n",
+                        static_cast<unsigned long>(override.failure_stage()));
         }
         Check(override.active(), "temporary override should become active");
         if (override.active()) {
