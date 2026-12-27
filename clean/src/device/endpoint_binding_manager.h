@@ -33,6 +33,45 @@ struct RegistryKeySecuritySnapshot {
     std::vector<std::uint8_t> self_relative_descriptor;
 };
 
+// Pure decision contract for restoring the ACL captured in an immutable baseline.
+// It deliberately does not touch the Registry; Windows integration is a later step.
+enum class AclRestoreTarget {
+    EndpointKey,
+    FxPropertiesKey,
+    LegacyBaselineUnavailable,
+    InvalidBaseline,
+    OriginalFxKeyMissing
+};
+
+inline AclRestoreTarget DetermineAclRestoreTarget(
+    const EndpointBaseline& baseline, bool live_fx_key_exists) noexcept {
+    const auto& device = baseline.device_key_security;
+    const auto& fx = baseline.fx_key_security;
+
+    // MBEPB001 has no security snapshots. Never synthesize an ACL baseline.
+    if (!device.captured && !fx.captured)
+        return AclRestoreTarget::LegacyBaselineUnavailable;
+    if (!device.captured || device.self_relative_descriptor.empty() ||
+        !fx.captured)
+        return AclRestoreTarget::InvalidBaseline;
+
+    if (baseline.fx_key_existed) {
+        if (fx.self_relative_descriptor.empty())
+            return AclRestoreTarget::InvalidBaseline;
+        // The original child key is the ACL target. Do not silently fall back
+        // to the parent if that original key has since disappeared.
+        return live_fx_key_exists ? AclRestoreTarget::FxPropertiesKey
+                                  : AclRestoreTarget::OriginalFxKeyMissing;
+    }
+
+    // FxProperties did not exist when the baseline was captured. Its parent
+    // endpoint key is therefore the only possible ACL target, even if the
+    // child now exists (for example, because Attach created it).
+    if (!fx.self_relative_descriptor.empty())
+        return AclRestoreTarget::InvalidBaseline;
+    return AclRestoreTarget::EndpointKey;
+}
+
 struct EndpointBaseline {
     bool fx_key_existed = false;
     RegistryKeySecuritySnapshot device_key_security;
