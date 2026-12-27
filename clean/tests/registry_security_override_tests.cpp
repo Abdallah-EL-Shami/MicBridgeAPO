@@ -75,10 +75,12 @@ bool HasAdministratorsTemporaryRights(HKEY key) {
 bool RunAdjustTokenPrivilegesVariant(HANDLE source_token, bool legacy_form,
                                      const wchar_t* privilege_name,
                                      BOOL* returned_true, DWORD* immediate_error,
-                                     DWORD* setup_error) {
-    if (!returned_true || !immediate_error || !setup_error) return false;
+                                     DWORD* previous_length, DWORD* setup_error) {
+    if (!returned_true || !immediate_error || !previous_length || !setup_error)
+        return false;
     *returned_true = FALSE;
     *immediate_error = ERROR_SUCCESS;
+    *previous_length = 0;
     *setup_error = ERROR_SUCCESS;
 
     HANDLE isolated_token = nullptr;
@@ -110,7 +112,7 @@ bool RunAdjustTokenPrivilegesVariant(HANDLE source_token, bool legacy_form,
     } else {
         *returned_true = AdjustTokenPrivileges(
             isolated_token, FALSE, &requested,
-            sizeof(previous), &previous, nullptr);
+            sizeof(previous), &previous, previous_length);
     }
     *immediate_error = GetLastError();
 
@@ -131,27 +133,33 @@ void DiagnoseAdjustTokenPrivilegesCallForms() {
 
     BOOL current_result = FALSE;
     DWORD current_error = ERROR_SUCCESS;
+    DWORD current_previous_length = 0;
     DWORD current_setup_error = ERROR_SUCCESS;
     const bool current_ran = RunAdjustTokenPrivilegesVariant(
         source_token, false, L"SeTakeOwnershipPrivilege",
-        &current_result, &current_error, &current_setup_error);
+        &current_result, &current_error, &current_previous_length,
+        &current_setup_error);
 
     BOOL legacy_result = FALSE;
     DWORD legacy_error = ERROR_SUCCESS;
+    DWORD legacy_previous_length = 0;
     DWORD legacy_setup_error = ERROR_SUCCESS;
     const bool legacy_ran = RunAdjustTokenPrivilegesVariant(
         source_token, true, L"SeTakeOwnershipPrivilege",
-        &legacy_result, &legacy_error, &legacy_setup_error);
+        &legacy_result, &legacy_error, &legacy_previous_length,
+        &legacy_setup_error);
 
     CloseHandle(source_token);
 
-    std::printf("DIAGNOSTIC: current-form ran=%u returned TRUE=%u immediate GetLastError=%lu setup_error=%lu\\n",
+    std::printf("DIAGNOSTIC: current-form ran=%u returned TRUE=%u immediate GetLastError=%lu PreviousState bytes=%lu setup_error=%lu\\n",
         current_ran ? 1u : 0u, current_result ? 1u : 0u,
         static_cast<unsigned long>(current_error),
+        static_cast<unsigned long>(current_previous_length),
         static_cast<unsigned long>(current_setup_error));
-    std::printf("DIAGNOSTIC: legacy-form ran=%u returned TRUE=%u immediate GetLastError=%lu setup_error=%lu\\n",
+    std::printf("DIAGNOSTIC: legacy-form ran=%u returned TRUE=%u immediate GetLastError=%lu PreviousState bytes=%lu setup_error=%lu\\n",
         legacy_ran ? 1u : 0u, legacy_result ? 1u : 0u,
         static_cast<unsigned long>(legacy_error),
+        static_cast<unsigned long>(legacy_previous_length),
         static_cast<unsigned long>(legacy_setup_error));
 }
 }

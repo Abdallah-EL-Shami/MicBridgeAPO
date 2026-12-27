@@ -29,10 +29,11 @@ bool EnablePrivilege(HANDLE token, const wchar_t* name,
     requested.PrivilegeCount = 1;
     requested.Privileges[0].Luid = luid;
     requested.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
+    DWORD previous_length = 0;
     SetLastError(ERROR_SUCCESS);
     *failure_stage = 112;
     const BOOL adjust_result = AdjustTokenPrivileges(
-        token, FALSE, &requested, sizeof(*previous), previous, nullptr);
+        token, FALSE, &requested, sizeof(*previous), previous, &previous_length);
     const DWORD adjust_status = GetLastError();
     if (adjust_returned_true) *adjust_returned_true = adjust_result != FALSE;
     if (adjust_last_error) *adjust_last_error = adjust_status;
@@ -45,6 +46,13 @@ bool EnablePrivilege(HANDLE token, const wchar_t* name,
         return false;
     }
     *changed = true;
+    constexpr DWORD minimum_previous_bytes =
+        sizeof(DWORD) + sizeof(LUID_AND_ATTRIBUTES);
+    if (previous_length < minimum_previous_bytes ||
+        previous_length > sizeof(*previous)) {
+        *error = ERROR_INVALID_DATA;
+        return false;
+    }
     return true;
 }
 }
