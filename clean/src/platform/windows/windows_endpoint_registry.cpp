@@ -187,13 +187,8 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
                 std::to_wstring(parentProbe));
         }
 
-        // Only a confirmed missing key justifies creating it. Access denied,
-        // invalid handles, and other failures must retain their original error.
-        if (openStatus != ERROR_FILE_NOT_FOUND && openStatus != ERROR_PATH_NOT_FOUND) {
-            LogRegistryFailure(L"WriteValue.OpenExisting", endpoint_id, value_name, openStatus);
-            return false;
-        }
-
+        // Diagnostic-only: preserve the existing fallback behavior for now.
+        // A separate approved fix should restrict creation to confirmed-missing keys.
         DWORD disposition = 0;
         openStatus = RegCreateKeyExW(HKEY_LOCAL_MACHINE, path.c_str(), 0, nullptr, 0,
             KEY_SET_VALUE, nullptr, &key, &disposition);
