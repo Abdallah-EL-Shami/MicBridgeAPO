@@ -234,6 +234,8 @@
     const verificationCopy = {
       INITIAL: ['لم يتم التحقق بعد', 'حدد ميكروفونًا لبدء فحص هويته وحالته'],
       VERIFYING: ['جارٍ التحقق من الجهاز', 'جارٍ التحميل والتحقق من هوية الميكروفون وحالته…'],
+      APO_ATTACHING: ['جارٍ ربط الجهاز بـ APO', 'يجري تنفيذ عملية ربط APO بالميكروفون المحدد…'],
+      APO_ATTACH_FAILED: ['فشل ربط الجهاز بـ APO', 'لم تكتمل عملية ربط APO بالميكروفون المحدد.'],
       VERIFIED: ['تم التحقق بنجاح', 'الجهاز جاهز للتطبيق'],
       FAILURE_DISCONNECTED: ['الميكروفون المحدد غير متصل', 'تم الاحتفاظ بالاختيار؛ ستُعاد قراءة حالة الجهاز عند عودته.'],
       FAILURE_TIMEOUT: ['تعذّر التحقق من الجهاز', 'انتهت مهلة التحقق دون استلام نتيجة من خدمة الفحص.'],
@@ -243,9 +245,9 @@
   
     function showVerificationState(state) {
       const copy = verificationCopy[state] || verificationCopy.FAILURE_ERROR;
-      const visualState = state.startsWith('FAILURE_') ? 'FAILURE' : state;
+      const visualState = state.startsWith('FAILURE_') || state === 'APO_ATTACH_FAILED' ? 'FAILURE' : state === 'APO_ATTACHING' ? 'VERIFYING' : state;
       const selected = deviceInputs.some(input => input.checked);
-      const verifying = state === 'VERIFYING';
+      const verifying = state === 'VERIFYING' || state === 'APO_ATTACHING';
       verificationCard.dataset.verificationState = visualState;
       verificationCard.querySelector('.verification-copy strong').textContent = copy[0];
       verificationCard.querySelector('.verification-copy span').textContent = copy[1];
