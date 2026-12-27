@@ -62,6 +62,8 @@ int wmain() {
         L"{0.0.1.00000002}.{11111111-2222-3333-4444-555555555555}";
     const std::wstring hexadecimalEndpoint =
         L"{0.0.1.ABCDEF01}.{11111111-2222-3333-4444-555555555555}";
+    const std::wstring legacyEndpoint =
+        L"{0.0.1.00000003}.{11111111-2222-3333-4444-555555555555}";
 
     EndpointBaseline original;
     original.fx_key_existed = true;
@@ -90,7 +92,7 @@ int wmain() {
     bool ok = true;
     // Existing MBEPB001 baselines remain readable for crash recovery and
     // controlled migration; they correctly report that ACL data was not captured.
-    const std::wstring legacyPath = directory + L"\\00000002_{11111111-2222-3333-4444-555555555555}.mbbase";
+    const std::wstring legacyPath = directory + L"\\00000003_{11111111-2222-3333-4444-555555555555}.mbbase";
     const BYTE legacyBytes[] = {'M','B','E','P','B','0','0','1',0,0,0,0};
     HANDLE legacyFile = CreateFileW(legacyPath.c_str(), GENERIC_WRITE, 0, nullptr,
                                     CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -104,7 +106,7 @@ int wmain() {
     {
         FileEndpointBaselineStore store(directory);
         std::optional<EndpointBaseline> legacy;
-        ok &= Check(store.Load(missingEndpoint, &legacy) && legacy.has_value(),
+        ok &= Check(store.Load(legacyEndpoint, &legacy) && legacy.has_value(),
                     "MBEPB001 baseline remains readable");
         if (legacy) {
             ok &= Check(!legacy->device_key_security.captured && !legacy->fx_key_security.captured,
@@ -151,6 +153,7 @@ int wmain() {
 
     DeleteFileW(legacyPath.c_str());
     DeleteFileW((directory + L"\\00000001_{11111111-2222-3333-4444-555555555555}.mbbase").c_str());
+    DeleteFileW((directory + L"\\00000003_{11111111-2222-3333-4444-555555555555}.mbbase").c_str());
     DeleteFileW((directory + L"\\ABCDEF01_{11111111-2222-3333-4444-555555555555}.mbbase").c_str());
     RemoveDirectoryW(directory.c_str());
     if (!ok) return 1;
