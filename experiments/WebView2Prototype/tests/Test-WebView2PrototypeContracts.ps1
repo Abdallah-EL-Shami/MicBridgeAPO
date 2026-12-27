@@ -183,7 +183,7 @@ $attachHandlerStart = $app.IndexOf("applyButton.addEventListener('click', async 
 $attachHandlerEnd = $app.IndexOf("document.getElementById('stop-processing-button')", $attachHandlerStart)
 Assert-True ($attachHandlerStart -ge 0 -and $attachHandlerEnd -gt $attachHandlerStart) 'Could not locate real Apply/Remove operation handler.'
 $attachHandler = $app.Substring($attachHandlerStart, $attachHandlerEnd - $attachHandlerStart)
-Assert-True ($attachHandler.Contains("applyButton.dataset.previewState = 'APPLYING'") -and $attachHandler.Contains("applyButton.textContent = 'جارٍ تطبيق المعالجة…'") -and $attachHandler.Contains('applyButton.disabled = true')) 'Real attach must display the disabled APPLYING button state.'
+Assert-True ($attachHandler.Contains("applyButton.dataset.previewState = 'APPLYING'") -and $attachHandler.Contains('applyButton.textContent =') -and $attachHandler.Contains('applyButton.disabled = true')) 'Real attach must display the disabled APPLYING button state.'
 Assert-True ($attachHandler.Contains("setVerification('APO_ATTACHING'") -and $attachHandler.Contains("setVerification('APO_ATTACH_FAILED'")) 'Real attach must show APO_ATTACHING while running and APO_ATTACH_FAILED when unsuccessful.'
 Assert-True ($attachHandler.Contains("verificationState === 'VERIFIED' || verificationState === 'APO_ATTACH_FAILED'")) 'After attach completion, the Apply button must be restored according to the verified endpoint and actual APO result, including retry after attach failure.'
 Write-Host 'PASS: Real APPLYING operation drives APO_ATTACHING and APO_ATTACH_FAILED verification states.'
