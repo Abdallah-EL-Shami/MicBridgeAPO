@@ -10,6 +10,7 @@ on:
       - "v*"
     paths:
       - "clean/**"
+      - "experiments/WebView2Prototype/**"
       - ".github/workflows/clean-architecture-build.yml"
   pull_request:
     paths:
@@ -87,6 +88,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Validate WebView2 UI, title-bar and package-version contracts
+        shell: powershell
+        run: powershell -NoProfile -File experiments/WebView2Prototype/tests/Test-WebView2PrototypeContracts.ps1
       - name: Build integrated WebView2 application host
         run: dotnet build experiments/WebView2Prototype/MicBridge.WebView2Prototype.csproj --configuration Release --verbosity minimal
       - name: Configure clean Windows APO with WDK
@@ -143,6 +147,16 @@ jobs:
           $versionLine = '$appVersion = ''' + $version.Replace("'","''") + ''''
           $uiText = $uiText.Replace($versionMarker,$versionLine)
           [IO.File]::WriteAllText($uiPackagePath,$uiText,[Text.UTF8Encoding]::new($true))
+          $htmlPackagePath = Join-Path $package 'Web/index.html'
+          $htmlText = [IO.File]::ReadAllText($htmlPackagePath)
+          $versionMetaMarker = '<meta name="micbridge-version" content="__MICBRIDGE_PACKAGE_VERSION__">'
+          if (-not $htmlText.Contains($versionMetaMarker)) { throw 'The WebView2 package-version marker was not found; refusing to publish a DEV title bar.' }
+          $versionMeta = '<meta name="micbridge-version" content="' + [System.Net.WebUtility]::HtmlEncode($version) + '">'
+          $htmlText = $htmlText.Replace($versionMetaMarker,$versionMeta)
+          if ($htmlText.Contains('__MICBRIDGE_PACKAGE_VERSION__') -or $htmlText.Contains('id="app-version">DEV</span>')) {
+            throw 'The packaged WebView2 title bar still contains an unstamped development version.'
+          }
+          [IO.File]::WriteAllText($htmlPackagePath,$htmlText,[Text.UTF8Encoding]::new($true))
           $expected = @(
             'MicBridgeAPO.dll','MicBridgeClean.exe','MicBridgeDeviceManager.ps1','MicBridgeAPO.ico',
             'Update-MicBridge.ps1','Install-MicBridge.ps1','Uninstall-MicBridge.ps1',

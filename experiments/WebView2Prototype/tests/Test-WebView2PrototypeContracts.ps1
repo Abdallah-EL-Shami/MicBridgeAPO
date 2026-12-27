@@ -58,7 +58,7 @@ Assert-True ($app.Contains("get('preview') === '1'") -and $app.Contains("const d
 
 # The title-bar badge must display the exact version stamped into the packaged WebView2 HTML.
 $repoRoot = (Resolve-Path (Join-Path $root '..\..')).Path
-$workflowPath = Join-Path $repoRoot '.github/workflows/webview2-prototype.yml'
+$workflowPath = Join-Path $repoRoot '.github/workflows/clean-architecture-build.yml'
 $workflow = [IO.File]::ReadAllText($workflowPath)
 Assert-True ($html.Contains('<meta name="micbridge-version" content="__MICBRIDGE_PACKAGE_VERSION__">')) 'The WebView2 HTML must expose the package-version stamp marker.'
 Assert-True ($html.Contains('<span class="version" id="app-version">DEV</span>')) 'The development UI must use a neutral DEV label instead of a fabricated release number.'
@@ -66,6 +66,13 @@ Assert-True ($app.Contains('meta[name="micbridge-version"]') -and $app.Contains(
 Assert-True ($workflow.Contains("git describe --tags --always")) 'The package version must continue to come from Git tag/commit metadata.'
 Assert-True ($workflow.Contains("`$versionMetaMarker = '<meta name=`"micbridge-version`" content=`"__MICBRIDGE_PACKAGE_VERSION__`">'")) 'The package workflow must require the WebView2 version marker before stamping.'
 Assert-True ($workflow.Contains('Web/index.html')) 'The package workflow must stamp the packaged WebView2 HTML.'
+Assert-True ($workflow.Contains('$htmlPackagePath = Join-Path $package')) 'The package workflow must stamp the WebView2 HTML.'
+Assert-True ($workflow.Contains('$versionMetaMarker') -and $workflow.Contains('$htmlText.Replace($versionMetaMarker,$versionMeta)')) 'The package workflow must inject the derived version into the WebView2 HTML.'
+Assert-True ($workflow.Contains('$htmlText.Contains(''__MICBRIDGE_PACKAGE_VERSION__'')')) 'The package workflow must reject an unstamped version marker.'
+$stylesPath = Join-Path $root 'Web/styles.css'
+$styles = [IO.File]::ReadAllText($stylesPath)
+Assert-True ($styles.Contains('user-select:none') -and $styles.Contains('-webkit-user-select:none')) 'Title-bar content must not be selectable.'
+Assert-True ($styles.Contains('.titlebar .window-control{cursor:pointer;}')) 'Minimize and close controls must remain clickable.'
 
 Write-Host 'PASS: Core Audio COM IID and vtable contracts.'
 Write-Host 'PASS: Real-mode device list starts empty and clears on enumeration failure.'
