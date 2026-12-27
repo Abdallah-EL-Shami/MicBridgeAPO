@@ -17,9 +17,12 @@ public:
     bool fail_remove_key = false;
     bool fail_security_capture = false;
     bool fail_security_restore = false;
+    bool fail_fx_security_restore = false;
     int security_restore_calls = 0;
     bool last_security_restore_target_fx = false;
     std::vector<std::uint8_t> restored_security;
+    std::vector<bool> restored_security_targets;
+    std::vector<std::vector<std::uint8_t>> restored_security_descriptors;
     std::vector<std::uint8_t> device_security{0x01, 0x00, 0x04, 0x80, 0x10};
     std::vector<std::uint8_t> fx_security{0x01, 0x00, 0x04, 0x80, 0x20};
     bool fail_composite_write = false;
@@ -75,8 +78,11 @@ public:
                             const RegistryKeySecuritySnapshot& snapshot) override {
         ++security_restore_calls;
         last_security_restore_target_fx = fx_key;
-        if (fail_security_restore) return false;
+        if (fail_security_restore || (fx_key && fail_fx_security_restore))
+            return false;
         restored_security = snapshot.self_relative_descriptor;
+        restored_security_targets.push_back(fx_key);
+        restored_security_descriptors.push_back(snapshot.self_relative_descriptor);
         return true;
     }
 };
@@ -284,6 +290,8 @@ void TestDetachRemovesOnlyMicBridgeAndEmptyCreatedKey() {
     CHECK(registry.key_removed);
     CHECK(registry.security_restore_calls == 1);
     CHECK(!registry.last_security_restore_target_fx);
+    CHECK(registry.restored_security_targets.size() == 1);
+    CHECK(!registry.restored_security_targets[0]);
     CHECK(registry.restored_security ==
           baselines.records[L"{DEVICE-4}"].device_key_security.self_relative_descriptor);
 }
@@ -664,17 +672,27 @@ void TestDetachRetainsJournalWhenAclRestoreFailsAndRetries() {
     const std::wstring endpoint = L"{DEVICE-ACL-RETRY}";
     CHECK(manager.Attach(endpoint) == BindingResult::Success);
 
-    registry.fail_security_restore = true;
+    // Parent restoration succeeds, but child restoration fails. The Journal
+    // must remain pending so recovery can retry both immutable snapshots.
+    registry.fail_fx_security_restore = true;
     CHECK(manager.Detach(endpoint) == BindingResult::RegistryFailure);
     CHECK(journal.pending.find(endpoint) != journal.pending.end());
-    CHECK(registry.security_restore_calls == 1);
+    CHECK(registry.security_restore_calls == 2);
+    CHECK(registry.restored_security_targets.size() == 1);
+    CHECK(!registry.restored_security_targets[0]);
+    CHECK(registry.restored_security_descriptors[0] ==
+          baselines.records[endpoint].device_key_security.self_relative_descriptor);
 
-    registry.fail_security_restore = false;
+    registry.fail_fx_security_restore = false;
     CHECK(manager.Detach(endpoint) == BindingResult::Success);
     CHECK(journal.pending.find(endpoint) == journal.pending.end());
-    CHECK(registry.security_restore_calls == 2);
-    CHECK(registry.last_security_restore_target_fx);
-    CHECK(registry.restored_security ==
+    CHECK(registry.security_restore_calls == 4);
+    CHECK(registry.restored_security_targets.size() == 3);
+    CHECK(!registry.restored_security_targets[1]);
+    CHECK(registry.restored_security_targets[2]);
+    CHECK(registry.restored_security_descriptors[1] ==
+          baselines.records[endpoint].device_key_security.self_relative_descriptor);
+    CHECK(registry.restored_security_descriptors[2] ==
           baselines.records[endpoint].fx_key_security.self_relative_descriptor);
 }
 
