@@ -462,7 +462,7 @@ namespace MicBridge.WebView2Prototype
                 { "EndpointMatches", matches },
                 { "Fresh", fresh },
                 { "RuntimeFresh", runtimeFresh },
-                { "AgeMs", ageMs },
+                { "AgeMs", double.IsInfinity(ageMs) || double.IsNaN(ageMs) ? null : (object)ageMs },
                 { "RuntimeReady", runtimeReady },
                 { "ApoReady", apoReady },
                 { "InputReady", inputReady },
@@ -539,7 +539,7 @@ namespace MicBridge.WebView2Prototype
             return new Dictionary<string, object>
             {
                 { "Available", false }, { "EndpointMatches", false }, { "Fresh", false },
-                { "RuntimeFresh", false }, { "AgeMs", double.PositiveInfinity },
+                { "RuntimeFresh", false }, { "AgeMs", null },
                 { "RuntimeReady", false }, { "ApoReady", false }, { "InputReady", false },
                 { "ProcessCalls", 0L }, { "SendRecent", false }, { "ReceiveRecent", false },
                 { "WaveActive", false }
