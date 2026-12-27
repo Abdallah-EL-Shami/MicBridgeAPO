@@ -42,6 +42,15 @@ public:
         ++writes; return true;
     }
     bool RemoveFxKeyIfEmpty(const std::wstring&) override { ++writes; return true; }
+    bool ValidateSecurityDescriptor(
+        const device::RegistryKeySecuritySnapshot& snapshot) override {
+        return snapshot.captured && !snapshot.self_relative_descriptor.empty();
+    }
+    bool RestoreKeySecurity(
+        const std::wstring&, bool,
+        const device::RegistryKeySecuritySnapshot& snapshot) override {
+        return snapshot.captured && !snapshot.self_relative_descriptor.empty();
+    }
 };
 
 class FakeValidator final : public device::IEndpointValidator {

@@ -54,6 +54,14 @@ public:
         return true;
     }
     bool RemoveFxKeyIfEmpty(const std::wstring&) override { return true; }
+    bool ValidateSecurityDescriptor(
+        const RegistryKeySecuritySnapshot& snapshot) override {
+        return snapshot.captured && !snapshot.self_relative_descriptor.empty();
+    }
+    bool RestoreKeySecurity(const std::wstring&, bool,
+                            const RegistryKeySecuritySnapshot& snapshot) override {
+        return snapshot.captured && !snapshot.self_relative_descriptor.empty();
+    }
 };
 class CrashBaselineStore final : public IEndpointBaselineStore {
 public:
