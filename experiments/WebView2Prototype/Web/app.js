@@ -65,7 +65,7 @@
     const stopProcessingLabel = stopProcessingButton.querySelector('.processing-stop-label');
     const processingIcon = stopProcessingButton.querySelector('.processing-pause-icon');
     function showProcessingControlState(state) {
-      const waiting = state === 'WAITING_APO';
+      const waiting = state === 'WAITING_FOR_APO';
       const processingEnabled = state === 'PAUSE';
       const playRequested = state === 'PLAY';
       stopProcessingButton.disabled = waiting;
@@ -103,7 +103,7 @@
     const statusMessageDetail = statusCard.querySelector('.status-message span');
     const statusStateCopy = {
       NO_SELECTION: ['لا يوجد جهاز', 'لا يوجد ميكروفون محدد', 'اختر ميكروفونًا من تبويب اختيار الأجهزة.'],
-      WAITING_APO: ['بانتظار APO', 'جارٍ انتظار تهيئة APO', 'لم يصل تأكيد جاهزية مسار المعالجة بعد.'],
+      WAITING_FOR_APO: ['بانتظار APO', 'جارٍ انتظار تهيئة APO', 'لم يصل تأكيد جاهزية مسار المعالجة بعد.'],
       IDLE: ['جاهز', 'APO جاهز — IDLE', 'المسار جاهز وينتظر وصول إطارات الصوت.'],
       PROCESSING: ['متصل', 'المعالجة نشطة', 'الصوت يمر عبر مسار المعالجة الحالي.'],
       RECOVERING: ['استعادة', 'RECOVERING', 'يجري استعادة اتصال مسار المعالجة.'],
@@ -391,7 +391,7 @@
       const icon = button.querySelector('.processing-pause-icon');
       const ready = Boolean(selectedEndpointId && runtimeReady);
       button.disabled = !ready || operationBusy;
-      button.dataset.processingState = ready ? (endpointEnabled ? 'PAUSE' : 'PLAY') : 'WAITING_APO';
+      button.dataset.processingState = ready ? (endpointEnabled ? 'PAUSE' : 'PLAY') : 'WAITING_FOR_APO';
       button.classList.toggle('is-play', ready && !endpointEnabled);
       icon.hidden = !ready;
       label.textContent = !ready
