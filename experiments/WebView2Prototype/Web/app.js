@@ -686,7 +686,7 @@
         operationBusy = false;
         deviceInputs.forEach(input => { input.disabled = false; });
         refreshButton.disabled = false;
-        setApplyButton(lastApoStatus);
+        setApplyButton(lastApoStatus, verificationState === 'VERIFIED' || verificationState === 'APO_ATTACH_FAILED');
         await refreshCaptureDevices();
         await refreshRuntimeStatus();
       }
