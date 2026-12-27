@@ -56,6 +56,47 @@ LONG OpenFxKey(const std::wstring& endpoint_id, REGSAM access, HKEY* key) {
     if (!ResolveFxPath(endpoint_id, &path)) return ERROR_INVALID_NAME;
     return RegOpenKeyExW(HKEY_LOCAL_MACHINE, path.c_str(), 0, access, key);
 }
+bool ValidateCapturedSecurityDescriptor(
+    const std::vector<std::uint8_t>& descriptor) {
+    constexpr size_t kMaximumDescriptorBytes = 64 * 1024;
+    if (descriptor.empty() || descriptor.size() > kMaximumDescriptorBytes)
+        return false;
+
+    auto* security_descriptor =
+        reinterpret_cast<PSECURITY_DESCRIPTOR>(
+            const_cast<std::uint8_t*>(descriptor.data()));
+    SECURITY_DESCRIPTOR_CONTROL control = 0;
+    DWORD revision = 0;
+    if (!IsValidSecurityDescriptor(security_descriptor) ||
+        !GetSecurityDescriptorControl(security_descriptor, &control, &revision) ||
+        (control & SE_SELF_RELATIVE) == 0)
+        return false;
+
+    // The legacy installer captured Owner, Group and Access (DACL). Require
+    // the owner and group SIDs to be present, and validate a non-null DACL.
+    // An absent or NULL DACL is preserved as-is because it has distinct
+    // Windows security semantics and must not be silently normalized.
+    PSID owner = nullptr;
+    PSID group = nullptr;
+    BOOL owner_defaulted = FALSE;
+    BOOL group_defaulted = FALSE;
+    if (!GetSecurityDescriptorOwner(security_descriptor, &owner,
+                                    &owner_defaulted) ||
+        !owner || !IsValidSid(owner) ||
+        !GetSecurityDescriptorGroup(security_descriptor, &group,
+                                    &group_defaulted) ||
+        !group || !IsValidSid(group))
+        return false;
+
+    BOOL dacl_present = FALSE;
+    BOOL dacl_defaulted = FALSE;
+    PACL dacl = nullptr;
+    if (!GetSecurityDescriptorDacl(security_descriptor, &dacl_present,
+                                   &dacl, &dacl_defaulted))
+        return false;
+    return !dacl_present || !dacl || IsValidAcl(dacl);
+}
+
 void LogRegistryFailure(const wchar_t* stage, const std::wstring& endpoint_id,
                         const std::wstring& value_name, LONG status) {
     diagnostics::WriteDiagnosticLog(L"EndpointRegistry", stage, L"FAIL",
@@ -108,9 +149,12 @@ bool WindowsEndpointRegistry::CaptureKeySecurity(const std::wstring& endpoint_id
         GROUP_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION;
     DWORD bytes = 0;
     LONG status = RegGetKeySecurity(key, requested, nullptr, &bytes);
-    if (status != ERROR_INSUFFICIENT_BUFFER || bytes == 0) {
+    constexpr DWORD kMaximumDescriptorBytes = 64 * 1024;
+    if (status != ERROR_INSUFFICIENT_BUFFER || bytes == 0 ||
+        bytes > kMaximumDescriptorBytes) {
         RegCloseKey(key);
-        LogRegistryFailure(L"CaptureSecurity.Size", endpoint_id, L"", status);
+        LogRegistryFailure(L"CaptureSecurity.Size", endpoint_id, L"",
+            status == ERROR_SUCCESS ? ERROR_INVALID_DATA : status);
         return false;
     }
     std::vector<std::uint8_t> descriptor(bytes);
@@ -122,13 +166,7 @@ bool WindowsEndpointRegistry::CaptureKeySecurity(const std::wstring& endpoint_id
         return false;
     }
     descriptor.resize(bytes);
-    auto* security_descriptor =
-        reinterpret_cast<PSECURITY_DESCRIPTOR>(descriptor.data());
-    SECURITY_DESCRIPTOR_CONTROL control = 0;
-    DWORD revision = 0;
-    if (!IsValidSecurityDescriptor(security_descriptor) ||
-        !GetSecurityDescriptorControl(security_descriptor, &control, &revision) ||
-        (control & SE_SELF_RELATIVE) == 0) {
+    if (!ValidateCapturedSecurityDescriptor(descriptor)) {
         LogRegistryFailure(L"CaptureSecurity.Validate", endpoint_id, L"",
                            ERROR_INVALID_SECURITY_DESCR);
         return false;
