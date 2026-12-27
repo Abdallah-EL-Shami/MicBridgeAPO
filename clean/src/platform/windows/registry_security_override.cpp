@@ -246,6 +246,62 @@ bool RegistrySecurityOverride::ApplyTemporaryOwnerAndDacl() noexcept {
     return true;
 }
 
+bool RegistrySecurityOverride::RestoreTo(
+    const std::vector<std::uint8_t>& descriptor) noexcept {
+    if (!active_ || descriptor.empty() ||
+        descriptor.size() > kMaximumSecurityDescriptorBytes) {
+        error_ = ERROR_INVALID_PARAMETER;
+        return false;
+    }
+
+    auto* security_descriptor = reinterpret_cast<PSECURITY_DESCRIPTOR>(
+        const_cast<std::uint8_t*>(descriptor.data()));
+    SECURITY_DESCRIPTOR_CONTROL control = 0;
+    DWORD revision = 0;
+    PSID owner = nullptr;
+    PSID group = nullptr;
+    BOOL owner_defaulted = FALSE;
+    BOOL group_defaulted = FALSE;
+    BOOL dacl_present = FALSE;
+    BOOL dacl_defaulted = FALSE;
+    PACL dacl = nullptr;
+    if (!IsValidSecurityDescriptor(security_descriptor) ||
+        !GetSecurityDescriptorControl(security_descriptor, &control, &revision) ||
+        (control & SE_SELF_RELATIVE) == 0 ||
+        !GetSecurityDescriptorOwner(security_descriptor, &owner, &owner_defaulted) ||
+        !owner || !IsValidSid(owner) ||
+        !GetSecurityDescriptorGroup(security_descriptor, &group, &group_defaulted) ||
+        !group || !IsValidSid(group) ||
+        !GetSecurityDescriptorDacl(security_descriptor, &dacl_present,
+                                   &dacl, &dacl_defaulted) ||
+        (dacl_present && dacl && !IsValidAcl(dacl))) {
+        error_ = ERROR_INVALID_SECURITY_DESCR;
+        return false;
+    }
+
+    HKEY key = nullptr;
+    LONG status = RegOpenKeyExW(root_, subkey_.c_str(), 0,
+                                WRITE_DAC | WRITE_OWNER, &key);
+    if (status != ERROR_SUCCESS) {
+        error_ = static_cast<DWORD>(status);
+        return false;
+    }
+    status = RegSetKeySecurity(key,
+        OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION |
+            DACL_SECURITY_INFORMATION,
+        security_descriptor);
+    RegCloseKey(key);
+    if (status != ERROR_SUCCESS) {
+        error_ = static_cast<DWORD>(status);
+        return false;
+    }
+
+    restored_ = true;
+    active_ = false;
+    error_ = ERROR_SUCCESS;
+    return true;
+}
+
 bool RegistrySecurityOverride::Restore() noexcept {
     if (restored_ || original_descriptor_.empty()) {
         restored_ = true;

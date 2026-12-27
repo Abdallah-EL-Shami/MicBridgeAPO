@@ -11,9 +11,9 @@
 
 namespace micbridge::platform::windows {
 
-// Temporarily gives the local Administrators group ownership and full control
-// of one existing registry key. The exact original Owner/Group/DACL descriptor
-// is restored by Restore() or, best-effort, by the destructor.
+// Temporarily gives the local Administrators group ownership and the limited
+// create-subkey/set-value rights on one existing registry key. Restore() puts
+// back the captured descriptor; RestoreTo() applies a durable baseline descriptor.
 class RegistrySecurityOverride final {
 public:
     RegistrySecurityOverride(HKEY root, const std::wstring& subkey) noexcept;
@@ -28,6 +28,9 @@ public:
     bool adjust_returned_true() const noexcept { return adjust_returned_true_; }
     DWORD adjust_last_error() const noexcept { return adjust_last_error_; }
     bool Restore() noexcept;
+    // Applies a validated self-relative Owner/Group/DACL descriptor and marks
+    // the temporary override complete so the destructor cannot undo it.
+    bool RestoreTo(const std::vector<std::uint8_t>& descriptor) noexcept;
 
 private:
     bool EnableRequiredPrivileges() noexcept;

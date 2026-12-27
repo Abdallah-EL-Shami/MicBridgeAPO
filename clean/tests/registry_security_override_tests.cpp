@@ -208,6 +208,41 @@ int main() {
     Check(!original.empty() && original == restored,
           "restored Owner/Group/DACL descriptor must exactly match original bytes");
 
+    // A fresh override must be able to apply the immutable baseline descriptor
+    // even when the descriptor captured at construction is already temporary.
+    {
+        micbridge::platform::windows::RegistrySecurityOverride override(
+            HKEY_CURRENT_USER, path);
+        Check(override.active(), "second temporary override should become active");
+        if (override.active()) {
+            Check(override.RestoreTo(original),
+                  "durable baseline descriptor should be applied explicitly");
+            Check(!override.active(),
+                  "RestoreTo should mark the temporary override complete");
+        }
+    }
+
+    std::vector<std::uint8_t> restored_after_durable_apply;
+    Check(CaptureDescriptor(key, &restored_after_durable_apply),
+          "capture descriptor after durable baseline apply");
+    Check(!original.empty() && original == restored_after_durable_apply,
+          "destructor must not replace the durable baseline descriptor");
+
+    // Invalid or non-self-relative descriptors must be rejected without
+    // changing the current key security.
+    {
+        micbridge::platform::windows::RegistrySecurityOverride override(
+            HKEY_CURRENT_USER, path);
+        Check(override.active(), "third temporary override should become active");
+        if (override.active()) {
+            const std::vector<std::uint8_t> invalid_descriptor{0x01, 0x02, 0x03};
+            Check(!override.RestoreTo(invalid_descriptor),
+                  "invalid durable descriptor must be rejected");
+            Check(override.Restore(),
+                  "failed RestoreTo should still permit restoring captured state");
+        }
+    }
+
     RegCloseKey(key);
     RegDeleteTreeW(HKEY_CURRENT_USER, path);
     std::printf("registry_security_override_tests: %s (%d failures)\n",
