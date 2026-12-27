@@ -117,7 +117,7 @@ int wmain() {
                     &original.device_key_security.self_relative_descriptor),
                 "valid device-key security descriptor fixture creation");
     ok &= Check(MakeValidSecurityDescriptor(
-                    L"O:BADG:BADG:SYD:P(A;;KR;;;SY)(A;;KR;;;BA)",
+                    L"O:SYG:SYD:P(A;;KR;;;SY)(A;;KR;;;BA)",
                     &original.fx_key_security.self_relative_descriptor),
                 "valid FxProperties security descriptor fixture creation");
     if (!ok) return 1;
