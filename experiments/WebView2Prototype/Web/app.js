@@ -305,7 +305,10 @@
 
     function setVerification(state, title, detail) {
       verificationState = state;
-      verificationCard.dataset.verificationState = state.startsWith('FAILURE') ? 'FAILURE' : state;
+      const visualState = state.startsWith('FAILURE') || state === 'APO_ATTACH_FAILED'
+        ? 'FAILURE'
+        : state === 'APO_ATTACHING' ? 'VERIFYING' : state;
+      verificationCard.dataset.verificationState = visualState;
       verificationCard.querySelector('.verification-copy strong').textContent = title;
       verificationCard.querySelector('.verification-copy span').textContent = detail;
       verificationCard.setAttribute('aria-label', 'بطاقة التحقق — ' + title);
@@ -650,16 +653,34 @@
       refreshButton.disabled = true;
       deviceInputs.forEach(input => { input.disabled = true; });
       updateProcessingButton(false, false);
-      setVerification('VERIFYING', operation === 'attach' ? 'جارٍ تطبيق APO' : 'جارٍ إزالة APO', 'قد يظهر طلب صلاحيات المسؤول لإتمام العملية.');
+      if (operation === 'attach') {
+        applyButton.dataset.previewState = 'APPLYING';
+        applyButton.textContent = 'جارٍ تطبيق المعالجة…';
+        applyButton.hidden = false;
+        applyButton.disabled = true;
+        setVerification('APO_ATTACHING', 'جارٍ ربط الجهاز بـ APO', 'يجري تنفيذ عملية ربط APO بالميكروفون المحدد. قد يظهر طلب صلاحيات المسؤول.');
+      } else {
+        setVerification('VERIFYING', 'جارٍ إزالة APO', 'قد يظهر طلب صلاحيات المسؤول لإتمام العملية.');
+      }
       try {
         const result = bridgeResponse(await bridge.RunEndpointOperationJson(operation, selectedEndpointId));
-        if (!result.Success) {
+        await verifySelectedEndpoint();
+        if (operation === 'attach' && !result.Success && lastApoStatus !== 'Verified') {
+          setVerification('APO_ATTACH_FAILED', 'فشل ربط الجهاز بـ APO',
+            result.ElevationCancelled ? 'تم إلغاء طلب صلاحيات المسؤول؛ لم يتم ربط APO.' : (result.Message || 'لم تكتمل عملية ربط APO.'));
+        } else if (!result.Success && lastApoStatus !== 'Verified') {
           setVerification('FAILURE', result.ElevationCancelled ? 'تم إلغاء العملية' : 'فشلت العملية', result.Message || 'لم تكتمل العملية.');
         }
-        await verifySelectedEndpoint();
         await refreshRuntimeStatus();
       } catch (error) {
-        setVerification('FAILURE', 'تعذّر تنفيذ العملية', error.message);
+        if (operation === 'attach') {
+          try { await verifySelectedEndpoint(); } catch (_) { /* Preserve the operation failure below. */ }
+          if (lastApoStatus !== 'Verified') {
+            setVerification('APO_ATTACH_FAILED', 'فشل ربط الجهاز بـ APO', error.message || 'تعذّر إكمال عملية الربط.');
+          }
+        } else {
+          setVerification('FAILURE', 'تعذّر تنفيذ العملية', error.message);
+        }
         setApplyButton('UNKNOWN');
       } finally {
         operationBusy = false;
