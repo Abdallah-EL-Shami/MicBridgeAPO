@@ -131,22 +131,74 @@ bool WindowsEndpointRegistry::ReadValue(const std::wstring& endpoint_id,
 
 bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
     const std::wstring& value_name, const device::RegistryValue& value) {
+    std::wstring path;
+    if (!ResolveFxPath(endpoint_id, &path)) {
+        LogRegistryFailure(L"WriteValue.ResolvePath", endpoint_id, value_name, ERROR_INVALID_NAME);
+        return false;
+    }
+
+    const auto describe = [](const device::RegistryValue& item) {
+        if (item.kind == device::RegistryValueKind::String)
+            return std::wstring(L"REG_SZ[") + item.string_value + L"]";
+        std::wstring result = L"REG_MULTI_SZ[";
+        for (size_t i = 0; i < item.multi_string_value.size(); ++i) {
+            if (i) result += L" | ";
+            result += item.multi_string_value[i];
+        }
+        return result + L"]";
+    };
+
+    std::optional<device::RegistryValue> previous;
+    const bool previous_read = ReadValue(endpoint_id, value_name, &previous);
+    diagnostics::WriteDiagnosticLog(L"EndpointRegistry", L"WriteValue.Request", L"INFO",
+        L"path=HKLM\\" + path + L" value=" + value_name +
+        L" previousReadable=" + (previous_read ? L"1" : L"0") +
+        L" previous=" + (previous ? describe(*previous) : L"(absent-or-unreadable)") +
+        L" desired=" + describe(value));
+
     HKEY key = nullptr;
     LONG openStatus = OpenFxKey(endpoint_id, KEY_SET_VALUE, &key);
+    diagnostics::WriteDiagnosticLog(L"EndpointRegistry", L"WriteValue.OpenExisting",
+        openStatus == ERROR_SUCCESS ? L"SUCCESS" : L"FAIL",
+        L"path=HKLM\\" + path + L" access=KEY_SET_VALUE win32=" +
+        std::to_wstring(openStatus));
+
     if (openStatus != ERROR_SUCCESS) {
-        std::wstring path;
-        if (!ResolveFxPath(endpoint_id, &path)) {
-            LogRegistryFailure(L"WriteValue.ResolvePath", endpoint_id, value_name, ERROR_INVALID_NAME);
-            return false;
+        HKEY probe = nullptr;
+        const LONG readProbe = RegOpenKeyExW(HKEY_LOCAL_MACHINE, path.c_str(), 0, KEY_READ, &probe);
+        if (probe) RegCloseKey(probe);
+        diagnostics::WriteDiagnosticLog(L"EndpointRegistry", L"WriteValue.ProbeRead",
+            readProbe == ERROR_SUCCESS ? L"EXISTS_READABLE" :
+                ((readProbe == ERROR_FILE_NOT_FOUND || readProbe == ERROR_PATH_NOT_FOUND)
+                    ? L"NOT_FOUND" : L"UNAVAILABLE"),
+            L"path=HKLM\\" + path + L" access=KEY_READ win32=" +
+            std::to_wstring(readProbe));
+
+        const size_t slash = path.find_last_of(L'\\');
+        if (slash != std::wstring::npos) {
+            const std::wstring parentPath = path.substr(0, slash);
+            HKEY parent = nullptr;
+            const LONG parentProbe = RegOpenKeyExW(HKEY_LOCAL_MACHINE, parentPath.c_str(),
+                0, KEY_READ, &parent);
+            if (parent) RegCloseKey(parent);
+            diagnostics::WriteDiagnosticLog(L"EndpointRegistry", L"WriteValue.ProbeParentRead",
+                parentProbe == ERROR_SUCCESS ? L"SUCCESS" : L"FAIL",
+                L"path=HKLM\\" + parentPath + L" access=KEY_READ win32=" +
+                std::to_wstring(parentProbe));
         }
+
+        // Preserve the existing fallback behavior for this diagnostic-only change.
         DWORD disposition = 0;
         openStatus = RegCreateKeyExW(HKEY_LOCAL_MACHINE, path.c_str(), 0, nullptr, 0,
             KEY_SET_VALUE, nullptr, &key, &disposition);
-        if (openStatus != ERROR_SUCCESS) {
-            LogRegistryFailure(L"WriteValue.CreateKey", endpoint_id, value_name, openStatus);
-            return false;
-        }
+        diagnostics::WriteDiagnosticLog(L"EndpointRegistry", L"WriteValue.CreateKey",
+            openStatus == ERROR_SUCCESS ? L"SUCCESS" : L"FAIL",
+            L"path=HKLM\\" + path + L" access=KEY_SET_VALUE win32=" +
+            std::to_wstring(openStatus) + L" disposition=" +
+            std::to_wstring(disposition));
+        if (openStatus != ERROR_SUCCESS) return false;
     }
+
     LONG status = ERROR_INVALID_DATA;
     if (value.kind == device::RegistryValueKind::String) {
         size_t count = value.string_value.size() + 1;
@@ -168,8 +220,25 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
                 static_cast<DWORD>(data.size() * sizeof(wchar_t)));
     }
     RegCloseKey(key);
-    if (status != ERROR_SUCCESS)
-        LogRegistryFailure(L"WriteValue.Set", endpoint_id, value_name, status);
+    diagnostics::WriteDiagnosticLog(L"EndpointRegistry", L"WriteValue.Set",
+        status == ERROR_SUCCESS ? L"SUCCESS" : L"FAIL",
+        L"path=HKLM\\" + path + L" value=" + value_name +
+        L" desired=" + describe(value) + L" win32=" + std::to_wstring(status));
+
+    if (status == ERROR_SUCCESS) {
+        std::optional<device::RegistryValue> observed;
+        const bool readBack = ReadValue(endpoint_id, value_name, &observed);
+        const bool matches = readBack && observed &&
+            observed->kind == value.kind &&
+            (value.kind == device::RegistryValueKind::String
+                ? observed->string_value == value.string_value
+                : observed->multi_string_value == value.multi_string_value);
+        diagnostics::WriteDiagnosticLog(L"EndpointRegistry", L"WriteValue.ReadBack",
+            matches ? L"VERIFIED" : L"UNVERIFIED",
+            L"path=HKLM\\" + path + L" value=" + value_name +
+            L" readable=" + (readBack ? L"1" : L"0") +
+            L" observed=" + (observed ? describe(*observed) : L"(absent-or-unreadable)"));
+    }
     return status == ERROR_SUCCESS;
 }
 
