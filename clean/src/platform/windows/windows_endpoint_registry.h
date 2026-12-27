@@ -13,6 +13,10 @@ public:
     bool FxKeyExists(const std::wstring& endpoint_id, bool* exists) override;
     bool CaptureKeySecurity(const std::wstring& endpoint_id, bool fx_key,
                             device::RegistryKeySecuritySnapshot* snapshot) override;
+    bool ValidateSecurityDescriptor(
+        const device::RegistryKeySecuritySnapshot& snapshot) override;
+    bool RestoreKeySecurity(const std::wstring& endpoint_id, bool fx_key,
+                            const device::RegistryKeySecuritySnapshot& snapshot) override;
     bool ReadValue(const std::wstring& endpoint_id,
                    const std::wstring& value_name,
                    std::optional<device::RegistryValue>* value) override;

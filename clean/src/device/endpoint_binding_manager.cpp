@@ -249,6 +249,33 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
     if (!ValidateBaselineTypes(*saved))
         return BindingResult::UnexpectedRegistryType;
 
+    // Resolve the ACL target from the immutable baseline, not from the current
+    // shape of the Registry. Fail closed for legacy/inconsistent baselines and
+    // when an originally-present FxProperties key has disappeared.
+    bool live_fx_key_exists = false;
+    if (!registry_.FxKeyExists(device_id, &live_fx_key_exists))
+        return BindingResult::RegistryFailure;
+    const AclRestoreTarget acl_target =
+        DetermineAclRestoreTarget(*saved, live_fx_key_exists);
+    const RegistryKeySecuritySnapshot* acl_snapshot = nullptr;
+    bool restore_fx_key = false;
+    switch (acl_target) {
+    case AclRestoreTarget::EndpointKey:
+        acl_snapshot = &saved->device_key_security;
+        break;
+    case AclRestoreTarget::FxPropertiesKey:
+        acl_snapshot = &saved->fx_key_security;
+        restore_fx_key = true;
+        break;
+    case AclRestoreTarget::LegacyBaselineUnavailable:
+    case AclRestoreTarget::InvalidBaseline:
+    case AclRestoreTarget::OriginalFxKeyMissing:
+        return BindingResult::BaselineFailure;
+    }
+    if (!acl_snapshot ||
+        !registry_.ValidateSecurityDescriptor(*acl_snapshot))
+        return BindingResult::BaselineFailure;
+
     // Read and validate the complete live state before the first mutation.
     // A malformed CompositeFX value must never leave a half-detached endpoint.
     std::optional<RegistryValue> current_association;
@@ -402,7 +429,16 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
     if (!saved->fx_key_existed) diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.EmptyFxKey.Remove", L"SUCCESS", device_id);
 #endif
 
+    // ACL restoration is the final Registry operation. If it fails, leave
+    // the durable Journal pending so this same idempotent Detach can retry.
+    if (!registry_.RestoreKeySecurity(device_id, restore_fx_key, *acl_snapshot)) {
 #ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.Security.Restore", L"FAIL", device_id);
+#endif
+        return BindingResult::RegistryFailure;
+    }
+#ifdef _WIN32
+    diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.Security.Restore", L"SUCCESS", device_id);
     diagnostics::WriteDiagnosticLog(L"Endpoint", L"Detach.RegistryRestore", L"SUCCESS", device_id);
 #endif
     if (journal_ && !journal_->Complete(device_id))

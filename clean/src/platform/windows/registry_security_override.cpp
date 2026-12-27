@@ -12,6 +12,39 @@
 namespace micbridge::platform::windows {
 namespace {
 constexpr DWORD kMaximumSecurityDescriptorBytes = 64 * 1024;
+constexpr SECURITY_INFORMATION kOwnerGroupDacl =
+    OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION |
+    DACL_SECURITY_INFORMATION;
+
+bool ToComparableSddl(const std::vector<std::uint8_t>& descriptor,
+                       std::wstring* sddl) noexcept {
+    if (!sddl || descriptor.empty()) return false;
+    LPWSTR text = nullptr;
+    if (!ConvertSecurityDescriptorToStringSecurityDescriptorW(
+            reinterpret_cast<PSECURITY_DESCRIPTOR>(
+                const_cast<std::uint8_t*>(descriptor.data())),
+            SDDL_REVISION_1, kOwnerGroupDacl, &text, nullptr))
+        return false;
+    *sddl = text;
+    LocalFree(text);
+    // Windows may materialize the inherited-DACL control marker. Match the
+    // legacy rollback contract by ignoring that marker, not any ACE content.
+    size_t position = 0;
+    while ((position = sddl->find(L"D:AI(", position)) != std::wstring::npos) {
+        sddl->replace(position, 5, L"D:(");
+        position += 3;
+    }
+    return true;
+}
+
+bool EquivalentSecurityDescriptors(
+    const std::vector<std::uint8_t>& expected,
+    const std::vector<std::uint8_t>& actual) noexcept {
+    std::wstring expected_sddl, actual_sddl;
+    return ToComparableSddl(expected, &expected_sddl) &&
+           ToComparableSddl(actual, &actual_sddl) &&
+           expected_sddl == actual_sddl;
+}
 
 bool EnablePrivilege(HANDLE token, const wchar_t* name,
                      TOKEN_PRIVILEGES* previous, bool* changed,
@@ -281,18 +314,41 @@ bool RegistrySecurityOverride::RestoreTo(
 
     HKEY key = nullptr;
     LONG status = RegOpenKeyExW(root_, subkey_.c_str(), 0,
-                                WRITE_DAC | WRITE_OWNER, &key);
+                                READ_CONTROL | WRITE_DAC | WRITE_OWNER, &key);
     if (status != ERROR_SUCCESS) {
         error_ = static_cast<DWORD>(status);
         return false;
     }
-    status = RegSetKeySecurity(key,
-        OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION |
-            DACL_SECURITY_INFORMATION,
-        security_descriptor);
+    status = RegSetKeySecurity(key, kOwnerGroupDacl, security_descriptor);
+    if (status != ERROR_SUCCESS) {
+        RegCloseKey(key);
+        error_ = static_cast<DWORD>(status);
+        return false;
+    }
+
+    // Keep the original live descriptor available for destructor rollback
+    // until the durable baseline has been read back and verified.
+    DWORD verified_bytes = 0;
+    status = RegGetKeySecurity(key, kOwnerGroupDacl, nullptr, &verified_bytes);
+    if (status != ERROR_INSUFFICIENT_BUFFER || verified_bytes == 0 ||
+        verified_bytes > kMaximumSecurityDescriptorBytes) {
+        RegCloseKey(key);
+        error_ = status == ERROR_SUCCESS ? ERROR_INVALID_DATA
+                                         : static_cast<DWORD>(status);
+        return false;
+    }
+    std::vector<std::uint8_t> verified_descriptor(verified_bytes);
+    status = RegGetKeySecurity(key, kOwnerGroupDacl,
+        reinterpret_cast<PSECURITY_DESCRIPTOR>(verified_descriptor.data()),
+        &verified_bytes);
     RegCloseKey(key);
     if (status != ERROR_SUCCESS) {
         error_ = static_cast<DWORD>(status);
+        return false;
+    }
+    verified_descriptor.resize(verified_bytes);
+    if (!EquivalentSecurityDescriptors(descriptor, verified_descriptor)) {
+        error_ = ERROR_INVALID_DATA;
         return false;
     }
 

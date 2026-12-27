@@ -1,4 +1,5 @@
 #include "platform/windows/windows_endpoint_registry.h"
+#include "platform/windows/registry_security_override.h"
 #include "diagnostics/diagnostic_log.h"
 
 #ifndef NOMINMAX
@@ -173,6 +174,47 @@ bool WindowsEndpointRegistry::CaptureKeySecurity(const std::wstring& endpoint_id
     }
     snapshot->captured = true;
     snapshot->self_relative_descriptor = std::move(descriptor);
+    return true;
+}
+
+bool WindowsEndpointRegistry::ValidateSecurityDescriptor(
+    const device::RegistryKeySecuritySnapshot& snapshot) {
+    return snapshot.captured &&
+           ValidateCapturedSecurityDescriptor(snapshot.self_relative_descriptor);
+}
+
+bool WindowsEndpointRegistry::RestoreKeySecurity(
+    const std::wstring& endpoint_id, bool fx_key,
+    const device::RegistryKeySecuritySnapshot& snapshot) {
+    if (!ValidateSecurityDescriptor(snapshot)) {
+        LogRegistryFailure(L"RestoreSecurity.Validate", endpoint_id, L"",
+                           ERROR_INVALID_SECURITY_DESCR);
+        return false;
+    }
+
+    std::wstring path;
+    if (!ResolveFxPath(endpoint_id, &path)) {
+        LogRegistryFailure(L"RestoreSecurity.ResolvePath", endpoint_id, L"",
+                           ERROR_INVALID_NAME);
+        return false;
+    }
+    if (!fx_key) {
+        const size_t slash = path.find_last_of(L'\\');
+        if (slash == std::wstring::npos) return false;
+        path.resize(slash);
+    }
+
+    RegistrySecurityOverride security_override(HKEY_LOCAL_MACHINE, path);
+    if (!security_override.active()) {
+        LogRegistryFailure(L"RestoreSecurity.Override", endpoint_id, L"",
+                           static_cast<LONG>(security_override.error()));
+        return false;
+    }
+    if (!security_override.RestoreTo(snapshot.self_relative_descriptor)) {
+        LogRegistryFailure(L"RestoreSecurity.ApplyAndVerify", endpoint_id, L"",
+                           static_cast<LONG>(security_override.error()));
+        return false;
+    }
     return true;
 }
 
