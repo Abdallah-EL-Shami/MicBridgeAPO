@@ -156,6 +156,17 @@ bool HasInheritedCurrentUserFullAccess(HKEY key, const std::wstring& user_sid) {
     return found;
 }
 
+bool DaclIsProtected(const std::vector<BYTE>& descriptor) {
+    if (descriptor.empty()) return false;
+    SECURITY_DESCRIPTOR_CONTROL control = 0;
+    DWORD revision = 0;
+    return GetSecurityDescriptorControl(
+        reinterpret_cast<PSECURITY_DESCRIPTOR>(
+            const_cast<BYTE*>(descriptor.data())),
+        &control, &revision) != FALSE &&
+        (control & SE_DACL_PROTECTED) != 0;
+}
+
 bool DaclMatches(const std::vector<BYTE>& expected,
                  const std::vector<BYTE>& actual) {
     PACL expected_dacl = nullptr;
@@ -222,12 +233,8 @@ int RunTest() {
     PSECURITY_DESCRIPTOR baseline_sd = nullptr;
     PACL baseline_dacl = nullptr;
     if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(
-            baseline_sddl.c_str(), SDDL_REVISION_1, &baseline_sd, nullptr) ||
-        !GetSecurityDescriptorDacl(baseline_sd,
-            reinterpret_cast<BOOL*>(&failures), &baseline_dacl,
-            reinterpret_cast<BOOL*>(&failures))) {
-        // Do not reinterpret arbitrary state as a usable baseline.
-        Report(false, "create protected baseline DACL", &failures);
+            baseline_sddl.c_str(), SDDL_REVISION_1, &baseline_sd, nullptr)) {
+        Report(false, "create protected baseline security descriptor", &failures);
         goto cleanup;
     }
     {
@@ -243,9 +250,11 @@ int RunTest() {
 
     {
         std::vector<BYTE> baseline_descriptor;
-        Report(CaptureDaclDescriptor(parent, &baseline_descriptor),
-               "capture immutable parent DACL baseline", &failures);
-        if (baseline_descriptor.empty()) goto cleanup;
+        Report(CaptureDaclDescriptor(parent, &baseline_descriptor) &&
+                   DaclIsProtected(baseline_descriptor),
+               "capture immutable protected parent DACL baseline", &failures);
+        if (baseline_descriptor.empty() || !DaclIsProtected(baseline_descriptor))
+            goto cleanup;
 
         PACL old_dacl = nullptr;
         if (!GetDaclFromDescriptor(baseline_descriptor, &old_dacl)) {
@@ -302,8 +311,9 @@ int RunTest() {
 
         std::vector<BYTE> parent_after;
         Report(CaptureDaclDescriptor(parent, &parent_after) &&
-                   DaclMatches(baseline_descriptor, parent_after),
-               "parent DACL matches its original baseline after restore",
+                   DaclMatches(baseline_descriptor, parent_after) &&
+                   DaclIsProtected(parent_after),
+               "parent DACL and SE_DACL_PROTECTED flag match the original baseline",
                &failures);
 
         Report(!HasAdministratorsAce(parent, false),
