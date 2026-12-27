@@ -55,7 +55,7 @@ bool HasAdministratorsFullControl(HKEY key) {
                 auto* header = static_cast<ACE_HEADER*>(raw);
                 if (header->AceType != ACCESS_ALLOWED_ACE_TYPE) continue;
                 auto* ace = static_cast<ACCESS_ALLOWED_ACE*>(raw);
-                if (IsEqualSid(&ace->SidStart, administrators) &&
+                if (EqualSid(&ace->SidStart, administrators) &&
                     (ace->Mask & KEY_ALL_ACCESS) == KEY_ALL_ACCESS) {
                     found = true;
                     break;
