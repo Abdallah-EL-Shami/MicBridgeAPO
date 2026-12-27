@@ -117,7 +117,7 @@ Write-Host 'PASS: Preview fixture rows and preview-mode path remain intact.'
 # independently of the APO CLI verification result.
 Assert-True ($bridge.Contains('VerifyCaptureEndpointJson(string endpointId)')) 'The bridge must expose a dedicated capture-endpoint identity verification method.'
 Assert-True ($bridge.Contains('_devices.VerifyCaptureEndpoint(endpointId)')) 'Capture identity verification must use the Core Audio device service.'
-Assert-True ($bridge.Contains('matches') -eq $false) 'No stale collection-based verification implementation should be assumed.'
+Assert-True ($bridge.Contains('IList<CaptureDeviceDto> devices = GetCaptureDevices();') -and $bridge.Contains('StringComparison.Ordinal')) 'Identity verification must re-enumerate Core Audio devices and compare the exact endpoint ID.'
 Assert-True ($bridge.Contains('matchCount == 0') -and $bridge.Contains('matchCount != 1')) 'Capture identity verification must reject missing and duplicate endpoint IDs.'
 Assert-True ($bridge.Contains('match.StateCode != 0x00000001')) 'Capture identity verification must require the exact Active state.'
 Assert-True ($app.Contains('bridge.VerifyCaptureEndpointJson(selectedEndpointId)')) 'The verification card must use the dedicated Core Audio identity check.'
