@@ -81,6 +81,14 @@ Write-Host 'PASS: Real-mode device list starts empty and clears on enumeration f
 # Compare the live refresh effect with the prototype stored in the repository root.
 $repoRoot = (Resolve-Path (Join-Path $root '..\..')).Path
 $prototypeApp = [IO.File]::ReadAllText((Join-Path $repoRoot 'design-prototype/app.js'))
+
+$prototypeHtml = [IO.File]::ReadAllText((Join-Path $repoRoot 'design-prototype/index.html'))
+foreach ($stateSource in @(@{ Name='WebView2 app.js'; Text=$app }, @{ Name='WebView2 index.html'; Text=$html }, @{ Name='prototype app.js'; Text=$prototypeApp }, @{ Name='prototype index.html'; Text=$prototypeHtml })) {
+    Assert-True (-not $stateSource.Text.Contains('WAITING_APO')) "$($stateSource.Name) must not use the legacy WAITING_APO state name."
+    Assert-True ($stateSource.Text.Contains('WAITING_FOR_APO')) "$($stateSource.Name) must use the canonical WAITING_FOR_APO state name."
+}
+Write-Host 'PASS: WAITING_FOR_APO is the only waiting-state name across runtime and prototype UI.'
+
 $prototypeRefreshStart = $prototypeApp.IndexOf("const refresh = document.getElementById('refresh-button');")
 $prototypeRefreshEnd = $prototypeApp.IndexOf('applyButton.addEventListener', $prototypeRefreshStart)
 Assert-True ($prototypeRefreshStart -ge 0 -and $prototypeRefreshEnd -gt $prototypeRefreshStart) 'The reference refresh effect must exist in design-prototype/app.js.'
