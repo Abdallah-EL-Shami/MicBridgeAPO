@@ -24,6 +24,13 @@ public:
         *exists = true;
         return true;
     }
+    bool CaptureKeySecurity(const std::wstring&, bool,
+                            RegistryKeySecuritySnapshot* snapshot) override {
+        if (!snapshot) return false;
+        snapshot->captured = true;
+        snapshot->self_relative_descriptor = {0x01, 0x00, 0x04, 0x80};
+        return true;
+    }
     bool ReadValue(const std::wstring&, const std::wstring& name,
                    std::optional<RegistryValue>* value) override {
         if (!value) return false;
