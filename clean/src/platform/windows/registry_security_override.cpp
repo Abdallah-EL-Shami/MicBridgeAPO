@@ -58,8 +58,7 @@ RegistrySecurityOverride::RegistrySecurityOverride(
 }
 
 RegistrySecurityOverride::~RegistrySecurityOverride() {
-    Restore();
-    RestorePrivileges();
+    if (!Restore()) RestorePrivileges();
 }
 
 bool RegistrySecurityOverride::EnableRequiredPrivileges() noexcept {
@@ -78,17 +77,30 @@ bool RegistrySecurityOverride::EnableRequiredPrivileges() noexcept {
     return true;
 }
 
-void RegistrySecurityOverride::RestorePrivileges() noexcept {
-    if (token_) {
-        if (restore_changed_)
-            AdjustTokenPrivileges(token_, FALSE, &previous_restore_, 0, nullptr, nullptr);
-        if (take_ownership_changed_)
-            AdjustTokenPrivileges(token_, FALSE, &previous_take_ownership_, 0, nullptr, nullptr);
-        CloseHandle(token_);
-        token_ = nullptr;
-    }
-    restore_changed_ = false;
-    take_ownership_changed_ = false;
+bool RegistrySecurityOverride::RestorePrivileges() noexcept {
+    if (!token_) return true;
+    auto restore_one = [this](const TOKEN_PRIVILEGES& previous, bool* changed) noexcept {
+        if (!*changed) return true;
+        SetLastError(ERROR_SUCCESS);
+        if (!AdjustTokenPrivileges(token_, FALSE,
+                const_cast<TOKEN_PRIVILEGES*>(&previous), 0, nullptr, nullptr)) {
+            error_ = GetLastError();
+            return false;
+        }
+        const DWORD status = GetLastError();
+        if (status != ERROR_SUCCESS) {
+            error_ = status;
+            return false;
+        }
+        *changed = false;
+        return true;
+    };
+    const bool restore_ok = restore_one(previous_restore_, &restore_changed_);
+    const bool take_ok = restore_one(previous_take_ownership_, &take_ownership_changed_);
+    if (!restore_ok || !take_ok) return false;
+    CloseHandle(token_);
+    token_ = nullptr;
+    return true;
 }
 
 bool RegistrySecurityOverride::CaptureOriginalDescriptor() noexcept {
@@ -175,7 +187,7 @@ bool RegistrySecurityOverride::ApplyTemporaryOwnerAndDacl() noexcept {
     }
 
     EXPLICIT_ACCESSW grant{};
-    grant.grfAccessPermissions = KEY_ALL_ACCESS;
+    grant.grfAccessPermissions = KEY_CREATE_SUB_KEY | KEY_SET_VALUE;
     grant.grfAccessMode = SET_ACCESS;
     grant.grfInheritance = SUB_CONTAINERS_AND_OBJECTS_INHERIT;
     grant.Trustee.TrusteeForm = TRUSTEE_IS_SID;
@@ -203,30 +215,30 @@ bool RegistrySecurityOverride::ApplyTemporaryOwnerAndDacl() noexcept {
 }
 
 bool RegistrySecurityOverride::Restore() noexcept {
-    if (restored_ || original_descriptor_.empty()) {
+    if (!restored_ && !original_descriptor_.empty()) {
+        HKEY key = nullptr;
+        LONG status = RegOpenKeyExW(root_, subkey_.c_str(), 0,
+                                    WRITE_DAC | WRITE_OWNER, &key);
+        if (status != ERROR_SUCCESS) {
+            error_ = static_cast<DWORD>(status);
+            return false;
+        }
+        status = RegSetKeySecurity(key,
+            OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION |
+                DACL_SECURITY_INFORMATION,
+            reinterpret_cast<PSECURITY_DESCRIPTOR>(original_descriptor_.data()));
+        RegCloseKey(key);
+        if (status != ERROR_SUCCESS) {
+            error_ = static_cast<DWORD>(status);
+            return false;
+        }
         restored_ = true;
         active_ = false;
-        return true;
+    } else if (original_descriptor_.empty()) {
+        restored_ = true;
+        active_ = false;
     }
-    HKEY key = nullptr;
-    LONG status = RegOpenKeyExW(root_, subkey_.c_str(), 0,
-                                WRITE_DAC | WRITE_OWNER, &key);
-    if (status != ERROR_SUCCESS) {
-        error_ = static_cast<DWORD>(status);
-        return false;
-    }
-    status = RegSetKeySecurity(key,
-        OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION |
-            DACL_SECURITY_INFORMATION,
-        reinterpret_cast<PSECURITY_DESCRIPTOR>(original_descriptor_.data()));
-    RegCloseKey(key);
-    if (status != ERROR_SUCCESS) {
-        error_ = static_cast<DWORD>(status);
-        return false;
-    }
-    restored_ = true;
-    active_ = false;
-    return true;
+    return RestorePrivileges();
 }
 
 } // namespace micbridge::platform::windows

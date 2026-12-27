@@ -38,7 +38,7 @@ bool CaptureDescriptor(HKEY key, std::vector<std::uint8_t>* bytes) {
     return true;
 }
 
-bool HasAdministratorsFullControl(HKEY key) {
+bool HasAdministratorsTemporaryRights(HKEY key) {
     PACL dacl = nullptr;
     PSECURITY_DESCRIPTOR descriptor = nullptr;
     if (GetSecurityInfo(key, SE_REGISTRY_KEY, DACL_SECURITY_INFORMATION,
@@ -56,7 +56,11 @@ bool HasAdministratorsFullControl(HKEY key) {
                 if (header->AceType != ACCESS_ALLOWED_ACE_TYPE) continue;
                 auto* ace = static_cast<ACCESS_ALLOWED_ACE*>(raw);
                 if (EqualSid(&ace->SidStart, administrators) &&
-                    (ace->Mask & KEY_ALL_ACCESS) == KEY_ALL_ACCESS) {
+                    (ace->Mask & (KEY_CREATE_SUB_KEY | KEY_SET_VALUE)) ==
+                        (KEY_CREATE_SUB_KEY | KEY_SET_VALUE) &&
+                    (ace->Mask & KEY_ALL_ACCESS) != KEY_ALL_ACCESS &&
+                    (header->AceFlags & (CONTAINER_INHERIT_ACE | OBJECT_INHERIT_ACE)) ==
+                        (CONTAINER_INHERIT_ACE | OBJECT_INHERIT_ACE)) {
                     found = true;
                     break;
                 }
@@ -89,8 +93,8 @@ int main() {
             HKEY_CURRENT_USER, path);
         Check(override.active(), "temporary override should become active");
         if (override.active()) {
-            Check(HasAdministratorsFullControl(key),
-                  "Administrators should receive temporary FullControl");
+            Check(HasAdministratorsTemporaryRights(key),
+                  "Administrators should receive only inherited create-subkey and set-value rights");
             Check(override.Restore(), "explicit restore should succeed");
             Check(!override.active(), "override should be inactive after restore");
         }
