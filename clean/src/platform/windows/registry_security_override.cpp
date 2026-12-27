@@ -217,7 +217,7 @@ bool RegistrySecurityOverride::ApplyTemporaryOwnerAndDacl() noexcept {
     }
 
     EXPLICIT_ACCESSW grant{};
-    grant.grfAccessPermissions = KEY_ALL_ACCESS;
+    grant.grfAccessPermissions = KEY_CREATE_SUB_KEY | KEY_SET_VALUE;
     grant.grfAccessMode = SET_ACCESS;
     grant.grfInheritance = SUB_CONTAINERS_AND_OBJECTS_INHERIT;
     grant.Trustee.TrusteeForm = TRUSTEE_IS_SID;
