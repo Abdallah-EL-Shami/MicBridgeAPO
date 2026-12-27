@@ -96,6 +96,11 @@ int main() {
                         static_cast<unsigned long>(override.error()));
             std::printf("DIAGNOSTIC: failure stage=%lu\\n",
                         static_cast<unsigned long>(override.failure_stage()));
+            if (override.failure_stage() == 112) {
+                std::printf("DIAGNOSTIC: AdjustTokenPrivileges returned TRUE=%u; immediate GetLastError=%lu\\n",
+                    override.adjust_returned_true() ? 1u : 0u,
+                    static_cast<unsigned long>(override.adjust_last_error()));
+            }
         }
         Check(override.active(), "temporary override should become active");
         if (override.active()) {

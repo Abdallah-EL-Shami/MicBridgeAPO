@@ -15,7 +15,9 @@ constexpr DWORD kMaximumSecurityDescriptorBytes = 64 * 1024;
 
 bool EnablePrivilege(HANDLE token, const wchar_t* name,
                      TOKEN_PRIVILEGES* previous, bool* changed,
-                     DWORD* error, DWORD* failure_stage) noexcept {
+                     DWORD* error, DWORD* failure_stage,
+                     bool* adjust_returned_true,
+                     DWORD* adjust_last_error) noexcept {
     if (!previous || !changed || !error || !failure_stage) return false;
     LUID luid{};
     *failure_stage = 111;
@@ -29,14 +31,17 @@ bool EnablePrivilege(HANDLE token, const wchar_t* name,
     requested.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
     SetLastError(ERROR_SUCCESS);
     *failure_stage = 112;
-    if (!AdjustTokenPrivileges(token, FALSE, &requested, sizeof(*previous),
-                               previous, nullptr)) {
-        *error = GetLastError();
+    const BOOL adjust_result = AdjustTokenPrivileges(
+        token, FALSE, &requested, sizeof(*previous), previous, nullptr);
+    const DWORD adjust_status = GetLastError();
+    if (adjust_returned_true) *adjust_returned_true = adjust_result != FALSE;
+    if (adjust_last_error) *adjust_last_error = adjust_status;
+    if (adjust_result == FALSE) {
+        *error = adjust_status;
         return false;
     }
-    const DWORD status = GetLastError();
-    if (status != ERROR_SUCCESS) {
-        *error = status;
+    if (adjust_status != ERROR_SUCCESS) {
+        *error = adjust_status;
         return false;
     }
     *changed = true;
@@ -88,11 +93,13 @@ bool RegistrySecurityOverride::EnableRequiredPrivileges() noexcept {
     failure_stage_ = 11;
     if (!EnablePrivilege(token_, L"SeTakeOwnershipPrivilege",
                          &previous_take_ownership_,
-                         &take_ownership_changed_, &error_, &failure_stage_))
+                         &take_ownership_changed_, &error_, &failure_stage_,
+                         &adjust_returned_true_, &adjust_last_error_))
         return false;
     failure_stage_ = 12;
     if (!EnablePrivilege(token_, L"SeRestorePrivilege", &previous_restore_,
-                         &restore_changed_, &error_, &failure_stage_))
+                         &restore_changed_, &error_, &failure_stage_,
+                         &adjust_returned_true_, &adjust_last_error_))
         return false;
     return true;
 }
