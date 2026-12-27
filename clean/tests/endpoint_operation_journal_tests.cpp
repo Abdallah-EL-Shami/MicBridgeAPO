@@ -54,6 +54,16 @@ public:
         return true;
     }
     bool RemoveFxKeyIfEmpty(const std::wstring&) override { return true; }
+    bool PrepareAttachSecurity(const std::wstring&,
+                               const EndpointBaseline& baseline) override {
+        return baseline.device_key_security.captured &&
+               baseline.fx_key_security.captured;
+    }
+    bool RestoreAttachSecurity(const std::wstring&,
+                               const EndpointBaseline& baseline) override {
+        return baseline.device_key_security.captured &&
+               baseline.fx_key_security.captured;
+    }
     bool ValidateSecurityDescriptor(
         const RegistryKeySecuritySnapshot& snapshot) override {
         return snapshot.captured && !snapshot.self_relative_descriptor.empty();
