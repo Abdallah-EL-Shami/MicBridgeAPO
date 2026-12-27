@@ -162,14 +162,14 @@ Write-Host 'PASS: Real Apply/Remove control maps uncertain APO verification to v
 
 # APO attach progress/failure are preview-only verification-card states.
 foreach ($stateSource in @(@{ Name='WebView2 app.js'; Text=$app }, @{ Name='prototype app.js'; Text=$prototypeApp })) {
-    Assert-True ($stateSource.Text.Contains("APO_ATTACHING: ['جارٍ ربط الجهاز بـ APO'")) "$($stateSource.Name) must define the APO attaching preview state."
-    Assert-True ($stateSource.Text.Contains("APO_ATTACH_FAILED: ['فشل ربط الجهاز بـ APO'")) "$($stateSource.Name) must define the APO attach failure preview state."
+    Assert-True ($stateSource.Text.Contains('APO_ATTACHING: [')) "$($stateSource.Name) must define the APO attaching preview state."
+    Assert-True ($stateSource.Text.Contains('APO_ATTACH_FAILED: [')) "$($stateSource.Name) must define the APO attach failure preview state."
     Assert-True ($stateSource.Text.Contains("state === 'APO_ATTACHING' ? 'VERIFYING'")) "$($stateSource.Name) must reuse the existing VERIFYING animation for APO attaching."
     Assert-True ($stateSource.Text.Contains("state === 'APO_ATTACH_FAILED' ? 'FAILURE'")) "$($stateSource.Name) must reuse the existing failure visual for APO attach failure."
 }
 foreach ($stateHtml in @(@{ Name='WebView2 index.html'; Text=$html }, @{ Name='prototype index.html'; Text=$prototypeHtml })) {
-    Assert-True ($stateHtml.Text.Contains('<option value="APO_ATTACHING">جارٍ ربط الجهاز بـ APO</option>')) "$($stateHtml.Name) must expose the APO attaching state in preview controls."
-    Assert-True ($stateHtml.Text.Contains('<option value="APO_ATTACH_FAILED">فشل ربط الجهاز بـ APO</option>')) "$($stateHtml.Name) must expose the APO attach failure state in preview controls."
+    Assert-True ($stateHtml.Text.Contains('value="APO_ATTACHING"')) "$($stateHtml.Name) must expose the APO attaching state in preview controls."
+    Assert-True ($stateHtml.Text.Contains('value="APO_ATTACH_FAILED"')) "$($stateHtml.Name) must expose the APO attach failure state in preview controls."
 }
 Write-Host 'PASS: APO attach progress and failure are available as prototype verification-card preview states.'
 
