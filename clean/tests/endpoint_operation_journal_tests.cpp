@@ -321,37 +321,31 @@ bool TestInterruptedDetachRecoveryAfterCompositeWrite(const std::wstring& root_d
 }
 
 
-struct SimulatedSecurityDescriptor {
-    std::vector<std::uint8_t> owner;
-    std::vector<std::uint8_t> group;
-    std::vector<std::uint8_t> dacl;
-};
-
 class FaultInjectedAclStore {
 public:
-    SimulatedSecurityDescriptor live;
+    std::vector<std::uint8_t> live_descriptor;
     enum class FailurePoint { None, AfterOwner, AfterDacl };
     FailurePoint failure_once = FailurePoint::None;
 
-    bool ApplyComplete(const SimulatedSecurityDescriptor& baseline) {
-        live.owner = baseline.owner;
+    bool ApplyComplete(const std::vector<std::uint8_t>& baseline_descriptor) {
+        // Partial byte sequences represent interrupted writes in this test
+        // double only; production descriptors remain opaque and untouched.
+        live_descriptor = {0x10}; // Owner stage
         if (failure_once == FailurePoint::AfterOwner) {
             failure_once = FailurePoint::None;
-            return false; // Simulated process loss after the Owner side effect.
+            return false;
         }
-        live.group = baseline.group;
-        live.dacl = baseline.dacl;
+        live_descriptor = {0x10, 0x20}; // Group/DACL stage in progress
         if (failure_once == FailurePoint::AfterDacl) {
             failure_once = FailurePoint::None;
-            return false; // Simulated process loss before journal completion.
+            return false;
         }
+        live_descriptor = baseline_descriptor;
         return true;
     }
 
-    bool Matches(const SimulatedSecurityDescriptor& baseline) const {
-        return live.owner == baseline.owner &&
-               live.group == baseline.group &&
-               live.dacl == baseline.dacl;
+    bool Matches(const std::vector<std::uint8_t>& baseline_descriptor) const {
+        return live_descriptor == baseline_descriptor;
     }
 };
 
@@ -367,13 +361,17 @@ bool SimulateAclRecovery(FileEndpointOperationJournal& journal,
         pending.front() != endpoint) return false;
 
     const auto target = DetermineAclRestoreTarget(baseline, live_fx_key_exists);
-    if (target != AclRestoreTarget::EndpointKey &&
-        target != AclRestoreTarget::FxPropertiesKey) return false;
+    const std::vector<std::uint8_t>* descriptor = nullptr;
+    if (target == AclRestoreTarget::EndpointKey)
+        descriptor = &baseline.device_key_security.self_relative_descriptor;
+    else if (target == AclRestoreTarget::FxPropertiesKey)
+        descriptor = &baseline.fx_key_security.self_relative_descriptor;
+    else
+        return false;
+    if (!descriptor || descriptor->empty()) return false;
 
-    const SimulatedSecurityDescriptor expected{
-        {0x10, 0x11}, {0x20, 0x21}, {0x30, 0x31, 0x32}};
-    if (!acl_store.ApplyComplete(expected)) return false;
-    if (!acl_store.Matches(expected)) return false;
+    if (!acl_store.ApplyComplete(*descriptor)) return false;
+    if (!acl_store.Matches(*descriptor)) return false;
     return journal.Complete(endpoint);
 }
 
@@ -390,7 +388,7 @@ bool TestSimulatedAclRecoveryRetriesAfterOwnerInterruption(
     EndpointBaseline baseline;
     baseline.fx_key_existed = false;
     baseline.device_key_security.captured = true;
-    baseline.device_key_security.self_relative_descriptor = {0x01};
+    baseline.device_key_security.self_relative_descriptor = {0x10, 0x11, 0x12};
     baseline.fx_key_security.captured = true; // Captured absence of original FxProperties.
     FaultInjectedAclStore acl_store;
     {
@@ -404,8 +402,8 @@ bool TestSimulatedAclRecoveryRetriesAfterOwnerInterruption(
                     "owner-stage interruption retains durable journal");
         ok &= Check(SimulateAclRecovery(journal, endpoint, baseline, true, acl_store),
                     "retry reapplies the complete baseline descriptor");
-        ok &= Check(acl_store.Matches({{0x10, 0x11}, {0x20, 0x21}, {0x30, 0x31, 0x32}}),
-                    "retry verifies Owner, Group and DACL against baseline");
+        ok &= Check(acl_store.Matches(baseline.device_key_security.self_relative_descriptor),
+                    "retry verifies the exact opaque endpoint descriptor from baseline");
         ok &= Check(journal.LoadPending(&pending) && pending.empty(),
                     "journal clears only after simulated ACL postcondition succeeds");
     }
@@ -428,7 +426,7 @@ bool TestSimulatedAclRecoveryRetriesAfterDaclInterruption(
     baseline.device_key_security.captured = true;
     baseline.device_key_security.self_relative_descriptor = {0x01};
     baseline.fx_key_security.captured = true;
-    baseline.fx_key_security.self_relative_descriptor = {0x02};
+    baseline.fx_key_security.self_relative_descriptor = {0x20, 0x21, 0x22};
     FaultInjectedAclStore acl_store;
     {
         FileEndpointOperationJournal journal(dir);
@@ -441,8 +439,8 @@ bool TestSimulatedAclRecoveryRetriesAfterDaclInterruption(
                     "DACL-stage interruption retains durable journal");
         ok &= Check(SimulateAclRecovery(journal, endpoint, baseline, true, acl_store),
                     "recovery after DACL-stage interruption is repeatable");
-        ok &= Check(acl_store.Matches({{0x10, 0x11}, {0x20, 0x21}, {0x30, 0x31, 0x32}}),
-                    "repeat recovery leaves the complete baseline descriptor");
+        ok &= Check(acl_store.Matches(baseline.fx_key_security.self_relative_descriptor),
+                    "repeat recovery leaves the exact FxProperties descriptor from baseline");
         ok &= Check(journal.LoadPending(&pending) && pending.empty(),
                     "DACL-stage recovery clears journal after verification");
     }
