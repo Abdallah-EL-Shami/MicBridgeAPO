@@ -448,6 +448,66 @@ bool TestSimulatedAclRecoveryRetriesAfterDaclInterruption(
     return ok;
 }
 
+
+bool TestSimulatedAclRecoveryFailsClosedAndRetainsJournal(
+    const std::wstring& root_dir) {
+    bool ok = true;
+    struct Scenario {
+        const wchar_t* directory;
+        const wchar_t* endpoint;
+        EndpointBaseline baseline;
+        bool live_fx_exists;
+        const char* description;
+    };
+
+    Scenario scenarios[3]{};
+    scenarios[0].directory = L"\\AclLegacyBaselineCase";
+    scenarios[0].endpoint =
+        L"{0.0.1.00000008}.{11111111-2222-3333-4444-555555555555}";
+    // Both snapshots absent models MBEPB001: there is no ACL to invent.
+    scenarios[1].directory = L"\\AclOriginalFxMissingCase";
+    scenarios[1].endpoint =
+        L"{0.0.1.00000009}.{11111111-2222-3333-4444-555555555555}";
+    scenarios[1].baseline.fx_key_existed = true;
+    scenarios[1].baseline.device_key_security.captured = true;
+    scenarios[1].baseline.device_key_security.self_relative_descriptor = {0x41};
+    scenarios[1].baseline.fx_key_security.captured = true;
+    scenarios[1].baseline.fx_key_security.self_relative_descriptor = {0x42};
+    scenarios[2].directory = L"\\AclInvalidBaselineCase";
+    scenarios[2].endpoint =
+        L"{0.0.1.0000000A}.{11111111-2222-3333-4444-555555555555}";
+    scenarios[2].baseline.fx_key_existed = false;
+    // Missing endpoint snapshot with a captured child snapshot is inconsistent.
+    scenarios[2].baseline.fx_key_security.captured = true;
+    scenarios[2].baseline.fx_key_security.self_relative_descriptor.clear();
+
+    for (auto& scenario : scenarios) {
+        const std::wstring dir = root_dir + scenario.directory;
+        if (!CreateDirectoryW(dir.c_str(), nullptr)) {
+            ok &= Check(false, "create isolated fail-closed ACL directory");
+            continue;
+        }
+        {
+            FileEndpointOperationJournal journal(dir);
+            FaultInjectedAclStore acl_store;
+            ok &= Check(journal.Begin(scenario.endpoint),
+                        "persist intent for fail-closed ACL scenario");
+            ok &= Check(!SimulateAclRecovery(journal, scenario.endpoint,
+                                             scenario.baseline,
+                                             scenario.live_fx_exists, acl_store),
+                        "invalid or unavailable ACL target is rejected");
+            ok &= Check(acl_store.live_descriptor.empty(),
+                        "rejected ACL target performs no simulated security write");
+            std::vector<std::wstring> pending;
+            ok &= Check(journal.LoadPending(&pending) && pending.size() == 1 &&
+                        pending.front() == scenario.endpoint,
+                        "fail-closed ACL recovery retains its journal for later handling");
+        }
+        RemoveDirectoryW(dir.c_str());
+    }
+    return ok;
+}
+
 int wmain() {
     const std::wstring dir = TempDirectory();
     if (!Check(!dir.empty(), "temporary journal directory")) return 1;
@@ -457,6 +517,7 @@ int wmain() {
     ok &= TestInterruptedDetachRecoveryAfterCompositeWrite(dir);
     ok &= TestSimulatedAclRecoveryRetriesAfterOwnerInterruption(dir);
     ok &= TestSimulatedAclRecoveryRetriesAfterDaclInterruption(dir);
+    ok &= TestSimulatedAclRecoveryFailsClosedAndRetainsJournal(dir);
     const std::wstring endpoint =
         L"{0.0.1.00000001}.{11111111-2222-3333-4444-555555555555}";
     const std::wstring invalid = L"{0.0.1.00000001}.{NOT-A-GUID}";
