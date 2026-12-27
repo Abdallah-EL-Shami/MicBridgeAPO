@@ -207,15 +207,30 @@ BindingResult EndpointBindingManager::Attach(const std::wstring& device_id) {
     };
 
     if (!registry_.WriteValue(device_id, kFxAssociationValue, association)) {
-        restore_security();
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Registry", L"Attach.Association.Write", L"FAIL", device_id);
+#endif
+        const bool restored = restore_security();
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Registry", L"Attach.Association.Rollback", restored ? L"SUCCESS" : L"DEFERRED_TO_RECOVERY", device_id);
+#endif
         return BindingResult::RegistryFailure;
     }
+#ifdef _WIN32
+    diagnostics::WriteDiagnosticLog(L"Registry", L"Attach.Association.Write", L"SUCCESS", device_id);
+#endif
     std::optional<RegistryValue> association_readback;
     if (!registry_.ReadValue(device_id, kFxAssociationValue, &association_readback) ||
         !association_readback ||
         association_readback->kind != RegistryValueKind::String ||
         !EqualOrdinalIgnoreCase(association_readback->string_value, association_value)) {
-        restore_security();
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Registry", L"Attach.Association.Readback", L"FAIL", device_id);
+#endif
+        const bool restored = restore_security();
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Registry", L"Attach.Association.Rollback", restored ? L"SUCCESS" : L"DEFERRED_TO_RECOVERY", device_id);
+#endif
         return BindingResult::RegistryFailure;
     }
 
@@ -223,20 +238,39 @@ BindingResult EndpointBindingManager::Attach(const std::wstring& device_id) {
     composite_value.kind = RegistryValueKind::MultiString;
     composite_value.multi_string_value = std::move(composite);
     if (!registry_.WriteValue(device_id, kCompositeFxValue, composite_value)) {
-        restore_security();
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Registry", L"Attach.CompositeFX.Write", L"FAIL", device_id);
+#endif
+        const bool restored = restore_security();
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Registry", L"Attach.Association.Rollback", restored ? L"SUCCESS" : L"DEFERRED_TO_RECOVERY", device_id);
+#endif
         return BindingResult::RegistryFailure;
     }
+#ifdef _WIN32
+    diagnostics::WriteDiagnosticLog(L"Registry", L"Attach.CompositeFX.Write", L"SUCCESS", device_id);
+#endif
     std::optional<RegistryValue> composite_readback;
     if (!registry_.ReadValue(device_id, kCompositeFxValue, &composite_readback) ||
         !composite_readback ||
         composite_readback->kind != RegistryValueKind::MultiString ||
         composite_readback->multi_string_value != composite_value.multi_string_value) {
-        restore_security();
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Registry", L"Attach.CompositeFX.Readback", L"FAIL", device_id);
+#endif
+        const bool restored = restore_security();
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Registry", L"Attach.Association.Rollback", restored ? L"SUCCESS" : L"DEFERRED_TO_RECOVERY", device_id);
+#endif
         return BindingResult::RegistryFailure;
     }
 
-    if (!restore_security())
+    if (!restore_security()) {
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Registry", L"Attach.Security.Restore", L"FAIL", device_id);
+#endif
         return BindingResult::RegistryFailure;
+    }
 #ifdef _WIN32
     diagnostics::WriteDiagnosticLog(L"Endpoint", L"Attach.ValuesVerifiedAndSecurityRestored", L"SUCCESS", device_id);
 #endif
