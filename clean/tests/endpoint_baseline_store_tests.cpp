@@ -88,6 +88,29 @@ int wmain() {
     original.composite_fx = composite;
 
     bool ok = true;
+    // Existing MBEPB001 baselines remain readable for crash recovery and
+    // controlled migration; they correctly report that ACL data was not captured.
+    const std::wstring legacyPath = directory + L"\\00000002_{11111111-2222-3333-4444-555555555555}.mbbase";
+    const BYTE legacyBytes[] = {'M','B','E','P','B','0','0','1',0,0,0,0};
+    HANDLE legacyFile = CreateFileW(legacyPath.c_str(), GENERIC_WRITE, 0, nullptr,
+                                    CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    ok &= Check(legacyFile != INVALID_HANDLE_VALUE, "legacy baseline fixture creation");
+    if (legacyFile != INVALID_HANDLE_VALUE) {
+        DWORD written = 0;
+        ok &= Check(WriteFile(legacyFile, legacyBytes, sizeof(legacyBytes), &written, nullptr) &&
+                    written == sizeof(legacyBytes), "legacy baseline fixture write");
+        CloseHandle(legacyFile);
+    }
+    {
+        FileEndpointBaselineStore store(directory);
+        std::optional<EndpointBaseline> legacy;
+        ok &= Check(store.Load(missingEndpoint, &legacy) && legacy.has_value(),
+                    "MBEPB001 baseline remains readable");
+        if (legacy) {
+            ok &= Check(!legacy->device_key_security.captured && !legacy->fx_key_security.captured,
+                        "legacy baseline explicitly reports missing ACL snapshot");
+        }
+    }
     {
         FileEndpointBaselineStore store(directory);
         std::optional<EndpointBaseline> loaded;
@@ -126,6 +149,7 @@ int wmain() {
                                 "hexadecimal endpoint baseline round-trips exactly");
     }
 
+    DeleteFileW(legacyPath.c_str());
     DeleteFileW((directory + L"\\00000001_{11111111-2222-3333-4444-555555555555}.mbbase").c_str());
     DeleteFileW((directory + L"\\ABCDEF01_{11111111-2222-3333-4444-555555555555}.mbbase").c_str());
     RemoveDirectoryW(directory.c_str());

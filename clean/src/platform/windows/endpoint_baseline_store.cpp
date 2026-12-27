@@ -12,6 +12,7 @@ bool IsHexDigit(wchar_t value) {
            (value >= L'a' && value <= L'f') ||
            (value >= L'A' && value <= L'F');
 }
+constexpr BYTE kLegacyMagic[] = {'M','B','E','P','B','0','0','1'};
 constexpr BYTE kMagic[] = {'M','B','E','P','B','0','0','2'};
 constexpr DWORD kMaxBytes = 1024 * 1024;
 constexpr uint32_t kMaxSecurityDescriptorBytes = 64 * 1024;
@@ -86,11 +87,14 @@ bool FileFor(const std::wstring& endpoint,std::wstring* path,const std::wstring&
  *path=dir+L"\\"+instance+L"_"+guid+L".mbbase";return true;
 }
 bool Decode(const std::vector<BYTE>& b,device::EndpointBaseline* out){
- if(!out||b.size()<sizeof(kMagic)||memcmp(b.data(),kMagic,sizeof(kMagic)))return false;
+ if(!out||b.size()<sizeof(kMagic))return false;
+ const bool has_security = memcmp(b.data(),kMagic,sizeof(kMagic))==0;
+ const bool is_legacy = memcmp(b.data(),kLegacyMagic,sizeof(kLegacyMagic))==0;
+ if(!has_security&&!is_legacy)return false;
  std::vector<BYTE> payload(b.begin()+sizeof(kMagic),b.end());Reader r(payload);BYTE exists=0;
  device::EndpointBaseline x;if(!r.U8(&exists)||exists>1)return false;x.fx_key_existed=exists!=0;
- if(!r.Security(&x.device_key_security)||!r.Security(&x.fx_key_security)||
-    !r.Val(&x.endpoint_effect)||!r.Val(&x.association)||!r.Val(&x.composite_fx)||!r.End())return false;
+ if(has_security&&(!r.Security(&x.device_key_security)||!r.Security(&x.fx_key_security)))return false;
+ if(!r.Val(&x.endpoint_effect)||!r.Val(&x.association)||!r.Val(&x.composite_fx)||!r.End())return false;
  if((x.endpoint_effect&&x.endpoint_effect->kind!=device::RegistryValueKind::String)||(x.association&&x.association->kind!=device::RegistryValueKind::String)||(x.composite_fx&&x.composite_fx->kind!=device::RegistryValueKind::MultiString))return false;
  *out=std::move(x);return true;
 }
