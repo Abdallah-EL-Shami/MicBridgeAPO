@@ -231,7 +231,6 @@ int RunTest() {
     const std::wstring baseline_sddl =
         L"D:P(A;CI;KA;;;" + user_sid + L")";
     PSECURITY_DESCRIPTOR baseline_sd = nullptr;
-    PACL baseline_dacl = nullptr;
     if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(
             baseline_sddl.c_str(), SDDL_REVISION_1, &baseline_sd, nullptr)) {
         Report(false, "create protected baseline security descriptor", &failures);
