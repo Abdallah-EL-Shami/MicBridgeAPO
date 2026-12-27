@@ -173,6 +173,22 @@ foreach ($stateHtml in @(@{ Name='WebView2 index.html'; Text=$html }, @{ Name='p
 }
 Write-Host 'PASS: APO attach progress and failure are available as prototype verification-card preview states.'
 
+# Real attach flow must display APPLYING and drive the verification card through APO_ATTACHING/APO_ATTACH_FAILED.
+$setVerificationStart = $app.IndexOf('function setVerification(state, title, detail)')
+$setVerificationEnd = $app.IndexOf('function setApplyButton(', $setVerificationStart)
+Assert-True ($setVerificationStart -ge 0 -and $setVerificationEnd -gt $setVerificationStart) 'Could not locate real verification-state mapper.'
+$setVerificationBlock = $app.Substring($setVerificationStart, $setVerificationEnd - $setVerificationStart)
+Assert-True ($setVerificationBlock.Contains("state === 'APO_ATTACH_FAILED'") -and $setVerificationBlock.Contains("? 'FAILURE'") -and $setVerificationBlock.Contains("state === 'APO_ATTACHING' ? 'VERIFYING'")) 'Real verification mapper must render APO_ATTACHING with VERIFYING visuals and APO_ATTACH_FAILED with FAILURE visuals.'
+$attachHandlerStart = $app.IndexOf("applyButton.addEventListener('click', async () => {")
+$attachHandlerEnd = $app.IndexOf("document.getElementById('stop-processing-button')", $attachHandlerStart)
+Assert-True ($attachHandlerStart -ge 0 -and $attachHandlerEnd -gt $attachHandlerStart) 'Could not locate real Apply/Remove operation handler.'
+$attachHandler = $app.Substring($attachHandlerStart, $attachHandlerEnd - $attachHandlerStart)
+Assert-True ($attachHandler.Contains("applyButton.dataset.previewState = 'APPLYING'") -and $attachHandler.Contains("applyButton.textContent = 'جارٍ تطبيق المعالجة…'") -and $attachHandler.Contains('applyButton.disabled = true')) 'Real attach must display the disabled APPLYING button state.'
+Assert-True ($attachHandler.Contains("setVerification('APO_ATTACHING'") -and $attachHandler.Contains("setVerification('APO_ATTACH_FAILED'")) 'Real attach must show APO_ATTACHING while running and APO_ATTACH_FAILED when unsuccessful.'
+Assert-True ($attachHandler.Contains("verificationState === 'VERIFIED' || verificationState === 'APO_ATTACH_FAILED'")) 'After attach completion, the Apply button must be restored according to the verified endpoint and actual APO result, including retry after attach failure.'
+Write-Host 'PASS: Real APPLYING operation drives APO_ATTACHING and APO_ATTACH_FAILED verification states.'
+
+
 
 
 
