@@ -12,10 +12,19 @@ bool IsHexDigit(wchar_t value) {
            (value >= L'a' && value <= L'f') ||
            (value >= L'A' && value <= L'F');
 }
-constexpr BYTE kMagic[] = {'M','B','E','P','B','0','0','1'};
+constexpr BYTE kMagic[] = {'M','B','E','P','B','0','0','2'};
 constexpr DWORD kMaxBytes = 1024 * 1024;
+constexpr uint32_t kMaxSecurityDescriptorBytes = 64 * 1024;
 void Put32(std::vector<BYTE>& b, uint32_t v) {
     for (unsigned i=0;i<4;++i) b.push_back(static_cast<BYTE>((v>>(i*8))&255));
+}
+bool PutSecurity(std::vector<BYTE>& b, const device::RegistryKeySecuritySnapshot& s) {
+    if (s.self_relative_descriptor.size() > kMaxSecurityDescriptorBytes ||
+        (!s.captured && !s.self_relative_descriptor.empty())) return false;
+    b.push_back(s.captured ? 1 : 0);
+    Put32(b, static_cast<uint32_t>(s.self_relative_descriptor.size()));
+    b.insert(b.end(), s.self_relative_descriptor.begin(), s.self_relative_descriptor.end());
+    return true;
 }
 void PutString(std::vector<BYTE>& b,const std::wstring& s) {
     Put32(b,static_cast<uint32_t>(s.size()));
@@ -40,6 +49,15 @@ public:
   s->resize(n);
   if(n) std::memcpy(s->data(),b_.data()+p_,static_cast<size_t>(n)*sizeof(wchar_t));
   p_+=static_cast<size_t>(n)*sizeof(wchar_t);
+  return true;
+ }
+ bool Security(device::RegistryKeySecuritySnapshot* s) {
+  BYTE captured=0; uint32_t n=0;
+  if(!s||!U8(&captured)||captured>1||!U32(&n)||n>kMaxSecurityDescriptorBytes||n>b_.size()-p_) return false;
+  if(!captured&&n!=0) return false;
+  s->captured=captured!=0;
+  s->self_relative_descriptor.assign(b_.begin()+p_,b_.begin()+p_+n);
+  p_+=n;
   return true;
  }
  bool Val(std::optional<device::RegistryValue>* v){BYTE present=0;if(!v||!U8(&present)||present>1)return false;if(!present){v->reset();return true;}BYTE k=0;if(!U8(&k)||(k!=1&&k!=2))return false;device::RegistryValue x;if(k==1){x.kind=device::RegistryValueKind::String;if(!Str(&x.string_value))return false;}else{x.kind=device::RegistryValueKind::MultiString;uint32_t n=0;if(!U32(&n)||n>4096)return false;for(uint32_t i=0;i<n;++i){std::wstring s;if(!Str(&s))return false;x.multi_string_value.push_back(std::move(s));}}*v=std::move(x);return true;}
@@ -71,7 +89,8 @@ bool Decode(const std::vector<BYTE>& b,device::EndpointBaseline* out){
  if(!out||b.size()<sizeof(kMagic)||memcmp(b.data(),kMagic,sizeof(kMagic)))return false;
  std::vector<BYTE> payload(b.begin()+sizeof(kMagic),b.end());Reader r(payload);BYTE exists=0;
  device::EndpointBaseline x;if(!r.U8(&exists)||exists>1)return false;x.fx_key_existed=exists!=0;
- if(!r.Val(&x.endpoint_effect)||!r.Val(&x.association)||!r.Val(&x.composite_fx)||!r.End())return false;
+ if(!r.Security(&x.device_key_security)||!r.Security(&x.fx_key_security)||
+    !r.Val(&x.endpoint_effect)||!r.Val(&x.association)||!r.Val(&x.composite_fx)||!r.End())return false;
  if((x.endpoint_effect&&x.endpoint_effect->kind!=device::RegistryValueKind::String)||(x.association&&x.association->kind!=device::RegistryValueKind::String)||(x.composite_fx&&x.composite_fx->kind!=device::RegistryValueKind::MultiString))return false;
  *out=std::move(x);return true;
 }
@@ -89,7 +108,9 @@ bool FileEndpointBaselineStore::SaveIfAbsent(const std::wstring& id,const device
  if(!CreateDirectoryW(state_directory_.c_str(),nullptr)&&GetLastError()!=ERROR_ALREADY_EXISTS)return false;
  DWORD attr=GetFileAttributesW(state_directory_.c_str());if(attr==INVALID_FILE_ATTRIBUTES||(attr&FILE_ATTRIBUTE_DIRECTORY)==0)return false;
  std::wstring path;if(!FileFor(id,&path,state_directory_))return false;
- std::vector<BYTE>b(kMagic,kMagic+sizeof(kMagic));b.push_back(x.fx_key_existed?1:0);PutValue(b,x.endpoint_effect);PutValue(b,x.association);PutValue(b,x.composite_fx);if(b.size()>kMaxBytes)return false;
+ std::vector<BYTE>b(kMagic,kMagic+sizeof(kMagic));b.push_back(x.fx_key_existed?1:0);
+ if(!PutSecurity(b,x.device_key_security)||!PutSecurity(b,x.fx_key_security))return false;
+ PutValue(b,x.endpoint_effect);PutValue(b,x.association);PutValue(b,x.composite_fx);if(b.size()>kMaxBytes)return false;
  // Write to a unique sibling file and publish it atomically. A process or
  // power interruption must not leave a truncated .mbbase file that blocks
  // future Attach attempts from reading the original endpoint baseline.

@@ -32,6 +32,10 @@ std::wstring MakeTempDirectory() {
 
 bool Same(const EndpointBaseline& a, const EndpointBaseline& b) {
     if (a.fx_key_existed != b.fx_key_existed ||
+        a.device_key_security.captured != b.device_key_security.captured ||
+        a.device_key_security.self_relative_descriptor != b.device_key_security.self_relative_descriptor ||
+        a.fx_key_security.captured != b.fx_key_security.captured ||
+        a.fx_key_security.self_relative_descriptor != b.fx_key_security.self_relative_descriptor ||
         a.endpoint_effect.has_value() != b.endpoint_effect.has_value() ||
         a.association.has_value() != b.association.has_value() ||
         a.composite_fx.has_value() != b.composite_fx.has_value()) return false;
@@ -61,6 +65,10 @@ int wmain() {
 
     EndpointBaseline original;
     original.fx_key_existed = true;
+    original.device_key_security.captured = true;
+    original.device_key_security.self_relative_descriptor = {0x01,0x00,0x04,0x80,0x10,0x20,0x30,0x40};
+    original.fx_key_security.captured = true;
+    original.fx_key_security.self_relative_descriptor = {0x01,0x00,0x04,0x80,0x50,0x60,0x70,0x80};
     RegistryValue effect;
     effect.kind = RegistryValueKind::String;
     effect.string_value = L"{AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA}";

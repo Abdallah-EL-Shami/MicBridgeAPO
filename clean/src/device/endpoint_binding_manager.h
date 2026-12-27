@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
@@ -25,8 +26,17 @@ struct RegistryValue {
     std::vector<std::wstring> multi_string_value;
 };
 
+struct RegistryKeySecuritySnapshot {
+    bool captured = false;
+    // Opaque SECURITY_DESCRIPTOR bytes in self-relative form. The Windows
+    // adapter validates the descriptor before applying it to a live key.
+    std::vector<std::uint8_t> self_relative_descriptor;
+};
+
 struct EndpointBaseline {
     bool fx_key_existed = false;
+    RegistryKeySecuritySnapshot device_key_security;
+    RegistryKeySecuritySnapshot fx_key_security;
     std::optional<RegistryValue> endpoint_effect;
     std::optional<RegistryValue> association;
     std::optional<RegistryValue> composite_fx;
