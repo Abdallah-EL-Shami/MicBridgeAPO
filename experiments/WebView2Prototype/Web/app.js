@@ -288,7 +288,7 @@
       window.chrome.webview.hostObjects
       ? window.chrome.webview.hostObjects.micBridge : null;
     let verificationState = 'INITIAL';
-    let lastVerificationStatus = 'Unknown';
+    let lastApoStatus = 'Unknown';
     let endpointStatus = null;
     let controlState = { GlobalEnabled: true, GlobalBypass: false, EndpointEnabled: true };
     let deviceRefreshBusy = false;
@@ -326,21 +326,37 @@
 
     async function verifySelectedEndpoint() {
       if (!bridge || !selectedEndpointId) return;
-      setVerification('VERIFYING', 'جارٍ التحقق من الجهاز', 'يجري فحص هوية الميكروفون وحالة ربط APO دون تغيير إعدادات Windows.');
+      setVerification('VERIFYING', 'جارٍ التحقق من الجهاز', 'يجري التأكد من وجود الميكروفون المحدد مرة واحدة بالضبط وأن حالته نشطة في Windows.');
+      lastApoStatus = 'Unknown';
       setApplyButton('UNKNOWN');
       try {
-        const result = bridgeResponse(await bridge.VerifyEndpointJson(selectedEndpointId));
-        lastVerificationStatus = result.Status || 'Inconsistent';
-        if (result.Status === 'Verified') {
-          setVerification('VERIFIED', 'تم التحقق بنجاح', 'تأكد التطبيق من حالة APO لهذا الميكروفون.');
-        } else if (result.Status === 'NotApplied') {
-          setVerification('FAILURE', 'لم يتم تطبيق APO على هذا الميكروفون', result.Detail || 'يمكنك تطبيق المعالجة عند الحاجة.');
-        } else {
-          setVerification('FAILURE', 'تعذّر تأكيد حالة APO', result.Detail || 'الحالة غير مؤكدة؛ لن نعرض نجاحًا تخمينيًا.');
+        // Device identity/availability verification is independent from APO state.
+        const deviceResult = bridgeResponse(await bridge.VerifyCaptureEndpointJson(selectedEndpointId));
+        if (deviceResult.Status !== 'Verified') {
+          const failures = {
+            NotFound: ['الميكروفون المحدد غير متصل', 'لم يعد Endpoint ID المحدد موجودًا ضمن أجهزة الالتقاط في Windows.'],
+            Inactive: ['الميكروفون المحدد غير نشط', 'الجهاز موجود لكنه ليس في حالة Active حاليًا.'],
+            Duplicate: ['تعذّر التحقق من الجهاز', 'أعاد Windows أكثر من تطابق لهوية الميكروفون المحددة.']
+          };
+          const copy = failures[deviceResult.Status] || ['تعذّر التحقق من الجهاز', deviceResult.Detail || 'تعذّر تأكيد هوية الميكروفون وحالته.'];
+          setVerification('FAILURE', copy[0], copy[1]);
+          setApplyButton('UNKNOWN');
+          return;
         }
-        setApplyButton(result.Status);
+
+        setVerification('VERIFIED', 'تم التحقق بنجاح', 'تم التعرف على الميكروفون النشط وتأكيد Endpoint ID؛ وهو جاهز لفحص حالة APO أو تطبيقه.');
+
+        // APO verification remains a separate read-only result used only to choose
+        // Apply/Remove. NotApplied must never downgrade successful device verification.
+        try {
+          const apoResult = bridgeResponse(await bridge.VerifyEndpointJson(selectedEndpointId));
+          lastApoStatus = apoResult.Status || 'Inconsistent';
+        } catch (apoError) {
+          lastApoStatus = 'Inconsistent';
+        }
+        setApplyButton(lastApoStatus);
       } catch (error) {
-        lastVerificationStatus = 'Inconsistent';
+        lastApoStatus = 'Unknown';
         setVerification('FAILURE', 'تعذّر التحقق من الجهاز', error.message);
         setApplyButton('UNKNOWN');
       }
@@ -430,7 +446,7 @@
 
       // Runtime status alone cannot replace the CLI's read-only registry,
       // endpoint-binding and APO-object verification.
-      const confirmed = Boolean(verificationState === 'VERIFIED' && lastVerificationStatus === 'Verified' &&
+      const confirmed = Boolean(verificationState === 'VERIFIED' && lastApoStatus === 'Verified' &&
         data.RuntimeReady && data.EndpointMatches && data.endpointId === selectedEndpointId);
       const applied = document.getElementById('applied-device-card');
       applied.dataset.appliedDeviceState = confirmed ? 'CONFIRMED' : (data.EndpointMatches && data.Available ? 'REPORTED' : 'NO_DATA');
@@ -474,7 +490,7 @@
         }
         const data = bridgeResponse(await bridge.GetEndpointStatusJson(selectedEndpointId));
         renderRuntimeStatus(data);
-        const verifiedRuntime = Boolean(verificationState === 'VERIFIED' && lastVerificationStatus === 'Verified' &&
+        const verifiedRuntime = Boolean(verificationState === 'VERIFIED' && lastApoStatus === 'Verified' &&
           data.RuntimeReady && data.EndpointMatches && data.endpointId === selectedEndpointId);
         updateProcessingButton(verifiedRuntime, Boolean(controlState.EndpointEnabled));
       } catch (error) {
@@ -608,7 +624,7 @@
         selectedEndpointId = null;
         selectedEndpointName = null;
         selectedEndpointWasActive = false;
-        lastVerificationStatus = 'Unknown';
+        lastApoStatus = 'Unknown';
         setVerification('INITIAL', 'لم يتم اختيار جهاز', 'اختر ميكروفونًا من القائمة لعرض حالته.');
         setApplyButton('UNKNOWN');
         showNoSelectedRuntime();
@@ -617,7 +633,7 @@
 
     applyButton.addEventListener('click', async () => {
       if (!selectedEndpointId || operationBusy) return;
-      const operation = verificationState === 'VERIFIED' ? 'detach' : verificationState === 'FAILURE' ? 'attach' : null;
+      const operation = lastApoStatus === 'Verified' ? 'detach' : lastApoStatus === 'NotApplied' ? 'attach' : null;
       if (!operation) return;
       operationBusy = true;
       applyButton.disabled = true;
@@ -639,7 +655,7 @@
         operationBusy = false;
         deviceInputs.forEach(input => { input.disabled = false; });
         refreshButton.disabled = false;
-        setApplyButton(lastVerificationStatus);
+        setApplyButton(lastApoStatus);
         await refreshCaptureDevices();
         await refreshRuntimeStatus();
       }
