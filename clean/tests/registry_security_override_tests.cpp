@@ -71,6 +71,89 @@ bool HasAdministratorsTemporaryRights(HKEY key) {
     if (descriptor) LocalFree(descriptor);
     return found;
 }
+
+bool RunAdjustTokenPrivilegesVariant(HANDLE source_token, bool legacy_form,
+                                     const wchar_t* privilege_name,
+                                     BOOL* returned_true, DWORD* immediate_error,
+                                     DWORD* setup_error) {
+    if (!returned_true || !immediate_error || !setup_error) return false;
+    *returned_true = FALSE;
+    *immediate_error = ERROR_SUCCESS;
+    *setup_error = ERROR_SUCCESS;
+
+    HANDLE isolated_token = nullptr;
+    if (!DuplicateTokenEx(source_token,
+            TOKEN_QUERY | TOKEN_ADJUST_PRIVILEGES,
+            nullptr, SecurityImpersonation, TokenImpersonation,
+            &isolated_token)) {
+        *setup_error = GetLastError();
+        return false;
+    }
+
+    LUID luid{};
+    if (!LookupPrivilegeValueW(nullptr, privilege_name, &luid)) {
+        *setup_error = GetLastError();
+        CloseHandle(isolated_token);
+        return false;
+    }
+
+    TOKEN_PRIVILEGES requested{};
+    requested.PrivilegeCount = 1;
+    requested.Privileges[0].Luid = luid;
+    requested.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
+
+    TOKEN_PRIVILEGES previous{};
+    SetLastError(ERROR_SUCCESS);
+    if (legacy_form) {
+        *returned_true = AdjustTokenPrivileges(
+            isolated_token, FALSE, &requested, 0, nullptr, nullptr);
+    } else {
+        *returned_true = AdjustTokenPrivileges(
+            isolated_token, FALSE, &requested,
+            sizeof(previous), &previous, nullptr);
+    }
+    *immediate_error = GetLastError();
+
+    // Each variant owns a separate duplicated token. Closing it discards any
+    // privilege-state change without modifying the process token.
+    CloseHandle(isolated_token);
+    return true;
+}
+
+void DiagnoseAdjustTokenPrivilegesCallForms() {
+    HANDLE source_token = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_DUPLICATE | TOKEN_QUERY,
+                          &source_token)) {
+        std::printf("DIAGNOSTIC: OpenProcessToken for comparison failed=%lu\\n",
+                    static_cast<unsigned long>(GetLastError()));
+        return;
+    }
+
+    BOOL current_result = FALSE;
+    DWORD current_error = ERROR_SUCCESS;
+    DWORD current_setup_error = ERROR_SUCCESS;
+    const bool current_ran = RunAdjustTokenPrivilegesVariant(
+        source_token, false, L"SeTakeOwnershipPrivilege",
+        &current_result, &current_error, &current_setup_error);
+
+    BOOL legacy_result = FALSE;
+    DWORD legacy_error = ERROR_SUCCESS;
+    DWORD legacy_setup_error = ERROR_SUCCESS;
+    const bool legacy_ran = RunAdjustTokenPrivilegesVariant(
+        source_token, true, L"SeTakeOwnershipPrivilege",
+        &legacy_result, &legacy_error, &legacy_setup_error);
+
+    CloseHandle(source_token);
+
+    std::printf("DIAGNOSTIC: current-form ran=%u returned TRUE=%u immediate GetLastError=%lu setup_error=%lu\\n",
+        current_ran ? 1u : 0u, current_result ? 1u : 0u,
+        static_cast<unsigned long>(current_error),
+        static_cast<unsigned long>(current_setup_error));
+    std::printf("DIAGNOSTIC: legacy-form ran=%u returned TRUE=%u immediate GetLastError=%lu setup_error=%lu\\n",
+        legacy_ran ? 1u : 0u, legacy_result ? 1u : 0u,
+        static_cast<unsigned long>(legacy_error),
+        static_cast<unsigned long>(legacy_setup_error));
+}
 }
 
 int main() {
@@ -97,9 +180,10 @@ int main() {
             std::printf("DIAGNOSTIC: failure stage=%lu\\n",
                         static_cast<unsigned long>(override.failure_stage()));
             if (override.failure_stage() == 112) {
-                std::printf("DIAGNOSTIC: AdjustTokenPrivileges returned TRUE=%u; immediate GetLastError=%lu\\n",
+                std::printf("DIAGNOSTIC: production-form AdjustTokenPrivileges returned TRUE=%u; immediate GetLastError=%lu\\n",
                     override.adjust_returned_true() ? 1u : 0u,
                     static_cast<unsigned long>(override.adjust_last_error()));
+                DiagnoseAdjustTokenPrivilegesCallForms();
             }
         }
         Check(override.active(), "temporary override should become active");
