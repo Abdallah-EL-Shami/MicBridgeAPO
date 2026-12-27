@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Concurrent;
+using System.Threading.Tasks;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
@@ -22,6 +24,7 @@ namespace MicBridge.WebView2Prototype
         private readonly CoreAudioDeviceService _devices = new CoreAudioDeviceService();
         private readonly ProgramDataStateService _state = new ProgramDataStateService();
         private readonly EndpointCommandService _commands = new EndpointCommandService();
+        private readonly ConcurrentDictionary<string, EndpointOperationProgressDto> _endpointOperations = new ConcurrentDictionary<string, EndpointOperationProgressDto>(StringComparer.Ordinal);
 
         public string GetCaptureDevicesJson()
         {
@@ -90,6 +93,56 @@ namespace MicBridge.WebView2Prototype
             {
                 return SerializeError("ENDPOINT_OPERATION_FAILED", ex);
             }
+        }
+
+        public string BeginEndpointOperationJson(string operation, string endpointId)
+        {
+            string operationId = Guid.NewGuid().ToString("N");
+            if (!_endpointOperations.TryAdd(operationId, new EndpointOperationProgressDto { Completed = false }))
+                return SerializeError("ENDPOINT_OPERATION_START_FAILED", new InvalidOperationException("Could not register the endpoint operation."));
+
+            Task.Run(() =>
+            {
+                EndpointOperationProgressDto progress;
+                try
+                {
+                    progress = new EndpointOperationProgressDto
+                    {
+                        Completed = true,
+                        Result = _commands.RunElevated(operation, endpointId)
+                    };
+                }
+                catch (Exception ex)
+                {
+                    progress = new EndpointOperationProgressDto { Completed = true, Error = ex.Message };
+                }
+                _endpointOperations[operationId] = progress;
+            });
+
+            return new JavaScriptSerializer().Serialize(new BridgeResponse<string>
+            {
+                Success = true,
+                Data = operationId
+            });
+        }
+
+        public string GetEndpointOperationJson(string operationId)
+        {
+            EndpointOperationProgressDto progress;
+            if (string.IsNullOrWhiteSpace(operationId) || !_endpointOperations.TryGetValue(operationId, out progress))
+                return SerializeError("ENDPOINT_OPERATION_NOT_FOUND", new InvalidOperationException("The endpoint operation is no longer available."));
+
+            string response = new JavaScriptSerializer().Serialize(new BridgeResponse<EndpointOperationProgressDto>
+            {
+                Success = true,
+                Data = progress
+            });
+            if (progress.Completed)
+            {
+                EndpointOperationProgressDto removed;
+                _endpointOperations.TryRemove(operationId, out removed);
+            }
+            return response;
         }
 
         public string GetEndpointStatusJson(string endpointId)
@@ -216,6 +269,13 @@ namespace MicBridge.WebView2Prototype
         public bool ElevationCancelled { get; set; }
         public int ExitCode { get; set; }
         public string Message { get; set; }
+    }
+
+    public sealed class EndpointOperationProgressDto
+    {
+        public bool Completed { get; set; }
+        public EndpointOperationDto Result { get; set; }
+        public string Error { get; set; }
     }
 
     internal sealed class EndpointCommandService
