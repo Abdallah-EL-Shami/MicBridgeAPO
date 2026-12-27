@@ -200,7 +200,7 @@
 
         <article class="processing-control-card" aria-label="التحكم بالمعالجة">
           <h2>التحكم بالمعالجة</h2>
-          <button class="processing-stop-button" id="stop-processing-button" type="button" data-processing-state="WAITING_APO" disabled aria-label="بانتظار التحقق من ارتباط الميكروفون بمحرك APO">
+          <button class="processing-stop-button" id="stop-processing-button" type="button" data-processing-state="WAITING_FOR_APO" disabled aria-label="بانتظار التحقق من ارتباط الميكروفون بمحرك APO">
             <span class="processing-stop-label">بانتظار التحقق من ارتباط الميكروفون بمحرك APO</span>
             <svg class="processing-pause-icon" viewBox="0 0 24 24" aria-hidden="true" hidden>
               <path d="M8 5v14M16 5v14" />
@@ -230,7 +230,7 @@
     <label for="status-state-preview">اختبار حالة البطاقة</label>
     <select id="status-state-preview">
       <option value="NO_SELECTION">لا يوجد جهاز</option>
-      <option value="WAITING_APO">بانتظار APO</option>
+      <option value="WAITING_FOR_APO">بانتظار APO</option>
       <option value="IDLE">IDLE — جاهز وينتظر الصوت</option>
       <option value="PROCESSING" selected>PROCESSING — معالجة نشطة</option>
       <option value="RECOVERING">RECOVERING — استعادة</option>
@@ -280,7 +280,7 @@
   <aside class="processing-control-preview-tools" id="processing-control-preview-tools" hidden aria-label="أداة اختبار حالات زر التحكم بالمعالجة الفردية">
     <label for="processing-control-state-preview">اختبار حالة زر التحكم بالمعالجة الفردية</label>
     <select id="processing-control-state-preview">
-      <option value="WAITING_APO" selected>بانتظار التحقق من ارتباط الميكروفون بمحرك APO</option>
+      <option value="WAITING_FOR_APO" selected>بانتظار التحقق من ارتباط الميكروفون بمحرك APO</option>
       <option value="PLAY">PLAY — تشغيل المعالجة لهذا المايك</option>
       <option value="PAUSE">PAUSE — إيقاف المعالجة وتمرير الصوت الأصلي</option>
     </select>
