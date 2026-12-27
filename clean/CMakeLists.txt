@@ -180,6 +180,19 @@ if(MICBRIDGE_BUILD_TESTS)
         add_test(NAME micbridge_registry_security_override_tests
             COMMAND micbridge_registry_security_override_tests)
 
+        add_executable(micbridge_win10_registry_acl_inheritance_test
+            tests/win10_registry_acl_inheritance_test.cpp
+        )
+        target_compile_definitions(micbridge_win10_registry_acl_inheritance_test PRIVATE
+            UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX
+        )
+        target_compile_options(micbridge_win10_registry_acl_inheritance_test PRIVATE
+            /W4 /permissive- /EHsc
+        )
+        target_link_libraries(micbridge_win10_registry_acl_inheritance_test PRIVATE advapi32)
+        add_test(NAME micbridge_win10_registry_acl_inheritance_test
+            COMMAND micbridge_win10_registry_acl_inheritance_test)
+
         add_executable(micbridge_endpoint_baseline_store_tests
             tests/endpoint_baseline_store_tests.cpp
         )
