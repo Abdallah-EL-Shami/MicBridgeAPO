@@ -319,24 +319,14 @@ bool RegistrySecurityOverride::RestoreTo(
         error_ = static_cast<DWORD>(status);
         return false;
     }
-    // SetSecurityInfo uses the current inheritance model and propagates
-    // changed inheritable ACEs to existing child keys. RegSetKeySecurity does
-    // not propagate them, which can leave the temporary parent grant copied
-    // into a newly-created FxProperties key.
-    if (!dacl_present) {
+    // RestoreTo is the exact-baseline operation. Do not use SetSecurityInfo
+    // here: it can recalculate inherited ACEs and normalize DACL control state.
+    // Propagation of inheritance to a newly-created child is a separate
+    // transaction step and must not weaken this exact-restore contract.
+    status = RegSetKeySecurity(key, kOwnerGroupDacl, security_descriptor);
+    if (status != ERROR_SUCCESS) {
         RegCloseKey(key);
-        error_ = ERROR_NOT_SUPPORTED;
-        return false; // Do not silently turn an absent DACL into a NULL DACL.
-    }
-    SECURITY_INFORMATION security_information = kOwnerGroupDacl;
-    security_information |= (control & SE_DACL_PROTECTED)
-        ? PROTECTED_DACL_SECURITY_INFORMATION
-        : UNPROTECTED_DACL_SECURITY_INFORMATION;
-    const DWORD apply_status = SetSecurityInfo(
-        key, SE_REGISTRY_KEY, security_information, owner, group, dacl, nullptr);
-    if (apply_status != ERROR_SUCCESS) {
-        RegCloseKey(key);
-        error_ = apply_status;
+        error_ = static_cast<DWORD>(status);
         return false;
     }
 
@@ -365,7 +355,6 @@ bool RegistrySecurityOverride::RestoreTo(
         error_ = ERROR_INVALID_DATA;
         return false;
     }
-
     restored_ = true;
     active_ = false;
     error_ = ERROR_SUCCESS;
