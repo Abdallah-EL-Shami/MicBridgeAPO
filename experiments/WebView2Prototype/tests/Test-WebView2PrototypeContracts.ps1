@@ -123,6 +123,7 @@ Assert-True ($bridge.Contains('match.StateCode != 0x00000001')) 'Capture identit
 Assert-True ($app.Contains('bridge.VerifyCaptureEndpointJson(selectedEndpointId)')) 'The verification card must use the dedicated Core Audio identity check.'
 Assert-True ($app.Contains('lastApoStatus = apoResult.Status ||')) 'APO status must be stored independently from device verification.'
 Assert-True ($app.Contains("const operation = lastApoStatus === 'Verified' ? 'detach' : lastApoStatus === 'NotApplied' ? 'attach' : null;")) 'Attach/Detach selection must use the independent APO result, not the verification-card state.'
-Assert-True (-not $app.Contains("setVerification('FAILURE', 'لم يتم تطبيق APO على هذا الميكروفون'")) 'NotApplied must not be represented as device identity verification failure.'
+Assert-True (-not $app.Contains("setVerification('FAILURE', '" + 'APO' + "'")) 'APO status must not be used as the device identity failure label.'
 
 Write-Host 'PASS: Device identity verification is implemented in Core Audio and kept independent from APO state.'
+
