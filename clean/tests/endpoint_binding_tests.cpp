@@ -26,6 +26,10 @@ public:
     std::vector<std::uint8_t> device_security{0x01, 0x00, 0x04, 0x80, 0x10};
     std::vector<std::uint8_t> fx_security{0x01, 0x00, 0x04, 0x80, 0x20};
     bool fail_composite_write = false;
+    bool fail_attach_prepare = false;
+    bool fail_attach_restore = false;
+    int attach_prepare_calls = 0;
+    int attach_restore_calls = 0;
     std::wstring fail_write_name;
 
     bool FxKeyExists(const std::wstring&, bool* exists) override {
@@ -69,6 +73,17 @@ public:
             key_removed = true;
         }
         return true;
+    }
+    bool PrepareAttachSecurity(const std::wstring&,
+                               const EndpointBaseline& baseline) override {
+        ++attach_prepare_calls;
+        return !fail_attach_prepare && baseline.device_key_security.captured &&
+               baseline.fx_key_security.captured;
+    }
+    bool RestoreAttachSecurity(const std::wstring&,
+                               const EndpointBaseline&) override {
+        ++attach_restore_calls;
+        return !fail_attach_restore;
     }
     bool ValidateSecurityDescriptor(
         const RegistryKeySecuritySnapshot& snapshot) override {
@@ -215,6 +230,8 @@ void TestAttachPreservesVendorEntriesAndTypes() {
     FakeEndpointValidator validator;
     EndpointBindingManager manager(registry, baselines, validator);
     CHECK(manager.Attach(L"{DEVICE-1}") == BindingResult::Success);
+    CHECK(registry.attach_prepare_calls == 1);
+    CHECK(registry.attach_restore_calls == 1);
     CHECK(registry.values[kFxAssociationValue].kind == RegistryValueKind::String);
     CHECK(registry.values[kFxAssociationValue].string_value == L"{VENDOR-ASSOCIATION}");
     const auto& chain = registry.values[kCompositeFxValue].multi_string_value;
@@ -744,6 +761,34 @@ void TestDetachFailsClosedWhenOriginalFxKeyIsMissing() {
     CHECK(registry.values[kCompositeFxValue].multi_string_value[0] == kMicBridgeClsid);
 }
 
+void TestAttachRetainsJournalWhenSecurityRestoreFails() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    FakeEndpointValidator validator;
+    FakeOperationJournal journal;
+    registry.values[kCompositeFxValue] = MultiValue({L"{VENDOR-A}"});
+    registry.fail_attach_restore = true;
+    EndpointBindingManager manager(registry, baselines, validator, &journal);
+    CHECK(manager.Attach(L"{DEVICE-ATTACH-ACL-RESTORE-FAIL}") == BindingResult::RegistryFailure);
+    CHECK(journal.begin_calls == 1);
+    CHECK(journal.complete_calls == 0);
+    CHECK(journal.pending.find(L"{DEVICE-ATTACH-ACL-RESTORE-FAIL}") != journal.pending.end());
+}
+
+void TestAttachPrepareFailureRetainsJournalWithoutValueWrites() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    FakeEndpointValidator validator;
+    FakeOperationJournal journal;
+    registry.values[kCompositeFxValue] = MultiValue({L"{VENDOR-A}"});
+    registry.fail_attach_prepare = true;
+    EndpointBindingManager manager(registry, baselines, validator, &journal);
+    CHECK(manager.Attach(L"{DEVICE-ATTACH-ACL-PREPARE-FAIL}") == BindingResult::RegistryFailure);
+    CHECK(journal.begin_calls == 1);
+    CHECK(journal.complete_calls == 0);
+    CHECK(registry.values.find(kFxAssociationValue) == registry.values.end());
+}
+
 int main() {
     TestDetachRetainsJournalWhenAclRestoreFailsAndRetries();
     TestDetachFailsClosedForLegacyBaselineBeforeRegistryMutation();
@@ -753,6 +798,8 @@ int main() {
     TestAclRestoreTargetNeverInventsLegacyAclBaseline();
     TestAclRestoreTargetRejectsInconsistentSnapshots();
     TestJournalWrapsAttachAndDetachAndRetainsFailedOperation();
+    TestAttachRetainsJournalWhenSecurityRestoreFails();
+    TestAttachPrepareFailureRetainsJournalWithoutValueWrites();
     TestJournalFailureBlocksRegistryMutation();
     TestAttachPreservesVendorEntriesAndTypes();
     TestRepeatedAttachDoesNotDuplicateMicBridgeOrReplaceBaseline();

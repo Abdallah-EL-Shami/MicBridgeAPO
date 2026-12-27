@@ -188,10 +188,6 @@ BindingResult EndpointBindingManager::Attach(const std::wstring& device_id) {
         composite = std::move(normalized);
     }
 
-    std::optional<RegistryValue> previous_association;
-    if (!registry_.ReadValue(device_id, kFxAssociationValue, &previous_association))
-        return BindingResult::RegistryFailure;
-
     // Baseline/file I/O and registry reads may take time. Re-query Core Audio
     // immediately before the first endpoint registry mutation.
     if (!validator_.IsActiveCaptureEndpoint(device_id))
@@ -200,30 +196,49 @@ BindingResult EndpointBindingManager::Attach(const std::wstring& device_id) {
     if (journal_ && !journal_->Begin(device_id))
         return BindingResult::BaselineFailure;
 
-    if (!registry_.WriteValue(device_id, kFxAssociationValue, association)) {
-#ifdef _WIN32
-        diagnostics::WriteDiagnosticLog(L"Registry", L"Attach.Association.Write", L"FAIL", device_id);
-#endif
+    // Persisted intent precedes every ACL or value mutation. The adapter retains
+    // both overrides until read-back verification and restoration are complete.
+    if (!registry_.PrepareAttachSecurity(device_id, *saved)) {
+        registry_.RestoreAttachSecurity(device_id, *saved);
         return BindingResult::RegistryFailure;
     }
-#ifdef _WIN32
-    diagnostics::WriteDiagnosticLog(L"Registry", L"Attach.Association.Write", L"SUCCESS", device_id);
-#endif
+    const auto restore_security = [&]() {
+        return registry_.RestoreAttachSecurity(device_id, *saved);
+    };
+
+    if (!registry_.WriteValue(device_id, kFxAssociationValue, association)) {
+        restore_security();
+        return BindingResult::RegistryFailure;
+    }
+    std::optional<RegistryValue> association_readback;
+    if (!registry_.ReadValue(device_id, kFxAssociationValue, &association_readback) ||
+        !association_readback ||
+        association_readback->kind != RegistryValueKind::String ||
+        !EqualOrdinalIgnoreCase(association_readback->string_value, association_value)) {
+        restore_security();
+        return BindingResult::RegistryFailure;
+    }
 
     RegistryValue composite_value;
     composite_value.kind = RegistryValueKind::MultiString;
     composite_value.multi_string_value = std::move(composite);
     if (!registry_.WriteValue(device_id, kCompositeFxValue, composite_value)) {
-        const bool rollback_ok = RestoreValue(registry_, device_id, kFxAssociationValue, previous_association);
-#ifdef _WIN32
-        diagnostics::WriteDiagnosticLog(L"Registry", L"Attach.CompositeFX.Write", L"FAIL", device_id);
-        diagnostics::WriteDiagnosticLog(L"Registry", L"Attach.Association.Rollback", rollback_ok ? L"SUCCESS" : L"FAIL", device_id);
-#endif
+        restore_security();
+        return BindingResult::RegistryFailure;
+    }
+    std::optional<RegistryValue> composite_readback;
+    if (!registry_.ReadValue(device_id, kCompositeFxValue, &composite_readback) ||
+        !composite_readback ||
+        composite_readback->kind != RegistryValueKind::MultiString ||
+        composite_readback->multi_string_value != composite_value.multi_string_value) {
+        restore_security();
         return BindingResult::RegistryFailure;
     }
 
+    if (!restore_security())
+        return BindingResult::RegistryFailure;
 #ifdef _WIN32
-    diagnostics::WriteDiagnosticLog(L"Endpoint", L"Attach.RegistryWrites", L"SUCCESS", device_id);
+    diagnostics::WriteDiagnosticLog(L"Endpoint", L"Attach.ValuesVerifiedAndSecurityRestored", L"SUCCESS", device_id);
 #endif
     if (journal_ && !journal_->Complete(device_id))
         return BindingResult::BaselineFailure;

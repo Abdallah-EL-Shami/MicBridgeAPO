@@ -100,6 +100,10 @@ public:
                              const std::wstring& value_name) = 0;
     // Must remove the key only if it is empty (no values and no subkeys).
     virtual bool RemoveFxKeyIfEmpty(const std::wstring& device_id) = 0;
+    // Attach transaction keeps temporary parent/child overrides alive across writes.
+    // Adapters without this contract fail closed.
+    virtual bool PrepareAttachSecurity(const std::wstring&, const EndpointBaseline&) { return false; }
+    virtual bool RestoreAttachSecurity(const std::wstring&, const EndpointBaseline&) { return false; }
     // Validate the immutable baseline before Detach makes any Registry changes.
     virtual bool ValidateSecurityDescriptor(
         const RegistryKeySecuritySnapshot& snapshot) = 0;

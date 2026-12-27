@@ -107,6 +107,83 @@ void LogRegistryFailure(const wchar_t* stage, const std::wstring& endpoint_id,
 }
 }
 
+WindowsEndpointRegistry::~WindowsEndpointRegistry() = default;
+
+bool WindowsEndpointRegistry::PrepareAttachSecurity(
+    const std::wstring& endpoint_id,
+    const device::EndpointBaseline& baseline) {
+    if (attach_parent_override_ || attach_fx_override_ ||
+        !ValidateSecurityDescriptor(baseline.device_key_security) ||
+        (baseline.fx_key_existed &&
+         !ValidateSecurityDescriptor(baseline.fx_key_security))) return false;
+
+    std::wstring fx_path;
+    if (!ResolveFxPath(endpoint_id, &fx_path)) return false;
+    const size_t slash = fx_path.find_last_of(L'\\');
+    if (slash == std::wstring::npos) return false;
+    const std::wstring parent_path = fx_path.substr(0, slash);
+
+    bool fx_exists = false;
+    if (!FxKeyExists(endpoint_id, &fx_exists) ||
+        (baseline.fx_key_existed && !fx_exists) ||
+        (!baseline.fx_key_existed && fx_exists)) return false;
+
+    attach_parent_override_ =
+        std::make_unique<RegistrySecurityOverride>(HKEY_LOCAL_MACHINE, parent_path);
+    if (!attach_parent_override_->active()) return false;
+
+    attach_fx_originally_existed_ = baseline.fx_key_existed;
+    attach_parent_restored_ = false;
+    if (baseline.fx_key_existed) {
+        attach_fx_override_ =
+            std::make_unique<RegistrySecurityOverride>(HKEY_LOCAL_MACHINE, fx_path);
+        if (!attach_fx_override_->active()) return false;
+    }
+    return true;
+}
+
+bool WindowsEndpointRegistry::RestoreAttachSecurity(
+    const std::wstring& endpoint_id,
+    const device::EndpointBaseline& baseline) {
+    if (!attach_parent_override_) return false;
+    if (!attach_parent_restored_) {
+        if (!attach_parent_override_->RestoreTo(
+                baseline.device_key_security.self_relative_descriptor)) {
+            LogRegistryFailure(L"AttachSecurity.RestoreParent", endpoint_id, L"",
+                               static_cast<LONG>(attach_parent_override_->error()));
+            return false;
+        }
+        attach_parent_restored_ = true;
+    }
+
+    if (attach_fx_originally_existed_) {
+        if (!attach_fx_override_ ||
+            !attach_fx_override_->RestoreTo(
+                baseline.fx_key_security.self_relative_descriptor)) {
+            if (attach_fx_override_)
+                LogRegistryFailure(L"AttachSecurity.RestoreFx", endpoint_id, L"",
+                                   static_cast<LONG>(attach_fx_override_->error()));
+            return false;
+        }
+    } else if (attach_fx_override_) {
+        // No child descriptor exists in the immutable baseline. Apply the
+        // original parent descriptor to the newly-created child so no
+        // temporary owner/DACL grant survives the Attach transaction.
+        if (!attach_fx_override_->RestoreTo(
+                baseline.device_key_security.self_relative_descriptor)) {
+            LogRegistryFailure(L"AttachSecurity.RestoreCreatedFx", endpoint_id, L"",
+                               static_cast<LONG>(attach_fx_override_->error()));
+            return false;
+        }
+    }
+
+    attach_fx_override_.reset();
+    attach_parent_override_.reset();
+    attach_fx_originally_existed_ = false;
+    attach_parent_restored_ = false;
+    return true;
+}
+
 bool WindowsEndpointRegistry::FxKeyExists(const std::wstring& endpoint_id, bool* exists) {
     if (!exists) return false;
     *exists = false;
@@ -284,6 +361,28 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
         if (openStatus != ERROR_SUCCESS) {
             LogRegistryFailure(L"WriteValue.CreateKey", endpoint_id, value_name, openStatus);
             return false;
+        }
+        if (attach_parent_override_ && !attach_fx_originally_existed_) {
+            if (disposition != REG_CREATED_NEW_KEY) {
+                RegCloseKey(key);
+                LogRegistryFailure(L"WriteValue.UnexpectedExistingFxKey", endpoint_id,
+                                   value_name, ERROR_ALREADY_EXISTS);
+                return false;
+            }
+            std::wstring fx_path;
+            if (!ResolveFxPath(endpoint_id, &fx_path)) {
+                RegCloseKey(key);
+                return false;
+            }
+            attach_fx_override_ =
+                std::make_unique<RegistrySecurityOverride>(HKEY_LOCAL_MACHINE, fx_path);
+            if (!attach_fx_override_->active()) {
+                RegCloseKey(key);
+                LogRegistryFailure(L"WriteValue.OverrideCreatedFx", endpoint_id,
+                                   value_name,
+                                   static_cast<LONG>(attach_fx_override_->error()));
+                return false;
+            }
         }
     }
     LONG status = ERROR_INVALID_DATA;
