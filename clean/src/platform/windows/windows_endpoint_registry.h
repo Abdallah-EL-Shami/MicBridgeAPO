@@ -5,11 +5,10 @@
 #endif
 
 #include "device/endpoint_binding_manager.h"
+#include "platform/windows/registry_security_override.h"
 #include <memory>
 
 namespace micbridge::platform::windows {
-
-class RegistrySecurityOverride;
 
 class WindowsEndpointRegistry final : public device::IEndpointRegistry {
 public:
