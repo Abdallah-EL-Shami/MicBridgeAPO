@@ -15,9 +15,10 @@ constexpr DWORD kMaximumSecurityDescriptorBytes = 64 * 1024;
 
 bool EnablePrivilege(HANDLE token, const wchar_t* name,
                      TOKEN_PRIVILEGES* previous, bool* changed,
-                     DWORD* error) noexcept {
-    if (!previous || !changed || !error) return false;
+                     DWORD* error, DWORD* failure_stage) noexcept {
+    if (!previous || !changed || !error || !failure_stage) return false;
     LUID luid{};
+    *failure_stage = 111;
     if (!LookupPrivilegeValueW(nullptr, name, &luid)) {
         *error = GetLastError();
         return false;
@@ -27,6 +28,7 @@ bool EnablePrivilege(HANDLE token, const wchar_t* name,
     requested.Privileges[0].Luid = luid;
     requested.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
     SetLastError(ERROR_SUCCESS);
+    *failure_stage = 112;
     if (!AdjustTokenPrivileges(token, FALSE, &requested, sizeof(*previous),
                                previous, nullptr)) {
         *error = GetLastError();
@@ -86,11 +88,11 @@ bool RegistrySecurityOverride::EnableRequiredPrivileges() noexcept {
     failure_stage_ = 11;
     if (!EnablePrivilege(token_, L"SeTakeOwnershipPrivilege",
                          &previous_take_ownership_,
-                         &take_ownership_changed_, &error_))
+                         &take_ownership_changed_, &error_, &failure_stage_))
         return false;
     failure_stage_ = 12;
     if (!EnablePrivilege(token_, L"SeRestorePrivilege", &previous_restore_,
-                         &restore_changed_, &error_))
+                         &restore_changed_, &error_, &failure_stage_))
         return false;
     return true;
 }
