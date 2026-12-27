@@ -324,10 +324,12 @@ bool TestInterruptedDetachRecoveryAfterCompositeWrite(const std::wstring& root_d
 class FaultInjectedAclStore {
 public:
     std::vector<std::uint8_t> live_descriptor;
-    enum class FailurePoint { None, AfterOwner, AfterDacl };
+    enum class FailurePoint { None, AfterOwner, AfterDacl, AfterDescriptorApplied };
     FailurePoint failure_once = FailurePoint::None;
+    unsigned int apply_count = 0;
 
     bool ApplyComplete(const std::vector<std::uint8_t>& baseline_descriptor) {
+        ++apply_count;
         // Partial byte sequences represent interrupted writes in this test
         // double only; production descriptors remain opaque and untouched.
         live_descriptor = {0x10}; // Owner stage
@@ -341,6 +343,10 @@ public:
             return false;
         }
         live_descriptor = baseline_descriptor;
+        if (failure_once == FailurePoint::AfterDescriptorApplied) {
+            failure_once = FailurePoint::None;
+            return false; // Full ACL side effect occurred; journal is still pending.
+        }
         return true;
     }
 
@@ -449,6 +455,50 @@ bool TestSimulatedAclRecoveryRetriesAfterDaclInterruption(
 }
 
 
+bool TestSimulatedAclRecoveryAfterAclAppliedBeforeJournalCompletion(
+    const std::wstring& root_dir) {
+    bool ok = true;
+    const std::wstring dir = root_dir + L"\\AclAppliedBeforeJournalCase";
+    if (!CreateDirectoryW(dir.c_str(), nullptr)) {
+        ok &= Check(false, "create isolated ACL-applied directory");
+        return false;
+    }
+    const std::wstring endpoint =
+        L"{0.0.1.0000000B}.{11111111-2222-3333-4444-555555555555}";
+    EndpointBaseline baseline;
+    baseline.fx_key_existed = false;
+    baseline.device_key_security.captured = true;
+    baseline.device_key_security.self_relative_descriptor = {0x51, 0x52, 0x53};
+    baseline.fx_key_security.captured = true;
+    FaultInjectedAclStore acl_store;
+    {
+        FileEndpointOperationJournal journal(dir);
+        ok &= Check(journal.Begin(endpoint),
+                    "persist intent before ACL-applied interruption");
+        acl_store.failure_once =
+            FaultInjectedAclStore::FailurePoint::AfterDescriptorApplied;
+        ok &= Check(!SimulateAclRecovery(journal, endpoint, baseline, true, acl_store),
+                    "interruption after full ACL application prevents journal completion");
+        ok &= Check(acl_store.Matches(
+                        baseline.device_key_security.self_relative_descriptor),
+                    "full ACL side effect remains in place after interruption");
+        std::vector<std::wstring> pending;
+        ok &= Check(journal.LoadPending(&pending) && pending.size() == 1,
+                    "journal remains pending after ACL application but before completion");
+        ok &= Check(SimulateAclRecovery(journal, endpoint, baseline, true, acl_store),
+                    "recovery safely reapplies an already-applied ACL descriptor");
+        ok &= Check(acl_store.Matches(
+                        baseline.device_key_security.self_relative_descriptor),
+                    "repeated application preserves the exact baseline descriptor");
+        ok &= Check(acl_store.apply_count == 2,
+                    "recovery performed one initial application and one retry");
+        ok &= Check(journal.LoadPending(&pending) && pending.empty(),
+                    "journal clears only after the retried ACL postcondition succeeds");
+    }
+    RemoveDirectoryW(dir.c_str());
+    return ok;
+}
+
 bool TestSimulatedAclRecoveryFailsClosedAndRetainsJournal(
     const std::wstring& root_dir) {
     bool ok = true;
@@ -518,6 +568,7 @@ int wmain() {
     ok &= TestSimulatedAclRecoveryRetriesAfterOwnerInterruption(dir);
     ok &= TestSimulatedAclRecoveryRetriesAfterDaclInterruption(dir);
     ok &= TestSimulatedAclRecoveryFailsClosedAndRetainsJournal(dir);
+    ok &= TestSimulatedAclRecoveryAfterAclAppliedBeforeJournalCompletion(dir);
     const std::wstring endpoint =
         L"{0.0.1.00000001}.{11111111-2222-3333-4444-555555555555}";
     const std::wstring invalid = L"{0.0.1.00000001}.{NOT-A-GUID}";
