@@ -44,6 +44,22 @@ namespace MicBridge.WebView2Prototype
             }
         }
 
+        public string VerifyCaptureEndpointJson(string endpointId)
+        {
+            try
+            {
+                return new JavaScriptSerializer().Serialize(new BridgeResponse<CaptureEndpointVerificationDto>
+                {
+                    Success = true,
+                    Data = _devices.VerifyCaptureEndpoint(endpointId)
+                });
+            }
+            catch (Exception ex)
+            {
+                return SerializeError("CAPTURE_ENDPOINT_VERIFY_FAILED", ex);
+            }
+        }
+
         public string VerifyEndpointJson(string endpointId)
         {
             try
@@ -176,6 +192,14 @@ namespace MicBridge.WebView2Prototype
         public string Name { get; set; }
         public string State { get; set; }
         public int StateCode { get; set; }
+    }
+
+    public sealed class CaptureEndpointVerificationDto
+    {
+        public string Status { get; set; }
+        public string EndpointId { get; set; }
+        public string Name { get; set; }
+        public string Detail { get; set; }
     }
 
     public sealed class EndpointVerificationDto
@@ -641,6 +665,56 @@ namespace MicBridge.WebView2Prototype
         private const int DeviceStateAll = 0x0000000F;
         private const int DataFlowCapture = 1;
         private const int RoleMultimedia = 1;
+
+        public CaptureEndpointVerificationDto VerifyCaptureEndpoint(string endpointId)
+        {
+            if (string.IsNullOrWhiteSpace(endpointId) || endpointId.Length > 1024 || endpointId.IndexOf('\0') >= 0)
+                throw new ArgumentException("A valid capture endpoint ID is required.", "endpointId");
+
+            IList<CaptureDeviceDto> devices = GetCaptureDevices();
+            CaptureDeviceDto match = null;
+            int matchCount = 0;
+            foreach (CaptureDeviceDto device in devices)
+            {
+                if (!string.Equals(device.EndpointId, endpointId, StringComparison.Ordinal))
+                    continue;
+                match = device;
+                matchCount++;
+            }
+
+            if (matchCount == 0)
+                return new CaptureEndpointVerificationDto
+                {
+                    Status = "NotFound",
+                    EndpointId = endpointId,
+                    Detail = "The selected capture endpoint is not present in the current Windows enumeration."
+                };
+
+            if (matchCount != 1)
+                return new CaptureEndpointVerificationDto
+                {
+                    Status = "Duplicate",
+                    EndpointId = endpointId,
+                    Detail = "The selected endpoint ID matched more than one capture device."
+                };
+
+            if (match.StateCode != 0x00000001)
+                return new CaptureEndpointVerificationDto
+                {
+                    Status = "Inactive",
+                    EndpointId = endpointId,
+                    Name = match.Name,
+                    Detail = "The selected capture endpoint exists but is not in the Active state."
+                };
+
+            return new CaptureEndpointVerificationDto
+            {
+                Status = "Verified",
+                EndpointId = endpointId,
+                Name = match.Name,
+                Detail = "Exactly one active capture endpoint matched the selected endpoint ID."
+            };
+        }
 
         public IList<CaptureDeviceDto> GetCaptureDevices()
         {
