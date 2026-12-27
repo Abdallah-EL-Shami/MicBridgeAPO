@@ -190,8 +190,9 @@ if(MICBRIDGE_BUILD_TESTS)
             /W4 /permissive- /EHsc
         )
         target_link_libraries(micbridge_win10_registry_acl_inheritance_test PRIVATE advapi32)
-        add_test(NAME micbridge_win10_registry_acl_inheritance_test
-            COMMAND micbridge_win10_registry_acl_inheritance_test)
+        # This is a dedicated Windows 10 22H2 integration test.
+        # It is invoked only by the opt-in self-hosted workflow job, never by
+        # the generic CTest suite on Windows Server runners.
 
         add_executable(micbridge_endpoint_baseline_store_tests
             tests/endpoint_baseline_store_tests.cpp
