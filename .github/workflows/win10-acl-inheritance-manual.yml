@@ -12,9 +12,7 @@ on:
 jobs:
   win10-acl-inheritance-integration:
     if: github.ref == 'refs/heads/fix/restore-endpoint-registry-acl-20261227' && inputs.run_win10_acl_inheritance_test == true
-    runs-on:
-      group: Default
-      labels: [self-hosted, windows, x64, win10-22h2, micbridge-acl-test]
+    runs-on: [self-hosted, windows, x64, win10-22h2, micbridge-acl-test]
     timeout-minutes: 10
     permissions:
       contents: read
