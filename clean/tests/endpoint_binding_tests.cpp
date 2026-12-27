@@ -579,7 +579,60 @@ void TestDetachRestoresCompositeWhenAssociationRestoreFails() {
     CHECK(registry.values[kCompositeFxValue].multi_string_value == before);
 }
 
+void TestAclRestoreTargetUsesOriginalFxKeyWhenItExisted() {
+    EndpointBaseline baseline;
+    baseline.fx_key_existed = true;
+    baseline.device_key_security = {true, {0x10, 0x20}};
+    baseline.fx_key_security = {true, {0x30, 0x40}};
+    CHECK(DetermineAclRestoreTarget(baseline, true) ==
+          AclRestoreTarget::FxPropertiesKey);
+    CHECK(DetermineAclRestoreTarget(baseline, false) ==
+          AclRestoreTarget::OriginalFxKeyMissing);
+}
+
+void TestAclRestoreTargetUsesParentWhenFxKeyWasOriginallyAbsent() {
+    EndpointBaseline baseline;
+    baseline.fx_key_existed = false;
+    baseline.device_key_security = {true, {0x10, 0x20}};
+    baseline.fx_key_security = {true, {}};
+    CHECK(DetermineAclRestoreTarget(baseline, false) ==
+          AclRestoreTarget::EndpointKey);
+    // A child created after capture must not change the original ACL target.
+    CHECK(DetermineAclRestoreTarget(baseline, true) ==
+          AclRestoreTarget::EndpointKey);
+}
+
+void TestAclRestoreTargetNeverInventsLegacyAclBaseline() {
+    EndpointBaseline legacy;
+    legacy.fx_key_existed = true;
+    CHECK(DetermineAclRestoreTarget(legacy, true) ==
+          AclRestoreTarget::LegacyBaselineUnavailable);
+
+    EndpointBaseline partial;
+    partial.device_key_security = {true, {0x10}};
+    CHECK(DetermineAclRestoreTarget(partial, true) ==
+          AclRestoreTarget::InvalidBaseline);
+}
+
+void TestAclRestoreTargetRejectsInconsistentSnapshots() {
+    EndpointBaseline missing_device;
+    missing_device.fx_key_security = {true, {0x30}};
+    CHECK(DetermineAclRestoreTarget(missing_device, true) ==
+          AclRestoreTarget::InvalidBaseline);
+
+    EndpointBaseline unexpected_child_snapshot;
+    unexpected_child_snapshot.fx_key_existed = false;
+    unexpected_child_snapshot.device_key_security = {true, {0x10}};
+    unexpected_child_snapshot.fx_key_security = {true, {0x30}};
+    CHECK(DetermineAclRestoreTarget(unexpected_child_snapshot, true) ==
+          AclRestoreTarget::InvalidBaseline);
+}
+
 int main() {
+    TestAclRestoreTargetUsesOriginalFxKeyWhenItExisted();
+    TestAclRestoreTargetUsesParentWhenFxKeyWasOriginallyAbsent();
+    TestAclRestoreTargetNeverInventsLegacyAclBaseline();
+    TestAclRestoreTargetRejectsInconsistentSnapshots();
     TestJournalWrapsAttachAndDetachAndRetainsFailedOperation();
     TestJournalFailureBlocksRegistryMutation();
     TestAttachPreservesVendorEntriesAndTypes();
