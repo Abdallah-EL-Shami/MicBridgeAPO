@@ -111,3 +111,18 @@ $previewRefreshBlock = $app.Substring($previewRefreshStart, $previewRefreshEnd -
 Assert-True ($previewRefreshBlock.Contains("refresh.addEventListener('click', () => {") -and $previewRefreshBlock.Contains("classList.add('is-refreshing')") -and $previewRefreshBlock.Contains('window.setTimeout')) 'Preview-only refresh simulation must retain its own click animation and timeout.'
 
 Write-Host 'PASS: Preview fixture rows and preview-mode path remain intact.'
+
+
+# The UI's device-identity check must be implemented by the Windows Core Audio bridge,
+# independently of the APO CLI verification result.
+Assert-True ($bridge.Contains('VerifyCaptureEndpointJson(string endpointId)')) 'The bridge must expose a dedicated capture-endpoint identity verification method.'
+Assert-True ($bridge.Contains('_devices.VerifyCaptureEndpoint(endpointId)')) 'Capture identity verification must use the Core Audio device service.'
+Assert-True ($bridge.Contains('matches') -eq $false) 'No stale collection-based verification implementation should be assumed.'
+Assert-True ($bridge.Contains('matchCount == 0') -and $bridge.Contains('matchCount != 1')) 'Capture identity verification must reject missing and duplicate endpoint IDs.'
+Assert-True ($bridge.Contains('match.StateCode != 0x00000001')) 'Capture identity verification must require the exact Active state.'
+Assert-True ($app.Contains('bridge.VerifyCaptureEndpointJson(selectedEndpointId)')) 'The verification card must use the dedicated Core Audio identity check.'
+Assert-True ($app.Contains('lastApoStatus = apoResult.Status ||')) 'APO status must be stored independently from device verification.'
+Assert-True ($app.Contains("const operation = lastApoStatus === 'Verified' ? 'detach' : lastApoStatus === 'NotApplied' ? 'attach' : null;")) 'Attach/Detach selection must use the independent APO result, not the verification-card state.'
+Assert-True (-not $app.Contains("setVerification('FAILURE', 'لم يتم تطبيق APO على هذا الميكروفون'")) 'NotApplied must not be represented as device identity verification failure.'
+
+Write-Host 'PASS: Device identity verification is implemented in Core Audio and kept independent from APO state.'
