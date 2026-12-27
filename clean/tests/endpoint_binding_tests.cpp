@@ -15,12 +15,24 @@ public:
     std::map<std::wstring, RegistryValue> values;
     bool key_removed = false;
     bool fail_remove_key = false;
+    bool fail_security_capture = false;
+    std::vector<std::uint8_t> device_security{0x01, 0x00, 0x04, 0x80, 0x10};
+    std::vector<std::uint8_t> fx_security{0x01, 0x00, 0x04, 0x80, 0x20};
     bool fail_composite_write = false;
     std::wstring fail_write_name;
 
     bool FxKeyExists(const std::wstring&, bool* exists) override {
         if (!exists) return false;
         *exists = fx_key_exists;
+        return true;
+    }
+    bool CaptureKeySecurity(const std::wstring&, bool fx_key,
+                            RegistryKeySecuritySnapshot* snapshot) override {
+        if (!snapshot || fail_security_capture) return false;
+        snapshot->captured = true;
+        snapshot->self_relative_descriptor = fx_key
+            ? (fx_key_exists ? fx_security : std::vector<std::uint8_t>{})
+            : device_security;
         return true;
     }
     bool ReadValue(const std::wstring&, const std::wstring& name,
@@ -189,6 +201,10 @@ void TestAttachPreservesVendorEntriesAndTypes() {
     CHECK(chain[2] == kMicBridgeClsid);
     CHECK(baselines.records.size() == 1);
     CHECK(baselines.records[L"{DEVICE-1}"].endpoint_effect.has_value());
+    CHECK(baselines.records[L"{DEVICE-1}"].device_key_security.captured);
+    CHECK(baselines.records[L"{DEVICE-1}"].device_key_security.self_relative_descriptor == registry.device_security);
+    CHECK(baselines.records[L"{DEVICE-1}"].fx_key_security.captured);
+    CHECK(baselines.records[L"{DEVICE-1}"].fx_key_security.self_relative_descriptor == registry.fx_security);
 }
 
 void TestRepeatedAttachDoesNotDuplicateMicBridgeOrReplaceBaseline() {
@@ -241,9 +257,22 @@ void TestDetachRemovesOnlyMicBridgeAndEmptyCreatedKey() {
     EndpointBindingManager manager(registry, baselines, validator);
     CHECK(manager.Attach(L"{DEVICE-4}") == BindingResult::Success);
     CHECK(registry.fx_key_exists);
+    CHECK(baselines.records[L"{DEVICE-4}"].fx_key_security.captured);
+    CHECK(baselines.records[L"{DEVICE-4}"].fx_key_security.self_relative_descriptor.empty());
     CHECK(manager.Detach(L"{DEVICE-4}") == BindingResult::Success);
     CHECK(registry.values.empty());
     CHECK(registry.key_removed);
+}
+
+void TestSecurityCaptureFailureBlocksAttachBeforeRegistryWrites() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    FakeEndpointValidator validator;
+    registry.fail_security_capture = true;
+    EndpointBindingManager manager(registry, baselines, validator);
+    CHECK(manager.Attach(L"{DEVICE-SECURITY-CAPTURE-FAIL}") == BindingResult::RegistryFailure);
+    CHECK(baselines.records.empty());
+    CHECK(registry.values.empty());
 }
 
 void TestMalformedCompositeTypeIsRejected() {
@@ -559,6 +588,7 @@ int main() {
     TestDetachRestoresAssociationAndPreservesLaterVendorEntry();
     TestDetachRemovesOnlyMicBridgeAndEmptyCreatedKey();
     TestMalformedCompositeTypeIsRejected();
+    TestSecurityCaptureFailureBlocksAttachBeforeRegistryWrites();
     TestAttachRestoresAssociationWhenCompositeWriteFails();
     TestAttachRejectsInactiveEndpointBeforeRegistryWrites();
     TestAttachRevalidatesEndpointImmediatelyBeforeRegistryWrites();

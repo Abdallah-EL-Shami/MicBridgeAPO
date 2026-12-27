@@ -11,6 +11,8 @@ namespace micbridge::platform::windows {
 class WindowsEndpointRegistry final : public device::IEndpointRegistry {
 public:
     bool FxKeyExists(const std::wstring& endpoint_id, bool* exists) override;
+    bool CaptureKeySecurity(const std::wstring& endpoint_id, bool fx_key,
+                            device::RegistryKeySecuritySnapshot* snapshot) override;
     bool ReadValue(const std::wstring& endpoint_id,
                    const std::wstring& value_name,
                    std::optional<device::RegistryValue>* value) override;

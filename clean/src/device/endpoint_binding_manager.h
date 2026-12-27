@@ -46,6 +46,10 @@ class IEndpointRegistry {
 public:
     virtual ~IEndpointRegistry() = default;
     virtual bool FxKeyExists(const std::wstring& device_id, bool* exists) = 0;
+    // Captures owner, group and DACL for the endpoint parent or FxProperties.
+    // A missing FxProperties key is a successful empty snapshot.
+    virtual bool CaptureKeySecurity(const std::wstring& device_id, bool fx_key,
+                                    RegistryKeySecuritySnapshot* snapshot) = 0;
     virtual bool ReadValue(const std::wstring& device_id,
                            const std::wstring& value_name,
                            std::optional<RegistryValue>* value) = 0;

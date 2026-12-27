@@ -79,6 +79,65 @@ bool WindowsEndpointRegistry::FxKeyExists(const std::wstring& endpoint_id, bool*
     return true;
 }
 
+bool WindowsEndpointRegistry::CaptureKeySecurity(const std::wstring& endpoint_id,
+    bool fx_key, device::RegistryKeySecuritySnapshot* snapshot) {
+    if (!snapshot) return false;
+    *snapshot = {};
+    std::wstring path;
+    if (!ResolveFxPath(endpoint_id, &path)) return false;
+    if (!fx_key) {
+        const size_t slash = path.find_last_of(L'\\');
+        if (slash == std::wstring::npos) return false;
+        path.resize(slash);
+    }
+
+    HKEY key = nullptr;
+    const LONG open_status = RegOpenKeyExW(HKEY_LOCAL_MACHINE, path.c_str(), 0,
+                                           READ_CONTROL, &key);
+    if (fx_key && (open_status == ERROR_FILE_NOT_FOUND ||
+                   open_status == ERROR_PATH_NOT_FOUND)) {
+        snapshot->captured = true;
+        return true;
+    }
+    if (open_status != ERROR_SUCCESS) {
+        LogRegistryFailure(L"CaptureSecurity.Open", endpoint_id, L"", open_status);
+        return false;
+    }
+
+    constexpr SECURITY_INFORMATION requested = OWNER_SECURITY_INFORMATION |
+        GROUP_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION;
+    DWORD bytes = 0;
+    LONG status = RegGetKeySecurity(key, requested, nullptr, &bytes);
+    if (status != ERROR_INSUFFICIENT_BUFFER || bytes == 0) {
+        RegCloseKey(key);
+        LogRegistryFailure(L"CaptureSecurity.Size", endpoint_id, L"", status);
+        return false;
+    }
+    std::vector<std::uint8_t> descriptor(bytes);
+    status = RegGetKeySecurity(key, requested,
+        reinterpret_cast<PSECURITY_DESCRIPTOR>(descriptor.data()), &bytes);
+    RegCloseKey(key);
+    if (status != ERROR_SUCCESS) {
+        LogRegistryFailure(L"CaptureSecurity.Read", endpoint_id, L"", status);
+        return false;
+    }
+    descriptor.resize(bytes);
+    auto* security_descriptor =
+        reinterpret_cast<PSECURITY_DESCRIPTOR>(descriptor.data());
+    SECURITY_DESCRIPTOR_CONTROL control = 0;
+    DWORD revision = 0;
+    if (!IsValidSecurityDescriptor(security_descriptor) ||
+        !GetSecurityDescriptorControl(security_descriptor, &control, &revision) ||
+        (control & SE_SELF_RELATIVE) == 0) {
+        LogRegistryFailure(L"CaptureSecurity.Validate", endpoint_id, L"",
+                           ERROR_INVALID_SECURITY_DESCR);
+        return false;
+    }
+    snapshot->captured = true;
+    snapshot->self_relative_descriptor = std::move(descriptor);
+    return true;
+}
+
 bool WindowsEndpointRegistry::ReadValue(const std::wstring& endpoint_id,
     const std::wstring& value_name, std::optional<device::RegistryValue>* value) {
     if (!value) return false;

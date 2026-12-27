@@ -49,6 +49,13 @@ bool ReadBaseline(IEndpointRegistry& registry,
                   EndpointBaseline* baseline) {
     if (!baseline) return false;
     if (!registry.FxKeyExists(device_id, &baseline->fx_key_existed)) return false;
+    if (!registry.CaptureKeySecurity(device_id, false, &baseline->device_key_security) ||
+        !registry.CaptureKeySecurity(device_id, true, &baseline->fx_key_security)) return false;
+    if (!baseline->device_key_security.captured ||
+        baseline->device_key_security.self_relative_descriptor.empty() ||
+        !baseline->fx_key_security.captured ||
+        (baseline->fx_key_existed && baseline->fx_key_security.self_relative_descriptor.empty()) ||
+        (!baseline->fx_key_existed && !baseline->fx_key_security.self_relative_descriptor.empty())) return false;
     return registry.ReadValue(device_id, kFxEndpointEffectValue,
                               &baseline->endpoint_effect) &&
            registry.ReadValue(device_id, kFxAssociationValue,
