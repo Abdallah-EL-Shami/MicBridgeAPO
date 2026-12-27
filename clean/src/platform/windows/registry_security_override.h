@@ -11,9 +11,9 @@
 
 namespace micbridge::platform::windows {
 
-// Temporarily grants the local Administrators group only the registry rights
-// needed to create FxProperties and write its values. The exact original
-// Owner/Group/DACL descriptor is restored by Restore().
+// Temporarily gives the local Administrators group ownership and full control
+// of one existing registry key. The exact original Owner/Group/DACL descriptor
+// is restored by Restore() or, best-effort, by the destructor.
 class RegistrySecurityOverride final {
 public:
     RegistrySecurityOverride(HKEY root, const std::wstring& subkey) noexcept;
@@ -28,7 +28,7 @@ public:
 
 private:
     bool EnableRequiredPrivileges() noexcept;
-    bool RestorePrivileges() noexcept;
+    void RestorePrivileges() noexcept;
     bool CaptureOriginalDescriptor() noexcept;
     bool ApplyTemporaryOwnerAndDacl() noexcept;
 

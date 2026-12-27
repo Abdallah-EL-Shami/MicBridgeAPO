@@ -91,6 +91,10 @@ int main() {
     {
         micbridge::platform::windows::RegistrySecurityOverride override(
             HKEY_CURRENT_USER, path);
+        if (!override.active()) {
+            std::printf("DIAGNOSTIC: temporary override inactive, Win32 error=%lu\\n",
+                        static_cast<unsigned long>(override.error()));
+        }
         Check(override.active(), "temporary override should become active");
         if (override.active()) {
             Check(HasAdministratorsTemporaryRights(key),
