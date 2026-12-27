@@ -1012,7 +1012,7 @@ button{font:inherit}
 #status-panel .status-card .status-message strong{color:var(--status-accent);text-shadow:0 0 calc(12 * var(--ui-unit)) var(--status-soft)}
 #status-panel .status-card[data-status-state="PROCESSING"] .connected-check{display:block}
 #status-panel .status-card[data-status-state="NO_SELECTION"]{--status-accent:#91a4b3;--status-soft:rgba(145,164,179,.18);--status-border:#718493}
-#status-panel .status-card[data-status-state="WAITING_APO"]{--status-accent:#f0bd58;--status-soft:rgba(240,189,88,.22);--status-border:#d5a94f}
+#status-panel .status-card[data-status-state="WAITING_FOR_APO"]{--status-accent:#f0bd58;--status-soft:rgba(240,189,88,.22);--status-border:#d5a94f}
 #status-panel .status-card[data-status-state="IDLE"]{--status-accent:#55b8f4;--status-soft:rgba(85,184,244,.22);--status-border:#55b8f4}
 #status-panel .status-card[data-status-state="RECOVERING"]{--status-accent:#ffb45c;--status-soft:rgba(255,180,92,.24);--status-border:#e9a14d}
 #status-panel .status-card[data-status-state="FALLBACK"]{--status-accent:#d6a0ff;--status-soft:rgba(214,160,255,.22);--status-border:#b987e6}
