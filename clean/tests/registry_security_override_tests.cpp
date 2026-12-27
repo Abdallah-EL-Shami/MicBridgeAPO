@@ -228,18 +228,52 @@ int main() {
     Check(!original.empty() && original == restored_after_durable_apply,
           "destructor must not replace the durable baseline descriptor");
 
-    // Invalid or non-self-relative descriptors must be rejected without
-    // changing the current key security.
+    // Invalid, empty, oversized and non-self-relative descriptors must fail
+    // closed without changing the temporary ACL. The original snapshot must
+    // remain usable for a normal rollback after each rejected input.
     {
         micbridge::platform::windows::RegistrySecurityOverride override(
             HKEY_CURRENT_USER, path);
         Check(override.active(), "third temporary override should become active");
         if (override.active()) {
+            std::vector<std::uint8_t> temporary_before;
+            Check(CaptureDescriptor(key, &temporary_before),
+                  "capture temporary descriptor before invalid restore attempts");
+
             const std::vector<std::uint8_t> invalid_descriptor{0x01, 0x02, 0x03};
             Check(!override.RestoreTo(invalid_descriptor),
-                  "invalid durable descriptor must be rejected");
+                  "malformed durable descriptor must be rejected");
+
+            const std::vector<std::uint8_t> empty_descriptor;
+            Check(!override.RestoreTo(empty_descriptor),
+                  "empty durable descriptor must be rejected");
+
+            const std::vector<std::uint8_t> oversized_descriptor(64 * 1024 + 1, 0);
+            Check(!override.RestoreTo(oversized_descriptor),
+                  "oversized durable descriptor must be rejected");
+
+            SECURITY_DESCRIPTOR absolute_descriptor{};
+            Check(InitializeSecurityDescriptor(&absolute_descriptor,
+                      SECURITY_DESCRIPTOR_REVISION) != FALSE,
+                  "initialize absolute descriptor fixture");
+            const auto* absolute_bytes =
+                reinterpret_cast<const std::uint8_t*>(&absolute_descriptor);
+            const std::vector<std::uint8_t> non_relative_descriptor(
+                absolute_bytes, absolute_bytes + sizeof(absolute_descriptor));
+            Check(!override.RestoreTo(non_relative_descriptor),
+                  "non-self-relative descriptor must be rejected");
+
+            Check(override.active(),
+                  "rejected RestoreTo attempts must leave temporary override active");
+            std::vector<std::uint8_t> temporary_after;
+            Check(CaptureDescriptor(key, &temporary_after),
+                  "capture temporary descriptor after invalid restore attempts");
+            Check(!temporary_before.empty() &&
+                      temporary_before == temporary_after,
+                  "rejected RestoreTo attempts must not mutate the registry ACL");
+
             Check(override.Restore(),
-                  "failed RestoreTo should still permit restoring captured state");
+                  "failed RestoreTo attempts must still permit restoring captured state");
         }
     }
 
