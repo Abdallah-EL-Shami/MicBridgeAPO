@@ -69,6 +69,7 @@ Assert-True ($workflow.Contains('Web/index.html')) 'The package workflow must st
 Assert-True ($workflow.Contains('$htmlPackagePath = Join-Path $package')) 'The package workflow must stamp the WebView2 HTML.'
 Assert-True ($workflow.Contains('$versionMetaMarker') -and $workflow.Contains('$htmlText.Replace($versionMetaMarker,$versionMeta)')) 'The package workflow must inject the derived version into the WebView2 HTML.'
 Assert-True ($workflow.Contains('$htmlText.Contains(''__MICBRIDGE_PACKAGE_VERSION__'')')) 'The package workflow must reject an unstamped version marker.'
+Assert-True ($workflow.Contains('$versionSpanMarker') -and $workflow.Contains('$htmlText.Replace($versionSpanMarker,$versionSpan)')) 'The package workflow must stamp the visible title-bar version text.'
 $stylesPath = Join-Path $root 'Web/styles.css'
 $styles = [IO.File]::ReadAllText($stylesPath)
 Assert-True ($styles.Contains('user-select:none') -and $styles.Contains('-webkit-user-select:none')) 'Title-bar content must not be selectable.'

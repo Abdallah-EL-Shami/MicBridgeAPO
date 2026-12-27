@@ -151,8 +151,13 @@ jobs:
           $htmlText = [IO.File]::ReadAllText($htmlPackagePath)
           $versionMetaMarker = '<meta name="micbridge-version" content="__MICBRIDGE_PACKAGE_VERSION__">'
           if (-not $htmlText.Contains($versionMetaMarker)) { throw 'The WebView2 package-version marker was not found; refusing to publish a DEV title bar.' }
-          $versionMeta = '<meta name="micbridge-version" content="' + [System.Net.WebUtility]::HtmlEncode($version) + '">'
+          $encodedVersion = [System.Net.WebUtility]::HtmlEncode($version)
+          $versionMeta = '<meta name="micbridge-version" content="' + $encodedVersion + '">'
           $htmlText = $htmlText.Replace($versionMetaMarker,$versionMeta)
+          $versionSpanMarker = '<span class="version" id="app-version">DEV</span>'
+          if (-not $htmlText.Contains($versionSpanMarker)) { throw 'The WebView2 title-bar version element was not found; refusing to publish a DEV title bar.' }
+          $versionSpan = '<span class="version" id="app-version">' + $encodedVersion + '</span>'
+          $htmlText = $htmlText.Replace($versionSpanMarker,$versionSpan)
           if ($htmlText.Contains('__MICBRIDGE_PACKAGE_VERSION__') -or $htmlText.Contains('id="app-version">DEV</span>')) {
             throw 'The packaged WebView2 title bar still contains an unstamped development version.'
           }
