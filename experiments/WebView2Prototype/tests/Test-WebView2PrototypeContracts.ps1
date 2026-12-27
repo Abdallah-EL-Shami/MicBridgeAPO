@@ -148,4 +148,17 @@ $emptyStatusBlock = $bridge.Substring($emptyStatusStart, $emptyStatusEnd - $empt
 Assert-True ($emptyStatusBlock.Contains('{ "AgeMs", null }') -and -not $emptyStatusBlock.Contains('PositiveInfinity')) 'Empty status data must not contain a non-JSON Infinity value.'
 Write-Host 'PASS: Missing and non-finite APO status ages remain JSON-safe.'
 
+# The real Apply/Remove control must expose the prototype's explicit blocked-uncertain visual state
+# only after the selected capture endpoint identity itself has been verified.
+$applyStart = $app.IndexOf('function setApplyButton(status, identityVerified = false)')
+$applyEnd = $app.IndexOf('async function verifySelectedEndpoint()', $applyStart)
+Assert-True ($applyStart -ge 0 -and $applyEnd -gt $applyStart) 'Could not locate the real Apply/Remove state mapper.'
+$applyBlock = $app.Substring($applyStart, $applyEnd - $applyStart)
+Assert-True ($applyBlock.Contains("status === 'Verified'") -and $applyBlock.Contains("dataset.previewState = 'READY_REMOVE'")) 'Verified APO must map to the prototype READY_REMOVE button state.'
+Assert-True ($applyBlock.Contains("status === 'NotApplied'") -and $applyBlock.Contains("dataset.previewState = 'READY_APPLY'")) 'NotApplied APO must map to the prototype READY_APPLY button state.'
+Assert-True ($applyBlock.Contains('else if (identityVerified)') -and $applyBlock.Contains("dataset.previewState = 'BLOCKED_UNCERTAIN'") -and $applyBlock.Contains('applyButton.hidden = false') -and $applyBlock.Contains('applyButton.disabled = true')) 'An uncertain APO result after successful device identity verification must show the visible, disabled BLOCKED_UNCERTAIN state.'
+Assert-True ($app.Contains('setApplyButton(lastApoStatus, true);')) 'The successful device identity path must mark the subsequent APO result as eligible for BLOCKED_UNCERTAIN display.'
+Write-Host 'PASS: Real Apply/Remove control maps uncertain APO verification to visible BLOCKED_UNCERTAIN state.'
+
+
 
