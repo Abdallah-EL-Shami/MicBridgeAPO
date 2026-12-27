@@ -257,23 +257,22 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
         return BindingResult::RegistryFailure;
     const AclRestoreTarget acl_target =
         DetermineAclRestoreTarget(*saved, live_fx_key_exists);
-    const RegistryKeySecuritySnapshot* acl_snapshot = nullptr;
-    bool restore_fx_key = false;
     switch (acl_target) {
     case AclRestoreTarget::EndpointKey:
-        acl_snapshot = &saved->device_key_security;
-        break;
     case AclRestoreTarget::FxPropertiesKey:
-        acl_snapshot = &saved->fx_key_security;
-        restore_fx_key = true;
         break;
     case AclRestoreTarget::LegacyBaselineUnavailable:
     case AclRestoreTarget::InvalidBaseline:
     case AclRestoreTarget::OriginalFxKeyMissing:
         return BindingResult::BaselineFailure;
     }
-    if (!acl_snapshot ||
-        !registry_.ValidateSecurityDescriptor(*acl_snapshot))
+
+    // The original endpoint parent descriptor is always part of the restore
+    // point. If FxProperties existed at first capture, its independent
+    // descriptor is equally mandatory; never substitute the parent's ACL.
+    if (!registry_.ValidateSecurityDescriptor(saved->device_key_security) ||
+        (saved->fx_key_existed &&
+         !registry_.ValidateSecurityDescriptor(saved->fx_key_security)))
         return BindingResult::BaselineFailure;
 
     // Read and validate the complete live state before the first mutation.
@@ -429,16 +428,32 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
     if (!saved->fx_key_existed) diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.EmptyFxKey.Remove", L"SUCCESS", device_id);
 #endif
 
-    // ACL restoration is the final Registry operation. If it fails, leave
-    // the durable Journal pending so this same idempotent Detach can retry.
-    if (!registry_.RestoreKeySecurity(device_id, restore_fx_key, *acl_snapshot)) {
+    // Restore the parent first, then the originally-existing child. The
+    // child is restored last so its captured descriptor is authoritative even
+    // when Windows recalculates inherited ACEs after the parent is restored.
+    // Keep the durable Journal pending if either operation fails; retrying
+    // both restores is safe and uses only the immutable first-capture baseline.
+    if (!registry_.RestoreKeySecurity(device_id, false,
+                                     saved->device_key_security)) {
 #ifdef _WIN32
-        diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.Security.Restore", L"FAIL", device_id);
+        diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.ParentSecurity.Restore", L"FAIL", device_id);
 #endif
         return BindingResult::RegistryFailure;
     }
 #ifdef _WIN32
-    diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.Security.Restore", L"SUCCESS", device_id);
+    diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.ParentSecurity.Restore", L"SUCCESS", device_id);
+#endif
+    if (saved->fx_key_existed &&
+        !registry_.RestoreKeySecurity(device_id, true,
+                                     saved->fx_key_security)) {
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.FxSecurity.Restore", L"FAIL", device_id);
+#endif
+        return BindingResult::RegistryFailure;
+    }
+#ifdef _WIN32
+    if (saved->fx_key_existed)
+        diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.FxSecurity.Restore", L"SUCCESS", device_id);
     diagnostics::WriteDiagnosticLog(L"Endpoint", L"Detach.RegistryRestore", L"SUCCESS", device_id);
 #endif
     if (journal_ && !journal_->Complete(device_id))
