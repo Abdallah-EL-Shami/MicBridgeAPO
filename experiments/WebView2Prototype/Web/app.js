@@ -663,7 +663,15 @@
         setVerification('VERIFYING', 'جارٍ إزالة APO', 'قد يظهر طلب صلاحيات المسؤول لإتمام العملية.');
       }
       try {
-        const result = bridgeResponse(await bridge.RunEndpointOperationJson(operation, selectedEndpointId));
+        const started = bridgeResponse(await bridge.BeginEndpointOperationJson(operation, selectedEndpointId));
+        let operationProgress;
+        do {
+          await new Promise(resolve => window.setTimeout(resolve, 150));
+          operationProgress = bridgeResponse(await bridge.GetEndpointOperationJson(started));
+        } while (!operationProgress.Completed);
+        if (operationProgress.Error) throw new Error(operationProgress.Error);
+        const result = operationProgress.Result;
+        if (!result) throw new Error('The endpoint operation returned no result.');
         await verifySelectedEndpoint();
         if (operation === 'attach' && !result.Success && lastApoStatus !== 'Verified') {
           setVerification('APO_ATTACH_FAILED', 'فشل ربط الجهاز بـ APO',
