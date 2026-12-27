@@ -43,6 +43,16 @@ enum class AclRestoreTarget {
     OriginalFxKeyMissing
 };
 
+
+struct EndpointBaseline {
+    bool fx_key_existed = false;
+    RegistryKeySecuritySnapshot device_key_security;
+    RegistryKeySecuritySnapshot fx_key_security;
+    std::optional<RegistryValue> endpoint_effect;
+    std::optional<RegistryValue> association;
+    std::optional<RegistryValue> composite_fx;
+};
+
 inline AclRestoreTarget DetermineAclRestoreTarget(
     const EndpointBaseline& baseline, bool live_fx_key_exists) noexcept {
     const auto& device = baseline.device_key_security;
@@ -71,15 +81,6 @@ inline AclRestoreTarget DetermineAclRestoreTarget(
         return AclRestoreTarget::InvalidBaseline;
     return AclRestoreTarget::EndpointKey;
 }
-
-struct EndpointBaseline {
-    bool fx_key_existed = false;
-    RegistryKeySecuritySnapshot device_key_security;
-    RegistryKeySecuritySnapshot fx_key_security;
-    std::optional<RegistryValue> endpoint_effect;
-    std::optional<RegistryValue> association;
-    std::optional<RegistryValue> composite_fx;
-};
 
 class IEndpointRegistry {
 public:
