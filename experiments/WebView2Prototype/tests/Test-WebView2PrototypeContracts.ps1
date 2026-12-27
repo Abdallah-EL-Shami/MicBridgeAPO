@@ -127,3 +127,17 @@ Assert-True (-not $app.Contains("setVerification('FAILURE', '" + 'APO' + "'")) '
 
 Write-Host 'PASS: Device identity verification is implemented in Core Audio and kept independent from APO state.'
 
+# Non-finite status ages must never escape the bridge as invalid JSON numbers.
+$statusReadStart = $bridge.IndexOf('public Dictionary<string, object> ReadEndpointStatus(string endpointId)')
+$statusReadEnd = $bridge.IndexOf('public Dictionary<string, object> ReadControlState(string endpointId)', $statusReadStart)
+Assert-True ($statusReadStart -ge 0 -and $statusReadEnd -gt $statusReadStart) 'Could not locate endpoint status reader.'
+$statusReadBlock = $bridge.Substring($statusReadStart, $statusReadEnd - $statusReadStart)
+Assert-True ($statusReadBlock.Contains('double.IsInfinity(ageMs)') -and $statusReadBlock.Contains('double.IsNaN(ageMs)') -and $statusReadBlock.Contains('? null : (object)ageMs')) 'Endpoint AgeMs must serialize as null whenever its computed value is non-finite.'
+$emptyStatusStart = $bridge.IndexOf('private static Dictionary<string, object> EmptyStatusData()')
+$emptyStatusEnd = $bridge.IndexOf('private static bool ReadIniEnabled', $emptyStatusStart)
+Assert-True ($emptyStatusStart -ge 0 -and $emptyStatusEnd -gt $emptyStatusStart) 'Could not locate empty status data factory.'
+$emptyStatusBlock = $bridge.Substring($emptyStatusStart, $emptyStatusEnd - $emptyStatusStart)
+Assert-True ($emptyStatusBlock.Contains('{ "AgeMs", null }') -and -not $emptyStatusBlock.Contains('PositiveInfinity')) 'Empty status data must not contain a non-JSON Infinity value.'
+Write-Host 'PASS: Missing and non-finite APO status ages remain JSON-safe.'
+
+
