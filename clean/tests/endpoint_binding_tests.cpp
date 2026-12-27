@@ -265,9 +265,13 @@ void TestDetachRestoresAssociationAndPreservesLaterVendorEntry() {
         registry.values[kCompositeFxValue].multi_string_value.begin(),
         L"{VENDOR-ADDED-LATER}");
     CHECK(manager.Detach(L"{DEVICE-3}") == BindingResult::Success);
-    CHECK(registry.security_restore_calls == 1);
-    CHECK(registry.last_security_restore_target_fx);
-    CHECK(registry.restored_security ==
+    CHECK(registry.security_restore_calls == 2);
+    CHECK(registry.restored_security_targets.size() == 2);
+    CHECK(!registry.restored_security_targets[0]);
+    CHECK(registry.restored_security_targets[1]);
+    CHECK(registry.restored_security_descriptors[0] ==
+          baselines.records[L"{DEVICE-3}"].device_key_security.self_relative_descriptor);
+    CHECK(registry.restored_security_descriptors[1] ==
           baselines.records[L"{DEVICE-3}"].fx_key_security.self_relative_descriptor);
 
     CHECK(registry.values[kFxAssociationValue].string_value == L"{ORIGINAL-ASSOCIATION}");
