@@ -80,31 +80,54 @@ LONG ReadDefaultString(HKEY root, const wchar_t* path, std::wstring* value, bool
 }
 
 LONG SetString(HKEY root, const wchar_t* path, const wchar_t* name, const std::wstring& value) {
-    if (ShouldFailApoTestWrite()) return ERROR_ACCESS_DENIED;
+    if (ShouldFailApoTestWrite()) {
+        diagnostics::WriteDiagnosticLog(L"Registry", L"COM.Value.TestHook", L"FAIL",
+            std::wstring(path) + L" value=" + (name ? name : L"(Default)") +
+            L" type=REG_SZ injectedWin32=" + std::to_wstring(ERROR_ACCESS_DENIED));
+        return ERROR_ACCESS_DENIED;
+    }
     HKEY key = nullptr;
     DWORD disposition = 0;
     LONG status = RegCreateKeyExW(root, path, 0, nullptr, 0, KEY_SET_VALUE, nullptr, &key, &disposition);
+    diagnostics::WriteDiagnosticLog(L"Registry", L"COM.Key.OpenOrCreate",
+        status == ERROR_SUCCESS ? L"SUCCESS" : L"FAIL",
+        std::wstring(path) + L" access=KEY_SET_VALUE win32=" + std::to_wstring(status) +
+        L" disposition=" + std::to_wstring(disposition));
     if (status != ERROR_SUCCESS) return status;
     const DWORD bytes = static_cast<DWORD>((value.size() + 1) * sizeof(wchar_t));
     status = RegSetValueExW(key, name, 0, REG_SZ,
         reinterpret_cast<const BYTE*>(value.c_str()), bytes);
     RegCloseKey(key);
     diagnostics::WriteDiagnosticLog(L"Registry", L"COM.Value.Write", status == ERROR_SUCCESS ? L"SUCCESS" : L"FAIL",
-        std::wstring(path) + L" value=" + (name ? name : L"(Default)") + L" type=REG_SZ error=" + std::to_wstring(status));
+        std::wstring(path) + L" value=" + (name ? name : L"(Default)") +
+        L" type=REG_SZ data=" + value + L" bytes=" + std::to_wstring(bytes) +
+        L" win32=" + std::to_wstring(status));
     return status;
 }
 
 LONG SetDword(HKEY root, const wchar_t* path, const wchar_t* name, DWORD value) {
-    if (ShouldFailApoTestWrite()) return ERROR_ACCESS_DENIED;
+    if (ShouldFailApoTestWrite()) {
+        diagnostics::WriteDiagnosticLog(L"Registry", L"COM.Value.TestHook", L"FAIL",
+            std::wstring(path) + L" value=" + (name ? name : L"(Default)") +
+            L" type=REG_DWORD data=" + std::to_wstring(value) +
+            L" injectedWin32=" + std::to_wstring(ERROR_ACCESS_DENIED));
+        return ERROR_ACCESS_DENIED;
+    }
     HKEY key = nullptr;
     DWORD disposition = 0;
     LONG status = RegCreateKeyExW(root, path, 0, nullptr, 0, KEY_SET_VALUE, nullptr, &key, &disposition);
+    diagnostics::WriteDiagnosticLog(L"Registry", L"COM.Key.OpenOrCreate",
+        status == ERROR_SUCCESS ? L"SUCCESS" : L"FAIL",
+        std::wstring(path) + L" access=KEY_SET_VALUE win32=" + std::to_wstring(status) +
+        L" disposition=" + std::to_wstring(disposition));
     if (status != ERROR_SUCCESS) return status;
     status = RegSetValueExW(key, name, 0, REG_DWORD,
         reinterpret_cast<const BYTE*>(&value), sizeof(value));
     RegCloseKey(key);
     diagnostics::WriteDiagnosticLog(L"Registry", L"COM.Value.Write", status == ERROR_SUCCESS ? L"SUCCESS" : L"FAIL",
-        std::wstring(path) + L" value=" + (name ? name : L"(Default)") + L" type=REG_DWORD data=" + std::to_wstring(value) + L" error=" + std::to_wstring(status));
+        std::wstring(path) + L" value=" + (name ? name : L"(Default)") +
+        L" type=REG_DWORD data=" + std::to_wstring(value) +
+        L" bytes=" + std::to_wstring(sizeof(value)) + L" win32=" + std::to_wstring(status));
     return status;
 }
 
