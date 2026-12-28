@@ -83,6 +83,84 @@ bool IsDaclProtected(HKEY key) {
         (control & SE_DACL_PROTECTED) != 0;
 }
 
+void TestExistingFxPropertiesRestoresIndependentDescriptor() {
+    using micbridge::platform::windows::RegistrySecurityOverride;
+    constexpr wchar_t path[] =
+        L"Software\\MicBridgeAPO\\Tests\\RegistrySecurityOverrideExistingFx";
+    HKEY parent = nullptr;
+    HKEY fx = nullptr;
+    HKEY nested = nullptr;
+    DWORD disposition = 0;
+    LONG status = RegCreateKeyExW(HKEY_CURRENT_USER, path, 0, nullptr, 0,
+        KEY_ALL_ACCESS | READ_CONTROL | WRITE_DAC | WRITE_OWNER,
+        nullptr, &parent, &disposition);
+    Check(status == ERROR_SUCCESS, "create existing-Fx parent fixture");
+    if (status != ERROR_SUCCESS) return;
+
+    status = RegCreateKeyExW(parent, L"FxProperties", 0, nullptr, 0,
+        KEY_ALL_ACCESS, nullptr, &fx, &disposition);
+    Check(status == ERROR_SUCCESS, "create pre-existing FxProperties fixture");
+    if (status == ERROR_SUCCESS) {
+        status = RegCreateKeyExW(fx, L"Nested", 0, nullptr, 0,
+            KEY_ALL_ACCESS, nullptr, &nested, &disposition);
+    }
+    Check(status == ERROR_SUCCESS, "create descendant beneath pre-existing FxProperties");
+    if (status != ERROR_SUCCESS) {
+        if (nested) RegCloseKey(nested);
+        if (fx) RegCloseKey(fx);
+        RegCloseKey(parent);
+        RegDeleteTreeW(HKEY_CURRENT_USER, path);
+        RegDeleteKeyW(HKEY_CURRENT_USER, path);
+        return;
+    }
+
+    std::vector<std::uint8_t> parent_baseline;
+    std::vector<std::uint8_t> fx_baseline;
+    Check(CaptureDescriptor(parent, &parent_baseline),
+          "capture immutable endpoint-parent descriptor");
+    Check(CaptureDescriptor(fx, &fx_baseline),
+          "capture independent immutable FxProperties descriptor");
+
+    if (!parent_baseline.empty() && !fx_baseline.empty()) {
+        RegistrySecurityOverride parent_override(HKEY_CURRENT_USER, path, true);
+        Check(parent_override.active(),
+              "parent inheritable temporary override activates");
+        if (parent_override.active()) {
+            Check(HasAdministratorsTemporaryRights(fx),
+                  "pre-existing FxProperties receives inherited temporary ACE");
+            Check(HasAdministratorsTemporaryRights(nested),
+                  "FxProperties descendant receives inherited temporary ACE");
+
+            RegistrySecurityOverride fx_override(
+                HKEY_CURRENT_USER, std::wstring(path) + L"\\FxProperties", false);
+            Check(fx_override.active(),
+                  "existing FxProperties gets a separate non-inheriting override");
+            if (fx_override.active()) {
+                Check(parent_override.RestoreToWithInheritance(parent_baseline),
+                      "restore parent baseline and propagate inherited ACE removal");
+                Check(!HasAdministratorsTemporaryRights(fx),
+                      "parent restore removes inherited temporary ACE from FxProperties");
+                Check(!HasAdministratorsTemporaryRights(nested),
+                      "parent restore removes inherited temporary ACE from nested descendant");
+                Check(fx_override.RestoreTo(fx_baseline),
+                      "restore FxProperties from its own immutable descriptor");
+                std::vector<std::uint8_t> fx_restored;
+                Check(CaptureDescriptor(fx, &fx_restored) &&
+                          !fx_restored.empty() && fx_restored == fx_baseline,
+                      "FxProperties Owner/Group/DACL match its independent baseline");
+                Check(!fx_override.active(),
+                      "independent FxProperties restore clears its active state");
+            }
+        }
+    }
+
+    RegCloseKey(nested);
+    RegCloseKey(fx);
+    RegCloseKey(parent);
+    RegDeleteTreeW(HKEY_CURRENT_USER, path);
+    RegDeleteKeyW(HKEY_CURRENT_USER, path);
+}
+
 void TestProtectedParentKeepsDaclProtection() {
     using micbridge::platform::windows::RegistrySecurityOverride;
     constexpr wchar_t path[] =
@@ -572,6 +650,7 @@ int main() {
     RegDeleteKeyW(HKEY_CURRENT_USER, retry_path);
 
     TestInheritancePropagationAndFailClosedPreflight();
+    TestExistingFxPropertiesRestoresIndependentDescriptor();
     TestProtectedParentKeepsDaclProtection();
 
     RegCloseKey(key);
