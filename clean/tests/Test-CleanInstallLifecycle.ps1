@@ -35,6 +35,8 @@ foreach ($scriptText in @($installer,$updater,$uninstaller)) {
     Assert-Contains $scriptText '[string]$DesktopPath = ([Environment]::GetFolderPath([Environment+SpecialFolder]::Desktop))' 'Installer, updater and uninstaller must preserve the production Desktop default.'
     Assert-Contains $scriptText '$desktopPath = $DesktopPath' 'Shortcut helper must honor the injected Desktop path.'
 }
+Assert-Contains $uninstaller '$uninstallDesktopPath = $DesktopPath' 'Uninstaller must preserve the injected Desktop path before dot-sourcing updater helpers.'
+Assert-Contains $uninstaller '$DesktopPath = $uninstallDesktopPath' 'Uninstaller must restore the injected Desktop path after dot-sourcing updater helpers.'
 if ($installer.Contains('MicBridgeAPO is already installed; use Update-MicBridge.ps1')) { throw 'Installer must not reject an existing installation.' }
 Assert-Contains $installer '[IO.Directory]::Move($stage,$target)' 'First install must publish only after staging.'
 Assert-Contains $installer 'Ensure-MBLogsDirectory' 'First install must initialize the shared Logs directory.'
