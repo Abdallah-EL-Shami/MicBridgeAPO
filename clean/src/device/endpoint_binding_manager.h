@@ -98,7 +98,7 @@ public:
                             const RegistryValue& value) = 0;
     virtual bool DeleteValue(const std::wstring& device_id,
                              const std::wstring& value_name) = 0;
-    // Must remove the key only if it is empty (no values and no subkeys).
+    // Returns true only when the key is verified absent (already absent or deleted).\n    // A present key with any value/subkey is preserved and reported as failure/incomplete.
     virtual bool RemoveFxKeyIfEmpty(const std::wstring& device_id) = 0;
     // Attach transaction keeps temporary parent/child overrides alive across writes.
     // Adapters without this contract fail closed.
