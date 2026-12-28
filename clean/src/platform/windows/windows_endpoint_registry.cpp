@@ -748,23 +748,70 @@ bool WindowsEndpointRegistry::DeleteValue(const std::wstring& endpoint_id,
 
 bool WindowsEndpointRegistry::RemoveFxKeyIfEmpty(const std::wstring& endpoint_id) {
     std::wstring path;
-    if (!ResolveFxPath(endpoint_id, &path)) return false;
+    if (!ResolveFxPath(endpoint_id, &path)) {
+        LogRegistryFailure(L"RemoveFxKeyIfEmpty.ResolvePath", endpoint_id, L"",
+                           ERROR_INVALID_NAME);
+        return false;
+    }
     HKEY key = nullptr;
-    LONG status = RegOpenKeyExW(HKEY_LOCAL_MACHINE, path.c_str(), 0, KEY_READ, &key);
-    if (status == ERROR_FILE_NOT_FOUND || status == ERROR_PATH_NOT_FOUND) return true;
-    if (status != ERROR_SUCCESS) return false;
+    LONG status = RegOpenKeyExW(HKEY_LOCAL_MACHINE, path.c_str(), 0,
+                                KEY_READ, &key);
+    if (status == ERROR_FILE_NOT_FOUND || status == ERROR_PATH_NOT_FOUND) {
+        diagnostics::WriteDiagnosticLog(
+            L"EndpointRegistry", L"RemoveFxKeyIfEmpty.Verify", L"ALREADY_ABSENT",
+            L"endpoint=" + endpoint_id + L" path=HKLM\\" + path);
+        return true;
+    }
+    if (status != ERROR_SUCCESS) {
+        LogRegistryFailure(L"RemoveFxKeyIfEmpty.Open", endpoint_id, L"", status);
+        return false;
+    }
     DWORD subkeys = 0, values = 0;
     status = RegQueryInfoKeyW(key, nullptr, nullptr, nullptr, &subkeys, nullptr,
         nullptr, &values, nullptr, nullptr, nullptr, nullptr);
     RegCloseKey(key);
-    if (status != ERROR_SUCCESS || subkeys || values) return status == ERROR_SUCCESS;
+    if (status != ERROR_SUCCESS) {
+        LogRegistryFailure(L"RemoveFxKeyIfEmpty.Inspect", endpoint_id, L"", status);
+        return false;
+    }
+    if (subkeys != 0 || values != 0) {
+        diagnostics::WriteDiagnosticLog(
+            L"EndpointRegistry", L"RemoveFxKeyIfEmpty.PreservedForeignContent",
+            L"INCOMPLETE",
+            L"endpoint=" + endpoint_id + L" path=HKLM\\" + path +
+            L" remaining_values=" + std::to_wstring(values) +
+            L" remaining_subkeys=" + std::to_wstring(subkeys));
+        return false;
+    }
     const size_t slash = path.find_last_of(L'\\');
-    if (slash == std::wstring::npos) return false;
+    if (slash == std::wstring::npos) {
+        LogRegistryFailure(L"RemoveFxKeyIfEmpty.ResolveParent", endpoint_id, L"",
+                           ERROR_INVALID_NAME);
+        return false;
+    }
     HKEY parent = nullptr;
-    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, path.substr(0, slash).c_str(), 0,
-        KEY_WRITE, &parent) != ERROR_SUCCESS) return false;
+    status = RegOpenKeyExW(HKEY_LOCAL_MACHINE, path.substr(0, slash).c_str(),
+                           0, KEY_WRITE, &parent);
+    if (status != ERROR_SUCCESS) {
+        LogRegistryFailure(L"RemoveFxKeyIfEmpty.OpenParent", endpoint_id, L"", status);
+        return false;
+    }
     status = RegDeleteKeyW(parent, path.substr(slash + 1).c_str());
     RegCloseKey(parent);
-    return status == ERROR_SUCCESS || status == ERROR_FILE_NOT_FOUND;
+    if (status != ERROR_SUCCESS && status != ERROR_FILE_NOT_FOUND) {
+        LogRegistryFailure(L"RemoveFxKeyIfEmpty.Delete", endpoint_id, L"", status);
+        return false;
+    }
+
+    bool still_exists = false;
+    if (!FxKeyExists(endpoint_id, &still_exists) || still_exists) {
+        LogRegistryFailure(L"RemoveFxKeyIfEmpty.VerifyAbsent", endpoint_id, L"",
+                           still_exists ? ERROR_ALREADY_EXISTS : ERROR_GEN_FAILURE);
+        return false;
+    }
+    diagnostics::WriteDiagnosticLog(
+        L"EndpointRegistry", L"RemoveFxKeyIfEmpty.Verify", L"VERIFIED_ABSENT",
+        L"endpoint=" + endpoint_id + L" path=HKLM\\" + path);
+    return true;
 }
 } // namespace micbridge::platform::windows
