@@ -158,3 +158,65 @@ foreach ($marker in @('S-1-5-32-545','FileSystemRights]::Modify','ContainerInher
     if (-not $installerText.Contains($marker)) { throw ('Logs-only Users ACL contract missing: '+$marker) }
 }
 Write-Host 'PASS: legacy operational UI event parity, unchanged APO diagnostics, backend lifecycle logging, ProgramData Logs-only ACL, and no TEMP runtime fallback.'
+
+
+# APO file diagnostics: preserve the per-endpoint status contract and expose
+# every previously silent publication failure with a bounded diagnostic.
+$apoDiagnosticMarkers = @(
+    'LogDebugFailure',
+    'CreateDirectoryW(ProgramData product root)',
+    'CreateDirectoryW(ProgramData Logs)',
+    'GetFileAttributesW(ProgramData Logs)',
+    'CreateFileW(MicBridge.log)',
+    'WriteFile(MicBridge.log)',
+    'LogStatusFailureOnce',
+    'endpoint identity unavailable; per-endpoint status was not published',
+    'WideCharToMultiByte(endpoint ID)',
+    'CryptAcquireContextW(SHA-256)',
+    'CryptCreateHash(SHA-256)',
+    'CryptHashData(endpoint ID)',
+    'CryptGetHashParam(SHA-256)',
+    'SHA-256 digest length validation',
+    'CreateDirectoryW(status)',
+    'status path exists but is not a directory',
+    'status path formatting',
+    'temporary status path formatting',
+    'status body formatting',
+    'CreateFileW(status temp)',
+    'WriteFile(status temp)',
+    'FlushFileBuffers(status temp)',
+    'MoveFileExW(status temp)',
+    'WriteStatus published endpoint status path=%ls',
+    'm_statusFailureMask',
+    'm_statusPublishedLogged'
+)
+foreach ($marker in $apoDiagnosticMarkers) {
+    if (-not $cleanApo.Contains($marker)) {
+        throw "APO file diagnostic marker is missing: $marker"
+    }
+}
+if ($cleanApo.Contains('status.txt')) {
+    throw 'Retired shared status.txt design must not be referenced by the clean APO.'
+}
+if ($cleanApo -notmatch 'L"\\\\%s[.]status"') {
+    throw 'Per-endpoint SHA-256 .status filename contract is missing.'
+}
+if ($cleanApo -notmatch 'std::atomic<uint32_t>\\s+m_statusFailureMask') {
+    throw 'Status failure diagnostic suppression is not bounded per APO instance.'
+}
+if ($cleanApo -notmatch 'std::atomic<bool>\\s+m_statusPublishedLogged') {
+    throw 'Successful status publication diagnostic is not bounded per APO instance.'
+}
+
+$apoSmoke = Read-RepoText 'clean\\tests\\windows_apo_com_smoke.cpp'
+foreach ($marker in @(
+    'WriteStatus failed: endpoint identity unavailable',
+    'statusDir',
+    'MicBridge.log',
+    'per-endpoint status publication',
+    'status.txt'
+)) {
+    if (-not $apoSmoke.Contains($marker)) {
+        throw "Windows APO smoke diagnostic assertion is missing: $marker"
+    }
+}
