@@ -30,7 +30,11 @@ Assert-Contains $installer '$destination=Join-Path $stage $relative' 'First inst
 Assert-Contains $installer 'MicBridgeAPO.ico' 'First install must require and use the product icon for the Desktop shortcut.'
 Assert-Contains $updater 'MicBridgeAPO.ico' 'In-place update must refresh the Desktop shortcut with the installed product icon.'
 Assert-Contains $installer "`$packageUpdater=Join-Path `$source 'Update-MicBridge.ps1'" 'Existing installations must dispatch to the updater supplied in the incoming package.'
-Assert-Contains $installer '& $packageUpdater -PackageRoot $source -InstallRoot $target' 'Installer must delegate existing installations to the incoming package updater.'
+Assert-Contains $installer '& $packageUpdater -PackageRoot $source -InstallRoot $target -DesktopPath $DesktopPath' 'Installer must delegate existing installations and the injected Desktop path to the incoming package updater.'
+foreach ($scriptText in @($installer,$updater,$uninstaller)) {
+    Assert-Contains $scriptText '[string]$DesktopPath = ([Environment]::GetFolderPath([Environment+SpecialFolder]::Desktop))' 'Installer, updater and uninstaller must preserve the production Desktop default.'
+    Assert-Contains $scriptText '$desktopPath = $DesktopPath' 'Shortcut helper must honor the injected Desktop path.'
+}
 if ($installer.Contains('MicBridgeAPO is already installed; use Update-MicBridge.ps1')) { throw 'Installer must not reject an existing installation.' }
 Assert-Contains $installer '[IO.Directory]::Move($stage,$target)' 'First install must publish only after staging.'
 Assert-Contains $installer 'Ensure-MBLogsDirectory' 'First install must initialize the shared Logs directory.'
@@ -96,11 +100,9 @@ $originalProgramFiles = $env:ProgramFiles
 $originalProgramData = $env:ProgramData
 $originalExitCode = $env:MICBRIDGE_TEST_UNINSTALL_EXIT
 $originalArgsPath = $env:MICBRIDGE_TEST_UNINSTALL_ARGS
-$desktopPath = [Environment]::GetFolderPath([Environment+SpecialFolder]::Desktop)
-if ([string]::IsNullOrWhiteSpace($desktopPath) -or -not (Test-Path -LiteralPath $desktopPath -PathType Container)) { throw 'Lifecycle runner Desktop folder is unavailable for shortcut integration testing.' }
+$desktopPath = Join-Path $sandbox 'Desktop'
+New-Item -ItemType Directory -Path $desktopPath -Force | Out-Null
 $desktopShortcutPath = Join-Path $desktopPath 'MicBridge APO.lnk'
-$originalDesktopShortcutBytes = if (Test-Path -LiteralPath $desktopShortcutPath -PathType Leaf) { [IO.File]::ReadAllBytes($desktopShortcutPath) } else { $null }
-$desktopShortcutTouched = $false
 function Assert-MBDesktopShortcut([string]$InstallDirectory) {
     $expectedApplication = Join-Path $InstallDirectory 'MicBridge.WebView2Prototype.exe'
     $expectedIcon = Join-Path $InstallDirectory 'MicBridgeAPO.ico'
@@ -159,7 +161,7 @@ try {
     # ProgramData is deliberately a file, so initialization must fail and roll back.
     Set-Content -LiteralPath $testProgramData -Value 'block ProgramData directory creation'
     $publishFailureObserved = $false
-    try { & $installerPath -PackageRoot $package -InstallRoot $installRoot } catch { $publishFailureObserved = $true }
+    try { & $installerPath -PackageRoot $package -InstallRoot $installRoot -DesktopPath $desktopPath } catch { $publishFailureObserved = $true }
     if(-not $publishFailureObserved) { throw 'First-install failure injection did not fail after publication.' }
     if(Test-Path -LiteralPath $installRoot) { throw 'First-install rollback left the published application directory behind.' }
     $stageResidue = @()
@@ -168,7 +170,6 @@ try {
     }
     if($stageResidue.Count -ne 0) { throw 'First-install rollback left a staging directory behind.' }
     Remove-Item -LiteralPath $testProgramData -Force
-    $desktopShortcutTouched = $true
     $shell = New-Object -ComObject WScript.Shell
     $staleLink = $shell.CreateShortcut($desktopShortcutPath)
     $staleLink.TargetPath = Join-Path $env:SystemRoot 'System32/cmd.exe'
@@ -293,7 +294,7 @@ public static class MicBridgeLifecycleFakeCli {
     $env:MICBRIDGE_TEST_UNINSTALL_ARGS = Join-Path $sandbox 'cli-arguments.txt'
     $env:MICBRIDGE_TEST_UNINSTALL_EXIT = '23'
     $uninstallFailed = $false
-    try { & $uninstallerPath -InstallRoot $installRoot -SkipProcessStop } catch { $uninstallFailed = $true }
+    try { & $uninstallerPath -InstallRoot $installRoot -SkipProcessStop -DesktopPath $desktopPath } catch { $uninstallFailed = $true }
     if(-not $uninstallFailed) { throw 'Uninstaller did not stop when the CLI reported detach/restore failure.' }
     if(-not (Test-Path -LiteralPath $installRoot) -or -not (Test-Path -LiteralPath (Join-Path $state 'baseline.json'))) {
         throw 'Failed CLI uninstall removed application files or ProgramData state.'
@@ -327,8 +328,6 @@ public static class MicBridgeLifecycleFakeCli {
     $env:ProgramData = $originalProgramData
     if($null -eq $originalExitCode) { Remove-Item Env:MICBRIDGE_TEST_UNINSTALL_EXIT -ErrorAction SilentlyContinue } else { $env:MICBRIDGE_TEST_UNINSTALL_EXIT = $originalExitCode }
     if($null -eq $originalArgsPath) { Remove-Item Env:MICBRIDGE_TEST_UNINSTALL_ARGS -ErrorAction SilentlyContinue } else { $env:MICBRIDGE_TEST_UNINSTALL_ARGS = $originalArgsPath }
-    if ($null -ne $originalDesktopShortcutBytes) { [IO.File]::WriteAllBytes($desktopShortcutPath,$originalDesktopShortcutBytes) }
-    elseif ($desktopShortcutTouched -and (Test-Path -LiteralPath $desktopShortcutPath)) { Remove-Item -LiteralPath $desktopShortcutPath -Force -ErrorAction SilentlyContinue }
     if(Test-Path -LiteralPath $sandbox) { Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
