@@ -134,20 +134,101 @@ static bool IsLocalIPv4(DWORD address, const std::vector<DWORD>& localAddresses)
 
 static SRWLOCK g_logLock = SRWLOCK_INIT;
 
+// Mirror APO lifecycle diagnostics into the backend log. This channel remains
+// independent of MicBridge.log, so a failure opening the APO's primary log can
+// still be reported when the shared ProgramData Logs directory is writable.
+static bool AppendBackendDiagnostic(const char* message) {
+    wchar_t backendPath[MAX_PATH] = {};
+    DataPath(backendPath, ARRAYSIZE(backendPath), L"Logs\\MicBridge-Backend.log");
+
+    HANDLE file = CreateFileW(backendPath, FILE_APPEND_DATA,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+        OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) {
+        const DWORD error = GetLastError();
+        char failure[512] = {};
+        _snprintf_s(failure, sizeof(failure), _TRUNCATE,
+            "[MicBridge][APO] CreateFileW(MicBridge-Backend.log) failed path=%ls win32=%lu\n",
+            backendPath, error);
+        OutputDebugStringA(failure);
+        return false;
+    }
+
+    char line[1536] = {};
+    SYSTEMTIME st{};
+    GetLocalTime(&st);
+    const int prefix = _snprintf_s(line, sizeof(line), _TRUNCATE,
+        "%04u-%02u-%02u %02u:%02u:%02u.%03u [PID=%lu TID=%lu] [APO] ",
+        st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond,
+        st.wMilliseconds, GetCurrentProcessId(), GetCurrentThreadId());
+    if (prefix < 0) {
+        CloseHandle(file);
+        OutputDebugStringA("[MicBridge][APO] Backend diagnostic prefix formatting failed.\n");
+        return false;
+    }
+
+    const size_t available = sizeof(line) - static_cast<size_t>(prefix) - 3;
+    const size_t messageLength = message ? strnlen_s(message, available) : 0;
+    if (messageLength) memcpy(line + prefix, message, messageLength);
+    line[prefix + messageLength] = '\r';
+    line[prefix + messageLength + 1] = '\n';
+    const DWORD expected = static_cast<DWORD>(prefix + messageLength + 2);
+
+    DWORD written = 0;
+    const BOOL writeOk = WriteFile(file, line, expected, &written, nullptr);
+    const DWORD writeError = writeOk
+        ? (written == expected ? ERROR_SUCCESS : ERROR_WRITE_FAULT)
+        : GetLastError();
+    const BOOL flushOk = writeOk && written == expected ? FlushFileBuffers(file) : FALSE;
+    const DWORD flushError = flushOk ? ERROR_SUCCESS :
+        (writeOk && written == expected ? GetLastError() : ERROR_SUCCESS);
+    CloseHandle(file);
+
+    if (!writeOk || written != expected || !flushOk) {
+        char failure[512] = {};
+        _snprintf_s(failure, sizeof(failure), _TRUNCATE,
+            "[MicBridge][APO] Backend diagnostic append failed path=%ls writeWin32=%lu flushWin32=%lu\n",
+            backendPath, writeError, flushError);
+        OutputDebugStringA(failure);
+        return false;
+    }
+    return true;
+}
+
 static void LogDebugFailure(const wchar_t* operation, const wchar_t* path, DWORD error) {
     wchar_t message[1024] = {};
     const HRESULT formatHr = StringCchPrintfW(message, ARRAYSIZE(message),
         L"[MicBridge] %s failed path=%s win32=%lu\n",
         operation ? operation : L"<unknown>",
         path ? path : L"<none>", error);
-    if (SUCCEEDED(formatHr)) OutputDebugStringW(message);
-    else OutputDebugStringW(L"[MicBridge] diagnostic logger failure (message formatting failed)\n");
+    if (SUCCEEDED(formatHr)) {
+        OutputDebugStringW(message);
+        char utf8[2048] = {};
+        const int bytes = WideCharToMultiByte(CP_UTF8, 0, message, -1,
+            utf8, static_cast<int>(sizeof(utf8)), nullptr, nullptr);
+        if (bytes > 1) AppendBackendDiagnostic(utf8);
+    } else {
+        OutputDebugStringW(L"[MicBridge] diagnostic logger failure (message formatting failed)\n");
+    }
 }
 
 static bool Log(const char* fmt, ...) {
     AcquireSRWLockExclusive(&g_logLock);
     bool ok = false;
     wchar_t dir[MAX_PATH], logDir[MAX_PATH], path[MAX_PATH], oldPath[MAX_PATH];
+    char line[768] = {};
+    SYSTEMTIME st{};
+    GetLocalTime(&st);
+    int n = _snprintf_s(line, sizeof line, _TRUNCATE, "%04d-%02d-%02d %02d:%02d:%02d.%03d [PID=%lu TID=%lu] ",
+        st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond, st.wMilliseconds,
+        GetCurrentProcessId(), GetCurrentThreadId());
+    if (n < 0) n = 0;
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(line + n, sizeof(line) - static_cast<size_t>(n) - 3, fmt, ap);
+    va_end(ap);
+    strcat_s(line, "\r\n");
+
     DataPath(dir, MAX_PATH, L"");
     size_t dirLen = wcslen(dir);
     while (dirLen && (dir[dirLen - 1] == L'\\' || dir[dirLen - 1] == L'/')) dir[--dirLen] = L'\0';
@@ -195,6 +276,10 @@ static bool Log(const char* fmt, ...) {
         return false;
     }
 
+    // Record the same APO lifecycle event in the independent backend log.
+    // This includes DllGetClassObject, Initialize, Lock/Unlock and status errors.
+    AppendBackendDiagnostic(line);
+
     DataPath(path, MAX_PATH, L"Logs\\MicBridge.log");
     DataPath(oldPath, MAX_PATH, L"Logs\\MicBridge.log.1");
 
@@ -230,20 +315,7 @@ static bool Log(const char* fmt, ...) {
         return false;
     }
 
-    char line[768];
-    SYSTEMTIME st;
-    GetLocalTime(&st);
-    int n = _snprintf_s(line, sizeof line, _TRUNCATE, "%04d-%02d-%02d %02d:%02d:%02d.%03d [PID=%lu TID=%lu] ",
-        st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond, st.wMilliseconds,
-        GetCurrentProcessId(), GetCurrentThreadId());
-    if (n < 0) n = 0;
-    va_list ap;
-    va_start(ap, fmt);
-    vsnprintf(line + n, sizeof(line) - (size_t)n - 3, fmt, ap);
-    va_end(ap);
-    strcat_s(line, "\r\n");
-
-    const DWORD expected = (DWORD)strlen(line);
+    const DWORD expected = static_cast<DWORD>(strlen(line));
     DWORD written = 0;
     const BOOL writeOk = WriteFile(h, line, expected, &written, nullptr);
     const DWORD writeError = writeOk ? (written == expected ? ERROR_SUCCESS : ERROR_WRITE_FAULT)
