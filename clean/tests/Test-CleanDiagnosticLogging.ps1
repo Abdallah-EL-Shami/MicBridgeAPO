@@ -76,7 +76,12 @@ $legacyApoLogFormats = @(Get-ApoLogFormats $legacyApo | Where-Object {
     $_ -ne 'UI control changed: Enabled=%d'
 })
 $cleanApoLogFormats = @(Get-ApoLogFormats $cleanApo | Where-Object {
-    $_ -ne 'UI processing control changed: globalEnabled=%d endpointEnabled=%d'
+    # These two messages are new, intentional diagnostics for the per-endpoint
+    # status publisher. Validate them separately below; do not count them as
+    # migrated legacy lifecycle messages.
+    $_ -ne 'UI processing control changed: globalEnabled=%d endpointEnabled=%d' -and
+    $_ -ne 'WriteStatus failed: %s | win32=%lu hr=0x%08lX' -and
+    $_ -ne 'WriteStatus published endpoint status path=%ls'
 })
 if ($legacyApoLogFormats.Count -ne $cleanApoLogFormats.Count) {
     throw ("APO diagnostic parity count mismatch. LEGACY={0} CLEAN={1}" -f
@@ -91,6 +96,10 @@ for ($logIndex = 0; $logIndex -lt $legacyApoLogFormats.Count; $logIndex++) {
 }
 if (-not $cleanApo.Contains('Log("UI processing control changed: globalEnabled=%d endpointEnabled=%d"')) {
     throw 'New global/per-endpoint processing-control diagnostic is missing.'
+}
+if (-not $cleanApo.Contains('Log("WriteStatus failed: %s | win32=%lu hr=0x%08lX"') -or
+    -not $cleanApo.Contains('Log("WriteStatus published endpoint status path=%ls"')) {
+    throw 'New per-endpoint status failure/success diagnostics are missing.'
 }
 if (-not $cleanApo.Contains('DataPath(path, MAX_PATH, L"Logs\\MicBridge.log");') -or
     -not $cleanApo.Contains('DataPath(oldPath, MAX_PATH, L"Logs\\MicBridge.log.1");')) {
