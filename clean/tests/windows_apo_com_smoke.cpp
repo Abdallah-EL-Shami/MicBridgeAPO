@@ -552,7 +552,7 @@ int wmain(int argc, wchar_t** argv) {
     const HRESULT initialLockHr = validConfig->LockForProcess(1, inputDescriptors, 1, outputDescriptors);
     if (FAILED(initialLockHr)) {
         wchar_t diagnosticLogPath[MAX_PATH] = {};
-        swprintf_s(diagnosticLogPath, L"%s\\MicBridge.log", dataDir);
+        swprintf_s(diagnosticLogPath, L"%s\\Logs\\MicBridge.log", dataDir);
         HANDLE diagnosticLog = CreateFileW(diagnosticLogPath, GENERIC_READ,
             FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
             FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -569,6 +569,27 @@ int wmain(int argc, wchar_t** argv) {
         std::printf("FAIL initial LockForProcess -> 0x%08X\\n", (unsigned)initialLockHr);
         return 1;
     }
+
+    // This smoke APO was initialized with a valid system-effects payload but
+    // without a real endpoint identity. It must explain why no per-endpoint
+    // status file was published, and must never create a shared status.txt.
+    wchar_t diagnosticLogPath[MAX_PATH] = {};
+    swprintf_s(diagnosticLogPath, L"%s\\Logs\\MicBridge.log", dataDir);
+    HANDLE diagnosticLog = CreateFileW(diagnosticLogPath, GENERIC_READ,
+        FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+        FILE_ATTRIBUTE_NORMAL, nullptr);
+    CHECK_TRUE(diagnosticLog != INVALID_HANDLE_VALUE);
+    char diagnosticText[32768] = {};
+    DWORD diagnosticBytes = 0;
+    CHECK_TRUE(ReadFile(diagnosticLog, diagnosticText, sizeof(diagnosticText) - 1,
+                        &diagnosticBytes, nullptr) != FALSE);
+    CloseHandle(diagnosticLog);
+    CHECK_TRUE(diagnosticBytes > 0);
+    CHECK_TRUE(std::strstr(diagnosticText,
+        "WriteStatus failed: endpoint identity unavailable") != nullptr);
+    wchar_t statusDir[MAX_PATH] = {};
+    swprintf_s(statusDir, L"%s\\status", dataDir);
+    CHECK_TRUE(GetFileAttributesW(statusDir) == INVALID_FILE_ATTRIBUTES);
 
     // BUFFER_INVALID must not be dereferenced or copied to the output. The
     // backing address is valid, but the property state says it is unusable.
@@ -889,11 +910,11 @@ int wmain(int argc, wchar_t** argv) {
             ? oldProgramData : nullptr);
     DeleteFileW(iniPath);
     wchar_t logPath[MAX_PATH] = {};
-    wchar_t statusPath[MAX_PATH] = {};
-    swprintf_s(logPath, L"%s\\MicBridge.log", dataDir);
-    swprintf_s(statusPath, L"%s\\status.txt", dataDir);
+    wchar_t logsDir[MAX_PATH] = {};
+    swprintf_s(logPath, L"%s\\Logs\\MicBridge.log", dataDir);
+    swprintf_s(logsDir, L"%s\\Logs", dataDir);
     DeleteFileW(logPath);
-    DeleteFileW(statusPath);
+    RemoveDirectoryW(logsDir);
     RemoveDirectoryW(dataDir);
     RemoveDirectoryW(tempRoot);
 
