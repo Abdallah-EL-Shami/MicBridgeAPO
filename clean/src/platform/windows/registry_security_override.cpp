@@ -422,9 +422,11 @@ bool RegistrySecurityOverride::ApplyTemporaryOwnerAndDacl() noexcept {
     DWORD apply_status = acl_status;
     if (acl_status == ERROR_SUCCESS) {
         failure_stage_ = 36;
+        // Preserve the key's original protected/unprotected DACL state.
+        // An inheritable ACE on this key is inherited by children even when
+        // this key itself is protected from inheriting ACEs from its parent.
         const SECURITY_INFORMATION dacl_information =
-            DACL_SECURITY_INFORMATION |
-            (grant_inheritance_ ? UNPROTECTED_DACL_SECURITY_INFORMATION : 0);
+            DACL_SECURITY_INFORMATION;
         apply_status = SetSecurityInfo(dacl_key, SE_REGISTRY_KEY,
             dacl_information, nullptr, nullptr, updated_dacl, nullptr);
     }
@@ -570,12 +572,16 @@ bool RegistrySecurityOverride::RestoreToWithInheritance(
         return false;
     }
 
-    // Temporarily unprotect the parent while publishing the baseline DACL so
-    // Windows removes inherited temporary ACEs from descendants. RegSetKeySecurity
-    // then restores the exact original control flags without re-propagating.
+    // Publish the baseline DACL to descendants while applying the baseline
+    // protection state. Do not unprotect a protected parent: doing so would
+    // import ACEs from ancestors that were absent from the immutable baseline.
+    const SECURITY_INFORMATION dacl_protection =
+        (control & SE_DACL_PROTECTED)
+            ? PROTECTED_DACL_SECURITY_INFORMATION
+            : UNPROTECTED_DACL_SECURITY_INFORMATION;
     const DWORD propagation_status = SetSecurityInfo(
         key, SE_REGISTRY_KEY,
-        DACL_SECURITY_INFORMATION | UNPROTECTED_DACL_SECURITY_INFORMATION,
+        DACL_SECURITY_INFORMATION | dacl_protection,
         nullptr, nullptr, dacl, nullptr);
     if (propagation_status != ERROR_SUCCESS) {
         RegCloseKey(key);

@@ -72,6 +72,76 @@ bool HasAdministratorsTemporaryRights(HKEY key) {
     return found;
 }
 
+bool IsDaclProtected(HKEY key) {
+    std::vector<std::uint8_t> descriptor;
+    if (!CaptureDescriptor(key, &descriptor)) return false;
+    SECURITY_DESCRIPTOR_CONTROL control = 0;
+    DWORD revision = 0;
+    return GetSecurityDescriptorControl(
+        reinterpret_cast<PSECURITY_DESCRIPTOR>(descriptor.data()),
+        &control, &revision) != FALSE &&
+        (control & SE_DACL_PROTECTED) != 0;
+}
+
+void TestProtectedParentKeepsDaclProtection() {
+    using micbridge::platform::windows::RegistrySecurityOverride;
+    constexpr wchar_t path[] =
+        L"Software\\MicBridgeAPO\\Tests\\RegistrySecurityOverrideProtectedParent";
+    HKEY parent = nullptr;
+    DWORD disposition = 0;
+    LONG status = RegCreateKeyExW(HKEY_CURRENT_USER, path, 0, nullptr, 0,
+        KEY_ALL_ACCESS | READ_CONTROL | WRITE_DAC | WRITE_OWNER,
+        nullptr, &parent, &disposition);
+    Check(status == ERROR_SUCCESS, "create protected-parent fixture");
+    if (status != ERROR_SUCCESS) return;
+
+    PACL dacl = nullptr;
+    PSECURITY_DESCRIPTOR descriptor = nullptr;
+    DWORD security_status = GetSecurityInfo(parent, SE_REGISTRY_KEY,
+        DACL_SECURITY_INFORMATION, nullptr, nullptr, &dacl, nullptr, &descriptor);
+    Check(security_status == ERROR_SUCCESS,
+          "read DACL before protecting parent fixture");
+    if (security_status == ERROR_SUCCESS) {
+        security_status = SetSecurityInfo(parent, SE_REGISTRY_KEY,
+            DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+            nullptr, nullptr, dacl, nullptr);
+    }
+    if (descriptor) LocalFree(descriptor);
+    Check(security_status == ERROR_SUCCESS,
+          "set original parent DACL protection state");
+
+    std::vector<std::uint8_t> baseline;
+    Check(CaptureDescriptor(parent, &baseline) && IsDaclProtected(parent),
+          "capture protected parent baseline");
+    if (!baseline.empty() && IsDaclProtected(parent)) {
+        HKEY child = nullptr;
+        {
+            RegistrySecurityOverride override(HKEY_CURRENT_USER, path, true);
+            Check(override.active(), "protected parent temporary override activates");
+            if (override.active()) {
+                Check(IsDaclProtected(parent),
+                      "temporary grant preserves parent's protected DACL state");
+                Check(RegCreateKeyExW(parent, L"FxProperties", 0, nullptr, 0,
+                    KEY_ALL_ACCESS, nullptr, &child, &disposition) == ERROR_SUCCESS,
+                    "create child beneath protected parent temporary grant");
+                if (child) Check(HasAdministratorsTemporaryRights(child),
+                    "child inherits temporary ACE from protected parent");
+                Check(override.RestoreToWithInheritance(baseline),
+                      "restore protected parent baseline with inheritance propagation");
+                Check(IsDaclProtected(parent),
+                      "restored parent remains DACL-protected");
+                if (child) Check(!HasAdministratorsTemporaryRights(child),
+                    "child loses temporary ACE after protected parent restore");
+            }
+        }
+        if (child) RegCloseKey(child);
+    }
+
+    RegCloseKey(parent);
+    RegDeleteTreeW(HKEY_CURRENT_USER, path);
+    RegDeleteKeyW(HKEY_CURRENT_USER, path);
+}
+
 bool RunAdjustTokenPrivilegesVariant(HANDLE source_token, bool legacy_form,
                                      const wchar_t* privilege_name,
                                      BOOL* returned_true, DWORD* immediate_error,
@@ -502,6 +572,7 @@ int main() {
     RegDeleteKeyW(HKEY_CURRENT_USER, retry_path);
 
     TestInheritancePropagationAndFailClosedPreflight();
+    TestProtectedParentKeepsDaclProtection();
 
     RegCloseKey(key);
     RegDeleteTreeW(HKEY_CURRENT_USER, path);
