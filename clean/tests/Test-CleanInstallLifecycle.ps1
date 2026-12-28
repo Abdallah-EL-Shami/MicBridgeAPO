@@ -177,7 +177,7 @@ try {
     $staleLink.Save()
     [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($staleLink)
     [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($shell)
-    & $installerPath -PackageRoot $package -InstallRoot $installRoot
+    & $installerPath -PackageRoot $package -InstallRoot $installRoot -DesktopPath $desktopPath
     Assert-MBDesktopShortcut -InstallDirectory $installRoot
     if(-not (Test-Path -LiteralPath $installRoot -PathType Container)) { throw 'First-install runtime test did not publish the installation directory.' }
     foreach($name in $approved) {
@@ -247,7 +247,7 @@ try {
     $newComponentDirectory=Join-Path $package 'new-component'
     New-Item -ItemType Directory -Path $newComponentDirectory -Force | Out-Null
     Set-Content -LiteralPath (Join-Path $newComponentDirectory 'component.dat') -Value 'incoming-nested-component'
-    & $installerPath -PackageRoot $package -InstallRoot $installRoot
+    & $installerPath -PackageRoot $package -InstallRoot $installRoot -DesktopPath $desktopPath
     Assert-MBDesktopShortcut -InstallDirectory $installRoot
     if(Test-Path -LiteralPath (Join-Path $installRoot 'obsolete-old-file.dat')) {
         throw 'Installer did not route the existing installation through complete-directory update.'
@@ -315,7 +315,7 @@ public static class MicBridgeLifecycleFakeCli {
     }
 
     $env:MICBRIDGE_TEST_UNINSTALL_EXIT = '0'
-    & $uninstallerPath -InstallRoot $installRoot -SkipProcessStop
+    & $uninstallerPath -InstallRoot $installRoot -SkipProcessStop -DesktopPath $desktopPath
     if(Test-Path -LiteralPath $installRoot) { throw 'Successful final uninstall did not remove application files.' }
     foreach($removedPath in @($state,$webViewData,(Join-Path $productData 'control.ini'),(Join-Path $productData 'MicBridge.ini'),$desktopShortcutPath)) {
         if(Test-Path -LiteralPath $removedPath) { throw ('Successful final uninstall left an owned residue: ' + $removedPath) }
