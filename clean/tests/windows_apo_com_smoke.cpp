@@ -612,7 +612,7 @@ int wmain(int argc, wchar_t** argv) {
     HANDLE invalidConfigFile = CreateFileW(iniPath, GENERIC_WRITE, 0, nullptr,
         CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     CHECK_TRUE(invalidConfigFile != INVALID_HANDLE_VALUE);
-    const char invalidBridgeConfig[] = "[Bridge]\\r\\nEnabled=1\\r\\nPort=0\\r\\n";
+    const char invalidBridgeConfig[] = "[Bridge]\r\nEnabled=1\r\nPort=0\r\n";
     DWORD invalidConfigWritten = 0;
     const BOOL invalidConfigWriteOk = WriteFile(invalidConfigFile, invalidBridgeConfig,
         static_cast<DWORD>(sizeof(invalidBridgeConfig) - 1), &invalidConfigWritten, nullptr);
@@ -626,7 +626,9 @@ int wmain(int argc, wchar_t** argv) {
     IAudioProcessingObjectConfiguration* rejectedConfig = nullptr;
     CHECK_HR(rejectedApo->QueryInterface(__uuidof(IAudioProcessingObjectConfiguration),
         reinterpret_cast<void**>(&rejectedConfig)));
-    CHECK_HR(rejectedApo->Initialize(0, nullptr));
+    // Use the accepted Windows system-effects payload; a zero-length
+    // legacy/discovery initialization deliberately disables bridge startup.
+    CHECK_HR(rejectedApo->Initialize(sizeof(good), reinterpret_cast<BYTE*>(&good)));
     CHECK_HR(rejectedConfig->LockForProcess(1, inputDescriptors, 1, outputDescriptors));
     CHECK_HR(rejectedConfig->UnlockForProcess());
     rejectedConfig->Release();
