@@ -607,6 +607,43 @@ int wmain(int argc, wchar_t** argv) {
         "WriteStatus failed: endpoint identity unavailable") != nullptr);
     CHECK_TRUE(std::strstr(backendDiagnosticText, "LockForProcess ENTER") != nullptr);
 
+    // Exercise a real APO startup rejection and require its diagnostic to be
+    // mirrored to MicBridge-Backend.log, not merely the primary APO log.
+    HANDLE invalidConfigFile = CreateFileW(iniPath, GENERIC_WRITE, 0, nullptr,
+        CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    CHECK_TRUE(invalidConfigFile != INVALID_HANDLE_VALUE);
+    const char invalidBridgeConfig[] = "[Bridge]\\r\\nEnabled=1\\r\\nPort=0\\r\\n";
+    DWORD invalidConfigWritten = 0;
+    const BOOL invalidConfigWriteOk = WriteFile(invalidConfigFile, invalidBridgeConfig,
+        static_cast<DWORD>(sizeof(invalidBridgeConfig) - 1), &invalidConfigWritten, nullptr);
+    CloseHandle(invalidConfigFile);
+    CHECK_TRUE(invalidConfigWriteOk != FALSE);
+    CHECK_TRUE(invalidConfigWritten == sizeof(invalidBridgeConfig) - 1);
+
+    IAudioProcessingObject* rejectedApo = nullptr;
+    CHECK_HR(factory->CreateInstance(nullptr, __uuidof(IAudioProcessingObject),
+        reinterpret_cast<void**>(&rejectedApo)));
+    IAudioProcessingObjectConfiguration* rejectedConfig = nullptr;
+    CHECK_HR(rejectedApo->QueryInterface(__uuidof(IAudioProcessingObjectConfiguration),
+        reinterpret_cast<void**>(&rejectedConfig)));
+    CHECK_HR(rejectedApo->Initialize(0, nullptr));
+    CHECK_HR(rejectedConfig->LockForProcess(1, inputDescriptors, 1, outputDescriptors));
+    CHECK_HR(rejectedConfig->UnlockForProcess());
+    rejectedConfig->Release();
+    rejectedApo->Release();
+
+    backendLog = CreateFileW(backendLogPath, GENERIC_READ,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+        FILE_ATTRIBUTE_NORMAL, nullptr);
+    CHECK_TRUE(backendLog != INVALID_HANDLE_VALUE);
+    ZeroMemory(backendDiagnosticText, sizeof(backendDiagnosticText));
+    backendDiagnosticBytes = 0;
+    CHECK_TRUE(ReadFile(backendLog, backendDiagnosticText,
+        sizeof(backendDiagnosticText) - 1, &backendDiagnosticBytes, nullptr) != FALSE);
+    CloseHandle(backendLog);
+    CHECK_TRUE(backendDiagnosticBytes > 0);
+    CHECK_TRUE(std::strstr(backendDiagnosticText, "Invalid bridge configuration:") != nullptr);
+
     wchar_t statusDir[MAX_PATH] = {};
     swprintf_s(statusDir, L"%s\\status", dataDir);
     CHECK_TRUE(GetFileAttributesW(statusDir) == INVALID_FILE_ATTRIBUTES);
