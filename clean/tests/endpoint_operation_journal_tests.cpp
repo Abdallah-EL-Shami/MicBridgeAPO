@@ -68,6 +68,11 @@ public:
         const RegistryKeySecuritySnapshot& snapshot) override {
         return snapshot.captured && !snapshot.self_relative_descriptor.empty();
     }
+    bool PreflightParentSecurityRestore(
+        const std::wstring&,
+        const RegistryKeySecuritySnapshot& snapshot) override {
+        return snapshot.captured && !snapshot.self_relative_descriptor.empty();
+    }
     bool RestoreKeySecurity(const std::wstring&, bool,
                             const RegistryKeySecuritySnapshot& snapshot) override {
         return snapshot.captured && !snapshot.self_relative_descriptor.empty();

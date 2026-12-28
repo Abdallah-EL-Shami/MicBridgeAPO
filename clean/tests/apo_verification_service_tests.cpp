@@ -46,6 +46,11 @@ public:
         const device::RegistryKeySecuritySnapshot& snapshot) override {
         return snapshot.captured && !snapshot.self_relative_descriptor.empty();
     }
+    bool PreflightParentSecurityRestore(
+        const std::wstring&,
+        const device::RegistryKeySecuritySnapshot& snapshot) override {
+        return snapshot.captured && !snapshot.self_relative_descriptor.empty();
+    }
     bool RestoreKeySecurity(
         const std::wstring&, bool,
         const device::RegistryKeySecuritySnapshot& snapshot) override {
