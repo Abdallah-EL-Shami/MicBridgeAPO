@@ -137,28 +137,53 @@ static SRWLOCK g_logLock = SRWLOCK_INIT;
 // Mirror APO lifecycle diagnostics into the backend log. This channel remains
 // independent of MicBridge.log, so a failure opening the APO's primary log can
 // still be reported when the shared ProgramData Logs directory is writable.
-static bool AppendBackendDiagnostic(const char* message) {
-    // Keep the shared backend log focused: detailed high-volume transport and
-    // format traces remain in MicBridge.log, while lifecycle transitions and
-    // every failure/rejection are mirrored for cross-component diagnosis.
+static bool IsBackendDiagnosticMessage(const char* message) {
     if (!message) return false;
-    const char* const important[] = {
-        "DllGetClassObject", "DllCanUnloadNow", "APO object",
-        "GetRegistrationProperties", "CreateInstance", "Initialize",
-        "IsInputFormatSupported", "IsOutputFormatSupported", "GetEffectsList",
-        "LockForProcess", "UnlockForProcess", "APOProcess summary",
-        "WriteStatus", "StartBridge", "Started:", "Stopped:",
-        " failed", " FAIL", " REJECT", " WARNING:",
-        "endpoint identity unavailable"
+
+    // Preserve lifecycle transitions and low-volume APO summaries, while
+    // forwarding warnings/errors/rejections regardless of their position in
+    // the message. Do not require a leading space before WARNING/ERROR:
+    // Log() prefixes timestamps, so both beginning-of-message and embedded
+    // diagnostics must be recognized.
+    static const char* const lifecycle[] = {
+        "DllGetClassObject", "DllCanUnloadNow", "DLL_CAN_UNLOAD_NOW",
+        "APO object", "GetRegistrationProperties", "CreateInstance",
+        "Initialize", "IsInputFormatSupported", "IsOutputFormatSupported",
+        "GetEffectsList", "LockForProcess", "UnlockForProcess",
+        "APOProcess summary", "WriteStatus", "StartBridge",
+        "Started:", "Stopped:", "endpoint identity unavailable"
     };
-    bool selected = false;
-    for (const char* token : important) {
-        if (strstr(message, token) != nullptr) {
-            selected = true;
-            break;
-        }
+    for (const char* token : lifecycle) {
+        if (strstr(message, token) != nullptr) return true;
     }
-    if (!selected) return true;
+
+    // Include common casing variants because APO messages are authored by
+    // several subsystems and do not share one capitalization convention.
+    static const char* const failureMarkers[] = {
+        "WARNING", "Warning", "warning",
+        "ERROR", "Error", "error",
+        "FAILED", "Failed", "failed",
+        "FAIL", "Fail", "fail",
+        "REJECT", "Reject", "reject", "rejected",
+        "INVALID", "Invalid", "invalid",
+        "DEGRADED", "Degraded", "degraded",
+        "REFUSED", "Refused", "refused",
+        "TIMEOUT", "Timeout", "timeout",
+        "UNAVAILABLE", "Unavailable", "unavailable",
+        "DENIED", "Denied", "denied",
+        "bad ", "Bad "
+    };
+    for (const char* marker : failureMarkers) {
+        if (strstr(message, marker) != nullptr) return true;
+    }
+    return false;
+}
+
+static bool AppendBackendDiagnostic(const char* message) {
+    // Keep high-volume transport/format traces in MicBridge.log, but never
+    // drop an APO lifecycle event, warning, error, or rejected operation.
+    if (!message) return false;
+    if (!IsBackendDiagnosticMessage(message)) return true;
 
     wchar_t backendPath[MAX_PATH] = {};
     DataPath(backendPath, ARRAYSIZE(backendPath), L"Logs\\MicBridge-Backend.log");
