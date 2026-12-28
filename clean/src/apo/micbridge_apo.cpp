@@ -134,6 +134,16 @@ static bool IsLocalIPv4(DWORD address, const std::vector<DWORD>& localAddresses)
 
 static SRWLOCK g_logLock = SRWLOCK_INIT;
 
+static void LogDebugFailure(const wchar_t* operation, const wchar_t* path, DWORD error) {
+    wchar_t message[1024] = {};
+    const HRESULT formatHr = StringCchPrintfW(message, ARRAYSIZE(message),
+        L"[MicBridge] %s failed path=%s win32=%lu\n",
+        operation ? operation : L"<unknown>",
+        path ? path : L"<none>", error);
+    if (SUCCEEDED(formatHr)) OutputDebugStringW(message);
+    else OutputDebugStringW(L"[MicBridge] diagnostic logger failure (message formatting failed)\n");
+}
+
 static bool Log(const char* fmt, ...) {
     AcquireSRWLockExclusive(&g_logLock);
     bool ok = false;
@@ -141,24 +151,50 @@ static bool Log(const char* fmt, ...) {
     DataPath(dir, MAX_PATH, L"");
     size_t dirLen = wcslen(dir);
     while (dirLen && (dir[dirLen - 1] == L'\\' || dir[dirLen - 1] == L'/')) dir[--dirLen] = L'\0';
-    if (!CreateDirectoryW(dir, nullptr) && GetLastError() != ERROR_ALREADY_EXISTS) {
-        OutputDebugStringW(L"[MicBridge] unable to create ProgramData\\MicBridgeAPO directory\n");
+
+    if (!CreateDirectoryW(dir, nullptr)) {
+        const DWORD error = GetLastError();
+        if (error != ERROR_ALREADY_EXISTS) {
+            LogDebugFailure(L"CreateDirectoryW(ProgramData product root)", dir, error);
+            ReleaseSRWLockExclusive(&g_logLock);
+            return false;
+        }
+    }
+    DWORD attributes = GetFileAttributesW(dir);
+    if (attributes == INVALID_FILE_ATTRIBUTES) {
+        const DWORD error = GetLastError();
+        LogDebugFailure(L"GetFileAttributesW(ProgramData product root)", dir, error);
         ReleaseSRWLockExclusive(&g_logLock);
         return false;
     }
+    if ((attributes & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+        LogDebugFailure(L"Validate ProgramData product root directory", dir, ERROR_DIRECTORY);
+        ReleaseSRWLockExclusive(&g_logLock);
+        return false;
+    }
+
     DataPath(logDir, MAX_PATH, L"Logs");
-    if (!CreateDirectoryW(logDir, nullptr) && GetLastError() != ERROR_ALREADY_EXISTS) {
-        OutputDebugStringW(L"[MicBridge] unable to create ProgramData\\MicBridgeAPO\\Logs directory\n");
+    if (!CreateDirectoryW(logDir, nullptr)) {
+        const DWORD error = GetLastError();
+        if (error != ERROR_ALREADY_EXISTS) {
+            LogDebugFailure(L"CreateDirectoryW(ProgramData Logs)", logDir, error);
+            ReleaseSRWLockExclusive(&g_logLock);
+            return false;
+        }
+    }
+    attributes = GetFileAttributesW(logDir);
+    if (attributes == INVALID_FILE_ATTRIBUTES) {
+        const DWORD error = GetLastError();
+        LogDebugFailure(L"GetFileAttributesW(ProgramData Logs)", logDir, error);
         ReleaseSRWLockExclusive(&g_logLock);
         return false;
     }
-    const DWORD logDirAttributes = GetFileAttributesW(logDir);
-    if (logDirAttributes == INVALID_FILE_ATTRIBUTES ||
-        (logDirAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0) {
-        OutputDebugStringW(L"[MicBridge] ProgramData\\MicBridgeAPO\\Logs is not a directory\n");
+    if ((attributes & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+        LogDebugFailure(L"Validate ProgramData Logs directory", logDir, ERROR_DIRECTORY);
         ReleaseSRWLockExclusive(&g_logLock);
         return false;
     }
+
     DataPath(path, MAX_PATH, L"Logs\\MicBridge.log");
     DataPath(oldPath, MAX_PATH, L"Logs\\MicBridge.log.1");
 
@@ -169,16 +205,27 @@ static bool Log(const char* fmt, ...) {
         size.HighPart = fad.nFileSizeHigh;
         size.LowPart = fad.nFileSizeLow;
         if (size.QuadPart > (1ull << 20)) {
-            DeleteFileW(oldPath);
-            if (!MoveFileExW(path, oldPath, MOVEFILE_REPLACE_EXISTING))
-                OutputDebugStringW(L"[MicBridge] warning: could not rotate MicBridge.log\n");
+            if (!DeleteFileW(oldPath)) {
+                const DWORD deleteError = GetLastError();
+                if (deleteError != ERROR_FILE_NOT_FOUND)
+                    LogDebugFailure(L"DeleteFileW(previous MicBridge.log rotation)", oldPath, deleteError);
+            }
+            if (!MoveFileExW(path, oldPath, MOVEFILE_REPLACE_EXISTING)) {
+                const DWORD error = GetLastError();
+                LogDebugFailure(L"MoveFileExW(MicBridge.log rotation)", path, error);
+            }
         }
+    } else {
+        const DWORD error = GetLastError();
+        if (error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND)
+            LogDebugFailure(L"GetFileAttributesExW(MicBridge.log)", path, error);
     }
 
     HANDLE h = CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
                            OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (h == INVALID_HANDLE_VALUE) {
-        OutputDebugStringA("[MicBridge] unable to open/create MicBridge.log\n");
+        const DWORD error = GetLastError();
+        LogDebugFailure(L"CreateFileW(MicBridge.log)", path, error);
         ReleaseSRWLockExclusive(&g_logLock);
         return false;
     }
@@ -195,10 +242,17 @@ static bool Log(const char* fmt, ...) {
     vsnprintf(line + n, sizeof(line) - (size_t)n - 3, fmt, ap);
     va_end(ap);
     strcat_s(line, "\r\n");
+
+    const DWORD expected = (DWORD)strlen(line);
     DWORD written = 0;
-    ok = WriteFile(h, line, (DWORD)strlen(line), &written, nullptr) && written == strlen(line);
+    const BOOL writeOk = WriteFile(h, line, expected, &written, nullptr);
+    const DWORD writeError = writeOk ? (written == expected ? ERROR_SUCCESS : ERROR_WRITE_FAULT)
+                                     : GetLastError();
+    ok = writeOk && written == expected;
     CloseHandle(h);
     OutputDebugStringA(line);
+    if (!ok)
+        LogDebugFailure(L"WriteFile(MicBridge.log)", path, writeError);
     ReleaseSRWLockExclusive(&g_logLock);
     return ok;
 }
@@ -1454,29 +1508,70 @@ private:
     }
 
 
+    void LogStatusFailureOnce(uint32_t bit, const char* reason, DWORD win32Error, HRESULT result) {
+        const uint32_t mask = 1u << bit;
+        const uint32_t previous = m_statusFailureMask.fetch_or(mask, std::memory_order_relaxed);
+        if ((previous & mask) == 0) {
+            Log("WriteStatus failed: %s | win32=%lu hr=0x%08lX",
+                reason, win32Error, static_cast<unsigned long>(result));
+        }
+    }
+
     void WriteStatus() {
         // Each endpoint owns a distinct SHA-256 status file. Never publish an
         // unidentified APO instance into a shared status slot.
         std::lock_guard<std::mutex> statusGuard(m_statusMutex);
-        if (!m_hasEndpointId || !m_endpointId[0]) return;
+        if (!m_hasEndpointId || !m_endpointId[0]) {
+            LogStatusFailureOnce(0, "endpoint identity unavailable; per-endpoint status was not published",
+                                 ERROR_NOT_FOUND, S_OK);
+            return;
+        }
 
         char endpointIdUtf8[1536] = {};
         const int converted = WideCharToMultiByte(CP_UTF8, 0, m_endpointId, -1,
             endpointIdUtf8, (int)sizeof(endpointIdUtf8), nullptr, nullptr);
-        if (converted <= 1) return;
+        if (converted <= 1) {
+            const DWORD error = GetLastError();
+            LogStatusFailureOnce(1, "WideCharToMultiByte(endpoint ID)", error, S_OK);
+            return;
+        }
 
         HCRYPTPROV provider = 0;
         HCRYPTHASH endpointHash = 0;
         BYTE digest[32] = {};
         DWORD digestBytes = sizeof(digest);
-        bool hashOk = CryptAcquireContextW(&provider, nullptr, nullptr, PROV_RSA_AES, CRYPT_VERIFYCONTEXT) != FALSE;
-        if (hashOk) hashOk = CryptCreateHash(provider, CALG_SHA_256, 0, 0, &endpointHash) != FALSE;
-        if (hashOk) hashOk = CryptHashData(endpointHash,
-            reinterpret_cast<const BYTE*>(endpointIdUtf8), (DWORD)(converted - 1), 0) != FALSE;
-        if (hashOk) hashOk = CryptGetHashParam(endpointHash, HP_HASHVAL, digest, &digestBytes, 0) != FALSE;
-        if (endpointHash) CryptDestroyHash(endpointHash);
-        if (provider) CryptReleaseContext(provider, 0);
-        if (!hashOk || digestBytes != sizeof(digest)) return;
+        if (!CryptAcquireContextW(&provider, nullptr, nullptr, PROV_RSA_AES, CRYPT_VERIFYCONTEXT)) {
+            const DWORD error = GetLastError();
+            LogStatusFailureOnce(2, "CryptAcquireContextW(SHA-256)", error, S_OK);
+            return;
+        }
+        if (!CryptCreateHash(provider, CALG_SHA_256, 0, 0, &endpointHash)) {
+            const DWORD error = GetLastError();
+            CryptReleaseContext(provider, 0);
+            LogStatusFailureOnce(3, "CryptCreateHash(SHA-256)", error, S_OK);
+            return;
+        }
+        if (!CryptHashData(endpointHash,
+            reinterpret_cast<const BYTE*>(endpointIdUtf8), (DWORD)(converted - 1), 0)) {
+            const DWORD error = GetLastError();
+            CryptDestroyHash(endpointHash);
+            CryptReleaseContext(provider, 0);
+            LogStatusFailureOnce(4, "CryptHashData(endpoint ID)", error, S_OK);
+            return;
+        }
+        if (!CryptGetHashParam(endpointHash, HP_HASHVAL, digest, &digestBytes, 0)) {
+            const DWORD error = GetLastError();
+            CryptDestroyHash(endpointHash);
+            CryptReleaseContext(provider, 0);
+            LogStatusFailureOnce(5, "CryptGetHashParam(SHA-256)", error, S_OK);
+            return;
+        }
+        CryptDestroyHash(endpointHash);
+        CryptReleaseContext(provider, 0);
+        if (digestBytes != sizeof(digest)) {
+            LogStatusFailureOnce(6, "SHA-256 digest length validation", ERROR_INVALID_DATA, S_OK);
+            return;
+        }
 
         static const wchar_t hex[] = L"0123456789abcdef";
         wchar_t hashName[65] = {};
@@ -1487,11 +1582,36 @@ private:
 
         wchar_t statusDir[MAX_PATH] = {}, statusPath[MAX_PATH] = {}, tempPath[MAX_PATH] = {};
         DataPath(statusDir, MAX_PATH, L"status");
-        if (!CreateDirectoryW(statusDir, nullptr) && GetLastError() != ERROR_ALREADY_EXISTS) return;
-        if (FAILED(StringCchPrintfW(statusPath, ARRAYSIZE(statusPath),
-            L"%s\\%s.status", statusDir, hashName))) return;
-        if (FAILED(StringCchPrintfW(tempPath, ARRAYSIZE(tempPath),
-            L"%s.%lu.%lu.tmp", statusPath, GetCurrentProcessId(), GetCurrentThreadId()))) return;
+        if (!CreateDirectoryW(statusDir, nullptr)) {
+            const DWORD error = GetLastError();
+            if (error != ERROR_ALREADY_EXISTS) {
+                LogStatusFailureOnce(7, "CreateDirectoryW(status)", error, S_OK);
+                return;
+            }
+        }
+        const DWORD statusDirAttributes = GetFileAttributesW(statusDir);
+        if (statusDirAttributes == INVALID_FILE_ATTRIBUTES) {
+            const DWORD error = GetLastError();
+            LogStatusFailureOnce(8, "GetFileAttributesW(status directory)", error, S_OK);
+            return;
+        }
+        if ((statusDirAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+            LogStatusFailureOnce(8, "status path exists but is not a directory", ERROR_DIRECTORY, S_OK);
+            return;
+        }
+        HRESULT pathHr = StringCchPrintfW(statusPath, ARRAYSIZE(statusPath),
+            L"%s\\%s.status", statusDir, hashName);
+        if (FAILED(pathHr)) {
+            LogStatusFailureOnce(9, "status path formatting", 0, pathHr);
+            return;
+        }
+        pathHr = StringCchPrintfW(tempPath, ARRAYSIZE(tempPath),
+            L"%s.%lu.%lu.tmp", statusPath, GetCurrentProcessId(), GetCurrentThreadId());
+        if (FAILED(pathHr)) {
+            LogStatusFailureOnce(10, "temporary status path formatting", 0, pathHr);
+            return;
+        }
+
         const bool configured = m_cfg.enabled;
         const bool userEnabled = m_userEnabled.load(std::memory_order_acquire);
         const bool endpointEnabled = m_endpointEnabled.load(std::memory_order_acquire);
@@ -1550,21 +1670,50 @@ private:
             (unsigned long long)m_sendRingDrops.load(std::memory_order_relaxed),
             (unsigned long long)m_recvRingDrops.load(std::memory_order_relaxed),
             apoReady ? 1 : 0, inputReady ? 1 : 0, sendReady ? 1 : 0, connected ? 1 : 0);
-        if (length <= 0) return;
+        if (length <= 0) {
+            LogStatusFailureOnce(11, "status body formatting", 0, E_FAIL);
+            return;
+        }
+
         HANDLE file = CreateFileW(tempPath, GENERIC_WRITE, FILE_SHARE_READ, nullptr,
                                   CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY, nullptr);
-        if (file == INVALID_HANDLE_VALUE) return;
+        if (file == INVALID_HANDLE_VALUE) {
+            const DWORD error = GetLastError();
+            LogStatusFailureOnce(12, "CreateFileW(status temp)", error, S_OK);
+            return;
+        }
         DWORD written = 0;
-        const BOOL ok = WriteFile(file, body, (DWORD)length, &written, nullptr);
-        FlushFileBuffers(file);
+        const DWORD expected = (DWORD)length;
+        const BOOL writeOk = WriteFile(file, body, expected, &written, nullptr);
+        const DWORD writeError = writeOk ? (written == expected ? ERROR_SUCCESS : ERROR_WRITE_FAULT)
+                                         : GetLastError();
+        const BOOL flushOk = writeOk && written == expected ? FlushFileBuffers(file) : FALSE;
+        const DWORD flushError = flushOk ? ERROR_SUCCESS :
+            (writeOk && written == expected ? GetLastError() : ERROR_SUCCESS);
         CloseHandle(file);
-        if (!ok || written != (DWORD)length) { DeleteFileW(tempPath); return; }
-        if (!MoveFileExW(tempPath, statusPath, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+
+        if (!writeOk || written != expected) {
+            LogStatusFailureOnce(13, "WriteFile(status temp)", writeError, S_OK);
             DeleteFileW(tempPath);
+            return;
+        }
+        if (!flushOk)
+            LogStatusFailureOnce(14, "FlushFileBuffers(status temp)", flushError, S_OK);
+
+        if (!MoveFileExW(tempPath, statusPath, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+            const DWORD error = GetLastError();
+            LogStatusFailureOnce(15, "MoveFileExW(status temp)", error, S_OK);
+            DeleteFileW(tempPath);
+            return;
+        }
+        if (!m_statusPublishedLogged.exchange(true, std::memory_order_relaxed))
+            Log("WriteStatus published endpoint status path=%ls", statusPath);
     }
 
     // ------------------------------------------------------------ الحالة
     std::mutex m_statusMutex;
+    std::atomic<uint32_t> m_statusFailureMask{0};
+    std::atomic<bool> m_statusPublishedLogged{false};
     const long m_instanceId = ++g_nextObjectId;
     std::atomic<long> m_ref{1};
     IUnknown* m_outer = nullptr;
