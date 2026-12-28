@@ -113,6 +113,30 @@ foreach ($event in $apoEvents) {
     if (-not $cleanApo.Contains($event)) { throw "Legacy APO diagnostic event is missing: $event" }
 }
 
+# APO diagnostics must be mirrored to the independent backend log, including
+# primary MicBridge.log failures and the exact Win32 failure reason.
+foreach ($marker in @(
+    'static bool AppendBackendDiagnostic(const char* message)',
+    'Logs\\MicBridge-Backend.log',
+    'CreateFileW(MicBridge-Backend.log) failed',
+    'Backend diagnostic append failed',
+    'AppendBackendDiagnostic(line)',
+    'AppendBackendDiagnostic(utf8)',
+    'LogDebugFailure',
+    'CreateFileW(MicBridge.log)',
+    'WriteFile(MicBridge.log)',
+    'FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE'
+)) {
+    if (-not $cleanApo.Contains($marker)) {
+        throw "APO-to-backend diagnostic forwarding contract is missing: $marker"
+    }
+}
+$apoDllMain = [regex]::Match($cleanApo,'(?s)BOOL APIENTRY DllMain\(.*?\n\}')
+if (-not $apoDllMain.Success -or
+    $apoDllMain.Value -match '\bLog\s*\(|CreateFile|WriteFile|AppendBackendDiagnostic') {
+    throw 'DllMain must remain free of file I/O under the Windows loader lock.'
+}
+
 $logger = Read-RepoText 'clean\src\diagnostics\diagnostic_log.cpp'
 $header = Read-RepoText 'clean\src\diagnostics\diagnostic_log.h'
 foreach ($marker in @('MicBridge-Backend.log','GetEnvironmentVariableW','ProgramData',
