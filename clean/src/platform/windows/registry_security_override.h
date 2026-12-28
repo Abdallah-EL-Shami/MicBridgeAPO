@@ -1,0 +1,67 @@
+#pragma once
+
+#ifndef _WIN32
+#error "Registry security override is available only on Windows."
+#endif
+
+#include <windows.h>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace micbridge::platform::windows {
+
+// Temporarily gives the local Administrators group ownership and the limited
+// create-subkey/set-value rights on one existing registry key. Restore() puts
+// back the captured descriptor; RestoreTo() applies a durable baseline descriptor.
+class RegistrySecurityOverride final {
+public:
+    RegistrySecurityOverride(HKEY root, const std::wstring& subkey,
+                             bool grant_inheritance = true) noexcept;
+    ~RegistrySecurityOverride();
+
+    RegistrySecurityOverride(const RegistrySecurityOverride&) = delete;
+    RegistrySecurityOverride& operator=(const RegistrySecurityOverride&) = delete;
+
+    bool active() const noexcept { return active_; }
+    DWORD error() const noexcept { return error_; }
+    DWORD failure_stage() const noexcept { return failure_stage_; }
+    bool adjust_returned_true() const noexcept { return adjust_returned_true_; }
+    DWORD adjust_last_error() const noexcept { return adjust_last_error_; }
+    bool Restore() noexcept;
+    // Applies a validated self-relative Owner/Group/DACL descriptor and marks
+    // the temporary override complete so the destructor cannot undo it.
+    bool RestoreTo(const std::vector<std::uint8_t>& descriptor) noexcept;
+    static bool PreflightInheritance(HKEY root, const std::wstring& subkey,
+                                     DWORD* error) noexcept;
+    // Publishes the baseline DACL to descendants, then reapplies and verifies
+    // the complete descriptor exactly. Fails closed if any descendant has an
+    // absent/NULL DACL; use only for the endpoint parent, never FxProperties.
+    bool RestoreToWithInheritance(
+        const std::vector<std::uint8_t>& descriptor) noexcept;
+
+private:
+    bool EnableRequiredPrivileges() noexcept;
+    void RestorePrivileges() noexcept;
+    bool CaptureOriginalDescriptor() noexcept;
+    bool ApplyTemporaryOwnerAndDacl() noexcept;
+
+    HKEY root_ = nullptr;
+    std::wstring subkey_;
+    bool grant_inheritance_ = true;
+    bool mutation_started_ = false;
+    std::vector<std::uint8_t> original_descriptor_;
+    HANDLE token_ = nullptr;
+    TOKEN_PRIVILEGES previous_take_ownership_{};
+    TOKEN_PRIVILEGES previous_restore_{};
+    bool take_ownership_changed_ = false;
+    bool restore_changed_ = false;
+    bool active_ = false;
+    bool restored_ = false;
+    DWORD error_ = ERROR_SUCCESS;
+    DWORD failure_stage_ = 0;
+    bool adjust_returned_true_ = false;
+    DWORD adjust_last_error_ = ERROR_SUCCESS;
+};
+
+} // namespace micbridge::platform::windows
