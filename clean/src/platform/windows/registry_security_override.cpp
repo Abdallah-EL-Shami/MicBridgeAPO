@@ -91,8 +91,8 @@ bool EnablePrivilege(HANDLE token, const wchar_t* name,
 }
 
 RegistrySecurityOverride::RegistrySecurityOverride(
-    HKEY root, const std::wstring& subkey) noexcept
-    : root_(root), subkey_(subkey) {
+    HKEY root, const std::wstring& subkey, bool grant_inheritance) noexcept
+    : root_(root), subkey_(subkey), grant_inheritance_(grant_inheritance) {
     if (!root_ || subkey_.empty()) {
         error_ = ERROR_INVALID_PARAMETER;
         return;
