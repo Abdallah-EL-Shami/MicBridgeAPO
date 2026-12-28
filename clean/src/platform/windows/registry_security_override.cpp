@@ -99,7 +99,7 @@ bool PreflightDescendantDacls(HKEY root, const std::wstring& subkey,
     HKEY first = nullptr;
     LONG status = RegOpenKeyExW(
         root, subkey.c_str(), 0,
-        READ_CONTROL | KEY_ENUMERATE_SUB_KEYS, &first);
+        READ_CONTROL | KEY_QUERY_VALUE | KEY_ENUMERATE_SUB_KEYS, &first);
     if (status != ERROR_SUCCESS) {
         *error = static_cast<DWORD>(status);
         return false;
@@ -156,7 +156,7 @@ bool PreflightDescendantDacls(HKEY root, const std::wstring& subkey,
             HKEY child = nullptr;
             status = RegOpenKeyExW(
                 current.key, name.data(), 0,
-                READ_CONTROL | KEY_ENUMERATE_SUB_KEYS, &child);
+                READ_CONTROL | KEY_QUERY_VALUE | KEY_ENUMERATE_SUB_KEYS, &child);
             if (status != ERROR_SUCCESS) {
                 RegCloseKey(current.key);
                 close_pending();
