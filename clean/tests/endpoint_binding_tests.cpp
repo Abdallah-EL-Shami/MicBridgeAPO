@@ -519,6 +519,43 @@ void TestDetachDoesNotRemoveFxKeyContainingUnrelatedValues() {
     CHECK(registry.values.find(kFxAssociationValue) != registry.values.end());
     CHECK(registry.values.find(kCompositeFxValue) != registry.values.end());
 }
+void TestAttachPreservesPostBaselineFxKeyAndDetachReportsIncomplete() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    FakeEndpointValidator validator;
+    FakeOperationJournal journal;
+    const std::wstring endpoint = L"{DEVICE-FX-APPEARED-AFTER-BASELINE}";
+
+    EndpointBaseline original;
+    original.fx_key_existed = false;
+    original.device_key_security = {true, registry.device_security};
+    original.fx_key_security = {true, {}};
+    baselines.records.emplace(endpoint, original);
+
+    registry.fx_key_exists = true;
+    registry.values[L"{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},5"] =
+        StringValue(L"WINDOWS-DISABLE-SYSFX");
+
+    EndpointBindingManager manager(registry, baselines, validator, &journal);
+    CHECK(manager.Attach(endpoint) == BindingResult::Success);
+    CHECK(!baselines.records[endpoint].fx_key_existed);
+    CHECK(baselines.records[endpoint].fx_key_security.self_relative_descriptor.empty());
+    CHECK(registry.values.find(L"{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},5") !=
+          registry.values.end());
+
+    CHECK(manager.Detach(endpoint) == BindingResult::RegistryFailure);
+    CHECK(registry.fx_key_exists);
+    CHECK(registry.values.size() == 1);
+    CHECK(registry.values.find(L"{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},5") !=
+          registry.values.end());
+    CHECK(registry.values.find(kFxAssociationValue) == registry.values.end());
+    CHECK(registry.values.find(kCompositeFxValue) == registry.values.end());
+    CHECK(registry.security_restore_calls == 1);
+    CHECK(journal.pending.find(endpoint) != journal.pending.end());
+    CHECK(!baselines.records[endpoint].fx_key_existed);
+    CHECK(baselines.records[endpoint].fx_key_security.self_relative_descriptor.empty());
+}
+
 void TestDetachRejectsMalformedLiveCompositeWithoutChangingAssociation() {
     FakeRegistry registry;
     FakeBaselineStore baselines;
@@ -536,26 +573,33 @@ void TestDetachRejectsMalformedLiveCompositeWithoutChangingAssociation() {
 }
 
 
-void TestDetachRollsBackWhenEmptyFxKeyRemovalFails() {
+void TestDetachKeepsJournalPendingWhenEmptyFxKeyRemovalFails() {
     FakeRegistry registry;
     FakeBaselineStore baselines;
     FakeEndpointValidator validator;
-    EndpointBindingManager manager(registry, baselines, validator);
+    FakeOperationJournal journal;
+    EndpointBindingManager manager(registry, baselines, validator, &journal);
 
-    CHECK(manager.Attach(L"{DEVICE-KEY-CLEANUP-FAIL}") == BindingResult::Success);
-    const auto attached_association = registry.values[kFxAssociationValue];
-    const auto attached_composite = registry.values[kCompositeFxValue];
+    const std::wstring endpoint = L"{DEVICE-KEY-CLEANUP-FAIL}";
+    CHECK(manager.Attach(endpoint) == BindingResult::Success);
     CHECK(registry.fx_key_exists);
+    CHECK(journal.pending.find(endpoint) == journal.pending.end());
 
     registry.fail_remove_key = true;
-    CHECK(manager.Detach(L"{DEVICE-KEY-CLEANUP-FAIL}") == BindingResult::RegistryFailure);
+    CHECK(manager.Detach(endpoint) == BindingResult::RegistryFailure);
+    // Detach has already removed MicBridge-owned values and restored the
+    // parent ACL. It must not roll those changes back merely because a
+    // foreign/empty child key could not be removed. Journal stays pending.
     CHECK(registry.fx_key_exists);
-    CHECK(registry.values.find(kFxAssociationValue) != registry.values.end());
-    CHECK(registry.values[kFxAssociationValue].string_value ==
-          attached_association.string_value);
-    CHECK(registry.values.find(kCompositeFxValue) != registry.values.end());
-    CHECK(registry.values[kCompositeFxValue].multi_string_value ==
-          attached_composite.multi_string_value);
+    CHECK(registry.values.empty());
+    CHECK(registry.security_restore_calls == 1);
+    CHECK(journal.pending.find(endpoint) != journal.pending.end());
+
+    registry.fail_remove_key = false;
+    CHECK(manager.Detach(endpoint) == BindingResult::Success);
+    CHECK(!registry.fx_key_exists);
+    CHECK(registry.values.empty());
+    CHECK(journal.pending.find(endpoint) == journal.pending.end());
 }
 
 void TestAttachResumesAfterProcessRestartBetweenRegistryWrites() {
@@ -857,13 +901,14 @@ int main() {
     TestDetachPreservesMicBridgeThatWasAlreadyInOriginalVendorChain();
     TestDetachDoesNotOverwriteAssociationChangedByAnotherComponent();
     TestDetachDoesNotRemoveFxKeyContainingUnrelatedValues();
+    TestAttachPreservesPostBaselineFxKeyAndDetachReportsIncomplete();
     TestDetachRejectsMalformedLiveCompositeWithoutChangingAssociation();
     TestDetachRestoresCompositeWhenAssociationRestoreFails();
     TestDetachCanBeRetriedAfterRollbackAlsoFails();
     TestAttachResumesAfterProcessRestartBetweenRegistryWrites();
     TestDetachResumesAfterProcessRestartBetweenCompositeAndAssociationRestore();
     TestDetachResumesKeyCleanupAfterProcessRestart();
-    TestDetachRollsBackWhenEmptyFxKeyRemovalFails();
+    TestDetachKeepsJournalPendingWhenEmptyFxKeyRemovalFails();
     std::printf("endpoint_binding_tests: %s (%d failures)\n",
                 failures == 0 ? "PASS" : "FAIL", failures);
     return failures == 0 ? 0 : 1;
