@@ -67,7 +67,7 @@ Assert-Contains $installer "if(-not (Test-Path -LiteralPath `$controlIni -PathTy
 
 Assert-Contains $uninstaller "Start-Process -FilePath `$cli -ArgumentList 'uninstall'" 'Final uninstall must invoke the CLI uninstall operation.'
 Assert-Contains $uninstaller 'if($process.ExitCode -ne 0)' 'Final uninstall must stop on detach/restore failure.'
-Assert-Before $uninstaller 'if($process.ExitCode -ne 0)' 'Remove-Item -LiteralPath $state' 'ProgramData state must not be removed before successful COM restoration.'
+Assert-Before $uninstaller 'if($process.ExitCode -ne 0)' 'Remove-MBOwnedProgramDataPath -ProductData $productData' 'ProgramData owned data must not be removed before successful COM restoration.'
 Assert-Before $uninstaller 'if($process.ExitCode -ne 0)' 'Remove-Item -LiteralPath $target' 'Application files must not be removed before successful COM restoration.'
 Assert-Contains $uninstaller 'ProgramData logs were retained' 'Final uninstall must retain ProgramData logs.'
 Assert-Contains $uninstaller "Join-Path `$env:ProgramData 'MicBridgeAPO'" 'Final uninstall must log under the legacy ProgramData product directory.'
