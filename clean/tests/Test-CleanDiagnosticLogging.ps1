@@ -210,10 +210,10 @@ if ($cleanApo.Contains('status.txt')) {
 if ($cleanApo -notmatch 'L"%s\\\\%s[.]status"') {
     throw 'Per-endpoint SHA-256 .status filename contract is missing.'
 }
-if ($cleanApo -notmatch 'std::atomic<uint32_t>\\s+m_statusFailureMask') {
+if ($cleanApo -notmatch 'std::atomic<uint32_t>\s+m_statusFailureMask') {
     throw 'Status failure diagnostic suppression is not bounded per APO instance.'
 }
-if ($cleanApo -notmatch 'std::atomic<bool>\\s+m_statusPublishedLogged') {
+if ($cleanApo -notmatch 'std::atomic<bool>\s+m_statusPublishedLogged') {
     throw 'Successful status publication diagnostic is not bounded per APO instance.'
 }
 
