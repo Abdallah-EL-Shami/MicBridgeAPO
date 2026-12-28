@@ -507,17 +507,21 @@ void TestDetachDoesNotRemoveFxKeyContainingUnrelatedValues() {
     FakeRegistry registry;
     FakeBaselineStore baselines;
     FakeEndpointValidator validator;
-    EndpointBindingManager manager(registry, baselines, validator);
-    CHECK(manager.Attach(L"{DEVICE-UNRELATED-VALUE}") == BindingResult::Success);
+    FakeOperationJournal journal;
+    EndpointBindingManager manager(registry, baselines, validator, &journal);
+    const std::wstring endpoint = L"{DEVICE-UNRELATED-VALUE}";
+    CHECK(manager.Attach(endpoint) == BindingResult::Success);
     RegistryValue unrelated = StringValue(L"keep");
     registry.values[L"ThirdPartyValue"] = unrelated;
-    CHECK(manager.Detach(L"{DEVICE-UNRELATED-VALUE}") == BindingResult::RegistryFailure);
+    CHECK(manager.Detach(endpoint) == BindingResult::RegistryFailure);
     CHECK(registry.fx_key_exists);
     CHECK(!registry.key_removed);
-    CHECK(registry.values.size() == 3);
+    CHECK(registry.values.size() == 1);
     CHECK(registry.values[L"ThirdPartyValue"].string_value == L"keep");
-    CHECK(registry.values.find(kFxAssociationValue) != registry.values.end());
-    CHECK(registry.values.find(kCompositeFxValue) != registry.values.end());
+    CHECK(registry.values.find(kFxAssociationValue) == registry.values.end());
+    CHECK(registry.values.find(kCompositeFxValue) == registry.values.end());
+    CHECK(registry.security_restore_calls == 1);
+    CHECK(journal.pending.find(endpoint) != journal.pending.end());
 }
 void TestAttachPreservesPostBaselineFxKeyAndDetachReportsIncomplete() {
     FakeRegistry registry;
