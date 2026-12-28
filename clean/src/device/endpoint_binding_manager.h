@@ -103,6 +103,7 @@ public:
     // Attach transaction keeps temporary parent/child overrides alive across writes.
     // Adapters without this contract fail closed.
     virtual bool PrepareAttachSecurity(const std::wstring&, const EndpointBaseline&) { return false; }
+    virtual bool AttachSecurityRestorePending() const noexcept { return false; }
     virtual bool RestoreAttachSecurity(const std::wstring&, const EndpointBaseline&) { return false; }
     // Validate the immutable baseline before Detach makes any Registry changes.
     virtual bool ValidateSecurityDescriptor(
