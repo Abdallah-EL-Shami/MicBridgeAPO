@@ -138,6 +138,25 @@ static SRWLOCK g_logLock = SRWLOCK_INIT;
 // independent of MicBridge.log, so a failure opening the APO's primary log can
 // still be reported when the shared ProgramData Logs directory is writable.
 static bool AppendBackendDiagnostic(const char* message) {
+    // Keep the shared backend log focused: detailed high-volume transport and
+    // format traces remain in MicBridge.log, while lifecycle transitions and
+    // every failure/rejection are mirrored for cross-component diagnosis.
+    if (!message) return false;
+    const char* const important[] = {
+        "DllGetClassObject", "APO object", "Initialize", "LockForProcess",
+        "UnlockForProcess", "WriteStatus", "StartBridge", "Started:",
+        "Stopped:", " failed", " FAIL", " REJECT", " WARNING:",
+        "endpoint identity unavailable"
+    };
+    bool selected = false;
+    for (const char* token : important) {
+        if (strstr(message, token) != nullptr) {
+            selected = true;
+            break;
+        }
+    }
+    if (!selected) return true;
+
     wchar_t backendPath[MAX_PATH] = {};
     DataPath(backendPath, ARRAYSIZE(backendPath), L"Logs\\MicBridge-Backend.log");
 
