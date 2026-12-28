@@ -53,6 +53,64 @@ function Write-MBUninstallLog([string]$Level,[string]$Message) {
 function Get-MBCanonicalPath([string]$Path) {
     return [IO.Path]::GetFullPath($Path).TrimEnd([IO.Path]::DirectorySeparatorChar,[IO.Path]::AltDirectorySeparatorChar)
 }
+function Test-MBNoReparseTree([string]$Path) {
+    if (-not (Test-Path -LiteralPath $Path)) { return $true }
+    $rootItem = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+    if (($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { return $false }
+    if ($rootItem.PSIsContainer) {
+        foreach ($child in @(Get-ChildItem -LiteralPath $Path -Force -Recurse -ErrorAction Stop)) {
+            if (($child.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { return $false }
+        }
+    }
+    return $true
+}
+function Remove-MBOwnedProgramDataPath([string]$ProductData,[string]$Path) {
+    $root = Get-MBCanonicalPath $ProductData
+    $targetPath = Get-MBCanonicalPath $Path
+    $prefix = $root.TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+    if (-not $targetPath.StartsWith($prefix,[StringComparison]::OrdinalIgnoreCase)) {
+        throw ('Refusing to remove a path outside MicBridge ProgramData: ' + $targetPath)
+    }
+    if (Test-Path -LiteralPath $targetPath) {
+        if (-not (Test-MBNoReparseTree $targetPath)) {
+            throw ('Refusing to remove a MicBridge path containing a reparse point: ' + $targetPath)
+        }
+        Remove-Item -LiteralPath $targetPath -Recurse -Force -ErrorAction Stop
+        Write-MBUninstallLog 'INFO' ('Uninstall.ProgramDataPathRemoved path=' + $targetPath)
+    }
+}
+function Remove-MBDesktopShortcut([string]$InstallDirectory) {
+    $desktopPath = [Environment]::GetFolderPath([Environment+SpecialFolder]::Desktop)
+    if ([string]::IsNullOrWhiteSpace($desktopPath) -or
+        -not (Test-Path -LiteralPath $desktopPath -PathType Container)) {
+        Write-MBUninstallLog 'WARN' 'Uninstall.DesktopShortcutSkipped desktop folder unavailable.'
+        return
+    }
+    $shortcutPath = Join-Path $desktopPath 'MicBridge APO.lnk'
+    if (-not (Test-Path -LiteralPath $shortcutPath -PathType Leaf)) { return }
+    $expectedTarget = Get-MBCanonicalPath (Join-Path $InstallDirectory 'MicBridge.WebView2Prototype.exe')
+    $shell = $null
+    $shortcut = $null
+    try {
+        $shell = New-Object -ComObject WScript.Shell
+        $shortcut = $shell.CreateShortcut($shortcutPath)
+        $actualTarget = [string]$shortcut.TargetPath
+        if ([string]::IsNullOrWhiteSpace($actualTarget)) {
+            Write-MBUninstallLog 'WARN' 'Uninstall.DesktopShortcutPreserved target is empty.'
+            return
+        }
+        $actualTarget = Get-MBCanonicalPath $actualTarget
+        if (-not [string]::Equals($actualTarget,$expectedTarget,[StringComparison]::OrdinalIgnoreCase)) {
+            Write-MBUninstallLog 'WARN' ('Uninstall.DesktopShortcutPreserved target does not belong to this installation: ' + $actualTarget)
+            return
+        }
+    } finally {
+        if ($null -ne $shortcut) { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($shortcut) }
+        if ($null -ne $shell) { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($shell) }
+    }
+    Remove-Item -LiteralPath $shortcutPath -Force -ErrorAction Stop
+    Write-MBUninstallLog 'INFO' 'Uninstall.DesktopShortcutRemoved.'
+}
 function Test-MBElevated {
     $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
     return ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -99,15 +157,22 @@ foreach($ownedPath in @($productData,$state)) {
         }
     }
 }
-# Remove state first. If that cleanup fails, keep the application files so the
-# operator can retry; ProgramData Logs are outside State and remain untouched.
-if(Test-Path -LiteralPath $state) {
-    Remove-Item -LiteralPath $state -Recurse -Force -ErrorAction Stop
-    Write-MBUninstallLog 'INFO' 'Uninstall.StateRemoved.'
+# All product-owned cleanup is gated by successful CLI detach/COM restoration.
+# Keep Logs intact; remove only State, WebView2 profile, and MicBridge INI defaults.
+foreach($ownedPath in @(
+    (Join-Path $productData 'State'),
+    (Join-Path $productData 'WebView2UserData'),
+    (Join-Path $productData 'control.ini'),
+    (Join-Path $productData 'MicBridge.ini')
+)) {
+    Remove-MBOwnedProgramDataPath -ProductData $productData -Path $ownedPath
 }
+Write-MBUninstallLog 'INFO' 'Uninstall.ProgramDataOwnedDataRemoved; Logs retained.'
+# Remove only the shortcut whose target resolves to this exact installation.
+Remove-MBDesktopShortcut -InstallDirectory $target
 Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction Stop
 Write-MBUninstallLog 'INFO' 'Uninstall.InstallDirectoryRemoved.'
-Write-MBUninstallLog 'INFO' 'Uninstall.Complete. ProgramData settings and logs were retained.'
+Write-MBUninstallLog 'INFO' 'Uninstall.Complete. ProgramData Logs were retained.'
 Write-Output 'MicBridgeAPO was uninstalled successfully.'
 Write-Output 'MicBridge CLSID endpoint links and COM registration baseline were restored before cleanup.'
 Write-Output 'ProgramData logs were retained; only MicBridge endpoint State data was removed.'
