@@ -131,7 +131,11 @@ $cli=Join-Path $target 'MicBridgeClean.exe'
 if(-not (Test-Path -LiteralPath $cli -PathType Leaf)) { Write-MBUninstallLog 'ERROR' 'Uninstall stopped: MicBridgeClean.exe is missing.'; throw 'MicBridgeClean.exe is missing; refusing to delete installation or state.' }
 $updater=Join-Path $target 'Update-MicBridge.ps1'
 if(-not (Test-Path -LiteralPath $updater -PathType Leaf)) { Write-MBUninstallLog 'ERROR' 'Uninstall stopped: installed process-matching updater is missing.'; throw 'Installed process-matching updater is missing; refusing unsafe process shutdown.' }
+# Dot-sourcing the updater imports its helpers but also runs its param block in this scope.
+# Preserve the caller-selected Desktop override across that parameter binding.
+$uninstallDesktopPath = $DesktopPath
 . $updater
+$DesktopPath = $uninstallDesktopPath
 if(-not $SkipProcessStop) { Stop-MBInstalledProcesses -Root $target }
 Write-MBUninstallLog 'INFO' ("Uninstall.DetachStarted installRoot='{0}'." -f $target)
 # CLI uninstall detaches only endpoints containing the exact MicBridge CLSID,
