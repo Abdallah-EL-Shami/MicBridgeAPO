@@ -222,7 +222,7 @@ foreach ($marker in @(
     'WriteStatus failed: endpoint identity unavailable',
     'statusDir',
     'MicBridge.log',
-    'per-endpoint status publication',
+    'status file was published',
     'status.txt'
 )) {
     if (-not $apoSmoke.Contains($marker)) {
