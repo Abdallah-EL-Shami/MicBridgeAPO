@@ -31,6 +31,15 @@ bool ToComparableSddl(const std::vector<std::uint8_t>& descriptor,
     // Windows may materialize the inherited-DACL control marker. Match the
     // legacy rollback contract by ignoring that marker, not any ACE content.
     size_t position = 0;
+    // A protected DACL with inherited ACEs is rendered as D:PAI(...).
+    // Normalize only the inherited-control marker while preserving P, which
+    // is semantically significant and must still match the immutable baseline.
+    position = 0;
+    while ((position = sddl->find(L"D:PAI(", position)) != std::wstring::npos) {
+        sddl->replace(position, 6, L"D:P(");
+        position += 4;
+    }
+    position = 0;
     while ((position = sddl->find(L"D:AI(", position)) != std::wstring::npos) {
         sddl->replace(position, 5, L"D:(");
         position += 3;
