@@ -499,7 +499,6 @@ bool RegistrySecurityOverride::RestoreTo(
     // Propagation of inheritance to a newly-created child is a separate
     // transaction step and must not weaken this exact-restore contract.
     failure_stage_ = 42;
-    failure_stage_ = 54;
     status = RegSetKeySecurity(key, kOwnerGroupDacl, security_descriptor);
     if (status != ERROR_SUCCESS) {
         RegCloseKey(key);
@@ -510,7 +509,6 @@ bool RegistrySecurityOverride::RestoreTo(
     // Keep the original live descriptor available for destructor rollback
     // until the durable baseline has been read back and verified.
     failure_stage_ = 43;
-    failure_stage_ = 55;
     DWORD verified_bytes = 0;
     status = RegGetKeySecurity(key, kOwnerGroupDacl, nullptr, &verified_bytes);
     if (status != ERROR_INSUFFICIENT_BUFFER || verified_bytes == 0 ||
@@ -521,7 +519,6 @@ bool RegistrySecurityOverride::RestoreTo(
         return false;
     }
     failure_stage_ = 44;
-    failure_stage_ = 56;
     std::vector<std::uint8_t> verified_descriptor(verified_bytes);
     status = RegGetKeySecurity(key, kOwnerGroupDacl,
         reinterpret_cast<PSECURITY_DESCRIPTOR>(verified_descriptor.data()),
@@ -611,6 +608,7 @@ bool RegistrySecurityOverride::RestoreToWithInheritance(
         return false;
     }
 
+    failure_stage_ = 54;
     status = RegSetKeySecurity(key, kOwnerGroupDacl, security_descriptor);
     if (status != ERROR_SUCCESS) {
         RegCloseKey(key);
@@ -618,6 +616,7 @@ bool RegistrySecurityOverride::RestoreToWithInheritance(
         return false;
     }
 
+    failure_stage_ = 55;
     DWORD verified_bytes = 0;
     status = RegGetKeySecurity(key, kOwnerGroupDacl, nullptr, &verified_bytes);
     if (status != ERROR_INSUFFICIENT_BUFFER || verified_bytes == 0 ||
@@ -627,6 +626,7 @@ bool RegistrySecurityOverride::RestoreToWithInheritance(
                                          : static_cast<DWORD>(status);
         return false;
     }
+    failure_stage_ = 56;
     std::vector<std::uint8_t> verified_descriptor(verified_bytes);
     status = RegGetKeySecurity(key, kOwnerGroupDacl,
         reinterpret_cast<PSECURITY_DESCRIPTOR>(verified_descriptor.data()),
