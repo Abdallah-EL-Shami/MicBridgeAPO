@@ -606,6 +606,8 @@ int wmain(int argc, wchar_t** argv) {
     CHECK_TRUE(backendDiagnosticBytes > 0);
     CHECK_TRUE(std::strstr(backendDiagnosticText, "[APO]") != nullptr);
     CHECK_TRUE(std::strstr(backendDiagnosticText,
+        "Invalid bridge configuration:") != nullptr);
+    CHECK_TRUE(std::strstr(backendDiagnosticText,
         "WriteStatus failed: endpoint identity unavailable") != nullptr);
     CHECK_TRUE(std::strstr(backendDiagnosticText, "LockForProcess ENTER") != nullptr);
 
