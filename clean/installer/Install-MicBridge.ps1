@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory=$true)][string]$PackageRoot,
-    [string]$InstallRoot = (Join-Path $env:ProgramFiles 'MicBridgeAPO')
+    [string]$InstallRoot = (Join-Path $env:ProgramFiles 'MicBridgeAPO'),
+    [string]$DesktopPath = ([Environment]::GetFolderPath([Environment+SpecialFolder]::Desktop))
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -14,7 +15,7 @@ function Test-MBElevated {
     return ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 function New-MBDesktopShortcut([string]$InstallDirectory) {
-    $desktopPath = [Environment]::GetFolderPath([Environment+SpecialFolder]::Desktop)
+    $desktopPath = $DesktopPath
     if ([string]::IsNullOrWhiteSpace($desktopPath) -or
         -not (Test-Path -LiteralPath $desktopPath -PathType Container)) {
         throw "The current user's Desktop folder is unavailable; MicBridge APO shortcut was not created."
@@ -142,7 +143,7 @@ if(Test-Path -LiteralPath $target) {
     }
     # The installer remains the single entry point. Run the updater from the
     # incoming package (not the old installed copy that is about to be replaced).
-    & $packageUpdater -PackageRoot $source -InstallRoot $target
+    & $packageUpdater -PackageRoot $source -InstallRoot $target -DesktopPath $DesktopPath
     return
 }
 $allowed=@(
