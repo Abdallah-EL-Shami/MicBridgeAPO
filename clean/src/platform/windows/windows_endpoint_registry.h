@@ -14,6 +14,7 @@ class WindowsEndpointRegistry final : public device::IEndpointRegistry {
 public:
     ~WindowsEndpointRegistry() override;
     bool PrepareAttachSecurity(const std::wstring& endpoint_id, const device::EndpointBaseline& baseline) override;
+    bool AttachSecurityRestorePending() const noexcept override;
     bool RestoreAttachSecurity(const std::wstring& endpoint_id, const device::EndpointBaseline& baseline) override;
     bool FxKeyExists(const std::wstring& endpoint_id, bool* exists) override;
     bool CaptureKeySecurity(const std::wstring& endpoint_id, bool fx_key,
