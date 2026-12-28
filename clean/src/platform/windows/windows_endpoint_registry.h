@@ -20,6 +20,9 @@ public:
                             device::RegistryKeySecuritySnapshot* snapshot) override;
     bool ValidateSecurityDescriptor(
         const device::RegistryKeySecuritySnapshot& snapshot) override;
+    bool PreflightParentSecurityRestore(
+        const std::wstring& endpoint_id,
+        const device::RegistryKeySecuritySnapshot& snapshot) override;
     bool RestoreKeySecurity(const std::wstring& endpoint_id, bool fx_key,
                             const device::RegistryKeySecuritySnapshot& snapshot) override;
     bool ReadValue(const std::wstring& endpoint_id,

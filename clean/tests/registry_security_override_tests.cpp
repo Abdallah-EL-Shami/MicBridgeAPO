@@ -162,6 +162,166 @@ void DiagnoseAdjustTokenPrivilegesCallForms() {
         static_cast<unsigned long>(legacy_previous_length),
         static_cast<unsigned long>(legacy_setup_error));
 }
+
+void TestInheritancePropagationAndFailClosedPreflight() {
+    using micbridge::platform::windows::RegistrySecurityOverride;
+    constexpr wchar_t propagation_path[] =
+        L"Software\\MicBridgeAPO\\Tests\\RegistrySecurityOverridePropagation";
+    HKEY parent = nullptr;
+    DWORD disposition = 0;
+    LONG status = RegCreateKeyExW(HKEY_CURRENT_USER, propagation_path, 0,
+        nullptr, 0, KEY_ALL_ACCESS | READ_CONTROL | WRITE_DAC | WRITE_OWNER,
+        nullptr, &parent, &disposition);
+    Check(status == ERROR_SUCCESS, "create inheritance propagation parent");
+    if (status == ERROR_SUCCESS) {
+        std::vector<std::uint8_t> original;
+        Check(CaptureDescriptor(parent, &original),
+              "capture propagation parent baseline");
+        HKEY fx = nullptr, unrelated = nullptr, nested = nullptr;
+        {
+            RegistrySecurityOverride override(
+                HKEY_CURRENT_USER, propagation_path, true);
+            Check(override.active(), "parent inheritable override becomes active");
+            if (override.active()) {
+                DWORD child_disposition = 0;
+                Check(RegCreateKeyExW(parent, L"FxProperties", 0, nullptr, 0,
+                    KEY_ALL_ACCESS, nullptr, &fx, &child_disposition) == ERROR_SUCCESS,
+                    "create FxProperties beneath temporary parent grant");
+                Check(RegCreateKeyExW(parent, L"Unrelated", 0, nullptr, 0,
+                    KEY_ALL_ACCESS, nullptr, &unrelated, &child_disposition) == ERROR_SUCCESS,
+                    "create unrelated descendant beneath temporary parent grant");
+                if (unrelated) {
+                    Check(RegCreateKeyExW(unrelated, L"Nested", 0, nullptr, 0,
+                        KEY_ALL_ACCESS, nullptr, &nested, &child_disposition) == ERROR_SUCCESS,
+                        "create nested unrelated descendant");
+                }
+                if (fx) Check(HasAdministratorsTemporaryRights(fx),
+                    "FxProperties inherits the temporary limited ACE");
+                if (unrelated) Check(HasAdministratorsTemporaryRights(unrelated),
+                    "unrelated child inherits the temporary limited ACE");
+                if (nested) Check(HasAdministratorsTemporaryRights(nested),
+                    "nested unrelated descendant inherits the temporary limited ACE");
+
+                Check(override.RestoreToWithInheritance(original),
+                      "parent restore propagates removal of temporary ACEs");
+                Check(!override.active(),
+                      "successful inheritance restore clears active state");
+                if (fx) Check(!HasAdministratorsTemporaryRights(fx),
+                    "FxProperties no longer has the temporary inherited ACE");
+                if (unrelated) Check(!HasAdministratorsTemporaryRights(unrelated),
+                    "unrelated child no longer has the temporary inherited ACE");
+                if (nested) Check(!HasAdministratorsTemporaryRights(nested),
+                    "nested unrelated descendant no longer has the temporary inherited ACE");
+                std::vector<std::uint8_t> restored;
+                Check(CaptureDescriptor(parent, &restored) &&
+                          !original.empty() && original == restored,
+                      "parent Owner/Group/DACL return to the captured baseline");
+            }
+        }
+        if (nested) RegCloseKey(nested);
+        if (unrelated) RegCloseKey(unrelated);
+        if (fx) RegCloseKey(fx);
+        RegCloseKey(parent);
+        RegDeleteTreeW(HKEY_CURRENT_USER, propagation_path);
+        RegDeleteKeyW(HKEY_CURRENT_USER, propagation_path);
+    }
+
+    constexpr wchar_t null_parent_path[] =
+        L"Software\\MicBridgeAPO\\Tests\\RegistrySecurityOverrideNullChild";
+    HKEY null_parent = nullptr, null_child = nullptr;
+    status = RegCreateKeyExW(HKEY_CURRENT_USER, null_parent_path, 0, nullptr, 0,
+        KEY_ALL_ACCESS | READ_CONTROL | WRITE_DAC | WRITE_OWNER,
+        nullptr, &null_parent, &disposition);
+    Check(status == ERROR_SUCCESS, "create null-DACL preflight parent");
+    if (status == ERROR_SUCCESS) {
+        DWORD child_disposition = 0;
+        status = RegCreateKeyExW(null_parent, L"Child", 0, nullptr, 0,
+            KEY_ALL_ACCESS, nullptr, &null_child, &child_disposition);
+        Check(status == ERROR_SUCCESS, "create null-DACL preflight child");
+        if (status == ERROR_SUCCESS) {
+            Check(SetSecurityInfo(null_child, SE_REGISTRY_KEY,
+                DACL_SECURITY_INFORMATION, nullptr, nullptr, nullptr, nullptr) ==
+                    ERROR_SUCCESS,
+                "set descendant NULL DACL fixture");
+            std::vector<std::uint8_t> parent_before, parent_after;
+            Check(CaptureDescriptor(null_parent, &parent_before),
+                  "capture parent before rejected preflight");
+            {
+                RegistrySecurityOverride rejected(
+                    HKEY_CURRENT_USER, null_parent_path, true);
+                Check(!rejected.active(),
+                      "inheritable override rejects a descendant NULL DACL");
+            }
+            Check(CaptureDescriptor(null_parent, &parent_after) &&
+                      !parent_before.empty() && parent_before == parent_after,
+                  "failed preflight leaves parent Registry descriptor unchanged");
+
+            RegistrySecurityOverride non_inheriting(
+                HKEY_CURRENT_USER, null_parent_path, false);
+            Check(non_inheriting.active(),
+                  "non-inheriting override skips unrelated subtree propagation preflight");
+            if (non_inheriting.active())
+                Check(non_inheriting.Restore(),
+                      "non-inheriting override restores its exact descriptor");
+        }
+        if (null_child) RegCloseKey(null_child);
+        RegCloseKey(null_parent);
+        RegDeleteTreeW(HKEY_CURRENT_USER, null_parent_path);
+        RegDeleteKeyW(HKEY_CURRENT_USER, null_parent_path);
+    }
+
+    constexpr wchar_t retry_parent_path[] =
+        L"Software\\MicBridgeAPO\\Tests\\RegistrySecurityOverridePropagationRetry";
+    HKEY retry_parent = nullptr, retry_child = nullptr;
+    status = RegCreateKeyExW(HKEY_CURRENT_USER, retry_parent_path, 0, nullptr, 0,
+        KEY_ALL_ACCESS | READ_CONTROL | WRITE_DAC | WRITE_OWNER,
+        nullptr, &retry_parent, &disposition);
+    Check(status == ERROR_SUCCESS, "create propagation retry parent");
+    if (status == ERROR_SUCCESS) {
+        std::vector<std::uint8_t> original;
+        Check(CaptureDescriptor(retry_parent, &original),
+              "capture propagation retry baseline");
+        RegistrySecurityOverride retry(
+            HKEY_CURRENT_USER, retry_parent_path, true);
+        Check(retry.active(), "propagation retry override becomes active");
+        if (retry.active()) {
+            DWORD child_disposition = 0;
+            status = RegCreateKeyExW(retry_parent, L"Child", 0, nullptr, 0,
+                KEY_ALL_ACCESS, nullptr, &retry_child, &child_disposition);
+            Check(status == ERROR_SUCCESS, "create descendant after initial preflight");
+            std::vector<std::uint8_t> child_before_null;
+            if (retry_child) {
+                Check(CaptureDescriptor(retry_child, &child_before_null),
+                      "capture child descriptor before NULL-DACL fault injection");
+                Check(SetSecurityInfo(retry_child, SE_REGISTRY_KEY,
+                    DACL_SECURITY_INFORMATION, nullptr, nullptr, nullptr, nullptr) ==
+                        ERROR_SUCCESS,
+                    "inject descendant NULL DACL before parent restoration");
+                Check(!retry.RestoreToWithInheritance(original),
+                      "restore preflight rejects a newly introduced NULL DACL");
+                Check(retry.active(),
+                      "failed inheritance restore retains retry state");
+                if (!child_before_null.empty()) {
+                    Check(RegSetKeySecurity(retry_child, DACL_SECURITY_INFORMATION,
+                        reinterpret_cast<PSECURITY_DESCRIPTOR>(
+                            child_before_null.data())) == ERROR_SUCCESS,
+                        "restore child DACL fixture before retry");
+                }
+                Check(retry.RestoreToWithInheritance(original),
+                      "inheritance restore succeeds after descendant DACL is repaired");
+                Check(!retry.active(),
+                      "successful inheritance retry clears active state");
+                Check(!HasAdministratorsTemporaryRights(retry_child),
+                      "retry removes the inherited temporary ACE from the child");
+            }
+        }
+        if (retry_child) RegCloseKey(retry_child);
+        RegCloseKey(retry_parent);
+        RegDeleteTreeW(HKEY_CURRENT_USER, retry_parent_path);
+        RegDeleteKeyW(HKEY_CURRENT_USER, retry_parent_path);
+    }
+}
+
 }
 
 int main() {
@@ -340,6 +500,8 @@ int main() {
     }
     RegDeleteTreeW(HKEY_CURRENT_USER, retry_path);
     RegDeleteKeyW(HKEY_CURRENT_USER, retry_path);
+
+    TestInheritancePropagationAndFailClosedPreflight();
 
     RegCloseKey(key);
     RegDeleteTreeW(HKEY_CURRENT_USER, path);

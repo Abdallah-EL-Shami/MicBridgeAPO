@@ -7,6 +7,7 @@
 #include <sddl.h>
 
 #include <algorithm>
+#include <array>
 #include <limits>
 
 namespace micbridge::platform::windows {
@@ -44,6 +45,144 @@ bool EquivalentSecurityDescriptors(
     return ToComparableSddl(expected, &expected_sddl) &&
            ToComparableSddl(actual, &actual_sddl) &&
            expected_sddl == actual_sddl;
+}
+
+bool IsUsableDaclDescriptor(
+    const std::vector<std::uint8_t>& descriptor) noexcept {
+    if (descriptor.empty() ||
+        !IsValidSecurityDescriptor(
+            const_cast<std::uint8_t*>(descriptor.data())))
+        return false;
+    BOOL present = FALSE;
+    BOOL defaulted = FALSE;
+    PACL dacl = nullptr;
+    return GetSecurityDescriptorDacl(
+               reinterpret_cast<PSECURITY_DESCRIPTOR>(
+                   const_cast<std::uint8_t*>(descriptor.data())),
+               &present, &dacl, &defaulted) != FALSE &&
+           present && dacl && IsValidAcl(dacl);
+}
+
+bool ReadUsableDacl(HKEY key, DWORD* error) noexcept {
+    if (!key || !error) return false;
+    DWORD bytes = 0;
+    LONG status = RegGetKeySecurity(
+        key, DACL_SECURITY_INFORMATION, nullptr, &bytes);
+    if (status != ERROR_INSUFFICIENT_BUFFER || bytes == 0 ||
+        bytes > kMaximumSecurityDescriptorBytes) {
+        *error = status == ERROR_SUCCESS ? ERROR_INVALID_DATA
+                                         : static_cast<DWORD>(status);
+        return false;
+    }
+    std::vector<std::uint8_t> descriptor(bytes);
+    status = RegGetKeySecurity(
+        key, DACL_SECURITY_INFORMATION,
+        reinterpret_cast<PSECURITY_DESCRIPTOR>(descriptor.data()), &bytes);
+    if (status != ERROR_SUCCESS) {
+        *error = static_cast<DWORD>(status);
+        return false;
+    }
+    descriptor.resize(bytes);
+    if (!IsUsableDaclDescriptor(descriptor)) {
+        *error = ERROR_INVALID_SECURITY_DESCR;
+        return false;
+    }
+    return true;
+}
+
+// SetSecurityInfo propagates inheritable ACE changes to every unprotected
+// descendant. Inspect the complete existing subtree before granting or
+// removing an inheritable ACE; absent/NULL DACLs are fail-closed.
+bool PreflightDescendantDacls(HKEY root, const std::wstring& subkey,
+                              DWORD* error) noexcept {
+    if (!root || subkey.empty() || !error) return false;
+    HKEY first = nullptr;
+    LONG status = RegOpenKeyExW(
+        root, subkey.c_str(), 0,
+        READ_CONTROL | KEY_ENUMERATE_SUB_KEYS, &first);
+    if (status != ERROR_SUCCESS) {
+        *error = static_cast<DWORD>(status);
+        return false;
+    }
+
+    struct PendingKey { HKEY key; unsigned depth; };
+    std::vector<PendingKey> pending;
+    try {
+        pending.push_back({first, 0});
+    } catch (...) {
+        RegCloseKey(first);
+        *error = ERROR_NOT_ENOUGH_MEMORY;
+        return false;
+    }
+    size_t visited = 0;
+    auto close_pending = [&]() {
+        for (const auto& item : pending) RegCloseKey(item.key);
+        pending.clear();
+    };
+
+    while (!pending.empty()) {
+        const PendingKey current = pending.back();
+        pending.pop_back();
+        if (++visited > 16384 || current.depth >= 256) {
+            RegCloseKey(current.key);
+            close_pending();
+            *error = ERROR_TOO_MANY_NAMES;
+            return false;
+        }
+
+        DWORD subkey_count = 0;
+        status = RegQueryInfoKeyW(
+            current.key, nullptr, nullptr, nullptr, &subkey_count,
+            nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
+        if (status != ERROR_SUCCESS) {
+            RegCloseKey(current.key);
+            close_pending();
+            *error = static_cast<DWORD>(status);
+            return false;
+        }
+
+        for (DWORD index = 0; index < subkey_count; ++index) {
+            std::array<wchar_t, 256> name{};
+            DWORD name_length = static_cast<DWORD>(name.size());
+            status = RegEnumKeyExW(current.key, index, name.data(),
+                &name_length, nullptr, nullptr, nullptr, nullptr);
+            if (status != ERROR_SUCCESS) {
+                RegCloseKey(current.key);
+                close_pending();
+                *error = static_cast<DWORD>(status);
+                return false;
+            }
+
+            HKEY child = nullptr;
+            status = RegOpenKeyExW(
+                current.key, name.data(), 0,
+                READ_CONTROL | KEY_ENUMERATE_SUB_KEYS, &child);
+            if (status != ERROR_SUCCESS) {
+                RegCloseKey(current.key);
+                close_pending();
+                *error = static_cast<DWORD>(status);
+                return false;
+            }
+            if (!ReadUsableDacl(child, error)) {
+                RegCloseKey(child);
+                RegCloseKey(current.key);
+                close_pending();
+                return false;
+            }
+            try {
+                pending.push_back({child, current.depth + 1});
+            } catch (...) {
+                RegCloseKey(child);
+                RegCloseKey(current.key);
+                close_pending();
+                *error = ERROR_NOT_ENOUGH_MEMORY;
+                return false;
+            }
+        }
+        RegCloseKey(current.key);
+    }
+    *error = ERROR_SUCCESS;
+    return true;
 }
 
 bool EnablePrivilege(HANDLE token, const wchar_t* name,
@@ -90,6 +229,11 @@ bool EnablePrivilege(HANDLE token, const wchar_t* name,
 }
 }
 
+bool RegistrySecurityOverride::PreflightInheritance(
+    HKEY root, const std::wstring& subkey, DWORD* error) noexcept {
+    return PreflightDescendantDacls(root, subkey, error);
+}
+
 RegistrySecurityOverride::RegistrySecurityOverride(
     HKEY root, const std::wstring& subkey, bool grant_inheritance) noexcept
     : root_(root), subkey_(subkey), grant_inheritance_(grant_inheritance) {
@@ -111,7 +255,20 @@ RegistrySecurityOverride::RegistrySecurityOverride(
         error_ = failure;
         return;
     }
+    if (grant_inheritance_) {
+        failure_stage_ = 23;
+        DWORD preflight_error = ERROR_SUCCESS;
+        if (!PreflightDescendantDacls(root_, subkey_, &preflight_error)) {
+            // This preflight is read-only. Do not write the unchanged Registry
+            // descriptor during destruction after a rejected preflight.
+            restored_ = true;
+            RestorePrivileges();
+            error_ = preflight_error;
+            return;
+        }
+    }
     failure_stage_ = 3;
+    mutation_started_ = true;
     if (!ApplyTemporaryOwnerAndDacl()) {
         const DWORD failure = error_ == ERROR_SUCCESS ? ERROR_ACCESS_DENIED : error_;
         Restore();
@@ -192,7 +349,8 @@ bool RegistrySecurityOverride::CaptureOriginalDescriptor() noexcept {
         return false;
     }
     original_descriptor_.resize(bytes);
-    if (!IsValidSecurityDescriptor(original_descriptor_.data())) {
+    if (!IsValidSecurityDescriptor(original_descriptor_.data()) ||
+        !IsUsableDaclDescriptor(original_descriptor_)) {
         original_descriptor_.clear();
         error_ = ERROR_INVALID_SECURITY_DESCR;
         return false;
@@ -252,7 +410,8 @@ bool RegistrySecurityOverride::ApplyTemporaryOwnerAndDacl() noexcept {
     EXPLICIT_ACCESSW grant{};
     grant.grfAccessPermissions = KEY_CREATE_SUB_KEY | KEY_SET_VALUE;
     grant.grfAccessMode = SET_ACCESS;
-    grant.grfInheritance = SUB_CONTAINERS_AND_OBJECTS_INHERIT;
+    grant.grfInheritance = grant_inheritance_
+        ? SUB_CONTAINERS_AND_OBJECTS_INHERIT : NO_INHERITANCE;
     grant.Trustee.TrusteeForm = TRUSTEE_IS_SID;
     grant.Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
     grant.Trustee.ptstrName = static_cast<LPWSTR>(administrators);
@@ -263,8 +422,11 @@ bool RegistrySecurityOverride::ApplyTemporaryOwnerAndDacl() noexcept {
     DWORD apply_status = acl_status;
     if (acl_status == ERROR_SUCCESS) {
         failure_stage_ = 36;
+        const SECURITY_INFORMATION dacl_information =
+            DACL_SECURITY_INFORMATION |
+            (grant_inheritance_ ? UNPROTECTED_DACL_SECURITY_INFORMATION : 0);
         apply_status = SetSecurityInfo(dacl_key, SE_REGISTRY_KEY,
-            DACL_SECURITY_INFORMATION, nullptr, nullptr, updated_dacl, nullptr);
+            dacl_information, nullptr, nullptr, updated_dacl, nullptr);
     }
 
     if (updated_dacl) LocalFree(updated_dacl);
@@ -361,12 +523,111 @@ bool RegistrySecurityOverride::RestoreTo(
     return true;
 }
 
+bool RegistrySecurityOverride::RestoreToWithInheritance(
+    const std::vector<std::uint8_t>& descriptor) noexcept {
+    if (!active_ || !grant_inheritance_ || descriptor.empty() ||
+        descriptor.size() > kMaximumSecurityDescriptorBytes) {
+        error_ = ERROR_INVALID_PARAMETER;
+        return false;
+    }
+
+    auto* security_descriptor = reinterpret_cast<PSECURITY_DESCRIPTOR>(
+        const_cast<std::uint8_t*>(descriptor.data()));
+    SECURITY_DESCRIPTOR_CONTROL control = 0;
+    DWORD revision = 0;
+    PSID owner = nullptr;
+    PSID group = nullptr;
+    BOOL owner_defaulted = FALSE;
+    BOOL group_defaulted = FALSE;
+    BOOL dacl_present = FALSE;
+    BOOL dacl_defaulted = FALSE;
+    PACL dacl = nullptr;
+    if (!IsValidSecurityDescriptor(security_descriptor) ||
+        !GetSecurityDescriptorControl(security_descriptor, &control, &revision) ||
+        (control & SE_SELF_RELATIVE) == 0 ||
+        !GetSecurityDescriptorOwner(security_descriptor, &owner, &owner_defaulted) ||
+        !owner || !IsValidSid(owner) ||
+        !GetSecurityDescriptorGroup(security_descriptor, &group, &group_defaulted) ||
+        !group || !IsValidSid(group) ||
+        !GetSecurityDescriptorDacl(security_descriptor, &dacl_present,
+                                   &dacl, &dacl_defaulted) ||
+        !dacl_present || !dacl || !IsValidAcl(dacl)) {
+        error_ = ERROR_INVALID_SECURITY_DESCR;
+        return false;
+    }
+
+    DWORD preflight_error = ERROR_SUCCESS;
+    if (!PreflightDescendantDacls(root_, subkey_, &preflight_error)) {
+        error_ = preflight_error;
+        return false;
+    }
+
+    HKEY key = nullptr;
+    LONG status = RegOpenKeyExW(root_, subkey_.c_str(), 0,
+        READ_CONTROL | WRITE_DAC | WRITE_OWNER | KEY_ENUMERATE_SUB_KEYS, &key);
+    if (status != ERROR_SUCCESS) {
+        error_ = static_cast<DWORD>(status);
+        return false;
+    }
+
+    // Temporarily unprotect the parent while publishing the baseline DACL so
+    // Windows removes inherited temporary ACEs from descendants. RegSetKeySecurity
+    // then restores the exact original control flags without re-propagating.
+    const DWORD propagation_status = SetSecurityInfo(
+        key, SE_REGISTRY_KEY,
+        DACL_SECURITY_INFORMATION | UNPROTECTED_DACL_SECURITY_INFORMATION,
+        nullptr, nullptr, dacl, nullptr);
+    if (propagation_status != ERROR_SUCCESS) {
+        RegCloseKey(key);
+        error_ = propagation_status;
+        return false;
+    }
+
+    status = RegSetKeySecurity(key, kOwnerGroupDacl, security_descriptor);
+    if (status != ERROR_SUCCESS) {
+        RegCloseKey(key);
+        error_ = static_cast<DWORD>(status);
+        return false;
+    }
+
+    DWORD verified_bytes = 0;
+    status = RegGetKeySecurity(key, kOwnerGroupDacl, nullptr, &verified_bytes);
+    if (status != ERROR_INSUFFICIENT_BUFFER || verified_bytes == 0 ||
+        verified_bytes > kMaximumSecurityDescriptorBytes) {
+        RegCloseKey(key);
+        error_ = status == ERROR_SUCCESS ? ERROR_INVALID_DATA
+                                         : static_cast<DWORD>(status);
+        return false;
+    }
+    std::vector<std::uint8_t> verified_descriptor(verified_bytes);
+    status = RegGetKeySecurity(key, kOwnerGroupDacl,
+        reinterpret_cast<PSECURITY_DESCRIPTOR>(verified_descriptor.data()),
+        &verified_bytes);
+    RegCloseKey(key);
+    if (status != ERROR_SUCCESS) {
+        error_ = static_cast<DWORD>(status);
+        return false;
+    }
+    verified_descriptor.resize(verified_bytes);
+    if (!EquivalentSecurityDescriptors(descriptor, verified_descriptor)) {
+        error_ = ERROR_INVALID_DATA;
+        return false;
+    }
+
+    restored_ = true;
+    active_ = false;
+    error_ = ERROR_SUCCESS;
+    return true;
+}
+
 bool RegistrySecurityOverride::Restore() noexcept {
-    if (restored_ || original_descriptor_.empty()) {
+    if (restored_ || original_descriptor_.empty() || !mutation_started_) {
         restored_ = true;
         active_ = false;
         return true;
     }
+    if (active_ && grant_inheritance_)
+        return RestoreToWithInheritance(original_descriptor_);
     HKEY key = nullptr;
     LONG status = RegOpenKeyExW(root_, subkey_.c_str(), 0,
                                 WRITE_DAC | WRITE_OWNER, &key);

@@ -107,6 +107,11 @@ public:
     // Validate the immutable baseline before Detach makes any Registry changes.
     virtual bool ValidateSecurityDescriptor(
         const RegistryKeySecuritySnapshot& snapshot) = 0;
+    // Read-only recursive preflight before Detach/Recovery changes any Registry
+    // values; parent DACL restoration propagates to the complete descendant tree.
+    virtual bool PreflightParentSecurityRestore(
+        const std::wstring& device_id,
+        const RegistryKeySecuritySnapshot& snapshot) = 0;
     // Restore the original ACL target after value rollback and optional child-key cleanup.
     virtual bool RestoreKeySecurity(
         const std::wstring& device_id, bool fx_key,

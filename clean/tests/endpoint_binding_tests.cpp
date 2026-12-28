@@ -16,6 +16,8 @@ public:
     bool key_removed = false;
     bool fail_remove_key = false;
     bool fail_security_capture = false;
+    bool fail_security_preflight = false;
+    int security_preflight_calls = 0;
     bool fail_security_restore = false;
     bool fail_fx_security_restore = false;
     int security_restore_calls = 0;
@@ -88,6 +90,13 @@ public:
     bool ValidateSecurityDescriptor(
         const RegistryKeySecuritySnapshot& snapshot) override {
         return snapshot.captured && !snapshot.self_relative_descriptor.empty();
+    }
+    bool PreflightParentSecurityRestore(
+        const std::wstring&,
+        const RegistryKeySecuritySnapshot& snapshot) override {
+        ++security_preflight_calls;
+        return !fail_security_preflight && snapshot.captured &&
+               !snapshot.self_relative_descriptor.empty();
     }
     bool RestoreKeySecurity(const std::wstring&, bool fx_key,
                             const RegistryKeySecuritySnapshot& snapshot) override {
@@ -216,6 +225,34 @@ void TestJournalFailureBlocksRegistryMutation() {
     CHECK(registry.values.find(kFxAssociationValue) == registry.values.end());
     CHECK(registry.values[kCompositeFxValue].multi_string_value.size() == 1);
     CHECK(registry.values[kCompositeFxValue].multi_string_value[0] == L"{VENDOR-ONLY}");
+}
+
+void TestDetachPreflightBlocksBeforeAnyRegistryMutation() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    FakeEndpointValidator validator;
+    FakeOperationJournal journal;
+    registry.values[kFxAssociationValue] = StringValue(L"{ORIGINAL}");
+    registry.values[kCompositeFxValue] = MultiValue({L"{VENDOR-A}"});
+    EndpointBindingManager manager(registry, baselines, validator, &journal);
+
+    CHECK(manager.Attach(L"{DEVICE-PREFLIGHT-DETACH}") == BindingResult::Success);
+    const auto association_before = registry.values[kFxAssociationValue];
+    const auto composite_before = registry.values[kCompositeFxValue];
+    const int begin_before = journal.begin_calls;
+    const int complete_before = journal.complete_calls;
+    registry.fail_security_preflight = true;
+
+    CHECK(manager.Detach(L"{DEVICE-PREFLIGHT-DETACH}") == BindingResult::RegistryFailure);
+    CHECK(registry.security_preflight_calls == 1);
+    CHECK(journal.begin_calls == begin_before);
+    CHECK(journal.complete_calls == complete_before);
+    CHECK(registry.security_restore_calls == 0);
+    CHECK(registry.values[kFxAssociationValue].string_value ==
+          association_before.string_value);
+    CHECK(registry.values[kCompositeFxValue].multi_string_value ==
+          composite_before.multi_string_value);
+    CHECK(!registry.key_removed);
 }
 
 void TestAttachPreservesVendorEntriesAndTypes() {
@@ -798,6 +835,7 @@ int main() {
     TestAclRestoreTargetNeverInventsLegacyAclBaseline();
     TestAclRestoreTargetRejectsInconsistentSnapshots();
     TestJournalWrapsAttachAndDetachAndRetainsFailedOperation();
+    TestDetachPreflightBlocksBeforeAnyRegistryMutation();
     TestAttachRetainsJournalWhenSecurityRestoreFails();
     TestAttachPrepareFailureRetainsJournalWithoutValueWrites();
     TestJournalFailureBlocksRegistryMutation();

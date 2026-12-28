@@ -324,6 +324,12 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
          !registry_.ValidateSecurityDescriptor(saved->fx_key_security)))
         return BindingResult::BaselineFailure;
 
+    // Parent DACL propagation affects the complete descendant tree. This
+    // read-only preflight must pass before Journal.Begin or any Registry write.
+    if (!registry_.PreflightParentSecurityRestore(
+            device_id, saved->device_key_security))
+        return BindingResult::RegistryFailure;
+
     // Read and validate the complete live state before the first mutation.
     // A malformed CompositeFX value must never leave a half-detached endpoint.
     std::optional<RegistryValue> current_association;

@@ -32,8 +32,11 @@ public:
     // Applies a validated self-relative Owner/Group/DACL descriptor and marks
     // the temporary override complete so the destructor cannot undo it.
     bool RestoreTo(const std::vector<std::uint8_t>& descriptor) noexcept;
+    static bool PreflightInheritance(HKEY root, const std::wstring& subkey,
+                                     DWORD* error) noexcept;
     // Publishes the baseline DACL to descendants, then reapplies and verifies
-    // the complete descriptor exactly. Fails closed for absent/NULL DACLs.
+    // the complete descriptor exactly. Fails closed if any descendant has an
+    // absent/NULL DACL; use only for the endpoint parent, never FxProperties.
     bool RestoreToWithInheritance(
         const std::vector<std::uint8_t>& descriptor) noexcept;
 
@@ -46,7 +49,7 @@ private:
     HKEY root_ = nullptr;
     std::wstring subkey_;
     bool grant_inheritance_ = true;
-    bool inheritance_restore_required_ = false;
+    bool mutation_started_ = false;
     std::vector<std::uint8_t> original_descriptor_;
     HANDLE token_ = nullptr;
     TOKEN_PRIVILEGES previous_take_ownership_{};

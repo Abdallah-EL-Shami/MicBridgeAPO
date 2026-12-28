@@ -57,6 +57,57 @@ LONG OpenFxKey(const std::wstring& endpoint_id, REGSAM access, HKEY* key) {
     if (!ResolveFxPath(endpoint_id, &path)) return ERROR_INVALID_NAME;
     return RegOpenKeyExW(HKEY_LOCAL_MACHINE, path.c_str(), 0, access, key);
 }
+bool IsUsableDaclDescriptor(
+    const std::vector<std::uint8_t>& descriptor) {
+    if (descriptor.empty() ||
+        !IsValidSecurityDescriptor(
+            const_cast<std::uint8_t*>(descriptor.data())))
+        return false;
+    BOOL present = FALSE, defaulted = FALSE;
+    PACL dacl = nullptr;
+    return GetSecurityDescriptorDacl(
+               reinterpret_cast<PSECURITY_DESCRIPTOR>(
+                   const_cast<std::uint8_t*>(descriptor.data())),
+               &present, &dacl, &defaulted) != FALSE &&
+           present && dacl && IsValidAcl(dacl);
+}
+
+bool BaselineHasTemporaryAdminGrant(
+    const std::vector<std::uint8_t>& descriptor) {
+    if (descriptor.empty()) return false;
+    BOOL present = FALSE, defaulted = FALSE;
+    PACL dacl = nullptr;
+    if (!GetSecurityDescriptorDacl(
+            reinterpret_cast<PSECURITY_DESCRIPTOR>(
+                const_cast<std::uint8_t*>(descriptor.data())),
+            &present, &dacl, &defaulted) || !present || !dacl)
+        return false;
+    PSID administrators = nullptr;
+    if (!ConvertStringSidToSidW(L"S-1-5-32-544", &administrators))
+        return false;
+    bool found = false;
+    ACL_SIZE_INFORMATION info{};
+    if (GetAclInformation(dacl, &info, sizeof(info), AclSizeInformation)) {
+        for (DWORD i = 0; i < info.AceCount; ++i) {
+            void* raw = nullptr;
+            if (!GetAce(dacl, i, &raw)) continue;
+            auto* header = static_cast<ACE_HEADER*>(raw);
+            if (header->AceType != ACCESS_ALLOWED_ACE_TYPE ||
+                (header->AceFlags & (CONTAINER_INHERIT_ACE | OBJECT_INHERIT_ACE)) !=
+                    (CONTAINER_INHERIT_ACE | OBJECT_INHERIT_ACE))
+                continue;
+            auto* ace = static_cast<ACCESS_ALLOWED_ACE*>(raw);
+            if (ace->Mask == (KEY_CREATE_SUB_KEY | KEY_SET_VALUE) &&
+                EqualSid(&ace->SidStart, administrators)) {
+                found = true;
+                break;
+            }
+        }
+    }
+    LocalFree(administrators);
+    return found;
+}
+
 bool ValidateCapturedSecurityDescriptor(
     const std::vector<std::uint8_t>& descriptor) {
     constexpr size_t kMaximumDescriptorBytes = 64 * 1024;
@@ -129,15 +180,22 @@ bool WindowsEndpointRegistry::PrepareAttachSecurity(
         (!baseline.fx_key_existed && fx_exists)) return false;
 
     attach_parent_override_ =
-        std::make_unique<RegistrySecurityOverride>(HKEY_LOCAL_MACHINE, parent_path);
-    if (!attach_parent_override_->active()) return false;
+        std::make_unique<RegistrySecurityOverride>(HKEY_LOCAL_MACHINE, parent_path, true);
+    if (!attach_parent_override_->active()) {
+        attach_parent_override_.reset();
+        return false;
+    }
 
     attach_fx_originally_existed_ = baseline.fx_key_existed;
     attach_parent_restored_ = false;
     if (baseline.fx_key_existed) {
         attach_fx_override_ =
-            std::make_unique<RegistrySecurityOverride>(HKEY_LOCAL_MACHINE, fx_path);
-        if (!attach_fx_override_->active()) return false;
+            std::make_unique<RegistrySecurityOverride>(HKEY_LOCAL_MACHINE, fx_path, false);
+        if (!attach_fx_override_->active()) {
+            attach_fx_override_.reset();
+            attach_parent_override_.reset();
+            return false;
+        }
     }
     return true;
 }
@@ -147,7 +205,7 @@ bool WindowsEndpointRegistry::RestoreAttachSecurity(
     const device::EndpointBaseline& baseline) {
     if (!attach_parent_override_) return false;
     if (!attach_parent_restored_) {
-        if (!attach_parent_override_->RestoreTo(
+        if (!attach_parent_override_->RestoreToWithInheritance(
                 baseline.device_key_security.self_relative_descriptor)) {
             LogRegistryFailure(L"AttachSecurity.RestoreParent", endpoint_id, L"",
                                static_cast<LONG>(attach_parent_override_->error()));
@@ -165,14 +223,68 @@ bool WindowsEndpointRegistry::RestoreAttachSecurity(
                                    static_cast<LONG>(attach_fx_override_->error()));
             return false;
         }
-    } else if (attach_fx_override_) {
-        // No child descriptor exists in the immutable baseline. Apply the
-        // original parent descriptor to the newly-created child so no
-        // temporary owner/DACL grant survives the Attach transaction.
-        if (!attach_fx_override_->RestoreTo(
+    } else {
+        // The child did not exist in the immutable baseline. Parent DACL
+        // propagation must remove its inherited temporary ACE; never copy
+        // the parent's descriptor onto this newly-created child.
+        std::wstring fx_path;
+        if (!ResolveFxPath(endpoint_id, &fx_path)) return false;
+        HKEY fx_key = nullptr;
+        LONG status = RegOpenKeyExW(HKEY_LOCAL_MACHINE, fx_path.c_str(), 0,
+                                    READ_CONTROL, &fx_key);
+        if (status != ERROR_SUCCESS) {
+            LogRegistryFailure(L"AttachSecurity.VerifyCreatedFx.Open", endpoint_id,
+                               L"", status);
+            return false;
+        }
+        DWORD bytes = 0;
+        status = RegGetKeySecurity(fx_key, DACL_SECURITY_INFORMATION,
+                                   nullptr, &bytes);
+        std::vector<std::uint8_t> descriptor;
+        if (status == ERROR_INSUFFICIENT_BUFFER && bytes > 0 && bytes <= 64 * 1024) {
+            descriptor.resize(bytes);
+            status = RegGetKeySecurity(fx_key, DACL_SECURITY_INFORMATION,
+                reinterpret_cast<PSECURITY_DESCRIPTOR>(descriptor.data()), &bytes);
+            if (status == ERROR_SUCCESS) descriptor.resize(bytes);
+        }
+        RegCloseKey(fx_key);
+        if (status != ERROR_SUCCESS || !IsUsableDaclDescriptor(descriptor)) {
+            LogRegistryFailure(L"AttachSecurity.VerifyCreatedFx.Dacl", endpoint_id,
+                L"", status == ERROR_SUCCESS ? ERROR_INVALID_SECURITY_DESCR : status);
+            return false;
+        }
+        PACL dacl = nullptr;
+        BOOL present = FALSE, defaulted = FALSE;
+        if (!GetSecurityDescriptorDacl(
+                reinterpret_cast<PSECURITY_DESCRIPTOR>(descriptor.data()),
+                &present, &dacl, &defaulted) || !present || !dacl)
+            return false;
+        PSID administrators = nullptr;
+        if (!ConvertStringSidToSidW(L"S-1-5-32-544", &administrators))
+            return false;
+        bool temporary_ace_found = false;
+        ACL_SIZE_INFORMATION info{};
+        if (GetAclInformation(dacl, &info, sizeof(info), AclSizeInformation)) {
+            for (DWORD i = 0; i < info.AceCount; ++i) {
+                void* raw = nullptr;
+                if (!GetAce(dacl, i, &raw)) continue;
+                auto* header = static_cast<ACE_HEADER*>(raw);
+                if (header->AceType != ACCESS_ALLOWED_ACE_TYPE ||
+                    (header->AceFlags & INHERITED_ACE) == 0) continue;
+                auto* ace = static_cast<ACCESS_ALLOWED_ACE*>(raw);
+                if (ace->Mask == (KEY_CREATE_SUB_KEY | KEY_SET_VALUE) &&
+                    EqualSid(&ace->SidStart, administrators)) {
+                    temporary_ace_found = true;
+                    break;
+                }
+            }
+        }
+        LocalFree(administrators);
+        if (temporary_ace_found &&
+            !BaselineHasTemporaryAdminGrant(
                 baseline.device_key_security.self_relative_descriptor)) {
-            LogRegistryFailure(L"AttachSecurity.RestoreCreatedFx", endpoint_id, L"",
-                               static_cast<LONG>(attach_fx_override_->error()));
+            LogRegistryFailure(L"AttachSecurity.VerifyCreatedFx.TemporaryAce",
+                               endpoint_id, L"", ERROR_ACCESS_DENIED);
             return false;
         }
     }
@@ -260,6 +372,30 @@ bool WindowsEndpointRegistry::ValidateSecurityDescriptor(
            ValidateCapturedSecurityDescriptor(snapshot.self_relative_descriptor);
 }
 
+bool WindowsEndpointRegistry::PreflightParentSecurityRestore(
+    const std::wstring& endpoint_id,
+    const device::RegistryKeySecuritySnapshot& snapshot) {
+    if (!ValidateSecurityDescriptor(snapshot) ||
+        !IsUsableDaclDescriptor(snapshot.self_relative_descriptor)) {
+        LogRegistryFailure(L"PreflightSecurity.ValidateBaseline", endpoint_id, L"",
+                           ERROR_INVALID_SECURITY_DESCR);
+        return false;
+    }
+    std::wstring fx_path;
+    if (!ResolveFxPath(endpoint_id, &fx_path)) return false;
+    const size_t slash = fx_path.find_last_of(L'\\');
+    if (slash == std::wstring::npos) return false;
+    const std::wstring parent_path = fx_path.substr(0, slash);
+    DWORD error = ERROR_SUCCESS;
+    if (!RegistrySecurityOverride::PreflightInheritance(
+            HKEY_LOCAL_MACHINE, parent_path, &error)) {
+        LogRegistryFailure(L"PreflightSecurity.Descendants", endpoint_id, L"",
+                           static_cast<LONG>(error));
+        return false;
+    }
+    return true;
+}
+
 bool WindowsEndpointRegistry::RestoreKeySecurity(
     const std::wstring& endpoint_id, bool fx_key,
     const device::RegistryKeySecuritySnapshot& snapshot) {
@@ -281,13 +417,17 @@ bool WindowsEndpointRegistry::RestoreKeySecurity(
         path.resize(slash);
     }
 
-    RegistrySecurityOverride security_override(HKEY_LOCAL_MACHINE, path);
+    RegistrySecurityOverride security_override(HKEY_LOCAL_MACHINE, path, !fx_key);
     if (!security_override.active()) {
         LogRegistryFailure(L"RestoreSecurity.Override", endpoint_id, L"",
                            static_cast<LONG>(security_override.error()));
         return false;
     }
-    if (!security_override.RestoreTo(snapshot.self_relative_descriptor)) {
+    const bool restored = fx_key
+        ? security_override.RestoreTo(snapshot.self_relative_descriptor)
+        : security_override.RestoreToWithInheritance(
+              snapshot.self_relative_descriptor);
+    if (!restored) {
         LogRegistryFailure(L"RestoreSecurity.ApplyAndVerify", endpoint_id, L"",
                            static_cast<LONG>(security_override.error()));
         return false;
@@ -369,20 +509,9 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
                                    value_name, ERROR_ALREADY_EXISTS);
                 return false;
             }
-            std::wstring fx_path;
-            if (!ResolveFxPath(endpoint_id, &fx_path)) {
-                RegCloseKey(key);
-                return false;
-            }
-            attach_fx_override_ =
-                std::make_unique<RegistrySecurityOverride>(HKEY_LOCAL_MACHINE, fx_path);
-            if (!attach_fx_override_->active()) {
-                RegCloseKey(key);
-                LogRegistryFailure(L"WriteValue.OverrideCreatedFx", endpoint_id,
-                                   value_name,
-                                   static_cast<LONG>(attach_fx_override_->error()));
-                return false;
-            }
+            // The new child inherits the temporary parent ACE. Do not create
+            // a child override or copy the parent's descriptor onto this key;
+            // RestoreAttachSecurity removes the inherited ACE by propagation.
         }
     }
     LONG status = ERROR_INVALID_DATA;
