@@ -44,6 +44,16 @@ bool RestoreValue(IEndpointRegistry& registry,
                     : registry.DeleteValue(device_id, value_name);
 }
 
+bool RegistryValuesEqual(const std::optional<RegistryValue>& left,
+                         const std::optional<RegistryValue>& right) {
+    if (left.has_value() != right.has_value()) return false;
+    if (!left) return true;
+    if (left->kind != right->kind) return false;
+    return left->kind == RegistryValueKind::String
+        ? left->string_value == right->string_value
+        : left->multi_string_value == right->multi_string_value;
+}
+
 bool ReadBaseline(IEndpointRegistry& registry,
                   const std::wstring& device_id,
                   EndpointBaseline* baseline) {
@@ -201,10 +211,13 @@ BindingResult EndpointBindingManager::Attach(const std::wstring& device_id) {
     if (!registry_.PrepareAttachSecurity(device_id, *saved)) {
         diagnostics::WriteDiagnosticLog(
             L"Endpoint", L"Attach.PrepareSecurity", L"FAIL", device_id);
-        const bool restored = registry_.RestoreAttachSecurity(device_id, *saved);
+        const bool restore_pending = registry_.AttachSecurityRestorePending();
+        const bool restored = !restore_pending ||
+            registry_.RestoreAttachSecurity(device_id, *saved);
         diagnostics::WriteDiagnosticLog(
             L"Endpoint", L"Attach.PrepareSecurity.Rollback",
-            restored ? L"SUCCESS" : L"DEFERRED_TO_RECOVERY",
+            !restore_pending ? L"NOT_REQUIRED" :
+                (restored ? L"SUCCESS" : L"DEFERRED_TO_RECOVERY"),
             device_id);
         return BindingResult::RegistryFailure;
     }
@@ -468,31 +481,35 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
         }
     }
 
-    if (!saved->fx_key_existed &&
-        !registry_.RemoveFxKeyIfEmpty(device_id)) {
-        // The key cleanup is the final detach mutation. If it fails, restore
-        // the live values captured before detach so a reported failure does
-        // not leave the endpoint half-detached.
-        bool rollback_ok = true;
-        if (restore_association) {
-            rollback_ok = RestoreValue(registry_, device_id,
-                                       kFxAssociationValue, current_association) &&
-                          rollback_ok;
-        }
-        if (composite_changed) {
-            rollback_ok = RestoreValue(registry_, device_id,
-                                       kCompositeFxValue, live_composite) &&
-                          rollback_ok;
-        }
+    bool fx_key_cleanup_verified = true;
+    if (!saved->fx_key_existed) {
+        const bool cleanup_call_succeeded =
+            registry_.RemoveFxKeyIfEmpty(device_id);
+        bool fx_key_still_exists = false;
+        if (!registry_.FxKeyExists(device_id, &fx_key_still_exists)) {
 #ifdef _WIN32
-        diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.EmptyFxKey.Remove", L"FAIL", device_id);
-        diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.EmptyFxKey.Rollback", rollback_ok ? L"SUCCESS" : L"FAIL", device_id);
+            diagnostics::WriteDiagnosticLog(
+                L"Registry", L"Detach.EmptyFxKey.Verify", L"FAIL",
+                device_id + L" unable_to_query_final_key_state");
 #endif
-        return BindingResult::RegistryFailure;
+            return BindingResult::RegistryFailure;
+        }
+        fx_key_cleanup_verified = !fx_key_still_exists;
+#ifdef _WIN32
+        if (fx_key_cleanup_verified) {
+            diagnostics::WriteDiagnosticLog(
+                L"Registry", L"Detach.EmptyFxKey.Remove",
+                cleanup_call_succeeded ? L"VERIFIED_ABSENT" : L"VERIFIED_ABSENT_AFTER_REPORTED_ERROR",
+                device_id);
+        } else {
+            diagnostics::WriteDiagnosticLog(
+                L"Registry", L"Detach.EmptyFxKey.Remove", L"INCOMPLETE",
+                device_id +
+                L" baseline_fx_key_existed=0 live_fx_key_exists=1" +
+                L" action=preserved_remaining_content_no_value_rollback");
+        }
+#endif
     }
-#ifdef _WIN32
-    if (!saved->fx_key_existed) diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.EmptyFxKey.Remove", L"SUCCESS", device_id);
-#endif
 
     // Restore the parent first, then the originally-existing child. The
     // child is restored last so its captured descriptor is authoritative even
@@ -520,6 +537,55 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
 #ifdef _WIN32
     if (saved->fx_key_existed)
         diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.FxSecurity.Restore", L"SUCCESS", device_id);
+#endif
+
+    // Read back the restored MicBridge-owned values before completing the
+    // operation. Preserve a third-party association changed during attach.
+    std::optional<RegistryValue> final_association;
+    std::optional<RegistryValue> final_composite;
+    if (!registry_.ReadValue(device_id, kFxAssociationValue, &final_association) ||
+        !registry_.ReadValue(device_id, kCompositeFxValue, &final_composite)) {
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(
+            L"Endpoint", L"Detach.FinalValues.Verify", L"FAIL",
+            device_id + L" readback_failed");
+#endif
+        return BindingResult::RegistryFailure;
+    }
+    const auto& expected_association =
+        restore_association ? saved->association : current_association;
+    if (!RegistryValuesEqual(final_association, expected_association) ||
+        !RegistryValuesEqual(final_composite, desired_composite)) {
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(
+            L"Endpoint", L"Detach.FinalValues.Verify", L"FAIL",
+            device_id + L" restored_values_do_not_match_expected_state");
+#endif
+        return BindingResult::RegistryFailure;
+    }
+#ifdef _WIN32
+    diagnostics::WriteDiagnosticLog(
+        L"Endpoint", L"Detach.FinalValues.Verify", L"VERIFIED", device_id);
+#endif
+
+    bool final_fx_key_exists = false;
+    if (!registry_.FxKeyExists(device_id, &final_fx_key_exists))
+        return BindingResult::RegistryFailure;
+    if (final_fx_key_exists != saved->fx_key_existed) {
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(
+            L"Endpoint", L"Detach.FinalState.Verify", L"INCOMPLETE",
+            device_id + L" baseline_fx_key_existed=" +
+            std::to_wstring(saved->fx_key_existed ? 1 : 0) +
+            L" live_fx_key_exists=" +
+            std::to_wstring(final_fx_key_exists ? 1 : 0) +
+            L" action=journal_kept_pending");
+#endif
+        return BindingResult::RegistryFailure;
+    }
+#ifdef _WIN32
+    diagnostics::WriteDiagnosticLog(
+        L"Endpoint", L"Detach.FinalState.Verify", L"VERIFIED", device_id);
     diagnostics::WriteDiagnosticLog(L"Endpoint", L"Detach.RegistryRestore", L"SUCCESS", device_id);
 #endif
     if (journal_ && !journal_->Complete(device_id))
