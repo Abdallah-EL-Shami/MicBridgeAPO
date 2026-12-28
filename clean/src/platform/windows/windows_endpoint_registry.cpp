@@ -183,7 +183,7 @@ bool WindowsEndpointRegistry::PrepareAttachSecurity(
                            ERROR_INVALID_NAME);
         return false;
     }
-    const size_t slash = fx_path.find_last_of(L'\\\\');
+    const size_t slash = fx_path.find_last_of(L'\\');
     if (slash == std::wstring::npos) {
         LogRegistryFailure(L"AttachSecurity.ResolveParentPath", endpoint_id,
                            L"", ERROR_INVALID_NAME);
