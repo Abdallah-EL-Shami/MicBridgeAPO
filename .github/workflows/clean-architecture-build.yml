@@ -83,7 +83,7 @@ jobs:
         run: ctest --test-dir build-clean -C Release --output-on-failure
 
   windows-apo-release:
-    if: github.ref == 'refs/heads/rebuild/clean-architecture-20261215' || github.ref == 'refs/heads/work/per-endpoint-processing-control-453' || github.ref == 'refs/heads/experiment/webview2-prototype-20261225' || github.ref == 'refs/heads/integration/webview2-acl-20261228' || startsWith(github.ref, 'refs/tags/v')
+    if: github.ref == 'refs/heads/rebuild/clean-architecture-20261215' || github.ref == 'refs/heads/work/per-endpoint-processing-control-453' || github.ref == 'refs/heads/experiment/webview2-prototype-20261225' || github.ref == 'refs/heads/integration/webview2-acl-20261228' || (github.event_name == 'pull_request' && github.head_ref == 'integration/webview2-acl-20261228') || startsWith(github.ref, 'refs/tags/v')
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
