@@ -203,9 +203,18 @@ bool WindowsEndpointRegistry::PrepareAttachSecurity(
         return false;
     }
     if (!baseline.fx_key_existed && fx_exists) {
-        LogRegistryFailure(L"AttachSecurity.FxKeyBaselineMismatch", endpoint_id,
-                           L"", ERROR_ALREADY_EXISTS);
-        return false;
+        // The immutable baseline says FxProperties was absent at first
+        // capture, but it now exists. It may have been created by Windows or
+        // another component after that capture. Preserve the key and every
+        // foreign value; the restored parent DACL must remove only the
+        // temporary inherited ACE. Final detach verification will report
+        // INCOMPLETE while the key remains, without rewriting the baseline.
+        diagnostics::WriteDiagnosticLog(
+            L"EndpointRegistry", L"AttachSecurity.FxKeyAppearedAfterBaseline",
+            L"PRESERVED",
+            L"endpoint=" + endpoint_id +
+            L" baseline_fx_key_existed=0 live_fx_key_exists=1" +
+            L" action=preserve_key_and_values_restore_parent_acl");
     }
 
     const auto log_override_failure = [&](const wchar_t* stage,
@@ -263,6 +272,10 @@ bool WindowsEndpointRegistry::PrepareAttachSecurity(
         L" fx_originally_existed=" +
         std::to_wstring(attach_fx_originally_existed_ ? 1 : 0));
     return true;
+}
+
+bool WindowsEndpointRegistry::AttachSecurityRestorePending() const noexcept {
+    return attach_parent_override_ != nullptr || attach_fx_override_ != nullptr;
 }
 
 bool WindowsEndpointRegistry::RestoreAttachSecurity(
