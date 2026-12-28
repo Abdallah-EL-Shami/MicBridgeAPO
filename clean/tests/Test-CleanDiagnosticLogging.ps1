@@ -157,9 +157,10 @@ if ($cleanApo.Contains('" failed", " FAIL", " REJECT", " WARNING:"')) {
 
 $apoSmoke = Read-RepoText 'clean\\tests\\windows_apo_com_smoke.cpp'
 foreach ($marker in @(
-    'Exercise a real APO startup rejection',
+    'Force StartBridge through its invalid-configuration branch',
     'Port=0',
-    'Invalid bridge configuration:'
+    'Invalid bridge configuration:',
+    'std::strstr(backendDiagnosticText, "Invalid bridge configuration:") != nullptr'
 )) {
     if (-not $apoSmoke.Contains($marker)) {
         throw "Runtime backend forwarding regression assertion is missing: $marker"
