@@ -262,6 +262,21 @@ try {
         throw 'Installer-dispatched update modified or lost ProgramData settings, device state, or logs.'
     }
 
+    # Seed every uninstall-owned ProgramData item and a real product shortcut.
+    $webViewData = Join-Path $productData 'WebView2UserData'
+    New-Item -ItemType Directory -Path $webViewData -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $webViewData 'profile.dat') -Value 'webview-profile'
+    Set-Content -LiteralPath (Join-Path $productData 'control.ini') -Value '[Control]'
+    Set-Content -LiteralPath (Join-Path $productData 'MicBridge.ini') -Value '[Bridge]'
+    $productUi = Join-Path $installRoot 'MicBridge.WebView2Prototype.exe'
+    $shell = New-Object -ComObject WScript.Shell
+    $productLink = $shell.CreateShortcut($desktopShortcutPath)
+    $productLink.TargetPath = $productUi
+    $productLink.WorkingDirectory = $installRoot
+    $productLink.Save()
+    [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($productLink)
+    [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($shell)
+
     $fakeCli = Join-Path $installRoot 'MicBridgeClean.exe'
     $fakeSource = @'
 using System;
@@ -283,6 +298,17 @@ public static class MicBridgeLifecycleFakeCli {
     if(-not (Test-Path -LiteralPath $installRoot) -or -not (Test-Path -LiteralPath (Join-Path $state 'baseline.json'))) {
         throw 'Failed CLI uninstall removed application files or ProgramData state.'
     }
+    foreach($preservedPath in @(
+        $webViewData,
+        (Join-Path $productData 'control.ini'),
+        (Join-Path $productData 'MicBridge.ini'),
+        $desktopShortcutPath,
+        (Join-Path $logs 'MicBridge-UI.log')
+    )) {
+        if(-not (Test-Path -LiteralPath $preservedPath)) {
+            throw ('Failed CLI uninstall removed an item that must be retained: ' + $preservedPath)
+        }
+    }
     if((Get-Content -LiteralPath $env:MICBRIDGE_TEST_UNINSTALL_ARGS -Raw).Trim() -ne 'uninstall') {
         throw 'Uninstaller did not invoke the CLI with the uninstall operation.'
     }
@@ -290,9 +316,12 @@ public static class MicBridgeLifecycleFakeCli {
     $env:MICBRIDGE_TEST_UNINSTALL_EXIT = '0'
     & $uninstallerPath -InstallRoot $installRoot -SkipProcessStop
     if(Test-Path -LiteralPath $installRoot) { throw 'Successful final uninstall did not remove application files.' }
-    if(Test-Path -LiteralPath $state) { throw 'Successful final uninstall did not remove MicBridge State data.' }
+    foreach($removedPath in @($state,$webViewData,(Join-Path $productData 'control.ini'),(Join-Path $productData 'MicBridge.ini'),$desktopShortcutPath)) {
+        if(Test-Path -LiteralPath $removedPath) { throw ('Successful final uninstall left an owned residue: ' + $removedPath) }
+    }
     if(-not (Test-Path -LiteralPath (Join-Path $logs 'MicBridge-UI.log'))) { throw 'Successful final uninstall removed the retained ProgramData log.' }
-    Write-Output 'PASS: isolated first-install runtime, scoped Logs and EndpointControl ACLs, endpoint preference preservation during update, failed-uninstall preservation, successful-uninstall cleanup, and ProgramData log retention.'
+    if(-not (Test-Path -LiteralPath (Join-Path $logs 'Uninstall.log'))) { throw 'Successful final uninstall removed Uninstall.log.' }
+    Write-Output 'PASS: isolated install/update, failed-uninstall preservation of all owned data and shortcut, successful owned-data and matching-shortcut cleanup, and ProgramData log retention.'
 } finally {
     $env:ProgramFiles = $originalProgramFiles
     $env:ProgramData = $originalProgramData
