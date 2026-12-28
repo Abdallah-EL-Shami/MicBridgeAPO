@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
@@ -25,17 +26,70 @@ struct RegistryValue {
     std::vector<std::wstring> multi_string_value;
 };
 
+struct RegistryKeySecuritySnapshot {
+    bool captured = false;
+    // Opaque SECURITY_DESCRIPTOR bytes in self-relative form. The Windows
+    // adapter validates the descriptor before applying it to a live key.
+    std::vector<std::uint8_t> self_relative_descriptor;
+};
+
+// Pure decision contract for restoring the ACL captured in an immutable baseline.
+// It deliberately does not touch the Registry; Windows integration is a later step.
+enum class AclRestoreTarget {
+    EndpointKey,
+    FxPropertiesKey,
+    LegacyBaselineUnavailable,
+    InvalidBaseline,
+    OriginalFxKeyMissing
+};
+
+
 struct EndpointBaseline {
     bool fx_key_existed = false;
+    RegistryKeySecuritySnapshot device_key_security;
+    RegistryKeySecuritySnapshot fx_key_security;
     std::optional<RegistryValue> endpoint_effect;
     std::optional<RegistryValue> association;
     std::optional<RegistryValue> composite_fx;
 };
 
+inline AclRestoreTarget DetermineAclRestoreTarget(
+    const EndpointBaseline& baseline, bool live_fx_key_exists) noexcept {
+    const auto& device = baseline.device_key_security;
+    const auto& fx = baseline.fx_key_security;
+
+    // MBEPB001 has no security snapshots. Never synthesize an ACL baseline.
+    if (!device.captured && !fx.captured)
+        return AclRestoreTarget::LegacyBaselineUnavailable;
+    if (!device.captured || device.self_relative_descriptor.empty() ||
+        !fx.captured)
+        return AclRestoreTarget::InvalidBaseline;
+
+    if (baseline.fx_key_existed) {
+        if (fx.self_relative_descriptor.empty())
+            return AclRestoreTarget::InvalidBaseline;
+        // The original child key is the ACL target. Do not silently fall back
+        // to the parent if that original key has since disappeared.
+        return live_fx_key_exists ? AclRestoreTarget::FxPropertiesKey
+                                  : AclRestoreTarget::OriginalFxKeyMissing;
+    }
+
+    // FxProperties did not exist when the baseline was captured. Its parent
+    // endpoint key is therefore the only possible ACL target, even if the
+    // child now exists (for example, because Attach created it).
+    if (!fx.self_relative_descriptor.empty())
+        return AclRestoreTarget::InvalidBaseline;
+    return AclRestoreTarget::EndpointKey;
+}
+
 class IEndpointRegistry {
 public:
     virtual ~IEndpointRegistry() = default;
     virtual bool FxKeyExists(const std::wstring& device_id, bool* exists) = 0;
+    // Captures owner, group and DACL for the endpoint parent or FxProperties.
+    // A missing FxProperties key is a successful empty snapshot.
+    virtual bool CaptureKeySecurity(const std::wstring& device_id, bool fx_key,
+                                    RegistryKeySecuritySnapshot* snapshot) = 0;
     virtual bool ReadValue(const std::wstring& device_id,
                            const std::wstring& value_name,
                            std::optional<RegistryValue>* value) = 0;
@@ -46,6 +100,22 @@ public:
                              const std::wstring& value_name) = 0;
     // Must remove the key only if it is empty (no values and no subkeys).
     virtual bool RemoveFxKeyIfEmpty(const std::wstring& device_id) = 0;
+    // Attach transaction keeps temporary parent/child overrides alive across writes.
+    // Adapters without this contract fail closed.
+    virtual bool PrepareAttachSecurity(const std::wstring&, const EndpointBaseline&) { return false; }
+    virtual bool RestoreAttachSecurity(const std::wstring&, const EndpointBaseline&) { return false; }
+    // Validate the immutable baseline before Detach makes any Registry changes.
+    virtual bool ValidateSecurityDescriptor(
+        const RegistryKeySecuritySnapshot& snapshot) = 0;
+    // Read-only recursive preflight before Detach/Recovery changes any Registry
+    // values; parent DACL restoration propagates to the complete descendant tree.
+    virtual bool PreflightParentSecurityRestore(
+        const std::wstring& device_id,
+        const RegistryKeySecuritySnapshot& snapshot) = 0;
+    // Restore the original ACL target after value rollback and optional child-key cleanup.
+    virtual bool RestoreKeySecurity(
+        const std::wstring& device_id, bool fx_key,
+        const RegistryKeySecuritySnapshot& snapshot) = 0;
 };
 
 class IEndpointBaselineStore {

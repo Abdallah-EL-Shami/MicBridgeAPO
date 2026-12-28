@@ -23,6 +23,13 @@ public:
         *exists = composite.has_value();
         return true;
     }
+    bool CaptureKeySecurity(const std::wstring&, bool,
+                            device::RegistryKeySecuritySnapshot* snapshot) override {
+        if (!snapshot) return false;
+        snapshot->captured = true;
+        snapshot->self_relative_descriptor = {0x01, 0x00, 0x04, 0x80};
+        return true;
+    }
     bool ReadValue(const std::wstring&, const std::wstring&,
                    std::optional<device::RegistryValue>* value) override {
         if (!read_ok || !value) return false;
@@ -35,6 +42,20 @@ public:
         ++writes; return true;
     }
     bool RemoveFxKeyIfEmpty(const std::wstring&) override { ++writes; return true; }
+    bool ValidateSecurityDescriptor(
+        const device::RegistryKeySecuritySnapshot& snapshot) override {
+        return snapshot.captured && !snapshot.self_relative_descriptor.empty();
+    }
+    bool PreflightParentSecurityRestore(
+        const std::wstring&,
+        const device::RegistryKeySecuritySnapshot& snapshot) override {
+        return snapshot.captured && !snapshot.self_relative_descriptor.empty();
+    }
+    bool RestoreKeySecurity(
+        const std::wstring&, bool,
+        const device::RegistryKeySecuritySnapshot& snapshot) override {
+        return snapshot.captured && !snapshot.self_relative_descriptor.empty();
+    }
 };
 
 class FakeValidator final : public device::IEndpointValidator {
