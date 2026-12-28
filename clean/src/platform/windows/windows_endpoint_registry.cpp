@@ -164,25 +164,69 @@ WindowsEndpointRegistry::~WindowsEndpointRegistry() = default;
 bool WindowsEndpointRegistry::PrepareAttachSecurity(
     const std::wstring& endpoint_id,
     const device::EndpointBaseline& baseline) {
-    if (attach_parent_override_ || attach_fx_override_ ||
-        !ValidateSecurityDescriptor(baseline.device_key_security) ||
+    if (attach_parent_override_ || attach_fx_override_) {
+        LogRegistryFailure(L"AttachSecurity.State", endpoint_id, L"",
+                           ERROR_BUSY);
+        return false;
+    }
+    if (!ValidateSecurityDescriptor(baseline.device_key_security) ||
         (baseline.fx_key_existed &&
-         !ValidateSecurityDescriptor(baseline.fx_key_security))) return false;
+         !ValidateSecurityDescriptor(baseline.fx_key_security))) {
+        LogRegistryFailure(L"AttachSecurity.ValidateBaseline", endpoint_id,
+                           L"", ERROR_INVALID_SECURITY_DESCR);
+        return false;
+    }
 
     std::wstring fx_path;
-    if (!ResolveFxPath(endpoint_id, &fx_path)) return false;
-    const size_t slash = fx_path.find_last_of(L'\\');
-    if (slash == std::wstring::npos) return false;
+    if (!ResolveFxPath(endpoint_id, &fx_path)) {
+        LogRegistryFailure(L"AttachSecurity.ResolveFxPath", endpoint_id, L"",
+                           ERROR_INVALID_NAME);
+        return false;
+    }
+    const size_t slash = fx_path.find_last_of(L'\\\\');
+    if (slash == std::wstring::npos) {
+        LogRegistryFailure(L"AttachSecurity.ResolveParentPath", endpoint_id,
+                           L"", ERROR_INVALID_NAME);
+        return false;
+    }
     const std::wstring parent_path = fx_path.substr(0, slash);
 
     bool fx_exists = false;
-    if (!FxKeyExists(endpoint_id, &fx_exists) ||
-        (baseline.fx_key_existed && !fx_exists) ||
-        (!baseline.fx_key_existed && fx_exists)) return false;
+    if (!FxKeyExists(endpoint_id, &fx_exists)) {
+        LogRegistryFailure(L"AttachSecurity.FxKeyExists", endpoint_id, L"",
+                           ERROR_GEN_FAILURE);
+        return false;
+    }
+    if (baseline.fx_key_existed && !fx_exists) {
+        LogRegistryFailure(L"AttachSecurity.FxKeyBaselineMismatch", endpoint_id,
+                           L"", ERROR_FILE_NOT_FOUND);
+        return false;
+    }
+    if (!baseline.fx_key_existed && fx_exists) {
+        LogRegistryFailure(L"AttachSecurity.FxKeyBaselineMismatch", endpoint_id,
+                           L"", ERROR_ALREADY_EXISTS);
+        return false;
+    }
+
+    const auto log_override_failure = [&](const wchar_t* stage,
+                                          const wchar_t* target,
+                                          const RegistrySecurityOverride& value) {
+        diagnostics::WriteDiagnosticLog(
+            L"EndpointRegistry", stage, L"FAIL",
+            L"endpoint=" + endpoint_id + L" target=" + target +
+            L" failure_stage=" + std::to_wstring(value.failure_stage()) +
+            L" win32=" + std::to_wstring(value.error()) +
+            L" adjust_returned_true=" +
+            std::to_wstring(value.adjust_returned_true() ? 1 : 0) +
+            L" adjust_last_error=" +
+            std::to_wstring(value.adjust_last_error()));
+    };
 
     attach_parent_override_ =
         std::make_unique<RegistrySecurityOverride>(HKEY_LOCAL_MACHINE, parent_path, true);
     if (!attach_parent_override_->active()) {
+        log_override_failure(L"AttachSecurity.ParentOverride", L"parent",
+                             *attach_parent_override_);
         attach_parent_override_.reset();
         return false;
     }
@@ -193,11 +237,31 @@ bool WindowsEndpointRegistry::PrepareAttachSecurity(
         attach_fx_override_ =
             std::make_unique<RegistrySecurityOverride>(HKEY_LOCAL_MACHINE, fx_path, false);
         if (!attach_fx_override_->active()) {
+            log_override_failure(L"AttachSecurity.FxOverride", L"FxProperties",
+                                 *attach_fx_override_);
             attach_fx_override_.reset();
+            if (!attach_parent_override_->Restore()) {
+                diagnostics::WriteDiagnosticLog(
+                    L"EndpointRegistry", L"AttachSecurity.ParentRollback",
+                    L"FAIL", L"endpoint=" + endpoint_id +
+                    L" failure_stage=" +
+                    std::to_wstring(attach_parent_override_->failure_stage()) +
+                    L" win32=" +
+                    std::to_wstring(attach_parent_override_->error()));
+            } else {
+                diagnostics::WriteDiagnosticLog(
+                    L"EndpointRegistry", L"AttachSecurity.ParentRollback",
+                    L"SUCCESS", L"endpoint=" + endpoint_id);
+            }
             attach_parent_override_.reset();
             return false;
         }
     }
+    diagnostics::WriteDiagnosticLog(
+        L"EndpointRegistry", L"AttachSecurity.Prepared", L"SUCCESS",
+        L"endpoint=" + endpoint_id +
+        L" fx_originally_existed=" +
+        std::to_wstring(attach_fx_originally_existed_ ? 1 : 0));
     return true;
 }
 
