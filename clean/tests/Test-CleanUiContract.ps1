@@ -216,8 +216,8 @@ $statusStart = $apoSource.IndexOf('    void WriteStatus() {',[StringComparison]:
 $statusEnd = $apoSource.IndexOf('    std::mutex m_statusMutex;',$statusStart,[StringComparison]::Ordinal)
 if ($statusStart -lt 0 -or $statusEnd -lt 0) { throw 'APO WriteStatus boundaries are missing.' }
 $statusMethod = $apoSource.Substring($statusStart,$statusEnd - $statusStart)
-if ($statusMethod -notmatch 'if\s*\(!m_hasEndpointId\s*\|\|\s*!m_endpointId\[0\]\)\s*return;') {
-    throw 'APO must not publish status when its endpoint identity is unavailable.'
+if ($statusMethod -notmatch 'if\s*\(\s*!m_hasEndpointId\s*\|\|\s*!m_endpointId\[0\]\s*\)\s*\{\s*LogStatusFailureOnce\(0,\s*"endpoint identity unavailable; per-endpoint status was not published"[\s\S]*?;\s*return;\s*\}') {
+    throw 'APO must diagnose unavailable endpoint identity and return without publishing status.'
 }
 if ($statusMethod.Contains('UNAVAILABLE') -or $statusMethod.Contains('status.txt')) {
     throw 'APO status must not use an unidentified/shared status file.'
