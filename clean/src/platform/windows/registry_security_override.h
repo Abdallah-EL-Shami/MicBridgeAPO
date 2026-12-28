@@ -16,7 +16,8 @@ namespace micbridge::platform::windows {
 // back the captured descriptor; RestoreTo() applies a durable baseline descriptor.
 class RegistrySecurityOverride final {
 public:
-    RegistrySecurityOverride(HKEY root, const std::wstring& subkey) noexcept;
+    RegistrySecurityOverride(HKEY root, const std::wstring& subkey,
+                             bool grant_inheritance = true) noexcept;
     ~RegistrySecurityOverride();
 
     RegistrySecurityOverride(const RegistrySecurityOverride&) = delete;
@@ -31,6 +32,10 @@ public:
     // Applies a validated self-relative Owner/Group/DACL descriptor and marks
     // the temporary override complete so the destructor cannot undo it.
     bool RestoreTo(const std::vector<std::uint8_t>& descriptor) noexcept;
+    // Publishes the baseline DACL to descendants, then reapplies and verifies
+    // the complete descriptor exactly. Fails closed for absent/NULL DACLs.
+    bool RestoreToWithInheritance(
+        const std::vector<std::uint8_t>& descriptor) noexcept;
 
 private:
     bool EnableRequiredPrivileges() noexcept;
@@ -40,6 +45,8 @@ private:
 
     HKEY root_ = nullptr;
     std::wstring subkey_;
+    bool grant_inheritance_ = true;
+    bool inheritance_restore_required_ = false;
     std::vector<std::uint8_t> original_descriptor_;
     HANDLE token_ = nullptr;
     TOKEN_PRIVILEGES previous_take_ownership_{};
