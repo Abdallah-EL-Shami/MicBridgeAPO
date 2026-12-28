@@ -362,31 +362,27 @@ bool WindowsEndpointRegistry::RestoreAttachSecurity(
         bool temporary_ace_found = false;
         ACL_SIZE_INFORMATION info{};
         if (!GetAclInformation(dacl, &info, sizeof(info), AclSizeInformation)) {
-            const DWORD error = GetLastError();
-            LocalFree(administrators);
             LogRegistryFailure(L"AttachSecurity.VerifyCreatedFx.AclInfo",
-                               endpoint_id, L"", static_cast<LONG>(error));
-            return false;
-        }
-        for (DWORD index = 0; index < info.AceCount; ++index) {
-            void* raw_ace = nullptr;
-            if (!GetAce(dacl, index, &raw_ace)) {
-                const DWORD error = GetLastError();
-                LocalFree(administrators);
-                LogRegistryFailure(L"AttachSecurity.VerifyCreatedFx.GetAce",
-                                   endpoint_id, L"", static_cast<LONG>(error));
-                return false;
-            }
-            auto* header = static_cast<ACE_HEADER*>(raw_ace);
-            if (header->AceType != ACCESS_ALLOWED_ACE_TYPE ||
-                header->AceSize < sizeof(ACCESS_ALLOWED_ACE)) continue;
-            auto* ace = static_cast<ACCESS_ALLOWED_ACE*>(raw_ace);
-            PSID sid = &ace->SidStart;
-            if (IsValidSid(sid) && EqualSid(sid, administrators) &&
-                (ace->Mask & (KEY_CREATE_SUB_KEY | KEY_SET_VALUE)) ==
-                    (KEY_CREATE_SUB_KEY | KEY_SET_VALUE)) {
-                temporary_ace_found = true;
-                break;
+                               endpoint_id, L"",
+                               static_cast<LONG>(GetLastError()));
+        } else {
+            for (DWORD i = 0; i < info.AceCount; ++i) {
+                void* raw = nullptr;
+                if (!GetAce(dacl, i, &raw)) {
+                    LogRegistryFailure(L"AttachSecurity.VerifyCreatedFx.GetAce",
+                                       endpoint_id, L"",
+                                       static_cast<LONG>(GetLastError()));
+                    continue;
+                }
+                auto* header = static_cast<ACE_HEADER*>(raw);
+                if (header->AceType != ACCESS_ALLOWED_ACE_TYPE ||
+                    (header->AceFlags & INHERITED_ACE) == 0) continue;
+                auto* ace = static_cast<ACCESS_ALLOWED_ACE*>(raw);
+                if (ace->Mask == (KEY_CREATE_SUB_KEY | KEY_SET_VALUE) &&
+                    EqualSid(&ace->SidStart, administrators)) {
+                    temporary_ace_found = true;
+                    break;
+                }
             }
         }
         LocalFree(administrators);
