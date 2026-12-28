@@ -587,6 +587,26 @@ int wmain(int argc, wchar_t** argv) {
     CHECK_TRUE(diagnosticBytes > 0);
     CHECK_TRUE(std::strstr(diagnosticText,
         "WriteStatus failed: endpoint identity unavailable") != nullptr);
+
+    // APO lifecycle and status-failure details must also reach the independent
+    // backend log, even though this test instance has no endpoint identity.
+    wchar_t backendLogPath[MAX_PATH] = {};
+    swprintf_s(backendLogPath, L"%s\\Logs\\MicBridge-Backend.log", dataDir);
+    HANDLE backendLog = CreateFileW(backendLogPath, GENERIC_READ,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+        FILE_ATTRIBUTE_NORMAL, nullptr);
+    CHECK_TRUE(backendLog != INVALID_HANDLE_VALUE);
+    char backendDiagnosticText[32768] = {};
+    DWORD backendDiagnosticBytes = 0;
+    CHECK_TRUE(ReadFile(backendLog, backendDiagnosticText,
+        sizeof(backendDiagnosticText) - 1, &backendDiagnosticBytes, nullptr) != FALSE);
+    CloseHandle(backendLog);
+    CHECK_TRUE(backendDiagnosticBytes > 0);
+    CHECK_TRUE(std::strstr(backendDiagnosticText, "[APO]") != nullptr);
+    CHECK_TRUE(std::strstr(backendDiagnosticText,
+        "WriteStatus failed: endpoint identity unavailable") != nullptr);
+    CHECK_TRUE(std::strstr(backendDiagnosticText, "LockForProcess ENTER") != nullptr);
+
     wchar_t statusDir[MAX_PATH] = {};
     swprintf_s(statusDir, L"%s\\status", dataDir);
     CHECK_TRUE(GetFileAttributesW(statusDir) == INVALID_FILE_ATTRIBUTES);
