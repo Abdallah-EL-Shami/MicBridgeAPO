@@ -2,7 +2,8 @@
 param(
     [string]$PackageRoot,
     [string]$InstallRoot = (Join-Path $env:ProgramFiles 'MicBridgeAPO'),
-    [switch]$SkipProcessStop
+    [switch]$SkipProcessStop,
+    [string]$DesktopPath = ([Environment]::GetFolderPath([Environment+SpecialFolder]::Desktop))
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -86,7 +87,7 @@ function Write-MBUpgradeLog([string]$Level,[string]$Message) {
 }
 
 function New-MBDesktopShortcut([string]$InstallDirectory) {
-    $desktopPath = [Environment]::GetFolderPath([Environment+SpecialFolder]::Desktop)
+    $desktopPath = $DesktopPath
     if ([string]::IsNullOrWhiteSpace($desktopPath) -or
         -not (Test-Path -LiteralPath $desktopPath -PathType Container)) {
         throw "The current user's Desktop folder is unavailable; MicBridge APO shortcut was not updated."
