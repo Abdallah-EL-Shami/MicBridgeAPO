@@ -70,11 +70,11 @@ public:
     }
     bool RemoveFxKeyIfEmpty(const std::wstring&) override {
         if (fail_remove_key) return false;
-        if (values.empty()) {
-            fx_key_exists = false;
-            key_removed = true;
-        }
-        return true;
+        if (!fx_key_exists) return true;
+        if (!values.empty()) return false;
+        fx_key_exists = false;
+        key_removed = true;
+        return !fx_key_exists;
     }
     bool PrepareAttachSecurity(const std::wstring&,
                                const EndpointBaseline& baseline) override {
@@ -510,11 +510,13 @@ void TestDetachDoesNotRemoveFxKeyContainingUnrelatedValues() {
     CHECK(manager.Attach(L"{DEVICE-UNRELATED-VALUE}") == BindingResult::Success);
     RegistryValue unrelated = StringValue(L"keep");
     registry.values[L"ThirdPartyValue"] = unrelated;
-    CHECK(manager.Detach(L"{DEVICE-UNRELATED-VALUE}") == BindingResult::Success);
+    CHECK(manager.Detach(L"{DEVICE-UNRELATED-VALUE}") == BindingResult::RegistryFailure);
     CHECK(registry.fx_key_exists);
     CHECK(!registry.key_removed);
-    CHECK(registry.values.size() == 1);
+    CHECK(registry.values.size() == 3);
     CHECK(registry.values[L"ThirdPartyValue"].string_value == L"keep");
+    CHECK(registry.values.find(kFxAssociationValue) != registry.values.end());
+    CHECK(registry.values.find(kCompositeFxValue) != registry.values.end());
 }
 void TestDetachRejectsMalformedLiveCompositeWithoutChangingAssociation() {
     FakeRegistry registry;
