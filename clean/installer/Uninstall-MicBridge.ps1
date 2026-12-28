@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [string]$InstallRoot = (Join-Path $env:ProgramFiles 'MicBridgeAPO'),
-    [switch]$SkipProcessStop
+    [switch]$SkipProcessStop,
+    [string]$DesktopPath = ([Environment]::GetFolderPath([Environment+SpecialFolder]::Desktop))
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -80,7 +81,7 @@ function Remove-MBOwnedProgramDataPath([string]$ProductData,[string]$Path) {
     }
 }
 function Remove-MBDesktopShortcut([string]$InstallDirectory) {
-    $desktopPath = [Environment]::GetFolderPath([Environment+SpecialFolder]::Desktop)
+    $desktopPath = $DesktopPath
     if ([string]::IsNullOrWhiteSpace($desktopPath) -or
         -not (Test-Path -LiteralPath $desktopPath -PathType Container)) {
         Write-MBUninstallLog 'WARN' 'Uninstall.DesktopShortcutSkipped desktop folder unavailable.'
