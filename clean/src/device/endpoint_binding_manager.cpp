@@ -49,6 +49,13 @@ bool ReadBaseline(IEndpointRegistry& registry,
                   EndpointBaseline* baseline) {
     if (!baseline) return false;
     if (!registry.FxKeyExists(device_id, &baseline->fx_key_existed)) return false;
+    if (!registry.CaptureKeySecurity(device_id, false, &baseline->device_key_security) ||
+        !registry.CaptureKeySecurity(device_id, true, &baseline->fx_key_security)) return false;
+    if (!baseline->device_key_security.captured ||
+        baseline->device_key_security.self_relative_descriptor.empty() ||
+        !baseline->fx_key_security.captured ||
+        (baseline->fx_key_existed && baseline->fx_key_security.self_relative_descriptor.empty()) ||
+        (!baseline->fx_key_existed && !baseline->fx_key_security.self_relative_descriptor.empty())) return false;
     return registry.ReadValue(device_id, kFxEndpointEffectValue,
                               &baseline->endpoint_effect) &&
            registry.ReadValue(device_id, kFxAssociationValue,
@@ -181,10 +188,6 @@ BindingResult EndpointBindingManager::Attach(const std::wstring& device_id) {
         composite = std::move(normalized);
     }
 
-    std::optional<RegistryValue> previous_association;
-    if (!registry_.ReadValue(device_id, kFxAssociationValue, &previous_association))
-        return BindingResult::RegistryFailure;
-
     // Baseline/file I/O and registry reads may take time. Re-query Core Audio
     // immediately before the first endpoint registry mutation.
     if (!validator_.IsActiveCaptureEndpoint(device_id))
@@ -193,30 +196,83 @@ BindingResult EndpointBindingManager::Attach(const std::wstring& device_id) {
     if (journal_ && !journal_->Begin(device_id))
         return BindingResult::BaselineFailure;
 
+    // Persisted intent precedes every ACL or value mutation. The adapter retains
+    // both overrides until read-back verification and restoration are complete.
+    if (!registry_.PrepareAttachSecurity(device_id, *saved)) {
+        registry_.RestoreAttachSecurity(device_id, *saved);
+        return BindingResult::RegistryFailure;
+    }
+    const auto restore_security = [&]() {
+        return registry_.RestoreAttachSecurity(device_id, *saved);
+    };
+
     if (!registry_.WriteValue(device_id, kFxAssociationValue, association)) {
 #ifdef _WIN32
         diagnostics::WriteDiagnosticLog(L"Registry", L"Attach.Association.Write", L"FAIL", device_id);
+#endif
+        const bool restored = restore_security();
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Registry", L"Attach.Association.Rollback", restored ? L"SUCCESS" : L"DEFERRED_TO_RECOVERY", device_id);
 #endif
         return BindingResult::RegistryFailure;
     }
 #ifdef _WIN32
     diagnostics::WriteDiagnosticLog(L"Registry", L"Attach.Association.Write", L"SUCCESS", device_id);
 #endif
+    std::optional<RegistryValue> association_readback;
+    if (!registry_.ReadValue(device_id, kFxAssociationValue, &association_readback) ||
+        !association_readback ||
+        association_readback->kind != RegistryValueKind::String ||
+        !EqualOrdinalIgnoreCase(association_readback->string_value, association_value)) {
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Registry", L"Attach.Association.Readback", L"FAIL", device_id);
+#endif
+        const bool restored = restore_security();
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Registry", L"Attach.Association.Rollback", restored ? L"SUCCESS" : L"DEFERRED_TO_RECOVERY", device_id);
+#endif
+        return BindingResult::RegistryFailure;
+    }
 
     RegistryValue composite_value;
     composite_value.kind = RegistryValueKind::MultiString;
     composite_value.multi_string_value = std::move(composite);
     if (!registry_.WriteValue(device_id, kCompositeFxValue, composite_value)) {
-        const bool rollback_ok = RestoreValue(registry_, device_id, kFxAssociationValue, previous_association);
 #ifdef _WIN32
         diagnostics::WriteDiagnosticLog(L"Registry", L"Attach.CompositeFX.Write", L"FAIL", device_id);
-        diagnostics::WriteDiagnosticLog(L"Registry", L"Attach.Association.Rollback", rollback_ok ? L"SUCCESS" : L"FAIL", device_id);
+#endif
+        const bool restored = restore_security();
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Registry", L"Attach.Association.Rollback", restored ? L"SUCCESS" : L"DEFERRED_TO_RECOVERY", device_id);
+#endif
+        return BindingResult::RegistryFailure;
+    }
+#ifdef _WIN32
+    diagnostics::WriteDiagnosticLog(L"Registry", L"Attach.CompositeFX.Write", L"SUCCESS", device_id);
+#endif
+    std::optional<RegistryValue> composite_readback;
+    if (!registry_.ReadValue(device_id, kCompositeFxValue, &composite_readback) ||
+        !composite_readback ||
+        composite_readback->kind != RegistryValueKind::MultiString ||
+        composite_readback->multi_string_value != composite_value.multi_string_value) {
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Registry", L"Attach.CompositeFX.Readback", L"FAIL", device_id);
+#endif
+        const bool restored = restore_security();
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Registry", L"Attach.Association.Rollback", restored ? L"SUCCESS" : L"DEFERRED_TO_RECOVERY", device_id);
 #endif
         return BindingResult::RegistryFailure;
     }
 
+    if (!restore_security()) {
 #ifdef _WIN32
-    diagnostics::WriteDiagnosticLog(L"Endpoint", L"Attach.RegistryWrites", L"SUCCESS", device_id);
+        diagnostics::WriteDiagnosticLog(L"Registry", L"Attach.Security.Restore", L"FAIL", device_id);
+#endif
+        return BindingResult::RegistryFailure;
+    }
+#ifdef _WIN32
+    diagnostics::WriteDiagnosticLog(L"Endpoint", L"Attach.ValuesVerifiedAndSecurityRestored", L"SUCCESS", device_id);
 #endif
     if (journal_ && !journal_->Complete(device_id))
         return BindingResult::BaselineFailure;
@@ -241,6 +297,38 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
 #endif
     if (!ValidateBaselineTypes(*saved))
         return BindingResult::UnexpectedRegistryType;
+
+    // Resolve the ACL target from the immutable baseline, not from the current
+    // shape of the Registry. Fail closed for legacy/inconsistent baselines and
+    // when an originally-present FxProperties key has disappeared.
+    bool live_fx_key_exists = false;
+    if (!registry_.FxKeyExists(device_id, &live_fx_key_exists))
+        return BindingResult::RegistryFailure;
+    const AclRestoreTarget acl_target =
+        DetermineAclRestoreTarget(*saved, live_fx_key_exists);
+    switch (acl_target) {
+    case AclRestoreTarget::EndpointKey:
+    case AclRestoreTarget::FxPropertiesKey:
+        break;
+    case AclRestoreTarget::LegacyBaselineUnavailable:
+    case AclRestoreTarget::InvalidBaseline:
+    case AclRestoreTarget::OriginalFxKeyMissing:
+        return BindingResult::BaselineFailure;
+    }
+
+    // The original endpoint parent descriptor is always part of the restore
+    // point. If FxProperties existed at first capture, its independent
+    // descriptor is equally mandatory; never substitute the parent's ACL.
+    if (!registry_.ValidateSecurityDescriptor(saved->device_key_security) ||
+        (saved->fx_key_existed &&
+         !registry_.ValidateSecurityDescriptor(saved->fx_key_security)))
+        return BindingResult::BaselineFailure;
+
+    // Parent DACL propagation affects the complete descendant tree. This
+    // read-only preflight must pass before Journal.Begin or any Registry write.
+    if (!registry_.PreflightParentSecurityRestore(
+            device_id, saved->device_key_security))
+        return BindingResult::RegistryFailure;
 
     // Read and validate the complete live state before the first mutation.
     // A malformed CompositeFX value must never leave a half-detached endpoint.
@@ -395,7 +483,32 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
     if (!saved->fx_key_existed) diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.EmptyFxKey.Remove", L"SUCCESS", device_id);
 #endif
 
+    // Restore the parent first, then the originally-existing child. The
+    // child is restored last so its captured descriptor is authoritative even
+    // when Windows recalculates inherited ACEs after the parent is restored.
+    // Keep the durable Journal pending if either operation fails; retrying
+    // both restores is safe and uses only the immutable first-capture baseline.
+    if (!registry_.RestoreKeySecurity(device_id, false,
+                                     saved->device_key_security)) {
 #ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.ParentSecurity.Restore", L"FAIL", device_id);
+#endif
+        return BindingResult::RegistryFailure;
+    }
+#ifdef _WIN32
+    diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.ParentSecurity.Restore", L"SUCCESS", device_id);
+#endif
+    if (saved->fx_key_existed &&
+        !registry_.RestoreKeySecurity(device_id, true,
+                                     saved->fx_key_security)) {
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.FxSecurity.Restore", L"FAIL", device_id);
+#endif
+        return BindingResult::RegistryFailure;
+    }
+#ifdef _WIN32
+    if (saved->fx_key_existed)
+        diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.FxSecurity.Restore", L"SUCCESS", device_id);
     diagnostics::WriteDiagnosticLog(L"Endpoint", L"Detach.RegistryRestore", L"SUCCESS", device_id);
 #endif
     if (journal_ && !journal_->Complete(device_id))

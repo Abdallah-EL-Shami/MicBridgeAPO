@@ -14,6 +14,12 @@ on:
       - "clean/**"
       - ".github/workflows/clean-architecture-build.yml"
   workflow_dispatch:
+    inputs:
+      run_win10_acl_inheritance_test:
+        description: "Run the HKCU-only ACL inheritance integration test on the dedicated Windows 10 22H2 runner"
+        required: true
+        type: boolean
+        default: false
 
 jobs:
   portable-core:
@@ -132,3 +138,32 @@ jobs:
           path: build-clean-apo/clean-update-package/*
           if-no-files-found: error
           retention-days: 90
+
+  win10-acl-inheritance-integration:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/fix/restore-endpoint-registry-acl-20261227' && inputs.run_win10_acl_inheritance_test == true
+    runs-on:
+      group: Default
+      labels: [self-hosted, windows, x64, win10-22h2, micbridge-acl-test]
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify Windows 10 22H2 runner
+        shell: powershell
+        run: |
+          $version = Get-CimInstance Win32_OperatingSystem
+          if ($version.Caption -notlike '*Windows 10*' -or $version.BuildNumber -ne '19045') {
+            throw "This job requires Windows 10 22H2 build 19045. Found: $($version.Caption), build $($version.BuildNumber)."
+          }
+      - name: Configure isolated ACL integration-test target
+        run: cmake -S clean -B build-win10-acl -A x64 -DMICBRIDGE_BUILD_TESTS=ON
+      - name: Build isolated ACL integration-test executable
+        run: cmake --build build-win10-acl --config Release --target micbridge_win10_registry_acl_inheritance_test
+      - name: Run HKCU-only ACL inheritance integration test
+        shell: powershell
+        run: |
+          $test = Join-Path $PWD 'build-win10-acl/Release/micbridge_win10_registry_acl_inheritance_test.exe'
+          if (-not (Test-Path -LiteralPath $test)) { throw "Integration test executable not found: $test" }
+          & $test
+          if ($LASTEXITCODE -ne 0) { throw "Windows 10 ACL inheritance integration test failed with exit code $LASTEXITCODE." }
