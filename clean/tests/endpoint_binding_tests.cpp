@@ -186,6 +186,7 @@ void TestJournalWrapsAttachAndDetachAndRetainsFailedOperation() {
     FakeBaselineStore baselines;
     FakeEndpointValidator validator;
     FakeOperationJournal journal;
+    registry.fx_key_exists = true;
     registry.values[kFxAssociationValue] = StringValue(L"{ORIGINAL-ASSOCIATION}");
     registry.values[kCompositeFxValue] = MultiValue({L"{VENDOR-A}"});
     EndpointBindingManager manager(registry, baselines, validator, &journal);
