@@ -207,7 +207,7 @@ foreach ($marker in $apoDiagnosticMarkers) {
 if ($cleanApo.Contains('status.txt')) {
     throw 'Retired shared status.txt design must not be referenced by the clean APO.'
 }
-if ($cleanApo -notmatch 'L"\\\\%s[.]status"') {
+if ($cleanApo -notmatch 'L"%s\\\\%s[.]status"') {
     throw 'Per-endpoint SHA-256 .status filename contract is missing.'
 }
 if ($cleanApo -notmatch 'std::atomic<uint32_t>\\s+m_statusFailureMask') {
