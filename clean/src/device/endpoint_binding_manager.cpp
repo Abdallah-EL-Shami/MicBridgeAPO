@@ -199,7 +199,13 @@ BindingResult EndpointBindingManager::Attach(const std::wstring& device_id) {
     // Persisted intent precedes every ACL or value mutation. The adapter retains
     // both overrides until read-back verification and restoration are complete.
     if (!registry_.PrepareAttachSecurity(device_id, *saved)) {
-        registry_.RestoreAttachSecurity(device_id, *saved);
+        diagnostics::WriteDiagnosticLog(
+            L"Endpoint", L"Attach.PrepareSecurity", L"FAIL", device_id);
+        const bool restored = registry_.RestoreAttachSecurity(device_id, *saved);
+        diagnostics::WriteDiagnosticLog(
+            L"Endpoint", L"Attach.PrepareSecurity.Rollback",
+            restored ? L"SUCCESS" : L"DEFERRED_TO_RECOVERY",
+            device_id);
         return BindingResult::RegistryFailure;
     }
     const auto restore_security = [&]() {
@@ -274,8 +280,13 @@ BindingResult EndpointBindingManager::Attach(const std::wstring& device_id) {
 #ifdef _WIN32
     diagnostics::WriteDiagnosticLog(L"Endpoint", L"Attach.ValuesVerifiedAndSecurityRestored", L"SUCCESS", device_id);
 #endif
-    if (journal_ && !journal_->Complete(device_id))
+    if (journal_ && !journal_->Complete(device_id)) {
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(
+            L"Journal", L"Attach.Complete", L"FAIL", device_id);
+#endif
         return BindingResult::BaselineFailure;
+    }
     return BindingResult::Success;
 }
 
