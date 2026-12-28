@@ -131,6 +131,41 @@ foreach ($marker in @(
         throw "APO-to-backend diagnostic forwarding contract is missing: $marker"
     }
 }
+# The forwarding classifier must recognize warning/error/failure variants
+# without depending on a leading space, and runtime smoke coverage must prove
+# that a real StartBridge rejection reaches the independent backend log.
+foreach ($marker in @(
+    'static bool IsBackendDiagnosticMessage(const char* message)',
+    '"WARNING", "Warning", "warning"',
+    '"ERROR", "Error", "error"',
+    '"FAILED", "Failed", "failed"',
+    '"REJECT", "Reject", "reject", "rejected"',
+    '"INVALID", "Invalid", "invalid"',
+    '"DEGRADED", "Degraded", "degraded"',
+    '"REFUSED", "Refused", "refused"',
+    '"TIMEOUT", "Timeout", "timeout"',
+    '"bad ", "Bad "',
+    'if (!IsBackendDiagnosticMessage(message)) return true;'
+)) {
+    if (-not $cleanApo.Contains($marker)) {
+        throw "APO warning/error forwarding classifier is incomplete: $marker"
+    }
+}
+if ($cleanApo.Contains('" failed", " FAIL", " REJECT", " WARNING:"')) {
+    throw 'Legacy whitespace-sensitive APO diagnostic filter is still present.'
+}
+
+$apoSmoke = Read-RepoText 'clean\\tests\\windows_apo_com_smoke.cpp'
+foreach ($marker in @(
+    'Exercise a real APO startup rejection',
+    'Port=0',
+    'Invalid bridge configuration:'
+)) {
+    if (-not $apoSmoke.Contains($marker)) {
+        throw "Runtime backend forwarding regression assertion is missing: $marker"
+    }
+}
+
 $apoDllMain = [regex]::Match($cleanApo,'(?s)BOOL APIENTRY DllMain\(.*?\n\}')
 if (-not $apoDllMain.Success -or
     $apoDllMain.Value -match '\bLog\s*\(|CreateFile|WriteFile|AppendBackendDiagnostic') {
