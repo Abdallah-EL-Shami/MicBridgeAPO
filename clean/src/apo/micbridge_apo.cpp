@@ -1532,7 +1532,8 @@ private:
             endpointIdUtf8, (int)sizeof(endpointIdUtf8), nullptr, nullptr);
         if (converted <= 1) {
             const DWORD error = GetLastError();
-            LogStatusFailureOnce(1, "WideCharToMultiByte(endpoint ID)", error, S_OK);
+            LogStatusFailureOnce(1, "WideCharToMultiByte(endpoint ID)",
+                                 converted == 0 ? error : ERROR_INVALID_DATA, S_OK);
             return;
         }
 
@@ -1697,8 +1698,11 @@ private:
             DeleteFileW(tempPath);
             return;
         }
-        if (!flushOk)
+        if (!flushOk) {
             LogStatusFailureOnce(14, "FlushFileBuffers(status temp)", flushError, S_OK);
+            DeleteFileW(tempPath);
+            return;
+        }
 
         if (!MoveFileExW(tempPath, statusPath, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
             const DWORD error = GetLastError();
