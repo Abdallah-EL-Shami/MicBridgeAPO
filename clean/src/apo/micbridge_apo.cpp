@@ -143,9 +143,12 @@ static bool AppendBackendDiagnostic(const char* message) {
     // every failure/rejection are mirrored for cross-component diagnosis.
     if (!message) return false;
     const char* const important[] = {
-        "DllGetClassObject", "APO object", "Initialize", "LockForProcess",
-        "UnlockForProcess", "WriteStatus", "StartBridge", "Started:",
-        "Stopped:", " failed", " FAIL", " REJECT", " WARNING:",
+        "DllGetClassObject", "DllCanUnloadNow", "APO object",
+        "GetRegistrationProperties", "CreateInstance", "Initialize",
+        "IsInputFormatSupported", "IsOutputFormatSupported", "GetEffectsList",
+        "LockForProcess", "UnlockForProcess", "APOProcess summary",
+        "WriteStatus", "StartBridge", "Started:", "Stopped:",
+        " failed", " FAIL", " REJECT", " WARNING:",
         "endpoint identity unavailable"
     };
     bool selected = false;
