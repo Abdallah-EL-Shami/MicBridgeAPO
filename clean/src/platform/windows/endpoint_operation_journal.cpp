@@ -1,4 +1,5 @@
 #include "platform/windows/endpoint_operation_journal.h"
+#include "diagnostics/diagnostic_log.h"
 #include <windows.h>
 #include <objbase.h>
 #include <vector>
@@ -27,7 +28,11 @@ bool ReadJournal(const std::wstring& path, std::wstring* id) {
     if (!id) return false;
     HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
                            OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return false;
+    if (h == INVALID_HANDLE_VALUE) {
+        diagnostics::WriteDiagnosticLog(L"Journal", L"Begin.CreateTemporary", L"FAIL",
+            L"endpoint=" + id + L" win32=" + std::to_wstring(GetLastError()));
+        return false;
+    }
     LARGE_INTEGER size{};
     if (!GetFileSizeEx(h, &size) || size.QuadPart != 55 * sizeof(wchar_t)) {
         CloseHandle(h); return false;
@@ -59,20 +64,33 @@ bool FileEndpointOperationJournal::PathFor(const std::wstring& id,
 }
 
 bool FileEndpointOperationJournal::Begin(const std::wstring& id) {
+    diagnostics::WriteDiagnosticLog(L"Journal", L"Begin.Start", L"ENTER", L"endpoint=" + id);
     std::wstring path;
-    if (!PathFor(id, &path)) return false;
-    DWORD attrs = GetFileAttributesW(state_directory_.c_str());
-    if (attrs == INVALID_FILE_ATTRIBUTES || !(attrs & FILE_ATTRIBUTE_DIRECTORY))
+    if (!PathFor(id, &path)) {
+        diagnostics::WriteDiagnosticLog(L"Journal", L"Begin.Validate", L"FAIL", L"endpoint=" + id);
         return false;
+    }
+    DWORD attrs = GetFileAttributesW(state_directory_.c_str());
+    if (attrs == INVALID_FILE_ATTRIBUTES || !(attrs & FILE_ATTRIBUTE_DIRECTORY)) {
+        diagnostics::WriteDiagnosticLog(L"Journal", L"Begin.StateDirectory", L"FAIL",
+            L"path=" + state_directory_ + L" win32=" + std::to_wstring(GetLastError()));
+        return false;
+    }
     HANDLE existing = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ,
                                   nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (existing != INVALID_HANDLE_VALUE) {
         CloseHandle(existing);
         std::wstring recorded;
-        return ReadJournal(path, &recorded) && recorded == id;
+        const bool valid = ReadJournal(path, &recorded) && recorded == id;
+        diagnostics::WriteDiagnosticLog(L"Journal", L"Begin.Existing",
+            valid ? L"RESUMED" : L"FAIL", L"endpoint=" + id + L" path=" + path);
+        return valid;
     }
     GUID nonce{};
-    if (FAILED(CoCreateGuid(&nonce))) return false;
+    if (FAILED(CoCreateGuid(&nonce))) {
+        diagnostics::WriteDiagnosticLog(L"Journal", L"Begin.CreateNonce", L"FAIL", L"endpoint=" + id);
+        return false;
+    }
     wchar_t nonce_text[40]{};
     if (!StringFromGUID2(nonce, nonce_text, 40)) return false;
     const std::wstring temp = path + L"." + nonce_text + L".tmp";
@@ -83,44 +101,90 @@ bool FileEndpointOperationJournal::Begin(const std::wstring& id) {
     bool ok = WriteFile(h, id.data(), 55 * sizeof(wchar_t), &written, nullptr) &&
               written == 55 * sizeof(wchar_t) && FlushFileBuffers(h);
     CloseHandle(h);
-    if (!ok) { DeleteFileW(temp.c_str()); return false; }
+    if (!ok) {
+        const DWORD error = GetLastError();
+        DeleteFileW(temp.c_str());
+        diagnostics::WriteDiagnosticLog(L"Journal", L"Begin.FlushTemporary", L"FAIL",
+            L"endpoint=" + id + L" win32=" + std::to_wstring(error));
+        return false;
+    }
     if (!MoveFileExW(temp.c_str(), path.c_str(), MOVEFILE_WRITE_THROUGH)) {
         const DWORD error = GetLastError();
         DeleteFileW(temp.c_str());
         if (error == ERROR_ALREADY_EXISTS || error == ERROR_FILE_EXISTS) {
             std::wstring recorded;
-            return ReadJournal(path, &recorded) && recorded == id;
+            const bool valid = ReadJournal(path, &recorded) && recorded == id;
+            diagnostics::WriteDiagnosticLog(L"Journal", L"Begin.ConcurrentExisting",
+                valid ? L"RESUMED" : L"FAIL", L"endpoint=" + id + L" path=" + path);
+            return valid;
         }
+        diagnostics::WriteDiagnosticLog(L"Journal", L"Begin.Publish", L"FAIL",
+            L"endpoint=" + id + L" path=" + path + L" win32=" + std::to_wstring(error));
         return false;
     }
+    diagnostics::WriteDiagnosticLog(L"Journal", L"Begin.Publish", L"SUCCESS",
+        L"endpoint=" + id + L" path=" + path + L" bytes=" +
+        std::to_wstring(55 * sizeof(wchar_t)));
     return true;
 }
 
 bool FileEndpointOperationJournal::Complete(const std::wstring& id) {
+    diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Start", L"ENTER", L"endpoint=" + id);
     std::wstring path;
-    if (!PathFor(id, &path)) return false;
-    if (DeleteFileW(path.c_str())) return true;
-    return GetLastError() == ERROR_FILE_NOT_FOUND;
+    if (!PathFor(id, &path)) {
+        diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Validate", L"FAIL", L"endpoint=" + id);
+        return false;
+    }
+    if (DeleteFileW(path.c_str())) {
+        diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Delete", L"SUCCESS", L"endpoint=" + id + L" path=" + path);
+        return true;
+    }
+    const DWORD error = GetLastError();
+    const bool absent = error == ERROR_FILE_NOT_FOUND;
+    diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Delete",
+        absent ? L"ALREADY_ABSENT" : L"FAIL",
+        L"endpoint=" + id + L" path=" + path + L" win32=" + std::to_wstring(error));
+    return absent;
 }
 
 bool FileEndpointOperationJournal::LoadPending(std::vector<std::wstring>* ids) const {
-    if (!ids) return false;
+    if (!ids) {
+        diagnostics::WriteDiagnosticLog(L"Journal", L"LoadPending.Validate", L"FAIL", L"output pointer is null");
+        return false;
+    }
     ids->clear();
     const std::wstring pattern = state_directory_ + L"\\*.mbtxn";
     WIN32_FIND_DATAW data{};
     HANDLE find = FindFirstFileW(pattern.c_str(), &data);
-    if (find == INVALID_HANDLE_VALUE)
-        return GetLastError() == ERROR_FILE_NOT_FOUND || GetLastError() == ERROR_PATH_NOT_FOUND;
+    if (find == INVALID_HANDLE_VALUE) {
+        const DWORD error = GetLastError();
+        const bool empty = error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
+        diagnostics::WriteDiagnosticLog(L"Journal", L"LoadPending.Enumerate",
+            empty ? L"EMPTY" : L"FAIL",
+            L"pattern=" + pattern + L" win32=" + std::to_wstring(error));
+        return empty;
+    }
     bool ok = true;
     do {
         if (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
         const std::wstring path = state_directory_ + L"\\" + data.cFileName;
         std::wstring id;
-        if (!ReadJournal(path, &id)) { ok = false; continue; }
+        if (!ReadJournal(path, &id)) {
+            diagnostics::WriteDiagnosticLog(L"Journal", L"LoadPending.ReadRecord", L"CORRUPT",
+                L"path=" + path + L" action=fail_closed");
+            ok = false;
+            continue;
+        }
+        diagnostics::WriteDiagnosticLog(L"Journal", L"LoadPending.Record", L"PENDING",
+            L"endpoint=" + id + L" path=" + path);
         ids->push_back(std::move(id));
     } while (FindNextFileW(find, &data));
     const DWORD error = GetLastError();
     FindClose(find);
-    return ok && error == ERROR_NO_MORE_FILES;
+    const bool complete = ok && error == ERROR_NO_MORE_FILES;
+    diagnostics::WriteDiagnosticLog(L"Journal", L"LoadPending.Complete",
+        complete ? (ids->empty() ? L"EMPTY" : L"SUCCESS") : L"FAIL",
+        L"pending_count=" + std::to_wstring(ids->size()) + L" win32=" + std::to_wstring(error));
+    return complete;
 }
 }

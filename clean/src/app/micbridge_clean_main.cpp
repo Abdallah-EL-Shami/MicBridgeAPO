@@ -104,13 +104,36 @@ public:
           manager_(registry_, baselines_, validator_, &journal_) {}
 
     bool RecoverPendingOperations() {
+        diagnostics::WriteDiagnosticLog(L"Recovery", L"Startup.Begin", L"ENTER",
+            L"loading durable endpoint operation records");
         std::vector<std::wstring> pending;
-        if (!journal_.LoadPending(&pending)) return false;
-        for (const auto& endpoint_id : pending) {
-            const device::BindingResult result = manager_.Detach(endpoint_id);
-            if (result != device::BindingResult::Success) return false;
-            diagnostics::WriteDiagnosticLog(L"Recovery", L"Endpoint.Detach", L"SUCCESS", endpoint_id);
+        if (!journal_.LoadPending(&pending)) {
+            diagnostics::WriteDiagnosticLog(L"Recovery", L"Startup.LoadJournal", L"FAIL",
+                L"journal enumeration or validation failed; new mutations must remain blocked");
+            return false;
         }
+        diagnostics::WriteDiagnosticLog(L"Recovery", L"Startup.LoadJournal",
+            pending.empty() ? L"EMPTY" : L"PENDING",
+            L"pending_count=" + std::to_wstring(pending.size()));
+        for (size_t index = 0; index < pending.size(); ++index) {
+            const auto& endpoint_id = pending[index];
+            diagnostics::WriteDiagnosticLog(L"Recovery", L"Endpoint.Begin", L"ENTER",
+                L"index=" + std::to_wstring(index + 1) + L" total=" +
+                std::to_wstring(pending.size()) + L" endpoint=" + endpoint_id +
+                L" action=retry_idempotent_detach");
+            const device::BindingResult result = manager_.Detach(endpoint_id);
+            if (result != device::BindingResult::Success) {
+                diagnostics::WriteDiagnosticLog(L"Recovery", L"Endpoint.Detach", L"FAIL",
+                    L"endpoint=" + endpoint_id + L" binding_result=" +
+                    std::to_wstring(static_cast<int>(result)) +
+                    L" action=retain_journal_block_new_mutations");
+                return false;
+            }
+            diagnostics::WriteDiagnosticLog(L"Recovery", L"Endpoint.Detach", L"SUCCESS",
+                L"endpoint=" + endpoint_id + L" journal_completion=confirmed");
+        }
+        diagnostics::WriteDiagnosticLog(L"Recovery", L"Startup.Complete", L"SUCCESS",
+            L"recovered_count=" + std::to_wstring(pending.size()));
         return true;
     }
 
