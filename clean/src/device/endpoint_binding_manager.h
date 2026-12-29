@@ -18,12 +18,21 @@ inline constexpr wchar_t kFxEndpointEffectValue[] =
 inline constexpr wchar_t kCompositeFxValue[] =
     L"{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},15";
 
-enum class RegistryValueKind { String, MultiString };
+enum class RegistryValueKind { String, MultiString, Raw };
 
 struct RegistryValue {
     RegistryValueKind kind = RegistryValueKind::String;
     std::wstring string_value;
     std::vector<std::wstring> multi_string_value;
+    // Native Registry type and exact bytes for values not represented by the
+    // legacy string helpers (DWORD, QWORD, BINARY, EXPAND_SZ, etc.).
+    std::uint32_t native_type = 0;
+    std::vector<std::uint8_t> raw_data;
+};
+
+struct NamedRegistryValue {
+    std::wstring name;
+    RegistryValue value;
 };
 
 struct RegistryKeySecuritySnapshot {
@@ -51,6 +60,9 @@ struct EndpointBaseline {
     std::optional<RegistryValue> endpoint_effect;
     std::optional<RegistryValue> association;
     std::optional<RegistryValue> composite_fx;
+    // Complete value snapshot of FxProperties, including values unrelated to
+    // MicBridge. The first-capture baseline remains immutable.
+    std::vector<NamedRegistryValue> fx_values;
 };
 
 inline AclRestoreTarget DetermineAclRestoreTarget(
@@ -90,6 +102,7 @@ public:
     // A missing FxProperties key is a successful empty snapshot.
     virtual bool CaptureKeySecurity(const std::wstring& device_id, bool fx_key,
                                     RegistryKeySecuritySnapshot* snapshot) = 0;
+    virtual bool CaptureFxValues(const std::wstring&, std::vector<NamedRegistryValue>*) { return false; }
     virtual bool ReadValue(const std::wstring& device_id,
                            const std::wstring& value_name,
                            std::optional<RegistryValue>* value) = 0;
