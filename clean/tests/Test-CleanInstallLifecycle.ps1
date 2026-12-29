@@ -43,7 +43,7 @@ if ($installer.Contains('MicBridgeAPO is already installed; use Update-MicBridge
 Assert-Contains $installer '[IO.Directory]::Move($stage,$target)' 'First install must publish only after staging.'
 Assert-Contains $installer 'Ensure-MBLogsDirectory' 'First install must initialize the shared Logs directory.'
 Assert-Contains $installer 'Ensure-MBEndpointControlDirectory' 'First install must initialize the per-endpoint preference directory.'
-if ($updater -match '(?m)^\s*\[void\]\(Ensure-MBEndpointControlDirectory\)') {
+if ($updater.Contains('[void](Ensure-MBEndpointControlDirectory)')) {
     throw 'Update must not initialize or change EndpointControl during application-file replacement.'
 }
 $logsHelperStart = $installer.IndexOf('function Ensure-MBLogsDirectory {', [StringComparison]::Ordinal)
