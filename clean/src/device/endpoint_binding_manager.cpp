@@ -49,38 +49,41 @@ bool RegistryValuesEqual(const std::optional<RegistryValue>& left,
     if (left.has_value() != right.has_value()) return false;
     if (!left) return true;
     if (left->kind != right->kind) return false;
+    if (left->native_type != right->native_type ||
+        left->raw_data != right->raw_data) return false;
     if (left->kind == RegistryValueKind::String)
         return left->string_value == right->string_value;
     if (left->kind == RegistryValueKind::MultiString)
         return left->multi_string_value == right->multi_string_value;
-    return left->native_type == right->native_type &&
-           left->raw_data == right->raw_data;
+    return true;
 }
 
-bool VerifyUntouchedBaselineValues(IEndpointRegistry& registry,
-                                  const std::wstring& device_id,
-                                  const EndpointBaseline& baseline) {
+bool RestoreAndVerifyBaselineValues(IEndpointRegistry& registry,
+                                      const std::wstring& device_id,
+                                      const EndpointBaseline& baseline) {
     if (!baseline.fx_key_existed) return true;
-    std::vector<NamedRegistryValue> live;
-    if (!registry.CaptureFxValues(device_id, &live)) return false;
     for (const auto& original : baseline.fx_values) {
-        // These two values are managed by the attach/detach transaction and
-        // have dedicated conflict-aware restoration rules below.
+        // Association and CompositeFX are restored by the transaction below.
         if (EqualOrdinalIgnoreCase(original.name, kFxAssociationValue) ||
             EqualOrdinalIgnoreCase(original.name, kCompositeFxValue))
             continue;
-        const auto found = std::find_if(live.begin(), live.end(),
+        std::optional<RegistryValue> live;
+        if (!registry.ReadValue(device_id, original.name, &live)) return false;
+        const std::optional<RegistryValue> expected(original.value);
+        if (!RegistryValuesEqual(live, expected) &&
+            !registry.WriteValue(device_id, original.name, original.value))
+            return false;
+    }
+    std::vector<NamedRegistryValue> live_values;
+    if (!registry.CaptureFxValues(device_id, &live_values)) return false;
+    for (const auto& original : baseline.fx_values) {
+        const auto found = std::find_if(live_values.begin(), live_values.end(),
             [&](const NamedRegistryValue& item) {
                 return EqualOrdinalIgnoreCase(item.name, original.name);
             });
-        if (found == live.end()) return false;
-        const RegistryValue& expected = original.value;
-        const RegistryValue& observed = found->value;
-        if (expected.kind != observed.kind ||
-            expected.native_type != observed.native_type ||
-            expected.raw_data != observed.raw_data ||
-            expected.string_value != observed.string_value ||
-            expected.multi_string_value != observed.multi_string_value)
+        if (found == live_values.end() ||
+            !RegistryValuesEqual(std::optional<RegistryValue>(found->value),
+                                 std::optional<RegistryValue>(original.value)))
             return false;
     }
     return true;
@@ -616,11 +619,11 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
         L"Endpoint", L"Detach.FinalValues.Verify", L"VERIFIED", device_id);
 #endif
 
-    if (!VerifyUntouchedBaselineValues(registry_, device_id, *saved)) {
+    if (!RestoreAndVerifyBaselineValues(registry_, device_id, *saved)) {
 #ifdef _WIN32
         diagnostics::WriteDiagnosticLog(
-            L"Endpoint", L"Detach.BaselineValues.Verify", L"INCOMPLETE",
-            device_id + L" original_non_micbridge_value_missing_or_changed");
+            L"Endpoint", L"Detach.BaselineValues.Restore", L"INCOMPLETE",
+            device_id + L" original_value_restore_or_readback_failed");
 #endif
         return BindingResult::RegistryFailure;
     }
