@@ -24,6 +24,22 @@ bool KeyExists(const std::wstring& path) {
     return status == ERROR_SUCCESS;
 }
 
+bool ReadKeyClass(HKEY key, std::wstring* key_class) {
+    wchar_t buffer[64]{};
+    DWORD chars = static_cast<DWORD>(sizeof(buffer) / sizeof(buffer[0]));
+    const LONG status = RegQueryInfoKeyW(
+        key, buffer, &chars, nullptr, nullptr, nullptr, nullptr,
+        nullptr, nullptr, nullptr, nullptr, nullptr);
+    if (status != ERROR_SUCCESS || chars == 0 ||
+        chars >= sizeof(buffer) / sizeof(buffer[0])) return false;
+    *key_class = std::wstring(buffer, chars);
+    return true;
+}
+
+bool DeleteSingleKey(const std::wstring& path) {
+    return RegDeleteKeyW(HKEY_CURRENT_USER, path.c_str()) == ERROR_SUCCESS;
+}
+
 bool ReadString(HKEY key, const wchar_t* name, std::wstring* value) {
     DWORD type = 0, bytes = 0;
     if (RegQueryValueExW(key, name, nullptr, &type, nullptr, &bytes) != ERROR_SUCCESS ||
@@ -55,6 +71,15 @@ void TestTargetAndMarkerAreCreatedTogether() {
     CHECK(!operation.empty());
     CHECK(KeyExists(target));
     CHECK(KeyExists(marker));
+    HKEY target_key = nullptr;
+    CHECK(RegOpenKeyExW(HKEY_CURRENT_USER, target.c_str(), 0,
+                        KEY_QUERY_VALUE, &target_key) == ERROR_SUCCESS);
+    if (target_key) {
+        std::wstring target_class;
+        CHECK(ReadKeyClass(target_key, &target_class));
+        CHECK(target_class == operation);
+        RegCloseKey(target_key);
+    }
 
     HKEY key = nullptr;
     CHECK(RegOpenKeyExW(HKEY_CURRENT_USER, marker.c_str(), 0, KEY_READ, &key) == ERROR_SUCCESS);
@@ -71,6 +96,52 @@ void TestTargetAndMarkerAreCreatedTogether() {
         CHECK(type == REG_DWORD && version == 1);
         RegCloseKey(key);
     }
+    DeleteTree(base);
+}
+
+
+void TestRecreatedTargetWithoutClassIsPreserved() {
+    const std::wstring base = L"Software\\MicBridgeAPO.OwnershipTxTest\\" + GuidText();
+    const std::wstring target = base + L"\\FxProperties";
+    const std::wstring marker = base + L"\\Ownership\\Endpoint";
+    std::wstring operation;
+    CHECK(micbridge::platform::windows::CreateRegistryKeyWithOwnershipMarker(
+        HKEY_CURRENT_USER, target, marker, L"{ENDPOINT-RECREATE}", &operation) == ERROR_SUCCESS);
+    CHECK(DeleteSingleKey(target));
+    HKEY replacement = nullptr;
+    CHECK(RegCreateKeyExW(HKEY_CURRENT_USER, target.c_str(), 0, nullptr, 0,
+        KEY_READ | KEY_WRITE, nullptr, &replacement, nullptr) == ERROR_SUCCESS);
+    if (replacement) RegCloseKey(replacement);
+    bool absent = false;
+    CHECK(micbridge::platform::windows::RemoveRegistryKeyWithOwnershipMarkerIfEmpty(
+        HKEY_CURRENT_USER, target, marker, L"{ENDPOINT-RECREATE}", &absent) != ERROR_SUCCESS);
+    CHECK(!absent);
+    CHECK(KeyExists(target));
+    CHECK(KeyExists(marker));
+    DeleteTree(base);
+}
+
+void TestRecreatedTargetWithDifferentClassIsPreserved() {
+    const std::wstring base = L"Software\\MicBridgeAPO.OwnershipTxTest\\" + GuidText();
+    const std::wstring target = base + L"\\FxProperties";
+    const std::wstring marker = base + L"\\Ownership\\Endpoint";
+    std::wstring operation;
+    CHECK(micbridge::platform::windows::CreateRegistryKeyWithOwnershipMarker(
+        HKEY_CURRENT_USER, target, marker, L"{ENDPOINT-OTHER-CLASS}", &operation) == ERROR_SUCCESS);
+    CHECK(DeleteSingleKey(target));
+    const std::wstring replacement_class = GuidText();
+    HKEY replacement = nullptr;
+    CHECK(RegCreateKeyExW(HKEY_CURRENT_USER, target.c_str(), 0,
+        const_cast<wchar_t*>(replacement_class.c_str()), 0,
+        KEY_READ | KEY_WRITE, nullptr, &replacement, nullptr) == ERROR_SUCCESS);
+    if (replacement) RegCloseKey(replacement);
+    bool absent = false;
+    CHECK(micbridge::platform::windows::RemoveRegistryKeyWithOwnershipMarkerIfEmpty(
+        HKEY_CURRENT_USER, target, marker, L"{ENDPOINT-OTHER-CLASS}", &absent) ==
+        ERROR_ACCESS_DENIED);
+    CHECK(!absent);
+    CHECK(KeyExists(target));
+    CHECK(KeyExists(marker));
     DeleteTree(base);
 }
 
@@ -193,6 +264,8 @@ void TestInvalidArgumentsDoNotCreateKeys() {
 
 int wmain() {
     TestTargetAndMarkerAreCreatedTogether();
+    TestRecreatedTargetWithoutClassIsPreserved();
+    TestRecreatedTargetWithDifferentClassIsPreserved();
     TestExistingTargetIsNeverClaimed();
     TestExistingMarkerPreventsClaimingTarget();
     TestInvalidArgumentsDoNotCreateKeys();
