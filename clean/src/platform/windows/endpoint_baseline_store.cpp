@@ -142,7 +142,7 @@ bool Decode(const std::vector<BYTE>& b,device::EndpointBaseline* out){
  if(has_security&&(!r.Security(&x.device_key_security)||!r.Security(&x.fx_key_security)))return false;
  if(!r.Val(&x.endpoint_effect)||!r.Val(&x.association)||!r.Val(&x.composite_fx))return false;
  if(has_full_values&&!r.NamedValues(&x.fx_values))return false;
- if(has_v4) { BYTE captured=0; if(!r.U8(&captured)||captured>1)return false; x.fx_values_captured=captured!=0; }
+ if(has_v5 || has_v4) { BYTE captured=0; if(!r.U8(&captured)||captured>1)return false; x.fx_values_captured=captured!=0; }
  else x.fx_values_captured=has_v3;
  if(!r.End())return false;
  if((x.endpoint_effect&&x.endpoint_effect->kind!=device::RegistryValueKind::String)||(x.association&&x.association->kind!=device::RegistryValueKind::String)||(x.composite_fx&&x.composite_fx->kind!=device::RegistryValueKind::MultiString))return false;
