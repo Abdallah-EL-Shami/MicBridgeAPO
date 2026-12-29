@@ -304,6 +304,39 @@ void TestInvalidMarkerSchemaNeverDeletesOwnedTarget() {
     DeleteTree(base);
 }
 
+
+void TestTamperedOperationMarkerNeverDeletesTarget() {
+    const std::wstring base = L"Software\\MicBridgeAPO.OwnershipTxTest\\" + GuidText();
+    const std::wstring target = base + L"\\FxProperties";
+    const std::wstring marker = base + L"\\Ownership\\Endpoint";
+    std::wstring operation;
+    CHECK(micbridge::platform::windows::CreateRegistryKeyWithOwnershipMarker(
+        HKEY_CURRENT_USER, target, marker, L"{ENDPOINT-TAMPERED-OPERATION}",
+        &operation) == ERROR_SUCCESS);
+
+    const std::wstring replacement_operation = GuidText();
+    HKEY marker_key = nullptr;
+    CHECK(RegOpenKeyExW(HKEY_CURRENT_USER, marker.c_str(), 0,
+                        KEY_SET_VALUE, &marker_key) == ERROR_SUCCESS);
+    if (marker_key) {
+        const DWORD bytes = static_cast<DWORD>(
+            (replacement_operation.size() + 1) * sizeof(wchar_t));
+        CHECK(RegSetValueExW(marker_key, L"OperationId", 0, REG_SZ,
+            reinterpret_cast<const BYTE*>(replacement_operation.c_str()),
+            bytes) == ERROR_SUCCESS);
+        RegCloseKey(marker_key);
+    }
+
+    bool absent = false;
+    CHECK(micbridge::platform::windows::RemoveRegistryKeyWithOwnershipMarkerIfEmpty(
+        HKEY_CURRENT_USER, target, marker, L"{ENDPOINT-TAMPERED-OPERATION}",
+        &absent) == ERROR_ACCESS_DENIED);
+    CHECK(!absent);
+    CHECK(KeyExists(target));
+    CHECK(KeyExists(marker));
+    DeleteTree(base);
+}
+
 void TestInvalidArgumentsDoNotCreateKeys() {
     std::wstring operation;
     const LONG status = micbridge::platform::windows::CreateRegistryKeyWithOwnershipMarker(
@@ -327,6 +360,7 @@ int wmain() {
     TestOwnershipEndpointMismatchNeverDeletesTarget();
     TestNonEmptyOwnedTargetIsPreserved();
     TestInvalidMarkerSchemaNeverDeletesOwnedTarget();
+    TestTamperedOperationMarkerNeverDeletesTarget();
     if (failures) std::printf("%d registry ownership transaction test(s) failed\n", failures);
     else std::printf("All registry ownership transaction tests passed\n");
     return failures == 0 ? 0 : 1;
