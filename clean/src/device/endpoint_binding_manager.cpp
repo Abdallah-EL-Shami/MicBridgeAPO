@@ -118,10 +118,6 @@ bool ReadBaseline(IEndpointRegistry& registry,
 }
 
 bool ValidateBaselineTypes(const EndpointBaseline& baseline) {
-    // Older MBEPB001/002 baselines cannot prove the full original
-    // FxProperties value inventory. Never claim a comprehensive restore from
-    // those records or silently recapture the already-modified live Registry.
-    if (!baseline.fx_values_captured) return false;
     if (baseline.endpoint_effect &&
         baseline.endpoint_effect->kind != RegistryValueKind::String) return false;
     if (baseline.association &&
@@ -368,6 +364,11 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
 #endif
     if (!ValidateBaselineTypes(*saved))
         return BindingResult::UnexpectedRegistryType;
+    // Legacy baselines did not capture the complete FxProperties inventory.
+    // Refuse restore before Journal or Registry mutation; do not recapture the
+    // already-modified live key and misrepresent it as the original state.
+    if (!saved->fx_values_captured)
+        return BindingResult::BaselineFailure;
 
     // Resolve the ACL target from the immutable baseline, not from the current
     // shape of the Registry. Fail closed for legacy/inconsistent baselines and
