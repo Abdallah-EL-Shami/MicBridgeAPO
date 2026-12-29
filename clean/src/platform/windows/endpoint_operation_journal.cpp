@@ -29,8 +29,9 @@ bool ReadJournal(const std::wstring& path, std::wstring* id) {
     HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
                            OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (h == INVALID_HANDLE_VALUE) {
-        diagnostics::WriteDiagnosticLog(L"Journal", L"Begin.CreateTemporary", L"FAIL",
-            L"endpoint=" + id + L" win32=" + std::to_wstring(GetLastError()));
+        const DWORD error = GetLastError();
+        diagnostics::WriteDiagnosticLog(L"Journal", L"ReadRecord.Open", L"FAIL",
+            L"path=" + path + L" win32=" + std::to_wstring(error));
         return false;
     }
     LARGE_INTEGER size{};
@@ -96,7 +97,12 @@ bool FileEndpointOperationJournal::Begin(const std::wstring& id) {
     const std::wstring temp = path + L"." + nonce_text + L".tmp";
     HANDLE h = CreateFileW(temp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
                            FILE_ATTRIBUTE_NORMAL | FILE_FLAG_WRITE_THROUGH, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return false;
+    if (h == INVALID_HANDLE_VALUE) {
+        const DWORD error = GetLastError();
+        diagnostics::WriteDiagnosticLog(L"Journal", L"Begin.CreateTemporary", L"FAIL",
+            L"endpoint=" + id + L" path=" + temp + L" win32=" + std::to_wstring(error));
+        return false;
+    }
     DWORD written = 0;
     bool ok = WriteFile(h, id.data(), 55 * sizeof(wchar_t), &written, nullptr) &&
               written == 55 * sizeof(wchar_t) && FlushFileBuffers(h);
