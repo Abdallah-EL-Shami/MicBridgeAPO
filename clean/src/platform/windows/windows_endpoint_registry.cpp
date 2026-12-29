@@ -572,14 +572,16 @@ bool WindowsEndpointRegistry::CaptureFxValues(
         LogRegistryFailure(L"CaptureFxValues.Open", endpoint_id, L"", opened);
         return false;
     }
-    DWORD count = 0, max_name = 0, max_data = 0;
-    LONG status = RegQueryInfoKeyW(key, nullptr, nullptr, nullptr, nullptr,
+    DWORD subkey_count = 0, count = 0, max_name = 0, max_data = 0;
+    LONG status = RegQueryInfoKeyW(key, nullptr, nullptr, nullptr, &subkey_count,
         nullptr, nullptr, &count, &max_name, &max_data, nullptr, nullptr);
-    if (status != ERROR_SUCCESS || count > 16384 || max_name > 32767 ||
-        max_data > 1024 * 1024) {
+    // This format snapshots the complete direct value set. Refuse a baseline
+    // containing child keys rather than silently claiming recursive coverage.
+    if (status != ERROR_SUCCESS || subkey_count != 0 || count > 16384 ||
+        max_name > 32767 || max_data > 1024 * 1024) {
         RegCloseKey(key);
         LogRegistryFailure(L"CaptureFxValues.QueryInfo", endpoint_id, L"",
-            status == ERROR_SUCCESS ? ERROR_INVALID_DATA : status);
+            status == ERROR_SUCCESS ? ERROR_NOT_SUPPORTED : status);
         return false;
     }
     std::vector<wchar_t> name(static_cast<size_t>(max_name) + 2);
