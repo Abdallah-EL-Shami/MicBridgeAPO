@@ -707,7 +707,7 @@ int main() {
     RegDeleteTreeW(HKEY_CURRENT_USER, retry_path);
     RegDeleteKeyW(HKEY_CURRENT_USER, retry_path);
 
-    TestOpenRegistryHandlePreventsPathReplacement();
+    TestOpenRegistryHandleIsolatedFromPathReplacement();
     TestInheritancePropagationAndFailClosedPreflight();
     TestExistingFxPropertiesRestoresIndependentDescriptor();
     TestProtectedParentKeepsDaclProtection();
