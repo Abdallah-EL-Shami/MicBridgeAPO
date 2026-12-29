@@ -41,40 +41,6 @@ function Ensure-MBLogsDirectory {
     return $logsDirectory
 }
 
-function Ensure-MBEndpointControlDirectory {
-    $productData = Join-Path $env:ProgramData 'MicBridgeAPO'
-    $stateDirectory = Join-Path $productData 'State'
-    $controlDirectory = Join-Path $stateDirectory 'EndpointControl'
-    foreach ($directory in @($productData,$stateDirectory,$controlDirectory)) {
-        if (-not (Test-Path -LiteralPath $directory -PathType Container)) {
-            New-Item -ItemType Directory -Path $directory -Force -ErrorAction Stop | Out-Null
-        }
-        $item = Get-Item -LiteralPath $directory -Force -ErrorAction Stop
-        if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
-            throw ('MicBridge endpoint state directory must not be a reparse point: ' + $directory)
-        }
-    }
-    $usersSid = New-Object Security.Principal.SecurityIdentifier('S-1-5-32-545')
-    $controlAcl = Get-Acl -LiteralPath $controlDirectory -ErrorAction Stop
-    $hasModify = @($controlAcl.Access | Where-Object {
-        $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value -eq $usersSid.Value -and
-        $_.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow -and
-        (($_.FileSystemRights -band [Security.AccessControl.FileSystemRights]::Modify) -eq [Security.AccessControl.FileSystemRights]::Modify) -and
-        (($_.InheritanceFlags -band [Security.AccessControl.InheritanceFlags]::ContainerInherit) -ne 0) -and
-        (($_.InheritanceFlags -band [Security.AccessControl.InheritanceFlags]::ObjectInherit) -ne 0)
-    }).Count -gt 0
-    if (-not $hasModify) {
-        $rule = New-Object Security.AccessControl.FileSystemAccessRule(
-            $usersSid,
-            [Security.AccessControl.FileSystemRights]::Modify,
-            ([Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [Security.AccessControl.InheritanceFlags]::ObjectInherit),
-            [Security.AccessControl.PropagationFlags]::None,
-            [Security.AccessControl.AccessControlType]::Allow)
-        [void]$controlAcl.AddAccessRule($rule)
-        Set-Acl -LiteralPath $controlDirectory -AclObject $controlAcl -ErrorAction Stop
-    }
-    return $controlDirectory
-}
 # Keep the legacy Upgrade.log timestamped format under ProgramData\MicBridgeAPO\Logs.
 function Write-MBUpgradeLog([string]$Level,[string]$Message) {
     $line = "{0} [{1}] {2}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss.fff'),$Level,(($Message -replace '[\r\n\t]+',' ').Trim())
