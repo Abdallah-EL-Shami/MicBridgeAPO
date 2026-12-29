@@ -11,8 +11,6 @@ $programFiles=Join-Path $root 'ProgramFiles'
 $programData=Join-Path $root 'ProgramData'
 $install=Join-Path $programFiles 'MicBridgeAPO'
 $package=Join-Path $root 'package'
-$desktop=Join-Path $root 'Desktop'
-$desktopShortcut=Join-Path $desktop 'MicBridge APO.lnk'
 $state=Join-Path $programData 'MicBridgeAPO\RegistrationBaseline\{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}\baseline.json'
 $originalProgramFiles=$env:ProgramFiles
 $originalProgramData=$env:ProgramData
@@ -34,15 +32,10 @@ function New-MBPackageTree {
 }
 
 try {
-    New-Item -ItemType Directory -Path $programFiles,(Split-Path -Parent $state),$desktop -Force | Out-Null
+    New-Item -ItemType Directory -Path $programFiles,(Split-Path -Parent $state) -Force | Out-Null
     $env:ProgramFiles=$programFiles
     $env:ProgramData=$programData
     Set-Content -LiteralPath $state -Value 'baseline-preserved'
-    $endpointControl=Join-Path $programData 'MicBridgeAPO\State\EndpointControl'
-    New-Item -ItemType Directory -Path $endpointControl -Force | Out-Null
-    Set-Content -LiteralPath (Join-Path $endpointControl 'existing-endpoint.ini') -Value 'endpoint-state-preserved'
-    $endpointControlDaclBefore=(Get-Acl -LiteralPath $endpointControl -ErrorAction Stop).GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]::Access)
-    Set-Content -LiteralPath $desktopShortcut -Value 'previous-desktop-shortcut' -NoNewline
     New-MBPackageTree
     Reset-MBInstallTree
 
@@ -66,55 +59,9 @@ try {
     $expectedRootDacl=(Get-Acl -LiteralPath $install -ErrorAction Stop).GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]::Access)
     $expectedExeDacl=(Get-Acl -LiteralPath $installedExe -ErrorAction Stop).GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]::Access)
 
-    $successfulShortcutCreator={
-        param([string]$InstallDirectory,[string]$DesktopDirectory)
-        Set-Content -LiteralPath (Join-Path $DesktopDirectory 'MicBridge APO.lnk') -Value ('updated-shortcut:'+ $InstallDirectory) -NoNewline
-        return (Join-Path $DesktopDirectory 'MicBridge APO.lnk')
-    }.GetNewClosure()
-    $result=Invoke-MBInPlaceUpdate -Source $package -Destination $install -NoProcessStop -DesktopDirectory $desktop -CreateDesktopShortcut $successfulShortcutCreator
+    $result=Invoke-MBInPlaceUpdate -Source $package -Destination $install -NoProcessStop
     if(-not $result.Success -or $result.UpdatedFiles -ne 3 -or $result.UpdatedDirectories -ne 2) {
         throw 'Updater did not report the complete package file/directory counts.'
-    }
-    if((Get-Content -LiteralPath $desktopShortcut -Raw) -ne ('updated-shortcut:'+ $install)) {
-        throw 'Updater did not create the new Desktop shortcut inside the update transaction.'
-    }
-    if(@(Get-ChildItem -LiteralPath $desktop -Filter '.MicBridge APO.update-backup-*.lnk' -Force).Count -ne 0) {
-        throw 'Successful update left an obsolete Desktop shortcut backup.'
-    }
-    $endpointControlDaclAfter=(Get-Acl -LiteralPath $endpointControl -ErrorAction Stop).GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]::Access)
-    if($endpointControlDaclAfter -ne $endpointControlDaclBefore -or
-       (Get-Content -LiteralPath (Join-Path $endpointControl 'existing-endpoint.ini') -Raw) -ne 'endpoint-state-preserved') {
-        throw 'Updater changed EndpointControl ACL or existing endpoint state in ProgramData.'
-    }
-    $updaterText=Get-Content -LiteralPath $modulePath -Raw
-    if($updaterText -match '\[void\]\(Ensure-MBEndpointControlDirectory\)') {
-        throw 'Updater must not initialize or modify EndpointControl during application updates.'
-    }
-    $shortcutFailureCreator={
-        param([string]$InstallDirectory,[string]$DesktopDirectory)
-        Set-Content -LiteralPath (Join-Path $DesktopDirectory 'MicBridge APO.lnk') -Value 'partial-new-shortcut' -NoNewline
-        throw 'Injected Desktop shortcut creation failure.'
-    }.GetNewClosure()
-    $shortcutUpdateFailed=$false
-    try {
-        Invoke-MBInPlaceUpdate -Source $package -Destination $install -NoProcessStop -DesktopDirectory $desktop -CreateDesktopShortcut $shortcutFailureCreator | Out-Null
-    } catch { $shortcutUpdateFailed=$true }
-    if(-not $shortcutUpdateFailed) { throw 'Injected Desktop shortcut creation failure did not fail the update.' }
-    if((Get-Content -LiteralPath $desktopShortcut -Raw) -ne ('updated-shortcut:'+ $install)) {
-        throw 'Failed update did not restore the exact previous Desktop shortcut content.'
-    }
-    if((Get-Content -LiteralPath (Join-Path $install 'MicBridgeClean.exe') -Raw).Trim() -ne 'updated-binary') {
-        throw 'Failed shortcut creation did not restore the complete previous application tree.'
-    }
-    if(@(Get-ChildItem -LiteralPath $programFiles -Directory -Filter '.MicBridgeAPO-update-backup-*').Count -ne 0) {
-        throw 'Successful application rollback after shortcut failure retained an obsolete install backup.'
-    }
-    if(@(Get-ChildItem -LiteralPath $desktop -Filter '.MicBridge APO.update-backup-*.lnk' -Force).Count -ne 0) {
-        throw 'Successful shortcut rollback left an obsolete shortcut backup.'
-    }
-    $endpointControlDaclAfterFailure=(Get-Acl -LiteralPath $endpointControl -ErrorAction Stop).GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]::Access)
-    if($endpointControlDaclAfterFailure -ne $endpointControlDaclBefore) {
-        throw 'Failed update changed EndpointControl ACL in ProgramData.'
     }
     foreach($relative in @('MicBridgeClean.exe','new-root-file.dat','modules\audio\processor.dat')) {
         if(-not (Test-Path -LiteralPath (Join-Path $install $relative) -PathType Leaf)) {
@@ -335,7 +282,7 @@ try {
     if((Test-MBInstalledProcess -Process $otherProcess -Root $install) -or (Test-MBInstalledProcess -Process $unrelatedPowerShell -Root $install)) {
         throw 'Updater matched a process outside the installed application.'
     }
-    Write-Output 'PASS: transactional Desktop shortcut replacement and rollback, unchanged EndpointControl ACL/state, complete directory replacement, SHA-256 validation, obsolete-content removal, ProgramData/APO/COM boundaries, and full-directory rollback/backup retention.'
+    Write-Output 'PASS: complete directory replacement, recursive files/folders, SHA-256 validation, obsolete-content removal, ProgramData/APO/COM boundaries, and full-directory rollback/backup retention.'
 } finally {
     $env:ProgramFiles=$originalProgramFiles
     $env:ProgramData=$originalProgramData

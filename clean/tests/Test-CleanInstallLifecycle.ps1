@@ -33,15 +33,19 @@ Assert-Contains $installer "`$packageUpdater=Join-Path `$source 'Update-MicBridg
 Assert-Contains $installer '& $packageUpdater -PackageRoot $source -InstallRoot $target -DesktopPath $DesktopPath' 'Installer must delegate existing installations and the injected Desktop path to the incoming package updater.'
 foreach ($scriptText in @($installer,$updater,$uninstaller)) {
     Assert-Contains $scriptText '[string]$DesktopPath = ([Environment]::GetFolderPath([Environment+SpecialFolder]::Desktop))' 'Installer, updater and uninstaller must preserve the production Desktop default.'
-    Assert-Contains $scriptText '$desktopPath = $DesktopPath' 'Shortcut helper must honor the injected Desktop path.'
 }
+Assert-Contains $installer '$desktopPath = $DesktopPath' 'First-install shortcut helper must honor the injected Desktop path.'
+Assert-Contains $updater '$desktopPath = $DesktopDirectory' 'Update shortcut helper must honor the Desktop directory passed into the update transaction.'
+Assert-Contains $uninstaller '$desktopPath = $DesktopPath' 'Uninstall shortcut helper must honor the injected Desktop path.'
 Assert-Contains $uninstaller '$uninstallDesktopPath = $DesktopPath' 'Uninstaller must preserve the injected Desktop path before dot-sourcing updater helpers.'
 Assert-Contains $uninstaller '$DesktopPath = $uninstallDesktopPath' 'Uninstaller must restore the injected Desktop path after dot-sourcing updater helpers.'
 if ($installer.Contains('MicBridgeAPO is already installed; use Update-MicBridge.ps1')) { throw 'Installer must not reject an existing installation.' }
 Assert-Contains $installer '[IO.Directory]::Move($stage,$target)' 'First install must publish only after staging.'
 Assert-Contains $installer 'Ensure-MBLogsDirectory' 'First install must initialize the shared Logs directory.'
 Assert-Contains $installer 'Ensure-MBEndpointControlDirectory' 'First install must initialize the per-endpoint preference directory.'
-Assert-Contains $updater 'Ensure-MBEndpointControlDirectory' 'Update must initialize a missing per-endpoint preference directory without replacing its contents.'
+if ($updater -match '(?m)^\s*\[void\]\(Ensure-MBEndpointControlDirectory\)') {
+    throw 'Update must not initialize or change EndpointControl during application-file replacement.'
+}
 $logsHelperStart = $installer.IndexOf('function Ensure-MBLogsDirectory {', [StringComparison]::Ordinal)
 $logsHelperEnd = $installer.IndexOf('function Ensure-MBEndpointControlDirectory {', $logsHelperStart, [StringComparison]::Ordinal)
 if ($logsHelperStart -lt 0 -or $logsHelperEnd -le $logsHelperStart) {
