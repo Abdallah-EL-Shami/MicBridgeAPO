@@ -111,10 +111,17 @@ bool ReadBaseline(IEndpointRegistry& registry,
     if (baseline->fx_key_existed &&
         !registry.CaptureFxValues(device_id, &baseline->fx_values))
         return false;
+    // An absent FxProperties key is also a complete snapshot: it contained
+    // no values at first capture.
+    baseline->fx_values_captured = true;
     return true;
 }
 
 bool ValidateBaselineTypes(const EndpointBaseline& baseline) {
+    // Older MBEPB001/002 baselines cannot prove the full original
+    // FxProperties value inventory. Never claim a comprehensive restore from
+    // those records or silently recapture the already-modified live Registry.
+    if (!baseline.fx_values_captured) return false;
     if (baseline.endpoint_effect &&
         baseline.endpoint_effect->kind != RegistryValueKind::String) return false;
     if (baseline.association &&
