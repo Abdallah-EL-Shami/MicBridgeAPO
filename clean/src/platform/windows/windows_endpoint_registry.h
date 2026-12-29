@@ -16,6 +16,17 @@ constexpr bool MayCreateOwnedFxKeyForAttach(bool baseline_fx_key_existed) noexce
     return !baseline_fx_key_existed;
 }
 
+// Creates a missing FxProperties key only when the immutable baseline says it
+// did not exist. Returns ERROR_ACCESS_DENIED rather than claiming a recreated
+// key when the baseline originally contained it.
+LONG CreateOwnedFxKeyForWrite(
+    HKEY hive,
+    const std::wstring& target_key_path,
+    const std::wstring& marker_key_path,
+    const std::wstring& endpoint_id,
+    bool baseline_fx_key_existed,
+    std::wstring* operation_id);
+
 class WindowsEndpointRegistry final : public device::IEndpointRegistry {
 public:
     ~WindowsEndpointRegistry() override;
