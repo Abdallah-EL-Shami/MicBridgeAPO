@@ -915,6 +915,42 @@ void TestAttachRetainsJournalWhenSecurityRestoreFails() {
     CHECK(journal.pending.find(L"{DEVICE-ATTACH-ACL-RESTORE-FAIL}") != journal.pending.end());
 }
 
+void TestAttachRejectsMissingFxKeyFromExistingBaselineBeforeJournal() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    FakeEndpointValidator validator;
+    FakeOperationJournal journal;
+    const std::wstring endpoint = L"{DEVICE-FX-MISSING-AFTER-BASELINE}";
+
+    EndpointBaseline original;
+    original.fx_key_existed = true;
+    original.fx_values_captured = true;
+    original.device_key_security = {true, registry.device_security};
+    original.fx_key_security = {true, registry.fx_security};
+    original.association = StringValue(L"{ORIGINAL-ASSOCIATION}");
+    original.composite_fx = MultiValue({L"{VENDOR-A}"});
+    baselines.records.emplace(endpoint, original);
+
+    // The immutable baseline says FxProperties existed, but the live key
+    // disappeared before this Attach attempt. Do not recreate it, overwrite
+    // the baseline, mutate values, or create a Journal entry that cannot be
+    // recovered until the original key is restored.
+    registry.fx_key_exists = false;
+    EndpointBindingManager manager(registry, baselines, validator, &journal);
+    CHECK(manager.Attach(endpoint) == BindingResult::RegistryFailure);
+    CHECK(journal.begin_calls == 0);
+    CHECK(journal.complete_calls == 0);
+    CHECK(journal.pending.find(endpoint) == journal.pending.end());
+    CHECK(registry.attach_prepare_calls == 0);
+    CHECK(registry.values.empty());
+    CHECK(baselines.records[endpoint].fx_key_existed);
+    CHECK(baselines.records[endpoint].fx_key_security.self_relative_descriptor ==
+          original.fx_key_security.self_relative_descriptor);
+    CHECK(baselines.records[endpoint].composite_fx.has_value());
+    CHECK(baselines.records[endpoint].composite_fx->multi_string_value ==
+          original.composite_fx->multi_string_value);
+}
+
 void TestAttachPrepareFailureRetainsJournalWithoutValueWrites() {
     FakeRegistry registry;
     FakeBaselineStore baselines;
@@ -940,6 +976,7 @@ int main() {
     TestJournalWrapsAttachAndDetachAndRetainsFailedOperation();
     TestDetachPreflightBlocksBeforeAnyRegistryMutation();
     TestAttachRetainsJournalWhenSecurityRestoreFails();
+    TestAttachRejectsMissingFxKeyFromExistingBaselineBeforeJournal();
     TestAttachPrepareFailureRetainsJournalWithoutValueWrites();
     TestJournalFailureBlocksRegistryMutation();
     TestAttachPreservesVendorEntriesAndTypes();
