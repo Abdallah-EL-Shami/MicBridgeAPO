@@ -215,25 +215,11 @@ BindingResult EndpointBindingManager::Attach(const std::wstring& device_id) {
     if (!ValidateBaselineTypes(*saved))
         return BindingResult::UnexpectedRegistryType;
 
-    // Detect an immutable-baseline/live-key mismatch before opening the
-    // operation Journal. If FxProperties existed in the first-capture
-    // baseline but has since disappeared, Attach must fail without leaving
-    // a pending transaction that Recovery cannot complete. The adapter
-    // repeats this check inside PrepareAttachSecurity to cover the race
-    // between this preflight and its ACL override.
-    bool live_fx_key_exists = false;
-    if (!registry_.FxKeyExists(device_id, &live_fx_key_exists))
-        return BindingResult::RegistryFailure;
-    if (saved->fx_key_existed && !live_fx_key_exists) {
-#ifdef _WIN32
-        diagnostics::WriteDiagnosticLog(
-            L"Endpoint", L"Attach.FxKeyBaselineMismatch", L"BLOCKED",
-            device_id + L" baseline_fx_key_existed=1 live_fx_key_exists=0" +
-            L" action=no_registry_mutation_no_journal");
-#endif
-        return BindingResult::RegistryFailure;
-    }
-
+    // A missing key that existed in the immutable first-capture baseline is
+    // reconciled by PrepareAttachSecurity after Journal.Begin. The adapter
+    // recreates it only when RegCreateKeyEx confirms that this operation
+    // created the key; if another component wins the race, its live key and
+    // values are preserved and Attach proceeds from a fresh read.
     const std::wstring association_value =
         saved->association ? saved->association->string_value : kKsNodeTypeAny;
     RegistryValue association;

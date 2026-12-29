@@ -240,32 +240,132 @@ bool WindowsEndpointRegistry::PrepareAttachSecurity(
         return false;
     }
 
-    attach_fx_originally_existed_ = baseline.fx_key_existed;
+    attach_fx_originally_existed_ = false;
+    attach_fx_restore_required_ = false;
     attach_parent_restored_ = false;
     if (baseline.fx_key_existed) {
-        attach_fx_override_ =
-            std::make_unique<RegistrySecurityOverride>(HKEY_LOCAL_MACHINE, fx_path, false);
-        if (!attach_fx_override_->active()) {
-            log_override_failure(L"AttachSecurity.FxOverride", L"FxProperties",
-                                 *attach_fx_override_);
-            attach_fx_override_.reset();
-            if (!attach_parent_override_->Restore()) {
-                diagnostics::WriteDiagnosticLog(
-                    L"EndpointRegistry", L"AttachSecurity.ParentRollback",
-                    L"FAIL", L"endpoint=" + endpoint_id +
-                    L" failure_stage=" +
-                    std::to_wstring(attach_parent_override_->failure_stage()) +
-                    L" win32=" +
-                    std::to_wstring(attach_parent_override_->error()));
-            } else {
-                diagnostics::WriteDiagnosticLog(
-                    L"EndpointRegistry", L"AttachSecurity.ParentRollback",
-                    L"SUCCESS", L"endpoint=" + endpoint_id);
-            }
-            attach_parent_override_.reset();
+        if (!baseline.fx_values_captured) {
+            LogRegistryFailure(L"AttachSecurity.BaselineValuesMissing", endpoint_id,
+                               L"", ERROR_INVALID_DATA);
             return false;
         }
+
+        if (!fx_exists) {
+            HKEY recreated_fx_key = nullptr;
+            DWORD disposition = 0;
+            LONG create_status = RegCreateKeyExW(
+                HKEY_LOCAL_MACHINE, fx_path.c_str(), 0, nullptr, 0,
+                KEY_QUERY_VALUE | KEY_SET_VALUE | READ_CONTROL | WRITE_DAC,
+                nullptr, &recreated_fx_key, &disposition);
+            if (create_status != ERROR_SUCCESS) {
+                LogRegistryFailure(L"AttachSecurity.RecreateFxKey", endpoint_id,
+                                   L"", create_status);
+                return false;
+            }
+            RegCloseKey(recreated_fx_key);
+            recreated_fx_key = nullptr;
+
+            if (disposition == REG_CREATED_NEW_KEY) {
+                // We have positive ownership evidence: RegCreateKeyEx created
+                // this key in this operation. Restore the complete immutable
+                // value inventory and original child ACL before attaching.
+                attach_fx_override_ =
+                    std::make_unique<RegistrySecurityOverride>(
+                        HKEY_LOCAL_MACHINE, fx_path, false);
+                if (!attach_fx_override_->active()) {
+                    log_override_failure(L"AttachSecurity.RecreatedFxOverride",
+                                         L"FxProperties", *attach_fx_override_);
+                    attach_fx_override_.reset();
+                    return false;
+                }
+                attach_fx_restore_required_ = true;
+
+                HKEY restore_key = nullptr;
+                LONG open_status = RegOpenKeyExW(
+                    HKEY_LOCAL_MACHINE, fx_path.c_str(), 0, KEY_SET_VALUE,
+                    &restore_key);
+                if (open_status != ERROR_SUCCESS) {
+                    LogRegistryFailure(L"AttachSecurity.RestoreBaselineValues.Open",
+                                       endpoint_id, L"", open_status);
+                    return false;
+                }
+                for (const auto& item : baseline.fx_values) {
+                    if (item.value.raw_data.size() >
+                        static_cast<size_t>(MAXDWORD)) {
+                        RegCloseKey(restore_key);
+                        LogRegistryFailure(
+                            L"AttachSecurity.RestoreBaselineValues.Size",
+                            endpoint_id, item.name, ERROR_INVALID_DATA);
+                        return false;
+                    }
+                    const BYTE* bytes = item.value.raw_data.empty()
+                        ? nullptr : item.value.raw_data.data();
+                    const LONG write_status = RegSetValueExW(
+                        restore_key, item.name.c_str(), 0,
+                        item.value.native_type, bytes,
+                        static_cast<DWORD>(item.value.raw_data.size()));
+                    if (write_status != ERROR_SUCCESS) {
+                        RegCloseKey(restore_key);
+                        LogRegistryFailure(
+                            L"AttachSecurity.RestoreBaselineValues.Write",
+                            endpoint_id, item.name, write_status);
+                        return false;
+                    }
+                }
+                RegCloseKey(restore_key);
+
+                std::vector<device::NamedRegistryValue> restored_values;
+                if (!CaptureFxValues(endpoint_id, &restored_values) ||
+                    restored_values.size() != baseline.fx_values.size()) {
+                    LogRegistryFailure(
+                        L"AttachSecurity.RestoreBaselineValues.Verify",
+                        endpoint_id, L"", ERROR_INVALID_DATA);
+                    return false;
+                }
+                for (const auto& expected : baseline.fx_values) {
+                    const auto actual = std::find_if(
+                        restored_values.begin(), restored_values.end(),
+                        [&](const device::NamedRegistryValue& value) {
+                            return EqualOrdinalIgnoreCase(value.name, expected.name);
+                        });
+                    if (actual == restored_values.end() ||
+                        actual->value.native_type != expected.value.native_type ||
+                        actual->value.raw_data != expected.value.raw_data) {
+                        LogRegistryFailure(
+                            L"AttachSecurity.RestoreBaselineValues.Mismatch",
+                            endpoint_id, expected.name, ERROR_INVALID_DATA);
+                        return false;
+                    }
+                }
+                diagnostics::WriteDiagnosticLog(
+                    L"EndpointRegistry", L"AttachSecurity.FxKeyRecreatedFromBaseline",
+                    L"SUCCESS", L"endpoint=" + endpoint_id +
+                    L" values_restored=" +
+                    std::to_wstring(restored_values.size()));
+            } else {
+                // A different component created the key between our read and
+                // RegCreateKeyEx. Do not replay the baseline or replace its
+                // ACL. The manager will re-read the live values after this
+                // method and merge only MicBridge-owned changes.
+                diagnostics::WriteDiagnosticLog(
+                    L"EndpointRegistry", L"AttachSecurity.FxKeyAppearedDuringReconcile",
+                    L"PRESERVED", L"endpoint=" + endpoint_id +
+                    L" action=preserve_live_values_and_acl");
+            }
+        } else {
+            attach_fx_override_ =
+                std::make_unique<RegistrySecurityOverride>(
+                    HKEY_LOCAL_MACHINE, fx_path, false);
+            if (!attach_fx_override_->active()) {
+                log_override_failure(L"AttachSecurity.FxOverride", L"FxProperties",
+                                     *attach_fx_override_);
+                attach_fx_override_.reset();
+                return false;
+            }
+            attach_fx_restore_required_ = true;
+        }
     }
+    attach_fx_originally_existed_ = attach_fx_restore_required_;
     diagnostics::WriteDiagnosticLog(
         L"EndpointRegistry", L"AttachSecurity.Prepared", L"SUCCESS",
         L"endpoint=" + endpoint_id +
@@ -303,7 +403,7 @@ bool WindowsEndpointRegistry::RestoreAttachSecurity(
             L"endpoint=" + endpoint_id);
     }
 
-    if (attach_fx_originally_existed_) {
+    if (attach_fx_restore_required_) {
         if (!attach_fx_override_) {
             LogRegistryFailure(L"AttachSecurity.RestoreFx.Missing", endpoint_id,
                                L"", ERROR_INVALID_STATE);
@@ -411,6 +511,7 @@ bool WindowsEndpointRegistry::RestoreAttachSecurity(
     attach_fx_override_.reset();
     attach_parent_override_.reset();
     attach_fx_originally_existed_ = false;
+    attach_fx_restore_required_ = false;
     attach_parent_restored_ = false;
     diagnostics::WriteDiagnosticLog(
         L"EndpointRegistry", L"AttachSecurity.Restored", L"SUCCESS",

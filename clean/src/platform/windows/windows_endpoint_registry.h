@@ -41,6 +41,7 @@ private:
     std::unique_ptr<RegistrySecurityOverride> attach_parent_override_;
     std::unique_ptr<RegistrySecurityOverride> attach_fx_override_;
     bool attach_fx_originally_existed_ = false;
+    bool attach_fx_restore_required_ = false;
     bool attach_parent_restored_ = false;
 };
 

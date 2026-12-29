@@ -95,8 +95,15 @@ public:
     bool PrepareAttachSecurity(const std::wstring&,
                                const EndpointBaseline& baseline) override {
         ++attach_prepare_calls;
-        return !fail_attach_prepare && baseline.device_key_security.captured &&
-               baseline.fx_key_security.captured;
+        if (fail_attach_prepare || !baseline.device_key_security.captured ||
+            !baseline.fx_key_security.captured) return false;
+        if (baseline.fx_key_existed && !fx_key_exists) {
+            if (!baseline.fx_values_captured) return false;
+            for (const auto& item : baseline.fx_values)
+                values[item.name] = item.value;
+            fx_key_exists = true;
+        }
+        return true;
     }
     bool RestoreAttachSecurity(const std::wstring&,
                                const EndpointBaseline&) override {
@@ -915,7 +922,7 @@ void TestAttachRetainsJournalWhenSecurityRestoreFails() {
     CHECK(journal.pending.find(L"{DEVICE-ATTACH-ACL-RESTORE-FAIL}") != journal.pending.end());
 }
 
-void TestAttachRejectsMissingFxKeyFromExistingBaselineBeforeJournal() {
+void TestAttachRecreatesMissingFxKeyFromImmutableBaseline() {
     FakeRegistry registry;
     FakeBaselineStore baselines;
     FakeEndpointValidator validator;
@@ -929,26 +936,33 @@ void TestAttachRejectsMissingFxKeyFromExistingBaselineBeforeJournal() {
     original.fx_key_security = {true, registry.fx_security};
     original.association = StringValue(L"{ORIGINAL-ASSOCIATION}");
     original.composite_fx = MultiValue({L"{VENDOR-A}"});
+    original.fx_values = {
+        {kFxAssociationValue, *original.association},
+        {kCompositeFxValue, *original.composite_fx}
+    };
     baselines.records.emplace(endpoint, original);
 
-    // The immutable baseline says FxProperties existed, but the live key
-    // disappeared before this Attach attempt. Do not recreate it, overwrite
-    // the baseline, mutate values, or create a Journal entry that cannot be
-    // recovered until the original key is restored.
+    // The child key disappeared after the immutable baseline was captured.
+    // The adapter may recreate it only when the OS confirms this operation
+    // created it, then restore the complete captured value inventory and ACL.
     registry.fx_key_exists = false;
     EndpointBindingManager manager(registry, baselines, validator, &journal);
-    CHECK(manager.Attach(endpoint) == BindingResult::RegistryFailure);
-    CHECK(journal.begin_calls == 0);
-    CHECK(journal.complete_calls == 0);
+    CHECK(manager.Attach(endpoint) == BindingResult::Success);
+    CHECK(registry.fx_key_exists);
+    CHECK(registry.attach_prepare_calls == 1);
+    CHECK(registry.attach_restore_calls == 1);
+    CHECK(journal.begin_calls == 1);
+    CHECK(journal.complete_calls == 1);
     CHECK(journal.pending.find(endpoint) == journal.pending.end());
-    CHECK(registry.attach_prepare_calls == 0);
-    CHECK(registry.values.empty());
+    CHECK(registry.values[kFxAssociationValue].string_value ==
+          L"{ORIGINAL-ASSOCIATION}");
+    const auto& chain = registry.values[kCompositeFxValue].multi_string_value;
+    CHECK(chain.size() == 2);
+    CHECK(chain[0] == L"{VENDOR-A}" && chain[1] == kMicBridgeClsid);
     CHECK(baselines.records[endpoint].fx_key_existed);
     CHECK(baselines.records[endpoint].fx_key_security.self_relative_descriptor ==
           original.fx_key_security.self_relative_descriptor);
-    CHECK(baselines.records[endpoint].composite_fx.has_value());
-    CHECK(baselines.records[endpoint].composite_fx->multi_string_value ==
-          original.composite_fx->multi_string_value);
+    CHECK(baselines.records[endpoint].fx_values.size() == original.fx_values.size());
 }
 
 void TestAttachPrepareFailureRetainsJournalWithoutValueWrites() {
@@ -976,7 +990,7 @@ int main() {
     TestJournalWrapsAttachAndDetachAndRetainsFailedOperation();
     TestDetachPreflightBlocksBeforeAnyRegistryMutation();
     TestAttachRetainsJournalWhenSecurityRestoreFails();
-    TestAttachRejectsMissingFxKeyFromExistingBaselineBeforeJournal();
+    TestAttachRecreatesMissingFxKeyFromImmutableBaseline();
     TestAttachPrepareFailureRetainsJournalWithoutValueWrites();
     TestJournalFailureBlocksRegistryMutation();
     TestAttachPreservesVendorEntriesAndTypes();
