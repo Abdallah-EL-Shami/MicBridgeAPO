@@ -540,6 +540,7 @@ void TestAttachPreservesPostBaselineFxKeyAndDetachReportsIncomplete() {
 
     EndpointBaseline original;
     original.fx_key_existed = false;
+    original.fx_values_captured = true;
     original.device_key_security = {true, registry.device_security};
     original.fx_key_security = {true, {}};
     baselines.records.emplace(endpoint, original);
