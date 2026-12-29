@@ -68,7 +68,15 @@ public:
                     const RegistryValue& value) override {
         if ((!fail_write_name.empty() && name == fail_write_name) ||
             (fail_composite_write && name == kCompositeFxValue)) return false;
-        values[name] = value;
+        RegistryValue stored = value;
+        // Model the Windows adapter's canonical REG_MULTI_SZ readback. The
+        // payload marker varies with the entry count so tests catch stale bytes.
+        if (stored.kind == RegistryValueKind::MultiString) {
+            stored.native_type = 7; // REG_MULTI_SZ
+            stored.raw_data = {static_cast<std::uint8_t>(
+                stored.multi_string_value.size())};
+        }
+        values[name] = std::move(stored);
         fx_key_exists = true;
         return true;
     }
@@ -183,6 +191,9 @@ RegistryValue MultiValue(std::vector<std::wstring> values) {
     RegistryValue result;
     result.kind = RegistryValueKind::MultiString;
     result.multi_string_value = std::move(values);
+    result.native_type = 7; // REG_MULTI_SZ
+    result.raw_data = {static_cast<std::uint8_t>(
+        result.multi_string_value.size())};
     return result;
 }
 
@@ -338,9 +349,13 @@ void TestDetachRestoresAssociationAndPreservesLaterVendorEntry() {
           baselines.records[L"{DEVICE-3}"].fx_key_security.self_relative_descriptor);
 
     CHECK(registry.values[kFxAssociationValue].string_value == L"{ORIGINAL-ASSOCIATION}");
-    const auto& chain = registry.values[kCompositeFxValue].multi_string_value;
-    CHECK(chain.size() == 2);
-    CHECK(chain[0] == L"{VENDOR-ADDED-LATER}" && chain[1] == L"{VENDOR-A}");
+    const auto& restored = registry.values[kCompositeFxValue];
+    CHECK(restored.kind == RegistryValueKind::MultiString);
+    CHECK(restored.native_type == 7); // REG_MULTI_SZ preserved from baseline
+    CHECK(restored.raw_data == std::vector<std::uint8_t>{2}); // re-encoded list
+    CHECK(restored.multi_string_value.size() == 2);
+    CHECK(restored.multi_string_value[0] == L"{VENDOR-ADDED-LATER}" &&
+          restored.multi_string_value[1] == L"{VENDOR-A}");
 }
 
 void TestDetachRemovesOnlyMicBridgeAndEmptyCreatedKey() {

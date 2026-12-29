@@ -49,13 +49,16 @@ bool RegistryValuesEqual(const std::optional<RegistryValue>& left,
     if (left.has_value() != right.has_value()) return false;
     if (!left) return true;
     if (left->kind != right->kind) return false;
-    if (left->native_type != right->native_type ||
-        left->raw_data != right->raw_data) return false;
+    if (left->native_type != right->native_type) return false;
     if (left->kind == RegistryValueKind::String)
-        return left->string_value == right->string_value;
+        return left->raw_data == right->raw_data &&
+               left->string_value == right->string_value;
     if (left->kind == RegistryValueKind::MultiString)
+        // CompositeFX is conflict-aware: vendor entries may be added or
+        // MicBridge removed, so its serialized bytes necessarily change.
+        // Compare the native type and decoded entries, not stale source bytes.
         return left->multi_string_value == right->multi_string_value;
-    return true;
+    return left->raw_data == right->raw_data;
 }
 
 bool RestoreAndVerifyBaselineValues(IEndpointRegistry& registry,
@@ -467,8 +470,16 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
     }
 
     std::optional<RegistryValue> desired_composite;
-    if (saved->composite_fx) {
-        RegistryValue restored;
+    const RegistryValue* composite_template = saved->composite_fx
+        ? &*saved->composite_fx
+        : (live_composite ? &*live_composite : nullptr);
+    if (composite_template) {
+        // Preserve the native Registry type from the captured/live value.
+        // If conflict-aware edits changed the list, discard its old serialized
+        // bytes so the Windows adapter re-encodes the updated MULTI_SZ.
+        RegistryValue restored = *composite_template;
+        if (restored.multi_string_value != current_composite)
+            restored.raw_data.clear();
         restored.kind = RegistryValueKind::MultiString;
         restored.multi_string_value = current_composite;
         desired_composite = std::move(restored);
