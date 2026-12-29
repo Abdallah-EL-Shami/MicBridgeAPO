@@ -282,6 +282,10 @@ function Invoke-MBInPlaceUpdate {
         [switch]$NoProcessStop,
         [string]$DesktopDirectory = $DesktopPath,
         [scriptblock]$CreateDesktopShortcut,
+        [scriptblock]$MoveShortcut = {
+            param([string]$From,[string]$To)
+            [IO.File]::Move($From,$To)
+        },
         [scriptblock]$MoveDirectory = {
             param([string]$From,[string]$To)
             [IO.Directory]::Move($From,$To)
@@ -334,6 +338,7 @@ function Invoke-MBInPlaceUpdate {
     $shortcutPath=$null
     $shortcutBackup=$null
     $shortcutBackupMoved=$false
+    $shortcutCreationAttempted=$false
     $shortcutCreated=$false
     $preserveShortcutBackup=$false
     try {
@@ -380,11 +385,12 @@ function Invoke-MBInPlaceUpdate {
         $shortcutPath=Join-Path $DesktopDirectory 'MicBridge APO.lnk'
         $shortcutBackup=Join-Path $DesktopDirectory ('.MicBridge APO.update-backup-'+[guid]::NewGuid().ToString('N')+'.lnk')
         if (Test-Path -LiteralPath $shortcutPath -PathType Leaf) {
-            [IO.File]::Move($shortcutPath,$shortcutBackup)
+            & $MoveShortcut $shortcutPath $shortcutBackup
             $shortcutBackupMoved=$true
         } elseif (Test-Path -LiteralPath $shortcutPath) {
             throw 'The existing MicBridge APO Desktop shortcut path is not a regular file.'
         }
+        $shortcutCreationAttempted=$true
         if ($null -ne $CreateDesktopShortcut) {
             & $CreateDesktopShortcut $targetPath $DesktopDirectory
         } else {
@@ -406,10 +412,12 @@ function Invoke-MBInPlaceUpdate {
         Write-MBUpgradeLog 'ERROR' ("Update.Failed error='{0}'." -f $updateError)
         if ($null -ne $shortcutPath) {
             try {
-                if (Test-Path -LiteralPath $shortcutPath -PathType Leaf) {
-                    Remove-Item -LiteralPath $shortcutPath -Force -ErrorAction Stop
-                } elseif (Test-Path -LiteralPath $shortcutPath) {
-                    throw 'The failed shortcut path is not a regular file and cannot be safely removed.'
+                if ($shortcutCreationAttempted) {
+                    if (Test-Path -LiteralPath $shortcutPath -PathType Leaf) {
+                        Remove-Item -LiteralPath $shortcutPath -Force -ErrorAction Stop
+                    } elseif (Test-Path -LiteralPath $shortcutPath) {
+                        throw 'The failed shortcut path is not a regular file and cannot be safely removed.'
+                    }
                 }
                 if ($shortcutBackupMoved) {
                     if (Test-Path -LiteralPath $shortcutPath) { throw 'Cannot restore the previous shortcut because the destination is occupied.' }
