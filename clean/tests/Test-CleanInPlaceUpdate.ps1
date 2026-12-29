@@ -247,11 +247,35 @@ try {
         throw 'Updater retained a backup after successful full-directory rollback.'
     }
 
-    # A shortcut writer that leaves a partial file and then fails must
-    # restore both the original shortcut and the complete original app tree.
+    # If moving the existing shortcut to its backup fails, the updater
+    # must leave that original shortcut untouched and roll back the app tree.
     $desktop=Join-Path $root 'Desktop'
     New-Item -ItemType Directory -Path $desktop -Force | Out-Null
     $shortcutPath=Join-Path $desktop 'MicBridge APO.lnk'
+    Set-Content -LiteralPath $shortcutPath -Value 'original-shortcut-content'
+    Reset-MBInstallTree
+    $shortcutMoveFault={
+        param([string]$From,[string]$To)
+        throw 'Injected shortcut backup move failure.'
+    }
+    $shortcutMoveUpdateFailed=$false
+    try {
+        Invoke-MBInPlaceUpdate -Source $package -Destination $install -NoProcessStop -DesktopDirectory $desktop -MoveShortcut $shortcutMoveFault | Out-Null
+    } catch { $shortcutMoveUpdateFailed=$_.Exception.Message -like '*Injected shortcut backup move failure*' }
+    if(-not $shortcutMoveUpdateFailed) { throw 'Injected shortcut backup move failure was not surfaced.' }
+    if((Get-Content -LiteralPath $shortcutPath -Raw).Trim() -ne 'original-shortcut-content') {
+        throw 'Updater modified or deleted the original Desktop shortcut when its backup move failed.'
+    }
+    if(@(Get-ChildItem -LiteralPath $desktop -Filter '.MicBridge APO.update-backup-*.lnk' -File).Count -ne 0) {
+        throw 'Updater created an unexpected shortcut backup after the injected backup move failure.'
+    }
+    if((Get-Content -LiteralPath (Join-Path $install 'MicBridgeClean.exe') -Raw).Trim() -ne 'original-binary' -or
+       (Get-Content -LiteralPath (Join-Path $install 'legacy-only.txt') -Raw).Trim() -ne 'must-be-removed') {
+        throw 'Updater did not restore the complete original application after shortcut backup move failure.'
+    }
+
+    # A shortcut writer that leaves a partial file and then fails must
+    # restore both the original shortcut and the complete original app tree.
     Set-Content -LiteralPath $shortcutPath -Value 'original-shortcut-content'
     Reset-MBInstallTree
     $shortcutFault={
