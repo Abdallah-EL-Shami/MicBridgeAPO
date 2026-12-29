@@ -27,6 +27,8 @@ function New-MBPackageTree {
     if(Test-Path -LiteralPath $package) { Remove-Item -LiteralPath $package -Recurse -Force }
     New-Item -ItemType Directory -Path (Join-Path $package 'modules\audio') -Force | Out-Null
     Set-Content -LiteralPath (Join-Path $package 'MicBridgeClean.exe') -Value 'updated-binary'
+    Set-Content -LiteralPath (Join-Path $package 'MicBridge.WebView2Prototype.exe') -Value 'webview-host-test-binary'
+    Set-Content -LiteralPath (Join-Path $package 'MicBridgeAPO.ico') -Value 'test-icon-content'
     Set-Content -LiteralPath (Join-Path $package 'new-root-file.dat') -Value 'new-root-content'
     Set-Content -LiteralPath (Join-Path $package 'modules\audio\processor.dat') -Value 'nested-content'
 }
@@ -65,7 +67,7 @@ try {
     $expectedExeDacl=(Get-Acl -LiteralPath $installedExe -ErrorAction Stop).GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]::Access)
 
     $result=Invoke-MBInPlaceUpdate -Source $package -Destination $install -NoProcessStop
-    if(-not $result.Success -or $result.UpdatedFiles -ne 3 -or $result.UpdatedDirectories -ne 2) {
+    if(-not $result.Success -or $result.UpdatedFiles -ne 5 -or $result.UpdatedDirectories -ne 2) {
         throw 'Updater did not report the complete package file/directory counts.'
     }
     foreach($relative in @('MicBridgeClean.exe','new-root-file.dat','modules\audio\processor.dat')) {
