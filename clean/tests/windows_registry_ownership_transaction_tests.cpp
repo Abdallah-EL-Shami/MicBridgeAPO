@@ -110,9 +110,9 @@ void TestExistingMarkerPreventsClaimingTarget() {
 
 
 void TestOwnedEmptyTargetAndMarkerAreDeletedTogether() {
-    const std::wstring base = L"Software\\\\MicBridgeAPO.OwnershipTxTest\\\\" + GuidText();
-    const std::wstring target = base + L"\\\\FxProperties";
-    const std::wstring marker = base + L"\\\\Ownership\\\\Endpoint";
+    const std::wstring base = L"Software\\MicBridgeAPO.OwnershipTxTest\\" + GuidText();
+    const std::wstring target = base + L"\\FxProperties";
+    const std::wstring marker = base + L"\\Ownership\\Endpoint";
     std::wstring operation;
     CHECK(micbridge::platform::windows::CreateRegistryKeyWithOwnershipMarker(
         HKEY_CURRENT_USER, target, marker, L"{ENDPOINT-REMOVE}", &operation) == ERROR_SUCCESS);
@@ -126,9 +126,9 @@ void TestOwnedEmptyTargetAndMarkerAreDeletedTogether() {
 }
 
 void TestUnownedTargetIsNeverDeleted() {
-    const std::wstring base = L"Software\\\\MicBridgeAPO.OwnershipTxTest\\\\" + GuidText();
-    const std::wstring target = base + L"\\\\FxProperties";
-    const std::wstring marker = base + L"\\\\Ownership\\\\Endpoint";
+    const std::wstring base = L"Software\\MicBridgeAPO.OwnershipTxTest\\" + GuidText();
+    const std::wstring target = base + L"\\FxProperties";
+    const std::wstring marker = base + L"\\Ownership\\Endpoint";
     HKEY key = nullptr;
     CHECK(RegCreateKeyExW(HKEY_CURRENT_USER, target.c_str(), 0, nullptr, 0,
         KEY_READ | KEY_WRITE, nullptr, &key, nullptr) == ERROR_SUCCESS);
@@ -142,9 +142,9 @@ void TestUnownedTargetIsNeverDeleted() {
 }
 
 void TestOwnershipEndpointMismatchNeverDeletesTarget() {
-    const std::wstring base = L"Software\\\\MicBridgeAPO.OwnershipTxTest\\\\" + GuidText();
-    const std::wstring target = base + L"\\\\FxProperties";
-    const std::wstring marker = base + L"\\\\Ownership\\\\Endpoint";
+    const std::wstring base = L"Software\\MicBridgeAPO.OwnershipTxTest\\" + GuidText();
+    const std::wstring target = base + L"\\FxProperties";
+    const std::wstring marker = base + L"\\Ownership\\Endpoint";
     std::wstring operation;
     CHECK(micbridge::platform::windows::CreateRegistryKeyWithOwnershipMarker(
         HKEY_CURRENT_USER, target, marker, L"{ORIGINAL-ENDPOINT}", &operation) == ERROR_SUCCESS);
@@ -158,9 +158,9 @@ void TestOwnershipEndpointMismatchNeverDeletesTarget() {
 }
 
 void TestNonEmptyOwnedTargetIsPreserved() {
-    const std::wstring base = L"Software\\\\MicBridgeAPO.OwnershipTxTest\\\\" + GuidText();
-    const std::wstring target = base + L"\\\\FxProperties";
-    const std::wstring marker = base + L"\\\\Ownership\\\\Endpoint";
+    const std::wstring base = L"Software\\MicBridgeAPO.OwnershipTxTest\\" + GuidText();
+    const std::wstring target = base + L"\\FxProperties";
+    const std::wstring marker = base + L"\\Ownership\\Endpoint";
     std::wstring operation;
     CHECK(micbridge::platform::windows::CreateRegistryKeyWithOwnershipMarker(
         HKEY_CURRENT_USER, target, marker, L"{ENDPOINT-NONEMPTY}", &operation) == ERROR_SUCCESS);
