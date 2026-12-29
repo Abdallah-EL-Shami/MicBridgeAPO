@@ -1,5 +1,6 @@
 #include "platform/windows/windows_endpoint_registry.h"
 #include "platform/windows/registry_security_override.h"
+#include "platform/windows/registry_ownership_transaction.h"
 #include "diagnostics/diagnostic_log.h"
 
 #ifndef NOMINMAX
@@ -48,6 +49,21 @@ bool ResolveFxPath(const std::wstring& endpoint_id, std::wstring* path) {
     wchar_t guid_text[40]{};
     if (StringFromGUID2(id, guid_text, 40) == 0) return false;
     *path = std::wstring(kCaptureRoot) + L"\\" + guid_text + L"\\" + kFxSubkey;
+    return true;
+}
+
+bool ResolveFxOwnershipMarkerPath(const std::wstring& endpoint_id,
+                                  std::wstring* marker_path) {
+    std::wstring ignored_fx_path;
+    if (!marker_path || !ResolveFxPath(endpoint_id, &ignored_fx_path))
+        return false;
+    GUID id{};
+    if (FAILED(CLSIDFromString(endpoint_id.substr(17).c_str(), &id)))
+        return false;
+    wchar_t guid_text[40]{};
+    if (StringFromGUID2(id, guid_text, 40) == 0) return false;
+    *marker_path = std::wstring(
+        L"SOFTWARE\\MicBridgeAPO\\EndpointOwnership\\") + guid_text;
     return true;
 }
 
@@ -847,31 +863,28 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
                 std::to_wstring(readProbe));
             return false;
         }
-        // Diagnostic-only: preserve the existing fallback behavior for now.
-        // A separate approved fix should restrict creation to confirmed-missing keys.
-        DWORD disposition = 0;
-        openStatus = RegCreateKeyExW(HKEY_LOCAL_MACHINE, path.c_str(), 0, nullptr, 0,
-            KEY_SET_VALUE, nullptr, &key, &disposition);
-        diagnostics::WriteDiagnosticLog(L"EndpointRegistry", L"WriteValue.CreateKey",
+        std::wstring marker_path;
+        if (!ResolveFxOwnershipMarkerPath(endpoint_id, &marker_path)) {
+            LogRegistryFailure(L"WriteValue.ResolveOwnershipMarker", endpoint_id,
+                               value_name, ERROR_INVALID_NAME);
+            return false;
+        }
+        std::wstring operation_id;
+        openStatus = CreateRegistryKeyWithOwnershipMarker(
+            HKEY_LOCAL_MACHINE, path, marker_path, endpoint_id, &operation_id);
+        diagnostics::WriteDiagnosticLog(
+            L"EndpointRegistry", L"WriteValue.CreateOwnedFxKey",
             openStatus == ERROR_SUCCESS ? L"SUCCESS" : L"FAIL",
-            L"path=HKLM\\" + path + L" access=KEY_SET_VALUE win32=" +
-            std::to_wstring(openStatus) + L" disposition=" +
-            std::to_wstring(disposition));
+            L"path=HKLM\\" + path + L" marker=HKLM\\" + marker_path +
+            L" operation=" + operation_id +
+            L" win32=" + std::to_wstring(openStatus));
         if (openStatus != ERROR_SUCCESS) return false;
-        if (disposition != REG_CREATED_NEW_KEY) {
-            // The key was absent during the read-only probe, but another
-            // component created it before RegCreateKeyEx completed. Do not
-            // treat the newly appeared key as ours and do not write through
-            // this handle. The caller can re-read the live endpoint state and
-            // retry against the now-existing key without losing foreign data.
-            RegCloseKey(key);
-            key = nullptr;
-            diagnostics::WriteDiagnosticLog(
-                L"EndpointRegistry", L"WriteValue.ConcurrentFxKeyAppearance",
-                L"PRESERVED",
-                L"path=HKLM\\" + path +
-                L" disposition=" + std::to_wstring(disposition) +
-                L" action=no_write_no_delete_reconcile_live_state");
+
+        openStatus = RegOpenKeyExW(HKEY_LOCAL_MACHINE, path.c_str(), 0,
+                                   KEY_SET_VALUE, &key);
+        if (openStatus != ERROR_SUCCESS) {
+            LogRegistryFailure(L"WriteValue.OpenCreatedFxKey", endpoint_id,
+                               value_name, openStatus);
             return false;
         }
     }
@@ -1009,35 +1022,30 @@ bool WindowsEndpointRegistry::RemoveFxKeyIfEmpty(const std::wstring& endpoint_id
             L" remaining_subkeys=" + std::to_wstring(subkeys));
         return false;
     }
-    const size_t slash = path.find_last_of(L'\\');
-    if (slash == std::wstring::npos) {
-        LogRegistryFailure(L"RemoveFxKeyIfEmpty.ResolveParent", endpoint_id, L"",
-                           ERROR_INVALID_NAME);
+    std::wstring marker_path;
+    if (!ResolveFxOwnershipMarkerPath(endpoint_id, &marker_path)) {
+        LogRegistryFailure(L"RemoveFxKeyIfEmpty.ResolveOwnershipMarker",
+                           endpoint_id, L"", ERROR_INVALID_NAME);
         return false;
     }
-    HKEY parent = nullptr;
-    status = RegOpenKeyExW(HKEY_LOCAL_MACHINE, path.substr(0, slash).c_str(),
-                           0, KEY_WRITE, &parent);
-    if (status != ERROR_SUCCESS) {
-        LogRegistryFailure(L"RemoveFxKeyIfEmpty.OpenParent", endpoint_id, L"", status);
-        return false;
-    }
-    status = RegDeleteKeyW(parent, path.substr(slash + 1).c_str());
-    RegCloseKey(parent);
-    if (status != ERROR_SUCCESS && status != ERROR_FILE_NOT_FOUND) {
-        LogRegistryFailure(L"RemoveFxKeyIfEmpty.Delete", endpoint_id, L"", status);
-        return false;
-    }
-
-    bool still_exists = false;
-    if (!FxKeyExists(endpoint_id, &still_exists) || still_exists) {
-        LogRegistryFailure(L"RemoveFxKeyIfEmpty.VerifyAbsent", endpoint_id, L"",
-                           still_exists ? ERROR_ALREADY_EXISTS : ERROR_GEN_FAILURE);
+    bool target_absent = false;
+    status = RemoveRegistryKeyWithOwnershipMarkerIfEmpty(
+        HKEY_LOCAL_MACHINE, path, marker_path, endpoint_id, &target_absent);
+    if (status != ERROR_SUCCESS || !target_absent) {
+        diagnostics::WriteDiagnosticLog(
+            L"EndpointRegistry", L"RemoveFxKeyIfEmpty.OwnershipCheck",
+            L"INCOMPLETE",
+            L"endpoint=" + endpoint_id + L" path=HKLM\\" + path +
+            L" marker=HKLM\\" + marker_path +
+            L" target_absent=" + std::to_wstring(target_absent ? 1 : 0) +
+            L" win32=" + std::to_wstring(status) +
+            L" action=preserve_unverified_key_and_marker");
         return false;
     }
     diagnostics::WriteDiagnosticLog(
         L"EndpointRegistry", L"RemoveFxKeyIfEmpty.Verify", L"VERIFIED_ABSENT",
-        L"endpoint=" + endpoint_id + L" path=HKLM\\" + path);
+        L"endpoint=" + endpoint_id + L" path=HKLM\\" + path +
+        L" ownership_marker_removed=1");
     return true;
 }
 } // namespace micbridge::platform::windows
