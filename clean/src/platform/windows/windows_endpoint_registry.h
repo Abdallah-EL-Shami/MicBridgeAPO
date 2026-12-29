@@ -10,6 +10,12 @@
 
 namespace micbridge::platform::windows {
 
+// A key that existed in the immutable baseline must never be recreated as
+// MicBridge-owned if it disappears during the same Attach operation.
+constexpr bool MayCreateOwnedFxKeyForAttach(bool baseline_fx_key_existed) noexcept {
+    return !baseline_fx_key_existed;
+}
+
 class WindowsEndpointRegistry final : public device::IEndpointRegistry {
 public:
     ~WindowsEndpointRegistry() override;
