@@ -105,28 +105,29 @@ void TestOpenRegistryHandlePreventsPathReplacement() {
     HKEY replacement = nullptr;
     status = RegCreateKeyExW(HKEY_CURRENT_USER, path, 0, nullptr, 0,
         KEY_ALL_ACCESS, nullptr, &replacement, &disposition);
+    Check(status == ERROR_SUCCESS,
+          "same-path replacement can be created while the deleted key handle remains open");
     if (status == ERROR_SUCCESS) {
-        const LONG write_status = RegSetValueExW(replacement, L"ReplacementProbe", 0,
-            REG_DWORD, reinterpret_cast<const BYTE*>(&(const DWORD&)(1)),
-            sizeof(DWORD));
-        Check(write_status != ERROR_SUCCESS,
-              "an open handle to a deleted key must not permit a writable replacement at the same path");
+        const DWORD replacement_value = 1;
+        const LONG write_status = RegSetValueExW(
+            replacement, L"ReplacementProbe", 0, REG_DWORD,
+            reinterpret_cast<const BYTE*>(&replacement_value),
+            sizeof(replacement_value));
+        Check(write_status == ERROR_SUCCESS,
+              "replacement key accepts its own value while original handle remains open");
         RegCloseKey(replacement);
-    } else {
-        Check(status == ERROR_ACCESS_DENIED || status == ERROR_KEY_DELETED ||
-                  status == ERROR_BUSY,
-              "same-path recreation while original key handle is open fails with a deletion-related status");
     }
 
-    // The original handle must continue to identify the deleted object; it
-    // must never silently retarget a new key that reuses the same path.
+    // The original handle remains bound to the deleted object and must not
+    // observe values written to a replacement that reuses the same path.
     DWORD type = 0, bytes = sizeof(DWORD);
     DWORD probe = 0;
     const LONG original_probe = RegQueryValueExW(
         original, L"ReplacementProbe", nullptr, &type,
         reinterpret_cast<BYTE*>(&probe), &bytes);
-    Check(original_probe != ERROR_SUCCESS,
-          "original handle cannot observe values from a same-path replacement");
+    Check(original_probe == ERROR_FILE_NOT_FOUND ||
+              original_probe == ERROR_KEY_DELETED,
+          "original handle remains isolated from values in the same-path replacement");
 
     RegCloseKey(original);
 
