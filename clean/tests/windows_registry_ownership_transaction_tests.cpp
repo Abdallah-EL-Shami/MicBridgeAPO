@@ -108,6 +108,79 @@ void TestExistingMarkerPreventsClaimingTarget() {
     DeleteTree(base);
 }
 
+
+void TestOwnedEmptyTargetAndMarkerAreDeletedTogether() {
+    const std::wstring base = L"Software\\\\MicBridgeAPO.OwnershipTxTest\\\\" + GuidText();
+    const std::wstring target = base + L"\\\\FxProperties";
+    const std::wstring marker = base + L"\\\\Ownership\\\\Endpoint";
+    std::wstring operation;
+    CHECK(micbridge::platform::windows::CreateRegistryKeyWithOwnershipMarker(
+        HKEY_CURRENT_USER, target, marker, L"{ENDPOINT-REMOVE}", &operation) == ERROR_SUCCESS);
+    bool absent = false;
+    CHECK(micbridge::platform::windows::RemoveRegistryKeyWithOwnershipMarkerIfEmpty(
+        HKEY_CURRENT_USER, target, marker, L"{ENDPOINT-REMOVE}", &absent) == ERROR_SUCCESS);
+    CHECK(absent);
+    CHECK(!KeyExists(target));
+    CHECK(!KeyExists(marker));
+    DeleteTree(base);
+}
+
+void TestUnownedTargetIsNeverDeleted() {
+    const std::wstring base = L"Software\\\\MicBridgeAPO.OwnershipTxTest\\\\" + GuidText();
+    const std::wstring target = base + L"\\\\FxProperties";
+    const std::wstring marker = base + L"\\\\Ownership\\\\Endpoint";
+    HKEY key = nullptr;
+    CHECK(RegCreateKeyExW(HKEY_CURRENT_USER, target.c_str(), 0, nullptr, 0,
+        KEY_READ | KEY_WRITE, nullptr, &key, nullptr) == ERROR_SUCCESS);
+    if (key) RegCloseKey(key);
+    bool absent = false;
+    CHECK(micbridge::platform::windows::RemoveRegistryKeyWithOwnershipMarkerIfEmpty(
+        HKEY_CURRENT_USER, target, marker, L"{ENDPOINT-REMOVE}", &absent) != ERROR_SUCCESS);
+    CHECK(!absent);
+    CHECK(KeyExists(target));
+    DeleteTree(base);
+}
+
+void TestOwnershipEndpointMismatchNeverDeletesTarget() {
+    const std::wstring base = L"Software\\\\MicBridgeAPO.OwnershipTxTest\\\\" + GuidText();
+    const std::wstring target = base + L"\\\\FxProperties";
+    const std::wstring marker = base + L"\\\\Ownership\\\\Endpoint";
+    std::wstring operation;
+    CHECK(micbridge::platform::windows::CreateRegistryKeyWithOwnershipMarker(
+        HKEY_CURRENT_USER, target, marker, L"{ORIGINAL-ENDPOINT}", &operation) == ERROR_SUCCESS);
+    bool absent = false;
+    CHECK(micbridge::platform::windows::RemoveRegistryKeyWithOwnershipMarkerIfEmpty(
+        HKEY_CURRENT_USER, target, marker, L"{OTHER-ENDPOINT}", &absent) != ERROR_SUCCESS);
+    CHECK(!absent);
+    CHECK(KeyExists(target));
+    CHECK(KeyExists(marker));
+    DeleteTree(base);
+}
+
+void TestNonEmptyOwnedTargetIsPreserved() {
+    const std::wstring base = L"Software\\\\MicBridgeAPO.OwnershipTxTest\\\\" + GuidText();
+    const std::wstring target = base + L"\\\\FxProperties";
+    const std::wstring marker = base + L"\\\\Ownership\\\\Endpoint";
+    std::wstring operation;
+    CHECK(micbridge::platform::windows::CreateRegistryKeyWithOwnershipMarker(
+        HKEY_CURRENT_USER, target, marker, L"{ENDPOINT-NONEMPTY}", &operation) == ERROR_SUCCESS);
+    HKEY key = nullptr;
+    CHECK(RegOpenKeyExW(HKEY_CURRENT_USER, target.c_str(), 0, KEY_SET_VALUE, &key) == ERROR_SUCCESS);
+    if (key) {
+        const DWORD value = 7;
+        CHECK(RegSetValueExW(key, L"ExternalValue", 0, REG_DWORD,
+            reinterpret_cast<const BYTE*>(&value), sizeof(value)) == ERROR_SUCCESS);
+        RegCloseKey(key);
+    }
+    bool absent = false;
+    CHECK(micbridge::platform::windows::RemoveRegistryKeyWithOwnershipMarkerIfEmpty(
+        HKEY_CURRENT_USER, target, marker, L"{ENDPOINT-NONEMPTY}", &absent) == ERROR_DIR_NOT_EMPTY);
+    CHECK(!absent);
+    CHECK(KeyExists(target));
+    CHECK(KeyExists(marker));
+    DeleteTree(base);
+}
+
 void TestInvalidArgumentsDoNotCreateKeys() {
     std::wstring operation;
     const LONG status = micbridge::platform::windows::CreateRegistryKeyWithOwnershipMarker(
@@ -123,6 +196,10 @@ int wmain() {
     TestExistingTargetIsNeverClaimed();
     TestExistingMarkerPreventsClaimingTarget();
     TestInvalidArgumentsDoNotCreateKeys();
+    TestOwnedEmptyTargetAndMarkerAreDeletedTogether();
+    TestUnownedTargetIsNeverDeleted();
+    TestOwnershipEndpointMismatchNeverDeletesTarget();
+    TestNonEmptyOwnedTargetIsPreserved();
     if (failures) std::printf("%d registry ownership transaction test(s) failed\n", failures);
     else std::printf("All registry ownership transaction tests passed\n");
     return failures == 0 ? 0 : 1;

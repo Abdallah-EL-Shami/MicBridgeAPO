@@ -19,4 +19,14 @@ LONG CreateRegistryKeyWithOwnershipMarker(
     const std::wstring& endpoint_id,
     std::wstring* operation_id);
 
+// Deletes target_key_path and its marker in one transaction only when the
+// marker is structurally valid, identifies endpoint_id, and the target key is
+// completely empty. A missing target is already clean; its marker is preserved.
+LONG RemoveRegistryKeyWithOwnershipMarkerIfEmpty(
+    HKEY hive,
+    const std::wstring& target_key_path,
+    const std::wstring& marker_key_path,
+    const std::wstring& endpoint_id,
+    bool* target_absent);
+
 } // namespace micbridge::platform::windows
