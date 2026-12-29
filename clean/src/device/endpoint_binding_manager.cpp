@@ -49,9 +49,12 @@ bool RegistryValuesEqual(const std::optional<RegistryValue>& left,
     if (left.has_value() != right.has_value()) return false;
     if (!left) return true;
     if (left->kind != right->kind) return false;
-    return left->kind == RegistryValueKind::String
-        ? left->string_value == right->string_value
-        : left->multi_string_value == right->multi_string_value;
+    if (left->kind == RegistryValueKind::String)
+        return left->string_value == right->string_value;
+    if (left->kind == RegistryValueKind::MultiString)
+        return left->multi_string_value == right->multi_string_value;
+    return left->native_type == right->native_type &&
+           left->raw_data == right->raw_data;
 }
 
 bool ReadBaseline(IEndpointRegistry& registry,
@@ -66,12 +69,20 @@ bool ReadBaseline(IEndpointRegistry& registry,
         !baseline->fx_key_security.captured ||
         (baseline->fx_key_existed && baseline->fx_key_security.self_relative_descriptor.empty()) ||
         (!baseline->fx_key_existed && !baseline->fx_key_security.self_relative_descriptor.empty())) return false;
-    return registry.ReadValue(device_id, kFxEndpointEffectValue,
-                              &baseline->endpoint_effect) &&
-           registry.ReadValue(device_id, kFxAssociationValue,
-                              &baseline->association) &&
-           registry.ReadValue(device_id, kCompositeFxValue,
-                              &baseline->composite_fx);
+    if (!registry.ReadValue(device_id, kFxEndpointEffectValue,
+                            &baseline->endpoint_effect) ||
+        !registry.ReadValue(device_id, kFxAssociationValue,
+                            &baseline->association) ||
+        !registry.ReadValue(device_id, kCompositeFxValue,
+                            &baseline->composite_fx))
+        return false;
+    // Capture every value, not only the three APO properties known to
+    // MicBridge. This is the immutable pre-attach inventory used to audit
+    // ownership and verify that unrelated values are not lost.
+    if (baseline->fx_key_existed &&
+        !registry.CaptureFxValues(device_id, &baseline->fx_values))
+        return false;
+    return true;
 }
 
 bool ValidateBaselineTypes(const EndpointBaseline& baseline) {
