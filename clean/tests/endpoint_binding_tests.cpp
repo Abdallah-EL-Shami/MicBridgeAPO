@@ -39,6 +39,14 @@ public:
         *exists = fx_key_exists;
         return true;
     }
+    bool CaptureFxValues(const std::wstring&,
+                         std::vector<NamedRegistryValue>* snapshot) override {
+        if (!snapshot) return false;
+        snapshot->clear();
+        for (const auto& entry : values)
+            snapshot->push_back({entry.first, entry.second});
+        return true;
+    }
     bool CaptureKeySecurity(const std::wstring&, bool fx_key,
                             RegistryKeySecuritySnapshot* snapshot) override {
         if (!snapshot || fail_security_capture) return false;
