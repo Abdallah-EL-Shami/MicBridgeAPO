@@ -87,7 +87,7 @@ public:
  bool NamedValues(std::vector<device::NamedRegistryValue>* values) {
   uint32_t count=0;if(!values||!U32(&count)||count>16384)return false;
   values->clear();values->reserve(count);
-  for(uint32_t i=0;i<count;++i){device::NamedRegistryValue item;std::optional<device::RegistryValue> value;if(!Str(&item.name)||item.name.empty()||!Val(&value)||!value)return false;item.value=std::move(*value);values->push_back(std::move(item));}
+  for(uint32_t i=0;i<count;++i){device::NamedRegistryValue item;std::optional<device::RegistryValue> value;if(!Str(&item.name)||!Val(&value)||!value)return false;item.value=std::move(*value);values->push_back(std::move(item));}
   return true;
  }
  bool End()const{return p_==b_.size();}
