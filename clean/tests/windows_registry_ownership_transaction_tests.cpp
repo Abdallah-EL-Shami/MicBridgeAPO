@@ -273,6 +273,37 @@ void TestNonEmptyOwnedTargetIsPreserved() {
     DeleteTree(base);
 }
 
+
+void TestInvalidMarkerSchemaNeverDeletesOwnedTarget() {
+    const std::wstring base = L"Software\\MicBridgeAPO.OwnershipTxTest\\" + GuidText();
+    const std::wstring target = base + L"\\FxProperties";
+    const std::wstring marker = base + L"\\Ownership\\Endpoint";
+    std::wstring operation;
+    CHECK(micbridge::platform::windows::CreateRegistryKeyWithOwnershipMarker(
+        HKEY_CURRENT_USER, target, marker, L"{ENDPOINT-BAD-SCHEMA}",
+        &operation) == ERROR_SUCCESS);
+
+    HKEY marker_key = nullptr;
+    CHECK(RegOpenKeyExW(HKEY_CURRENT_USER, marker.c_str(), 0,
+                        KEY_SET_VALUE, &marker_key) == ERROR_SUCCESS);
+    if (marker_key) {
+        const DWORD unsupported_schema = 2;
+        CHECK(RegSetValueExW(marker_key, L"SchemaVersion", 0, REG_DWORD,
+            reinterpret_cast<const BYTE*>(&unsupported_schema),
+            sizeof(unsupported_schema)) == ERROR_SUCCESS);
+        RegCloseKey(marker_key);
+    }
+
+    bool absent = false;
+    CHECK(micbridge::platform::windows::RemoveRegistryKeyWithOwnershipMarkerIfEmpty(
+        HKEY_CURRENT_USER, target, marker, L"{ENDPOINT-BAD-SCHEMA}",
+        &absent) == ERROR_INVALID_DATA);
+    CHECK(!absent);
+    CHECK(KeyExists(target));
+    CHECK(KeyExists(marker));
+    DeleteTree(base);
+}
+
 void TestInvalidArgumentsDoNotCreateKeys() {
     std::wstring operation;
     const LONG status = micbridge::platform::windows::CreateRegistryKeyWithOwnershipMarker(
@@ -295,6 +326,7 @@ int wmain() {
     TestUnownedTargetIsNeverDeleted();
     TestOwnershipEndpointMismatchNeverDeletesTarget();
     TestNonEmptyOwnedTargetIsPreserved();
+    TestInvalidMarkerSchemaNeverDeletesOwnedTarget();
     if (failures) std::printf("%d registry ownership transaction test(s) failed\n", failures);
     else std::printf("All registry ownership transaction tests passed\n");
     return failures == 0 ? 0 : 1;
