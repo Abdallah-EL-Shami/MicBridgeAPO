@@ -175,6 +175,22 @@ void LogRegistryFailure(const wchar_t* stage, const std::wstring& endpoint_id,
 }
 }
 
+LONG CreateOwnedFxKeyForWrite(
+    HKEY hive,
+    const std::wstring& target_key_path,
+    const std::wstring& marker_key_path,
+    const std::wstring& endpoint_id,
+    bool baseline_fx_key_existed,
+    std::wstring* operation_id) {
+    if (!operation_id || target_key_path.empty() || marker_key_path.empty() ||
+        endpoint_id.empty() || target_key_path == marker_key_path)
+        return ERROR_INVALID_PARAMETER;
+    operation_id->clear();
+    if (baseline_fx_key_existed) return ERROR_ACCESS_DENIED;
+    return CreateRegistryKeyWithOwnershipMarker(
+        hive, target_key_path, marker_key_path, endpoint_id, operation_id);
+}
+
 WindowsEndpointRegistry::~WindowsEndpointRegistry() = default;
 
 bool WindowsEndpointRegistry::PrepareAttachSecurity(
@@ -862,14 +878,6 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
                 std::to_wstring(readProbe));
             return false;
         }
-        if (!MayCreateOwnedFxKeyForAttach(attach_fx_originally_existed_)) {
-            diagnostics::WriteDiagnosticLog(
-                L"EndpointRegistry", L"WriteValue.BaselineFxRecreationRefused",
-                L"FAIL",
-                L"endpoint=" + endpoint_id +
-                L" action=refuse_owned_recreation_of_baseline_key");
-            return false;
-        }
         std::wstring marker_path;
         if (!ResolveFxOwnershipMarkerPath(endpoint_id, &marker_path)) {
             LogRegistryFailure(L"WriteValue.ResolveOwnershipMarker", endpoint_id,
@@ -877,8 +885,16 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
             return false;
         }
         std::wstring operation_id;
-        openStatus = CreateRegistryKeyWithOwnershipMarker(
-            HKEY_LOCAL_MACHINE, path, marker_path, endpoint_id, &operation_id);
+        openStatus = CreateOwnedFxKeyForWrite(
+            HKEY_LOCAL_MACHINE, path, marker_path, endpoint_id,
+            attach_fx_originally_existed_, &operation_id);
+        if (openStatus == ERROR_ACCESS_DENIED && attach_fx_originally_existed_) {
+            diagnostics::WriteDiagnosticLog(
+                L"EndpointRegistry", L"WriteValue.BaselineFxRecreationRefused",
+                L"FAIL",
+                L"endpoint=" + endpoint_id +
+                L" action=refuse_owned_recreation_of_baseline_key");
+        }
         diagnostics::WriteDiagnosticLog(
             L"EndpointRegistry", L"WriteValue.CreateOwnedFxKey",
             openStatus == ERROR_SUCCESS ? L"SUCCESS" : L"FAIL",
