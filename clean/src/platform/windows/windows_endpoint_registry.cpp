@@ -789,17 +789,28 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
                 reinterpret_cast<const BYTE*>(value.string_value.c_str()),
                 static_cast<DWORD>(count * sizeof(wchar_t)));
     } else if (value.kind == device::RegistryValueKind::MultiString) {
-        std::vector<wchar_t> data;
-        for (const auto& item : value.multi_string_value) {
-            data.insert(data.end(), item.begin(), item.end());
-            data.push_back(L'\0');
-        }
-        data.push_back(L'\0');
-        if (data.size() == 1) data.push_back(L'\0');
-        if (data.size() <= (std::numeric_limits<DWORD>::max)() / sizeof(wchar_t))
+        if (value.native_type != 0 && value.native_type != REG_MULTI_SZ) {
+            status = ERROR_INVALID_DATATYPE;
+        } else if (!value.raw_data.empty() &&
+                   value.raw_data.size() <= (std::numeric_limits<DWORD>::max)()) {
+            // An unchanged baseline MULTI_SZ keeps its exact original bytes.
+            // The binding manager clears raw_data whenever it edits the list,
+            // which deliberately selects canonical re-encoding below.
             status = RegSetValueExW(key, value_name.c_str(), 0, REG_MULTI_SZ,
-                reinterpret_cast<const BYTE*>(data.data()),
-                static_cast<DWORD>(data.size() * sizeof(wchar_t)));
+                value.raw_data.data(), static_cast<DWORD>(value.raw_data.size()));
+        } else {
+            std::vector<wchar_t> data;
+            for (const auto& item : value.multi_string_value) {
+                data.insert(data.end(), item.begin(), item.end());
+                data.push_back(L'\\0');
+            }
+            data.push_back(L'\\0');
+            if (data.size() == 1) data.push_back(L'\\0');
+            if (data.size() <= (std::numeric_limits<DWORD>::max)() / sizeof(wchar_t))
+                status = RegSetValueExW(key, value_name.c_str(), 0, REG_MULTI_SZ,
+                    reinterpret_cast<const BYTE*>(data.data()),
+                    static_cast<DWORD>(data.size() * sizeof(wchar_t)));
+        }
     } else if (value.raw_data.size() <= (std::numeric_limits<DWORD>::max)()) {
         status = RegSetValueExW(key, value_name.c_str(), 0, value.native_type,
             value.raw_data.empty() ? nullptr : value.raw_data.data(),
@@ -814,14 +825,18 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
     if (status == ERROR_SUCCESS) {
         std::optional<device::RegistryValue> observed;
         const bool readBack = ReadValue(endpoint_id, value_name, &observed);
+        const DWORD expected_type =
+            value.kind == device::RegistryValueKind::Raw ? value.native_type :
+            value.kind == device::RegistryValueKind::String ? REG_SZ : REG_MULTI_SZ;
         const bool matches = readBack && observed &&
             observed->kind == value.kind &&
-            observed->native_type == value.native_type &&
+            observed->native_type == expected_type &&
             (value.kind == device::RegistryValueKind::String
                 ? observed->string_value == value.string_value &&
-                  observed->raw_data == value.raw_data
+                  (value.raw_data.empty() || observed->raw_data == value.raw_data)
                 : value.kind == device::RegistryValueKind::MultiString
-                    ? observed->multi_string_value == value.multi_string_value
+                    ? observed->multi_string_value == value.multi_string_value &&
+                      (value.raw_data.empty() || observed->raw_data == value.raw_data)
                     : observed->raw_data == value.raw_data);
         diagnostics::WriteDiagnosticLog(L"EndpointRegistry", L"WriteValue.ReadBack",
             matches ? L"VERIFIED" : L"UNVERIFIED",
@@ -829,7 +844,7 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
             L" readable=" + (readBack ? L"1" : L"0") +
             L" observed=" + (observed ? describe(*observed) : L"(absent-or-unreadable)"));
     }
-    return status == ERROR_SUCCESS;
+    return status == ERROR_SUCCESS && readBack && matches;
 }
 
 bool WindowsEndpointRegistry::DeleteValue(const std::wstring& endpoint_id,

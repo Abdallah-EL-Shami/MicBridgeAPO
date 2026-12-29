@@ -72,6 +72,12 @@ bool IsValidSelfRelativeDescriptor(const std::vector<BYTE>& bytes) {
            (control & SE_SELF_RELATIVE) != 0;
 }
 
+bool SameValue(const RegistryValue& a, const RegistryValue& b) {
+    return a.kind == b.kind && a.string_value == b.string_value &&
+           a.multi_string_value == b.multi_string_value &&
+           a.native_type == b.native_type && a.raw_data == b.raw_data;
+}
+
 bool Same(const EndpointBaseline& a, const EndpointBaseline& b) {
     if (a.fx_key_existed != b.fx_key_existed ||
         a.device_key_security.captured != b.device_key_security.captured ||
@@ -80,16 +86,16 @@ bool Same(const EndpointBaseline& a, const EndpointBaseline& b) {
         a.fx_key_security.self_relative_descriptor != b.fx_key_security.self_relative_descriptor ||
         a.endpoint_effect.has_value() != b.endpoint_effect.has_value() ||
         a.association.has_value() != b.association.has_value() ||
-        a.composite_fx.has_value() != b.composite_fx.has_value()) return false;
-    if (a.endpoint_effect &&
-        (a.endpoint_effect->kind != b.endpoint_effect->kind ||
-         a.endpoint_effect->string_value != b.endpoint_effect->string_value)) return false;
-    if (a.association &&
-        (a.association->kind != b.association->kind ||
-         a.association->string_value != b.association->string_value)) return false;
-    if (a.composite_fx &&
-        (a.composite_fx->kind != b.composite_fx->kind ||
-         a.composite_fx->multi_string_value != b.composite_fx->multi_string_value)) return false;
+        a.composite_fx.has_value() != b.composite_fx.has_value() ||
+        a.fx_values_captured != b.fx_values_captured ||
+        a.fx_values.size() != b.fx_values.size()) return false;
+    if (a.endpoint_effect && !SameValue(*a.endpoint_effect, *b.endpoint_effect)) return false;
+    if (a.association && !SameValue(*a.association, *b.association)) return false;
+    if (a.composite_fx && !SameValue(*a.composite_fx, *b.composite_fx)) return false;
+    for (size_t i = 0; i < a.fx_values.size(); ++i) {
+        if (a.fx_values[i].name != b.fx_values[i].name ||
+            !SameValue(a.fx_values[i].value, b.fx_values[i].value)) return false;
+    }
     return true;
 }
 }
@@ -139,6 +145,50 @@ int wmain() {
         L"{22222222-2222-2222-2222-222222222222}"
     };
     original.composite_fx = composite;
+    original.fx_values_captured = true;
+
+    // Complete FxProperties inventory must round-trip exact native types and
+    // payload bytes, including types not decoded into the legacy string helpers.
+    RegistryValue dword;
+    dword.kind = RegistryValueKind::Raw;
+    dword.native_type = REG_DWORD;
+    dword.raw_data = {0x78, 0x56, 0x34, 0x12};
+    original.fx_values.push_back({L"VendorDword", dword});
+
+    RegistryValue qword;
+    qword.kind = RegistryValueKind::Raw;
+    qword.native_type = REG_QWORD;
+    qword.raw_data = {1, 2, 3, 4, 5, 6, 7, 8};
+    original.fx_values.push_back({L"VendorQword", qword});
+
+    RegistryValue binary;
+    binary.kind = RegistryValueKind::Raw;
+    binary.native_type = REG_BINARY;
+    binary.raw_data = {0x00, 0x7F, 0x80, 0xFF};
+    original.fx_values.push_back({L"VendorBinary", binary});
+
+    RegistryValue expand;
+    expand.kind = RegistryValueKind::Raw;
+    expand.native_type = REG_EXPAND_SZ;
+    const wchar_t expandText[] = L"%SystemRoot%";
+    const BYTE* expandBytes = reinterpret_cast<const BYTE*>(expandText);
+    expand.raw_data.assign(expandBytes, expandBytes + sizeof(expandText));
+    original.fx_values.push_back({L"VendorExpand", expand});
+
+    RegistryValue unknown;
+    unknown.kind = RegistryValueKind::Raw;
+    unknown.native_type = 0x1000;
+    unknown.raw_data = {0xDE, 0xAD, 0xBE, 0xEF};
+    original.fx_values.push_back({L"VendorUnknownType", unknown});
+
+    RegistryValue exactMulti = composite;
+    exactMulti.native_type = REG_MULTI_SZ;
+    const wchar_t exactMultiText[] =
+        L"{11111111-1111-1111-1111-111111111111}"
+        L"\\0{22222222-2222-2222-2222-222222222222}\\0\\0";
+    const BYTE* exactMultiBytes = reinterpret_cast<const BYTE*>(exactMultiText);
+    exactMulti.raw_data.assign(exactMultiBytes, exactMultiBytes + sizeof(exactMultiText));
+    original.fx_values.push_back({L"VendorMultiString", exactMulti});
 
     ok &= Check(IsValidSelfRelativeDescriptor(
                     original.device_key_security.self_relative_descriptor),
