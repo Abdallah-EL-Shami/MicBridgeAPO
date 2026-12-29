@@ -1,4 +1,5 @@
 #include "platform/windows/registry_ownership_transaction.h"
+#include "platform/windows/windows_endpoint_registry.h"
 
 #include <objbase.h>
 #include <cstdio>
@@ -337,6 +338,11 @@ void TestTamperedOperationMarkerNeverDeletesTarget() {
     DeleteTree(base);
 }
 
+void TestBaselineFxKeyIsNeverEligibleForOwnedRecreation() {
+    CHECK(!micbridge::platform::windows::MayCreateOwnedFxKeyForAttach(true));
+    CHECK(micbridge::platform::windows::MayCreateOwnedFxKeyForAttach(false));
+}
+
 void TestInvalidArgumentsDoNotCreateKeys() {
     std::wstring operation;
     const LONG status = micbridge::platform::windows::CreateRegistryKeyWithOwnershipMarker(
@@ -361,6 +367,7 @@ int wmain() {
     TestNonEmptyOwnedTargetIsPreserved();
     TestInvalidMarkerSchemaNeverDeletesOwnedTarget();
     TestTamperedOperationMarkerNeverDeletesTarget();
+    TestBaselineFxKeyIsNeverEligibleForOwnedRecreation();
     if (failures) std::printf("%d registry ownership transaction test(s) failed\n", failures);
     else std::printf("All registry ownership transaction tests passed\n");
     return failures == 0 ? 0 : 1;
