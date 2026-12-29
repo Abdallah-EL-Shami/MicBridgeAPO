@@ -45,8 +45,9 @@ LONG CreateRegistryKeyWithOwnershipMarker(
                                          sizeof(operation_text[0]))) == 0)
         return ERROR_INVALID_DATA;
 
+    wchar_t transaction_description[] = L"MicBridgeAPO endpoint ownership";
     HANDLE transaction = CreateTransaction(
-        nullptr, nullptr, 0, 0, 0, 0, L"MicBridgeAPO endpoint ownership");
+        nullptr, nullptr, 0, 0, 0, 0, transaction_description);
     if (transaction == INVALID_HANDLE_VALUE)
         return GetLastError();
 
@@ -88,7 +89,7 @@ LONG CreateRegistryKeyWithOwnershipMarker(
     if (status == ERROR_SUCCESS) {
         if (!CommitTransaction(transaction)) {
             status = GetLastError();
-            if (status == ERROR_SUCCESS) status = ERROR_TRANSACTION_ABORTED;
+            if (status == ERROR_SUCCESS) status = ERROR_GEN_FAILURE;
         }
     }
     if (status != ERROR_SUCCESS)
