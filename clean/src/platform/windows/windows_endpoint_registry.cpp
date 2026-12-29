@@ -772,7 +772,7 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
             status = RegSetValueExW(key, value_name.c_str(), 0, REG_SZ,
                 reinterpret_cast<const BYTE*>(value.string_value.c_str()),
                 static_cast<DWORD>(count * sizeof(wchar_t)));
-    } else {
+    } else if (value.kind == device::RegistryValueKind::MultiString) {
         std::vector<wchar_t> data;
         for (const auto& item : value.multi_string_value) {
             data.insert(data.end(), item.begin(), item.end());
@@ -784,6 +784,10 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
             status = RegSetValueExW(key, value_name.c_str(), 0, REG_MULTI_SZ,
                 reinterpret_cast<const BYTE*>(data.data()),
                 static_cast<DWORD>(data.size() * sizeof(wchar_t)));
+    } else if (value.raw_data.size() <= (std::numeric_limits<DWORD>::max)()) {
+        status = RegSetValueExW(key, value_name.c_str(), 0, value.native_type,
+            value.raw_data.empty() ? nullptr : value.raw_data.data(),
+            static_cast<DWORD>(value.raw_data.size()));
     }
     RegCloseKey(key);
     diagnostics::WriteDiagnosticLog(L"EndpointRegistry", L"WriteValue.Set",
@@ -798,7 +802,10 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
             observed->kind == value.kind &&
             (value.kind == device::RegistryValueKind::String
                 ? observed->string_value == value.string_value
-                : observed->multi_string_value == value.multi_string_value);
+                : value.kind == device::RegistryValueKind::MultiString
+                    ? observed->multi_string_value == value.multi_string_value
+                    : observed->native_type == value.native_type &&
+                      observed->raw_data == value.raw_data);
         diagnostics::WriteDiagnosticLog(L"EndpointRegistry", L"WriteValue.ReadBack",
             matches ? L"VERIFIED" : L"UNVERIFIED",
             L"path=HKLM\\" + path + L" value=" + value_name +
