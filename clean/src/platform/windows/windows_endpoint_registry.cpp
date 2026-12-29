@@ -634,30 +634,39 @@ bool WindowsEndpointRegistry::ReadValue(const std::wstring& endpoint_id,
             status == ERROR_SUCCESS ? ERROR_INVALID_DATA : status);
         return false;
     }
-    std::vector<wchar_t> buffer(bytes / sizeof(wchar_t) + 2, L'\0');
+    std::vector<BYTE> buffer(static_cast<size_t>(bytes) + sizeof(wchar_t) * 2, 0);
     status = RegQueryValueExW(key, value_name.c_str(), nullptr, &type,
-        reinterpret_cast<BYTE*>(buffer.data()), &bytes);
+        buffer.empty() ? nullptr : buffer.data(), &bytes);
     RegCloseKey(key);
     if (status != ERROR_SUCCESS) {
         LogRegistryFailure(L"ReadValue.QueryData", endpoint_id, value_name, status);
         return false;
     }
     device::RegistryValue result;
-    const size_t length = bytes / sizeof(wchar_t);
     if (type == REG_SZ) {
+        if (bytes % sizeof(wchar_t) != 0) return false;
+        const wchar_t* text = reinterpret_cast<const wchar_t*>(buffer.data());
+        size_t chars = bytes / sizeof(wchar_t);
+        if (chars && text[chars - 1] == L'\0') --chars;
         result.kind = device::RegistryValueKind::String;
-        const size_t chars = length && buffer[length - 1] == L'\0' ? length - 1 : length;
-        result.string_value.assign(buffer.data(), chars);
+        result.string_value.assign(text, chars);
     } else if (type == REG_MULTI_SZ) {
+        if (bytes % sizeof(wchar_t) != 0) return false;
+        const wchar_t* text = reinterpret_cast<const wchar_t*>(buffer.data());
+        const size_t chars = bytes / sizeof(wchar_t);
         result.kind = device::RegistryValueKind::MultiString;
         size_t pos = 0;
-        while (pos < length && buffer[pos] != L'\0') {
-            size_t start = pos;
-            while (pos < length && buffer[pos] != L'\0') ++pos;
-            result.multi_string_value.emplace_back(buffer.data() + start, pos - start);
-            if (pos < length) ++pos;
+        while (pos < chars && text[pos] != L'\0') {
+            const size_t first = pos;
+            while (pos < chars && text[pos] != L'\0') ++pos;
+            result.multi_string_value.emplace_back(text + first, pos - first);
+            if (pos < chars) ++pos;
         }
-    } else return false;
+    } else {
+        result.kind = device::RegistryValueKind::Raw;
+        result.native_type = type;
+        result.raw_data.assign(buffer.begin(), buffer.begin() + bytes);
+    }
     *value = std::move(result);
     return true;
 }
