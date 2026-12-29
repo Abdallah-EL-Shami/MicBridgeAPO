@@ -651,12 +651,16 @@ bool WindowsEndpointRegistry::ReadValue(const std::wstring& endpoint_id,
         size_t chars = bytes / sizeof(wchar_t);
         if (chars && text[chars - 1] == L'\0') --chars;
         result.kind = device::RegistryValueKind::String;
+        result.native_type = type;
+        result.raw_data.assign(buffer.begin(), buffer.begin() + bytes);
         result.string_value.assign(text, chars);
     } else if (type == REG_MULTI_SZ) {
         if (bytes % sizeof(wchar_t) != 0) return false;
         const wchar_t* text = reinterpret_cast<const wchar_t*>(buffer.data());
         const size_t chars = bytes / sizeof(wchar_t);
         result.kind = device::RegistryValueKind::MultiString;
+        result.native_type = type;
+        result.raw_data.assign(buffer.begin(), buffer.begin() + bytes);
         size_t pos = 0;
         while (pos < chars && text[pos] != L'\0') {
             const size_t first = pos;
@@ -768,7 +772,18 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
     }
 
     LONG status = ERROR_INVALID_DATA;
-    if (value.kind == device::RegistryValueKind::String) {
+    const DWORD expected_type = value.kind == device::RegistryValueKind::String
+        ? REG_SZ : value.kind == device::RegistryValueKind::MultiString
+            ? REG_MULTI_SZ : value.native_type;
+    if (value.native_type == expected_type &&
+        (value.kind == device::RegistryValueKind::Raw ||
+         value.kind == device::RegistryValueKind::String ||
+         value.kind == device::RegistryValueKind::MultiString)) {
+        if (value.raw_data.size() <= (std::numeric_limits<DWORD>::max)())
+            status = RegSetValueExW(key, value_name.c_str(), 0, value.native_type,
+                value.raw_data.empty() ? nullptr : value.raw_data.data(),
+                static_cast<DWORD>(value.raw_data.size()));
+    } else if (value.kind == device::RegistryValueKind::String) {
         size_t count = value.string_value.size() + 1;
         if (count <= (std::numeric_limits<DWORD>::max)() / sizeof(wchar_t))
             status = RegSetValueExW(key, value_name.c_str(), 0, REG_SZ,
@@ -802,6 +817,8 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
         const bool readBack = ReadValue(endpoint_id, value_name, &observed);
         const bool matches = readBack && observed &&
             observed->kind == value.kind &&
+            observed->native_type == value.native_type &&
+            observed->raw_data == value.raw_data &&
             (value.kind == device::RegistryValueKind::String
                 ? observed->string_value == value.string_value
                 : value.kind == device::RegistryValueKind::MultiString
