@@ -57,6 +57,35 @@ bool RegistryValuesEqual(const std::optional<RegistryValue>& left,
            left->raw_data == right->raw_data;
 }
 
+bool VerifyUntouchedBaselineValues(IEndpointRegistry& registry,
+                                  const std::wstring& device_id,
+                                  const EndpointBaseline& baseline) {
+    if (!baseline.fx_key_existed) return true;
+    std::vector<NamedRegistryValue> live;
+    if (!registry.CaptureFxValues(device_id, &live)) return false;
+    for (const auto& original : baseline.fx_values) {
+        // These two values are managed by the attach/detach transaction and
+        // have dedicated conflict-aware restoration rules below.
+        if (EqualOrdinalIgnoreCase(original.name, kFxAssociationValue) ||
+            EqualOrdinalIgnoreCase(original.name, kCompositeFxValue))
+            continue;
+        const auto found = std::find_if(live.begin(), live.end(),
+            [&](const NamedRegistryValue& item) {
+                return EqualOrdinalIgnoreCase(item.name, original.name);
+            });
+        if (found == live.end()) return false;
+        const RegistryValue& expected = original.value;
+        const RegistryValue& observed = found->value;
+        if (expected.kind != observed.kind ||
+            expected.native_type != observed.native_type ||
+            expected.raw_data != observed.raw_data ||
+            expected.string_value != observed.string_value ||
+            expected.multi_string_value != observed.multi_string_value)
+            return false;
+    }
+    return true;
+}
+
 bool ReadBaseline(IEndpointRegistry& registry,
                   const std::wstring& device_id,
                   EndpointBaseline* baseline) {
@@ -577,6 +606,19 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
 #ifdef _WIN32
     diagnostics::WriteDiagnosticLog(
         L"Endpoint", L"Detach.FinalValues.Verify", L"VERIFIED", device_id);
+#endif
+
+    if (!VerifyUntouchedBaselineValues(registry_, device_id, *saved)) {
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(
+            L"Endpoint", L"Detach.BaselineValues.Verify", L"INCOMPLETE",
+            device_id + L" original_non_micbridge_value_missing_or_changed");
+#endif
+        return BindingResult::RegistryFailure;
+    }
+#ifdef _WIN32
+    diagnostics::WriteDiagnosticLog(
+        L"Endpoint", L"Detach.BaselineValues.Verify", L"VERIFIED", device_id);
 #endif
 
     bool final_fx_key_exists = false;
