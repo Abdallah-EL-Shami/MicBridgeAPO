@@ -470,9 +470,13 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
     }
 
     std::optional<RegistryValue> desired_composite;
+    // An originally absent CompositeFX must remain absent when removing
+    // MicBridge leaves no vendor entries. Reuse the live value only when
+    // third-party entries remain and therefore need to be preserved.
     const RegistryValue* composite_template = saved->composite_fx
         ? &*saved->composite_fx
-        : (live_composite ? &*live_composite : nullptr);
+        : (!current_composite.empty() && live_composite
+            ? &*live_composite : nullptr);
     if (composite_template) {
         // Preserve the native Registry type from the captured/live value.
         // If conflict-aware edits changed the list, discard its old serialized

@@ -772,9 +772,6 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
     }
 
     LONG status = ERROR_INVALID_DATA;
-    const DWORD expected_type = value.kind == device::RegistryValueKind::String
-        ? REG_SZ : value.kind == device::RegistryValueKind::MultiString
-            ? REG_MULTI_SZ : value.native_type;
     if (value.kind == device::RegistryValueKind::Raw) {
         if (value.raw_data.size() <= (std::numeric_limits<DWORD>::max)())
             status = RegSetValueExW(key, value_name.c_str(), 0, value.native_type,
