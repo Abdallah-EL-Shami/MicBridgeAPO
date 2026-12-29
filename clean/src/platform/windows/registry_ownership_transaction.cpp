@@ -112,14 +112,14 @@ LONG ReadMarkerString(HKEY key, const wchar_t* name, std::wstring* value) {
     if (type != REG_SZ || bytes < sizeof(wchar_t) ||
         bytes > 4096 * sizeof(wchar_t) || bytes % sizeof(wchar_t) != 0)
         return ERROR_INVALID_DATA;
-    std::wstring buffer(bytes / sizeof(wchar_t), L'\\0');
+    std::wstring buffer(bytes / sizeof(wchar_t), L'\0');
     status = RegQueryValueExW(key, name, nullptr, &type,
         reinterpret_cast<BYTE*>(buffer.data()), &bytes);
     if (status != ERROR_SUCCESS) return status;
-    if (type != REG_SZ || buffer.empty() || buffer.back() != L'\\0')
+    if (type != REG_SZ || buffer.empty() || buffer.back() != L'\0')
         return ERROR_INVALID_DATA;
     buffer.pop_back();
-    if (buffer.find(L'\\0') != std::wstring::npos)
+    if (buffer.find(L'\0') != std::wstring::npos)
         return ERROR_INVALID_DATA;
     *value = std::move(buffer);
     return ERROR_SUCCESS;
