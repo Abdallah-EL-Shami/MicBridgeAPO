@@ -15,7 +15,8 @@ bool IsHexDigit(wchar_t value) {
 constexpr BYTE kLegacyMagic[] = {'M','B','E','P','B','0','0','1'};
 constexpr BYTE kV2Magic[] = {'M','B','E','P','B','0','0','2'};
 constexpr BYTE kV3Magic[] = {'M','B','E','P','B','0','0','3'};
-constexpr BYTE kMagic[] = {'M','B','E','P','B','0','0','4'};
+constexpr BYTE kV4Magic[] = {'M','B','E','P','B','0','0','4'};
+constexpr BYTE kMagic[] = {'M','B','E','P','B','0','0','5'};
 constexpr DWORD kMaxBytes = 1024 * 1024;
 constexpr uint32_t kMaxSecurityDescriptorBytes = 64 * 1024;
 void Put32(std::vector<BYTE>& b, uint32_t v) {
@@ -46,7 +47,13 @@ void PutValue(std::vector<BYTE>& b,const std::optional<device::RegistryValue>& v
         Put32(b,v->native_type);
         Put32(b,static_cast<uint32_t>(v->raw_data.size()));
         b.insert(b.end(),v->raw_data.begin(),v->raw_data.end());
+        return;
     }
+    // Keep the exact original native type and payload even for REG_SZ and
+    // REG_MULTI_SZ; decoded text alone is not a byte-exact restore point.
+    Put32(b,v->native_type);
+    Put32(b,static_cast<uint32_t>(v->raw_data.size()));
+    b.insert(b.end(),v->raw_data.begin(),v->raw_data.end());
 }
 void PutNamedValues(std::vector<BYTE>& b,const std::vector<device::NamedRegistryValue>& values) {
     Put32(b,static_cast<uint32_t>(values.size()));
@@ -54,7 +61,7 @@ void PutNamedValues(std::vector<BYTE>& b,const std::vector<device::NamedRegistry
 }
 class Reader {
 public:
- explicit Reader(const std::vector<BYTE>& b):b_(b){}
+ explicit Reader(const std::vector<BYTE>& b,bool exact_text_bytes):b_(b),exact_text_bytes_(exact_text_bytes){}
  bool U8(BYTE* v){if(!v||p_>=b_.size())return false;*v=b_[p_++];return true;}
  bool U32(uint32_t* v){if(!v||b_.size()-p_<4)return false;*v=0;for(unsigned i=0;i<4;++i)*v|=static_cast<uint32_t>(b_[p_++])<<(i*8);return true;}
  bool Str(std::wstring* s){
@@ -83,6 +90,12 @@ public:
   if(k==1){x.kind=device::RegistryValueKind::String;if(!Str(&x.string_value))return false;}
   else if(k==2){x.kind=device::RegistryValueKind::MultiString;uint32_t n=0;if(!U32(&n)||n>4096)return false;for(uint32_t i=0;i<n;++i){std::wstring item;if(!Str(&item))return false;x.multi_string_value.push_back(std::move(item));}}
   else {uint32_t n=0,bytes=0;x.kind=device::RegistryValueKind::Raw;if(!U32(&n)||!U32(&bytes)||bytes>kMaxBytes||bytes>b_.size()-p_)return false;x.native_type=n;x.raw_data.assign(b_.begin()+p_,b_.begin()+p_+bytes);p_+=bytes;}
+  if(exact_text_bytes_ && k!=3) {
+   uint32_t native=0,bytes=0;
+   if(!U32(&native)||!U32(&bytes)||bytes>kMaxBytes||bytes>b_.size()-p_)return false;
+   x.native_type=native;x.raw_data.assign(b_.begin()+p_,b_.begin()+p_+bytes);p_+=bytes;
+  } else if(k==1) x.native_type=REG_SZ;
+  else if(k==2) x.native_type=REG_MULTI_SZ;
   *v=std::move(x);return true;
  }
  bool NamedValues(std::vector<device::NamedRegistryValue>* values) {
@@ -92,7 +105,7 @@ public:
   return true;
  }
  bool End()const{return p_==b_.size();}
-private: const std::vector<BYTE>& b_;size_t p_=0;
+private: const std::vector<BYTE>& b_;bool exact_text_bytes_=false;size_t p_=0;
 };
 bool FileFor(const std::wstring& endpoint,std::wstring* path,const std::wstring& dir){
  if(!path||endpoint.size()!=55||endpoint.compare(0,7,L"{0.0.1.")!=0||endpoint[15]!=L'}'||endpoint[16]!=L'.'||endpoint[17]!=L'{')return false;
@@ -117,13 +130,14 @@ bool FileFor(const std::wstring& endpoint,std::wstring* path,const std::wstring&
 }
 bool Decode(const std::vector<BYTE>& b,device::EndpointBaseline* out){
  if(!out||b.size()<sizeof(kMagic))return false;
- const bool has_v4 = memcmp(b.data(),kMagic,sizeof(kMagic))==0;
+ const bool has_v5 = memcmp(b.data(),kMagic,sizeof(kMagic))==0;
+ const bool has_v4 = memcmp(b.data(),kV4Magic,sizeof(kV4Magic))==0;
  const bool has_v3 = memcmp(b.data(),kV3Magic,sizeof(kV3Magic))==0;
- const bool has_security = has_v4 || has_v3 || memcmp(b.data(),kV2Magic,sizeof(kV2Magic))==0;
- const bool has_full_values = has_v4 || has_v3;
+ const bool has_security = has_v5 || has_v4 || has_v3 || memcmp(b.data(),kV2Magic,sizeof(kV2Magic))==0;
+ const bool has_full_values = has_v5 || has_v4 || has_v3;
  const bool is_legacy = memcmp(b.data(),kLegacyMagic,sizeof(kLegacyMagic))==0;
  if(!has_security&&!is_legacy)return false;
- std::vector<BYTE> payload(b.begin()+sizeof(kMagic),b.end());Reader r(payload);BYTE exists=0;
+ std::vector<BYTE> payload(b.begin()+sizeof(kMagic),b.end());Reader r(payload,has_v5);BYTE exists=0;
  device::EndpointBaseline x;if(!r.U8(&exists)||exists>1)return false;x.fx_key_existed=exists!=0;
  if(has_security&&(!r.Security(&x.device_key_security)||!r.Security(&x.fx_key_security)))return false;
  if(!r.Val(&x.endpoint_effect)||!r.Val(&x.association)||!r.Val(&x.composite_fx))return false;
