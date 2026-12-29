@@ -802,10 +802,10 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
             std::vector<wchar_t> data;
             for (const auto& item : value.multi_string_value) {
                 data.insert(data.end(), item.begin(), item.end());
-                data.push_back(L'\\0');
+                data.push_back(L'\0');
             }
-            data.push_back(L'\\0');
-            if (data.size() == 1) data.push_back(L'\\0');
+            data.push_back(L'\0');
+            if (data.size() == 1) data.push_back(L'\0');
             if (data.size() <= (std::numeric_limits<DWORD>::max)() / sizeof(wchar_t))
                 status = RegSetValueExW(key, value_name.c_str(), 0, REG_MULTI_SZ,
                     reinterpret_cast<const BYTE*>(data.data()),
@@ -822,13 +822,15 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
         L"path=HKLM\\" + path + L" value=" + value_name +
         L" desired=" + describe(value) + L" win32=" + std::to_wstring(status));
 
+    bool readBack = false;
+    bool matches = false;
     if (status == ERROR_SUCCESS) {
         std::optional<device::RegistryValue> observed;
-        const bool readBack = ReadValue(endpoint_id, value_name, &observed);
+        readBack = ReadValue(endpoint_id, value_name, &observed);
         const DWORD expected_type =
             value.kind == device::RegistryValueKind::Raw ? value.native_type :
             value.kind == device::RegistryValueKind::String ? REG_SZ : REG_MULTI_SZ;
-        const bool matches = readBack && observed &&
+        matches = readBack && observed &&
             observed->kind == value.kind &&
             observed->native_type == expected_type &&
             (value.kind == device::RegistryValueKind::String
