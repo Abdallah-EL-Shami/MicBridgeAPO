@@ -343,6 +343,43 @@ void TestBaselineFxKeyIsNeverEligibleForOwnedRecreation() {
     CHECK(micbridge::platform::windows::MayCreateOwnedFxKeyForAttach(false));
 }
 
+void TestBaselineFxKeyDisappearanceRefusesOwnedRecreation() {
+    const std::wstring base =
+        L"Software\\MicBridgeAPO.OwnershipTxTest\\" + GuidText();
+    const std::wstring target = base + L"\\FxProperties";
+    const std::wstring marker = base + L"\\Ownership\\Endpoint";
+    std::wstring operation = L"stale-operation";
+    CHECK(micbridge::platform::windows::CreateOwnedFxKeyForWrite(
+        HKEY_CURRENT_USER, target, marker, L"{ENDPOINT-BASELINE-EXISTS}",
+        true, &operation) == ERROR_ACCESS_DENIED);
+    CHECK(operation.empty());
+    CHECK(!KeyExists(target));
+    CHECK(!KeyExists(marker));
+    DeleteTree(base);
+}
+
+void TestBaselineAbsentFxKeyCanBeCreatedWithOwnership() {
+    const std::wstring base =
+        L"Software\\MicBridgeAPO.OwnershipTxTest\\" + GuidText();
+    const std::wstring target = base + L"\\FxProperties";
+    const std::wstring marker = base + L"\\Ownership\\Endpoint";
+    std::wstring operation;
+    CHECK(micbridge::platform::windows::CreateOwnedFxKeyForWrite(
+        HKEY_CURRENT_USER, target, marker, L"{ENDPOINT-BASELINE-ABSENT}",
+        false, &operation) == ERROR_SUCCESS);
+    CHECK(!operation.empty());
+    CHECK(KeyExists(target));
+    CHECK(KeyExists(marker));
+    bool absent = false;
+    CHECK(micbridge::platform::windows::RemoveRegistryKeyWithOwnershipMarkerIfEmpty(
+        HKEY_CURRENT_USER, target, marker, L"{ENDPOINT-BASELINE-ABSENT}",
+        &absent) == ERROR_SUCCESS);
+    CHECK(absent);
+    CHECK(!KeyExists(target));
+    CHECK(!KeyExists(marker));
+    DeleteTree(base);
+}
+
 void TestInvalidArgumentsDoNotCreateKeys() {
     std::wstring operation;
     const LONG status = micbridge::platform::windows::CreateRegistryKeyWithOwnershipMarker(
@@ -368,6 +405,8 @@ int wmain() {
     TestInvalidMarkerSchemaNeverDeletesOwnedTarget();
     TestTamperedOperationMarkerNeverDeletesTarget();
     TestBaselineFxKeyIsNeverEligibleForOwnedRecreation();
+    TestBaselineFxKeyDisappearanceRefusesOwnedRecreation();
+    TestBaselineAbsentFxKeyCanBeCreatedWithOwnership();
     if (failures) std::printf("%d registry ownership transaction test(s) failed\n", failures);
     else std::printf("All registry ownership transaction tests passed\n");
     return failures == 0 ? 0 : 1;
