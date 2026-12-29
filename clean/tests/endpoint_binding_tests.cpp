@@ -526,6 +526,34 @@ void TestDetachDoesNotOverwriteAssociationChangedByAnotherComponent() {
     const auto& chain = registry.values[kCompositeFxValue].multi_string_value;
     CHECK(chain.size() == 1 && chain[0] == L"{VENDOR-A}");
 }
+void TestDetachPreservesThirdPartyFxValueUpdatedAfterAttach() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    FakeEndpointValidator validator;
+    const std::wstring endpoint = L"{DEVICE-THIRD-PARTY-VALUE-UPDATED}";
+
+    registry.fx_key_exists = true;
+    RegistryValue vendor_value;
+    vendor_value.kind = RegistryValueKind::Raw;
+    vendor_value.native_type = 4; // REG_DWORD
+    vendor_value.raw_data = {0x11, 0x00, 0x00, 0x00};
+    registry.values[L"ThirdPartyValue"] = vendor_value;
+
+    EndpointBindingManager manager(registry, baselines, validator);
+    CHECK(manager.Attach(endpoint) == BindingResult::Success);
+
+    // A vendor updates its own Registry value while MicBridge is attached.
+    registry.values[L"ThirdPartyValue"].raw_data = {0x2A, 0x00, 0x00, 0x00};
+    CHECK(manager.Detach(endpoint) == BindingResult::Success);
+
+    const auto found = registry.values.find(L"ThirdPartyValue");
+    CHECK(found != registry.values.end());
+    CHECK(found->second.kind == RegistryValueKind::Raw);
+    CHECK(found->second.native_type == 4);
+    CHECK(found->second.raw_data ==
+          std::vector<std::uint8_t>({0x2A, 0x00, 0x00, 0x00}));
+}
+
 void TestDetachDoesNotRemoveFxKeyContainingUnrelatedValues() {
     FakeRegistry registry;
     FakeBaselineStore baselines;

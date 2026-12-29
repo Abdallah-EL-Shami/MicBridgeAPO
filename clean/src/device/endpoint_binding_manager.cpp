@@ -61,38 +61,27 @@ bool RegistryValuesEqual(const std::optional<RegistryValue>& left,
     return left->raw_data == right->raw_data;
 }
 
-bool RestoreAndVerifyBaselineValues(IEndpointRegistry& registry,
-                                      const std::wstring& device_id,
-                                      const EndpointBaseline& baseline) {
-    if (!baseline.fx_key_existed) return true;
-    for (const auto& original : baseline.fx_values) {
-        // Association and CompositeFX are restored by the transaction below.
-        if (EqualOrdinalIgnoreCase(original.name, kFxAssociationValue) ||
-            EqualOrdinalIgnoreCase(original.name, kCompositeFxValue))
+bool VerifyUnownedFxValuesUnchanged(
+    IEndpointRegistry& registry,
+    const std::wstring& device_id,
+    const std::vector<NamedRegistryValue>& before_detach) {
+    std::vector<NamedRegistryValue> after_detach;
+    if (!registry.CaptureFxValues(device_id, &after_detach)) return false;
+
+    // Detach owns only Association and CompositeFX. Every other value is
+    // external state: compare it with the live pre-Detach snapshot, not the
+    // first-attach baseline, so legitimate third-party updates are preserved.
+    for (const auto& before : before_detach) {
+        if (EqualOrdinalIgnoreCase(before.name, kFxAssociationValue) ||
+            EqualOrdinalIgnoreCase(before.name, kCompositeFxValue))
             continue;
-        std::optional<RegistryValue> live;
-        if (!registry.ReadValue(device_id, original.name, &live)) return false;
-        const std::optional<RegistryValue> expected(original.value);
-        if (!RegistryValuesEqual(live, expected) &&
-            !registry.WriteValue(device_id, original.name, original.value))
-            return false;
-    }
-    std::vector<NamedRegistryValue> live_values;
-    if (!registry.CaptureFxValues(device_id, &live_values)) return false;
-    for (const auto& original : baseline.fx_values) {
-        // Association conflicts and CompositeFX vendor additions are resolved
-        // by the dedicated conflict-aware transaction above. Requiring byte
-        // equality here would incorrectly reject preserved third-party edits.
-        if (EqualOrdinalIgnoreCase(original.name, kFxAssociationValue) ||
-            EqualOrdinalIgnoreCase(original.name, kCompositeFxValue))
-            continue;
-        const auto found = std::find_if(live_values.begin(), live_values.end(),
+        const auto found = std::find_if(after_detach.begin(), after_detach.end(),
             [&](const NamedRegistryValue& item) {
-                return EqualOrdinalIgnoreCase(item.name, original.name);
+                return EqualOrdinalIgnoreCase(item.name, before.name);
             });
-        if (found == live_values.end() ||
+        if (found == after_detach.end() ||
             !RegistryValuesEqual(std::optional<RegistryValue>(found->value),
-                                 std::optional<RegistryValue>(original.value)))
+                                 std::optional<RegistryValue>(before.value)))
             return false;
     }
     return true;
@@ -430,6 +419,13 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
         return BindingResult::UnexpectedRegistryType;
     }
 
+    // Capture the current non-MicBridge values immediately before Detach.
+    // Comparing against this live snapshot preserves legitimate changes made
+    // by Windows or other APO vendors since the original Attach.
+    std::vector<NamedRegistryValue> unowned_values_before_detach;
+    if (!registry_.CaptureFxValues(device_id, &unowned_values_before_detach))
+        return BindingResult::RegistryFailure;
+
     const std::wstring installed_association =
         saved->association ? saved->association->string_value : kKsNodeTypeAny;
     const bool restore_association =
@@ -640,17 +636,18 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
         L"Endpoint", L"Detach.FinalValues.Verify", L"VERIFIED", device_id);
 #endif
 
-    if (!RestoreAndVerifyBaselineValues(registry_, device_id, *saved)) {
+    if (!VerifyUnownedFxValuesUnchanged(
+            registry_, device_id, unowned_values_before_detach)) {
 #ifdef _WIN32
         diagnostics::WriteDiagnosticLog(
-            L"Endpoint", L"Detach.BaselineValues.Restore", L"INCOMPLETE",
-            device_id + L" original_value_restore_or_readback_failed");
+            L"Endpoint", L"Detach.UnownedFxValues.Verify", L"INCOMPLETE",
+            device_id + L" non_micbridge_values_changed_during_detach");
 #endif
         return BindingResult::RegistryFailure;
     }
 #ifdef _WIN32
     diagnostics::WriteDiagnosticLog(
-        L"Endpoint", L"Detach.BaselineValues.Verify", L"VERIFIED", device_id);
+        L"Endpoint", L"Detach.UnownedFxValues.Verify", L"VERIFIED", device_id);
 #endif
 
     bool final_fx_key_exists = false;
