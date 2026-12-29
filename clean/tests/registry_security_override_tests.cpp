@@ -245,11 +245,22 @@ void TestSingleHandlePrivilegeAccessAndReplacement() {
               "restrict fixture DACL before privilege-based open");
         if (restricted_status != ERROR_SUCCESS) break;
 
-        RegCloseKey(setup);
-        setup = nullptr;
+        const REGSAM security_access = READ_CONTROL | WRITE_DAC | WRITE_OWNER;
+        HKEY security_probe = nullptr;
+        const LONG security_open_status = RegOpenKeyExW(
+            HKEY_CURRENT_USER, path.c_str(), 0, security_access, &security_probe);
+        if (security_probe) RegCloseKey(security_probe);
+        std::printf("DIAGNOSTIC: privilege security-rights open win32=%ld access=0x%08lx\n",
+                    security_open_status, static_cast<unsigned long>(security_access));
 
-        const REGSAM requested_access = READ_CONTROL | WRITE_DAC | WRITE_OWNER |
-            KEY_SET_VALUE | KEY_QUERY_VALUE;
+        HKEY value_probe = nullptr;
+        const LONG value_open_status = RegOpenKeyExW(
+            HKEY_CURRENT_USER, path.c_str(), 0, KEY_SET_VALUE, &value_probe);
+        if (value_probe) RegCloseKey(value_probe);
+        std::printf("DIAGNOSTIC: privilege KEY_SET_VALUE-only open win32=%ld\n",
+                    value_open_status);
+
+        const REGSAM requested_access = security_access | KEY_SET_VALUE | KEY_QUERY_VALUE;
         status = RegOpenKeyExW(HKEY_CURRENT_USER, path.c_str(), 0,
                                requested_access, &key);
         std::printf("DIAGNOSTIC: single-handle combined open win32=%ld access=0x%08lx\n",
@@ -318,7 +329,9 @@ void TestSingleHandlePrivilegeAccessAndReplacement() {
         if (status != ERROR_SUCCESS) break;
 
         std::vector<std::uint8_t> restored;
-        Check(CaptureDescriptor(key, &restored) && restored == baseline,
+        const bool baseline_restored =
+            CaptureDescriptor(key, &restored) && restored == baseline;
+        Check(baseline_restored,
               "same-handle security restoration matches the original descriptor");
 
         // Delete the original path while its handle is still open, then create
@@ -380,9 +393,23 @@ void TestSingleHandlePrivilegeAccessAndReplacement() {
               "old-handle write does not create a value in the same-path replacement");
     } while (false);
 
-    if (setup) RegCloseKey(setup);
+    // Keep the setup handle open as a recovery handle. If the probe exits
+    // before the same-handle restore, use this already-authorized handle to
+    // put the fixture descriptor back before deleting the leaf key.
+    if (setup && !baseline.empty()) {
+        const LONG recovery_status = RegSetKeySecurity(
+            setup, OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION |
+                DACL_SECURITY_INFORMATION,
+            reinterpret_cast<PSECURITY_DESCRIPTOR>(baseline.data()));
+        if (recovery_status != ERROR_SUCCESS) {
+            std::printf("DIAGNOSTIC: fixture descriptor recovery win32=%ld\n",
+                        recovery_status);
+            Check(false, "restore fixture descriptor through retained setup handle");
+        }
+    }
     if (replacement) RegCloseKey(replacement);
     if (key) RegCloseKey(key);
+    if (setup) RegCloseKey(setup);
     if (path_created) {
         const LONG cleanup = RegDeleteKeyW(HKEY_CURRENT_USER, path.c_str());
         if (cleanup != ERROR_SUCCESS && cleanup != ERROR_FILE_NOT_FOUND &&
