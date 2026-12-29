@@ -63,6 +63,7 @@ struct EndpointBaseline {
     // Complete value snapshot of FxProperties, including values unrelated to
     // MicBridge. The first-capture baseline remains immutable.
     std::vector<NamedRegistryValue> fx_values;
+    bool fx_values_captured = false;
 };
 
 inline AclRestoreTarget DetermineAclRestoreTarget(
