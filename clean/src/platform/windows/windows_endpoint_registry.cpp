@@ -858,13 +858,20 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
             std::to_wstring(openStatus) + L" disposition=" +
             std::to_wstring(disposition));
         if (openStatus != ERROR_SUCCESS) return false;
-        if (attach_parent_override_ && !attach_fx_originally_existed_ &&
-            disposition != REG_CREATED_NEW_KEY) {
+        if (disposition != REG_CREATED_NEW_KEY) {
+            // The key was absent during the read-only probe, but another
+            // component created it before RegCreateKeyEx completed. Do not
+            // treat the newly appeared key as ours and do not write through
+            // this handle. The caller can re-read the live endpoint state and
+            // retry against the now-existing key without losing foreign data.
             RegCloseKey(key);
             key = nullptr;
-            diagnostics::WriteDiagnosticLog(L"EndpointRegistry", L"WriteValue.UnexpectedExistingFxKey",
-                L"FAIL", L"expected newly-created FxProperties; disposition=" +
-                std::to_wstring(disposition));
+            diagnostics::WriteDiagnosticLog(
+                L"EndpointRegistry", L"WriteValue.ConcurrentFxKeyAppearance",
+                L"PRESERVED",
+                L"path=HKLM\\" + path +
+                L" disposition=" + std::to_wstring(disposition) +
+                L" action=no_write_no_delete_reconcile_live_state");
             return false;
         }
     }
