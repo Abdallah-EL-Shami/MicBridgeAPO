@@ -141,6 +141,268 @@ void TestOpenRegistryHandleIsolatedFromPathReplacement() {
     RegDeleteKeyW(HKEY_CURRENT_USER, path);
 }
 
+
+bool EnableTestPrivilege(HANDLE token, const wchar_t* name,
+                         TOKEN_PRIVILEGES* previous) {
+    if (!token || !name || !previous) return false;
+    LUID luid{};
+    if (!LookupPrivilegeValueW(nullptr, name, &luid)) return false;
+    TOKEN_PRIVILEGES requested{};
+    requested.PrivilegeCount = 1;
+    requested.Privileges[0].Luid = luid;
+    requested.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
+    DWORD previous_bytes = 0;
+    SetLastError(ERROR_SUCCESS);
+    const BOOL adjusted = AdjustTokenPrivileges(
+        token, FALSE, &requested, sizeof(*previous), previous, &previous_bytes);
+    const DWORD error = GetLastError();
+    return adjusted != FALSE && error == ERROR_SUCCESS &&
+        previous_bytes >= sizeof(DWORD) + sizeof(LUID_AND_ATTRIBUTES) &&
+        previous_bytes <= sizeof(*previous);
+}
+
+void TestSingleHandlePrivilegeAccessAndReplacement() {
+    constexpr wchar_t suffix[] = L"RegistrySingleHandleProbe_";
+    const std::wstring path = std::wstring(
+        L"Software\\MicBridgeAPO\\Tests\\") + suffix +
+        std::to_wstring(GetCurrentProcessId());
+
+    HANDLE token = nullptr;
+    TOKEN_PRIVILEGES previous_take{};
+    TOKEN_PRIVILEGES previous_restore{};
+    bool take_enabled = false;
+    bool restore_enabled = false;
+    HKEY setup = nullptr;
+    HKEY key = nullptr;
+    HKEY replacement = nullptr;
+    PSID administrators = nullptr;
+    PACL restricted_dacl = nullptr;
+    PACL temporary_dacl = nullptr;
+    std::vector<std::uint8_t> baseline;
+    std::vector<std::uint8_t> replacement_before;
+    bool path_created = false;
+    LONG status = ERROR_SUCCESS;
+
+    do {
+        status = RegCreateKeyExW(HKEY_CURRENT_USER, path.c_str(), 0, nullptr, 0,
+            KEY_ALL_ACCESS, nullptr, &setup, nullptr);
+        Check(status == ERROR_SUCCESS, "create single-handle privilege fixture");
+        if (status != ERROR_SUCCESS) break;
+        path_created = true;
+
+        Check(CaptureDescriptor(setup, &baseline),
+              "capture single-handle fixture baseline descriptor");
+        if (baseline.empty()) break;
+
+        status = OpenProcessToken(GetCurrentProcess(),
+            TOKEN_QUERY | TOKEN_ADJUST_PRIVILEGES, &token) ? ERROR_SUCCESS
+                                                           : GetLastError();
+        Check(status == ERROR_SUCCESS, "open process token for privilege probe");
+        if (status != ERROR_SUCCESS) break;
+
+        take_enabled = EnableTestPrivilege(
+            token, L"SeTakeOwnershipPrivilege", &previous_take);
+        Check(take_enabled, "enable SeTakeOwnershipPrivilege for single-handle probe");
+        if (!take_enabled) break;
+
+        restore_enabled = EnableTestPrivilege(
+            token, L"SeRestorePrivilege", &previous_restore);
+        Check(restore_enabled, "enable SeRestorePrivilege for single-handle probe");
+        if (!restore_enabled) break;
+
+        // Restrict the key to read/query for the current user. The subsequent
+        // KEY_SET_VALUE open must therefore rely on the enabled restore privilege.
+        DWORD token_bytes = 0;
+        GetTokenInformation(token, TokenUser, nullptr, 0, &token_bytes);
+        if (GetLastError() != ERROR_INSUFFICIENT_BUFFER || token_bytes == 0) {
+            Check(false, "query current-user SID size");
+            break;
+        }
+        std::vector<std::uint8_t> token_user_bytes(token_bytes);
+        if (!GetTokenInformation(token, TokenUser, token_user_bytes.data(),
+                                 token_bytes, &token_bytes)) {
+            Check(false, "read current-user SID");
+            break;
+        }
+        auto* token_user = reinterpret_cast<TOKEN_USER*>(token_user_bytes.data());
+
+        EXPLICIT_ACCESSW read_only{};
+        read_only.grfAccessPermissions = READ_CONTROL | KEY_QUERY_VALUE;
+        read_only.grfAccessMode = SET_ACCESS;
+        read_only.grfInheritance = NO_INHERITANCE;
+        read_only.Trustee.TrusteeForm = TRUSTEE_IS_SID;
+        read_only.Trustee.TrusteeType = TRUSTEE_IS_USER;
+        read_only.Trustee.ptstrName = static_cast<LPWSTR>(token_user->User.Sid);
+        DWORD acl_status = SetEntriesInAclW(1, &read_only, nullptr, &restricted_dacl);
+        Check(acl_status == ERROR_SUCCESS, "build restrictive fixture DACL");
+        if (acl_status != ERROR_SUCCESS) break;
+
+        const DWORD restricted_status = SetSecurityInfo(
+            setup, SE_REGISTRY_KEY,
+            DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+            nullptr, nullptr, restricted_dacl, nullptr);
+        Check(restricted_status == ERROR_SUCCESS,
+              "restrict fixture DACL before privilege-based open");
+        if (restricted_status != ERROR_SUCCESS) break;
+
+        RegCloseKey(setup);
+        setup = nullptr;
+
+        const REGSAM requested_access = READ_CONTROL | WRITE_DAC | WRITE_OWNER |
+            KEY_SET_VALUE | KEY_QUERY_VALUE;
+        status = RegOpenKeyExW(HKEY_CURRENT_USER, path.c_str(), 0,
+                               requested_access, &key);
+        std::printf("DIAGNOSTIC: single-handle combined open win32=%ld access=0x%08lx\n",
+                    status, static_cast<unsigned long>(requested_access));
+        Check(status == ERROR_SUCCESS,
+              "open restricted key once with READ_CONTROL, WRITE_DAC, WRITE_OWNER and KEY_SET_VALUE");
+        if (status != ERROR_SUCCESS) break;
+
+        status = ConvertStringSidToSidW(L"S-1-5-32-544", &administrators)
+            ? ERROR_SUCCESS : GetLastError();
+        Check(status == ERROR_SUCCESS, "resolve Administrators SID for owner probe");
+        if (status != ERROR_SUCCESS) break;
+
+        DWORD security_status = SetSecurityInfo(
+            key, SE_REGISTRY_KEY, OWNER_SECURITY_INFORMATION,
+            administrators, nullptr, nullptr, nullptr);
+        Check(security_status == ERROR_SUCCESS,
+              "change registry key owner through the same opened handle");
+        if (security_status != ERROR_SUCCESS) break;
+
+        EXPLICIT_ACCESSW write_access{};
+        write_access.grfAccessPermissions = READ_CONTROL | KEY_QUERY_VALUE | KEY_SET_VALUE;
+        write_access.grfAccessMode = SET_ACCESS;
+        write_access.grfInheritance = NO_INHERITANCE;
+        write_access.Trustee.TrusteeForm = TRUSTEE_IS_SID;
+        write_access.Trustee.TrusteeType = TRUSTEE_IS_USER;
+        write_access.Trustee.ptstrName = static_cast<LPWSTR>(token_user->User.Sid);
+        acl_status = SetEntriesInAclW(1, &write_access, nullptr, &temporary_dacl);
+        Check(acl_status == ERROR_SUCCESS, "build temporary write DACL");
+        if (acl_status != ERROR_SUCCESS) break;
+
+        security_status = SetSecurityInfo(
+            key, SE_REGISTRY_KEY,
+            DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+            nullptr, nullptr, temporary_dacl, nullptr);
+        Check(security_status == ERROR_SUCCESS,
+              "change registry key DACL through the same opened handle");
+        if (security_status != ERROR_SUCCESS) break;
+
+        constexpr wchar_t value_name[] = L"SingleHandleWrite";
+        constexpr wchar_t value_data[] = L"written-through-original-handle";
+        status = RegSetValueExW(key, value_name, 0, REG_SZ,
+            reinterpret_cast<const BYTE*>(value_data),
+            static_cast<DWORD>(sizeof(value_data)));
+        Check(status == ERROR_SUCCESS,
+              "write registry value through the same opened handle");
+        if (status != ERROR_SUCCESS) break;
+
+        wchar_t observed[64]{};
+        DWORD observed_bytes = sizeof(observed);
+        DWORD observed_type = 0;
+        status = RegQueryValueExW(key, value_name, nullptr, &observed_type,
+            reinterpret_cast<BYTE*>(observed), &observed_bytes);
+        Check(status == ERROR_SUCCESS && observed_type == REG_SZ &&
+                  std::wcscmp(observed, value_data) == 0,
+              "verify value through the same opened handle");
+        if (status != ERROR_SUCCESS || observed_type != REG_SZ ||
+            std::wcscmp(observed, value_data) != 0) break;
+
+        status = RegSetKeySecurity(key,
+            OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION |
+                DACL_SECURITY_INFORMATION,
+            reinterpret_cast<PSECURITY_DESCRIPTOR>(baseline.data()));
+        Check(status == ERROR_SUCCESS,
+              "restore original Owner, Group and DACL through the same opened handle");
+        if (status != ERROR_SUCCESS) break;
+
+        std::vector<std::uint8_t> restored;
+        Check(CaptureDescriptor(key, &restored) && restored == baseline,
+              "same-handle security restoration matches the original descriptor");
+
+        // Delete the original path while its handle is still open, then create
+        // a different replacement at that exact path. Operations on the old
+        // handle must never be redirected to the replacement object.
+        status = RegDeleteKeyW(HKEY_CURRENT_USER, path.c_str());
+        Check(status == ERROR_SUCCESS,
+              "delete original key while its verified handle remains open");
+        if (status != ERROR_SUCCESS) break;
+
+        status = RegCreateKeyExW(HKEY_CURRENT_USER, path.c_str(), 0, nullptr, 0,
+            KEY_ALL_ACCESS, nullptr, &replacement, nullptr);
+        Check(status == ERROR_SUCCESS,
+              "create same-path replacement while original handle remains open");
+        if (status != ERROR_SUCCESS) break;
+
+        security_status = SetSecurityInfo(
+            replacement, SE_REGISTRY_KEY, OWNER_SECURITY_INFORMATION,
+            administrators, nullptr, nullptr, nullptr);
+        Check(security_status == ERROR_SUCCESS,
+              "give replacement a distinguishable owner before old-handle restore probe");
+        if (security_status != ERROR_SUCCESS) break;
+
+        Check(CaptureDescriptor(replacement, &replacement_before),
+              "capture replacement descriptor before old-handle restore probe");
+        if (replacement_before.empty()) break;
+
+        constexpr wchar_t late_name[] = L"MustNotReachReplacement";
+        constexpr DWORD late_value = 0x4D425247;
+        const LONG old_handle_write = RegSetValueExW(
+            key, late_name, 0, REG_DWORD,
+            reinterpret_cast<const BYTE*>(&late_value), sizeof(late_value));
+        Check(old_handle_write == ERROR_SUCCESS ||
+                  old_handle_write == ERROR_KEY_DELETED ||
+                  old_handle_write == ERROR_FILE_NOT_FOUND,
+              "post-replacement write stays on the original handle or fails as deleted");
+
+        const LONG old_handle_restore = RegSetKeySecurity(
+            key, OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION |
+                DACL_SECURITY_INFORMATION,
+            reinterpret_cast<PSECURITY_DESCRIPTOR>(baseline.data()));
+        Check(old_handle_restore == ERROR_SUCCESS ||
+                  old_handle_restore == ERROR_KEY_DELETED ||
+                  old_handle_restore == ERROR_FILE_NOT_FOUND,
+              "post-replacement restore stays on the original handle or fails as deleted");
+
+        std::vector<std::uint8_t> replacement_after;
+        Check(CaptureDescriptor(replacement, &replacement_after) &&
+                  replacement_after == replacement_before,
+              "old-handle restore does not change the same-path replacement descriptor");
+
+        DWORD late_type = 0;
+        DWORD late_bytes = sizeof(DWORD);
+        DWORD late_observed = 0;
+        const LONG replacement_probe = RegQueryValueExW(
+            replacement, late_name, nullptr, &late_type,
+            reinterpret_cast<BYTE*>(&late_observed), &late_bytes);
+        Check(replacement_probe == ERROR_FILE_NOT_FOUND,
+              "old-handle write does not create a value in the same-path replacement");
+    } while (false);
+
+    if (setup) RegCloseKey(setup);
+    if (replacement) RegCloseKey(replacement);
+    if (key) RegCloseKey(key);
+    if (path_created) {
+        const LONG cleanup = RegDeleteKeyW(HKEY_CURRENT_USER, path.c_str());
+        if (cleanup != ERROR_SUCCESS && cleanup != ERROR_FILE_NOT_FOUND &&
+            cleanup != ERROR_PATH_NOT_FOUND) {
+            std::printf("DIAGNOSTIC: single-handle fixture cleanup win32=%ld\n", cleanup);
+            Check(false, "remove single-handle fixture leaf key");
+        }
+    }
+    if (temporary_dacl) LocalFree(temporary_dacl);
+    if (restricted_dacl) LocalFree(restricted_dacl);
+    if (administrators) LocalFree(administrators);
+    if (token) {
+        if (restore_enabled)
+            AdjustTokenPrivileges(token, FALSE, &previous_restore, 0, nullptr, nullptr);
+        if (take_enabled)
+            AdjustTokenPrivileges(token, FALSE, &previous_take, 0, nullptr, nullptr);
+        CloseHandle(token);
+    }
+}
+
 void TestExistingFxPropertiesRestoresIndependentDescriptor() {
     using micbridge::platform::windows::RegistrySecurityOverride;
     constexpr wchar_t path[] =
@@ -708,6 +970,7 @@ int main() {
     RegDeleteKeyW(HKEY_CURRENT_USER, retry_path);
 
     TestOpenRegistryHandleIsolatedFromPathReplacement();
+    TestSingleHandlePrivilegeAccessAndReplacement();
     TestInheritancePropagationAndFailClosedPreflight();
     TestExistingFxPropertiesRestoresIndependentDescriptor();
     TestProtectedParentKeepsDaclProtection();
