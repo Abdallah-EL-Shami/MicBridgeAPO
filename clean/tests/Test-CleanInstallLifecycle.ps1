@@ -43,7 +43,10 @@ if ($installer.Contains('MicBridgeAPO is already installed; use Update-MicBridge
 Assert-Contains $installer '[IO.Directory]::Move($stage,$target)' 'First install must publish only after staging.'
 Assert-Contains $installer 'Ensure-MBLogsDirectory' 'First install must initialize the shared Logs directory.'
 Assert-Contains $installer 'Ensure-MBEndpointControlDirectory' 'First install must initialize the per-endpoint preference directory.'
-if ($updater.Contains('[void](Ensure-MBEndpointControlDirectory)')) {
+if ($updater.Contains('function Ensure-MBEndpointControlDirectory')) {
+    throw 'Updater must not carry a duplicate EndpointControl initializer; first-install lifecycle owns its creation.'
+}
+if ($updater.Contains('Ensure-MBEndpointControlDirectory')) {
     throw 'Update must not initialize or change EndpointControl during application-file replacement.'
 }
 $logsHelperStart = $installer.IndexOf('function Ensure-MBLogsDirectory {', [StringComparison]::Ordinal)
@@ -243,6 +246,7 @@ try {
     if(Test-Path -LiteralPath (Join-Path $productData 'status.txt')) { throw 'First install created the obsolete shared status.txt file.' }
 
     Set-Content -LiteralPath (Join-Path $endpointControl 'existing-endpoint.ini') -Value '[Endpoint] Enabled=0'
+    $endpointControlAclBeforeUpdate = (Get-Acl -LiteralPath $endpointControl).GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]::Access)
     Set-Content -LiteralPath (Join-Path $state 'baseline.json') -Value 'baseline-preserved-until-cli-success'
     Set-Content -LiteralPath (Join-Path $logs 'MicBridge-UI.log') -Value 'legacy-log-retained'
 
@@ -267,6 +271,17 @@ try {
        (Get-Content -LiteralPath (Join-Path $endpointControl 'existing-endpoint.ini') -Raw).Trim() -ne '[Endpoint] Enabled=0' -or
        (Get-Content -LiteralPath (Join-Path $logs 'MicBridge-UI.log') -Raw).Trim() -ne 'legacy-log-retained') {
         throw 'Installer-dispatched update modified or lost ProgramData settings, device state, or logs.'
+    }
+    $endpointControlAclAfterUpdate = (Get-Acl -LiteralPath $endpointControl).GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]::Access)
+    if ($endpointControlAclAfterUpdate -ne $endpointControlAclBeforeUpdate) {
+        throw 'Installer-dispatched update changed the existing EndpointControl DACL.'
+    }
+
+    # A subsequent update must not recreate EndpointControl if it is absent.
+    Remove-Item -LiteralPath $endpointControl -Recurse -Force
+    & $installerPath -PackageRoot $package -InstallRoot $installRoot -DesktopPath $desktopPath
+    if (Test-Path -LiteralPath $endpointControl) {
+        throw 'Installer-dispatched update recreated the absent EndpointControl directory.'
     }
 
     # Seed every uninstall-owned ProgramData item and a real product shortcut.
