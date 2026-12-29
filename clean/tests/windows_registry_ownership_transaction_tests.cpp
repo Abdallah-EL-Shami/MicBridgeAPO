@@ -1,0 +1,129 @@
+#include "platform/windows/registry_ownership_transaction.h"
+
+#include <objbase.h>
+#include <cstdio>
+#include <string>
+
+namespace {
+int failures = 0;
+#define CHECK(x) do { if (!(x)) { ++failures; std::printf("FAIL line %d: %s\n", __LINE__, #x); } } while (0)
+
+std::wstring GuidText() {
+    GUID id{};
+    if (FAILED(CoCreateGuid(&id))) return {};
+    wchar_t text[40]{};
+    if (!StringFromGUID2(id, text, 40)) return {};
+    return text;
+}
+
+bool KeyExists(const std::wstring& path) {
+    HKEY key = nullptr;
+    const LONG status = RegOpenKeyExW(HKEY_CURRENT_USER, path.c_str(), 0,
+                                      KEY_READ, &key);
+    if (key) RegCloseKey(key);
+    return status == ERROR_SUCCESS;
+}
+
+bool ReadString(HKEY key, const wchar_t* name, std::wstring* value) {
+    DWORD type = 0, bytes = 0;
+    if (RegQueryValueExW(key, name, nullptr, &type, nullptr, &bytes) != ERROR_SUCCESS ||
+        type != REG_SZ || bytes < sizeof(wchar_t) || bytes % sizeof(wchar_t) != 0)
+        return false;
+    std::wstring result(bytes / sizeof(wchar_t), L'\0');
+    if (RegQueryValueExW(key, name, nullptr, &type,
+            reinterpret_cast<BYTE*>(result.data()), &bytes) != ERROR_SUCCESS)
+        return false;
+    if (!result.empty() && result.back() == L'\0') result.pop_back();
+    *value = std::move(result);
+    return true;
+}
+
+void DeleteTree(const std::wstring& path) {
+    RegDeleteTreeW(HKEY_CURRENT_USER, path.c_str());
+}
+
+void TestTargetAndMarkerAreCreatedTogether() {
+    const std::wstring base = L"Software\\MicBridgeAPO.OwnershipTxTest\\" + GuidText();
+    const std::wstring target = base + L"\\FxProperties";
+    const std::wstring marker = base + L"\\Ownership\\Endpoint";
+    std::wstring operation;
+    const LONG status = micbridge::platform::windows::CreateRegistryKeyWithOwnershipMarker(
+        HKEY_CURRENT_USER, target, marker,
+        L"{0.0.1.12345678}.{12345678-1234-1234-1234-123456789ABC}",
+        &operation);
+    CHECK(status == ERROR_SUCCESS);
+    CHECK(!operation.empty());
+    CHECK(KeyExists(target));
+    CHECK(KeyExists(marker));
+
+    HKEY key = nullptr;
+    CHECK(RegOpenKeyExW(HKEY_CURRENT_USER, marker.c_str(), 0, KEY_READ, &key) == ERROR_SUCCESS);
+    if (key) {
+        std::wstring owner, endpoint, recorded_operation;
+        DWORD version = 0, type = 0, bytes = sizeof(version);
+        CHECK(ReadString(key, L"Owner", &owner) && owner == L"MicBridgeAPO");
+        CHECK(ReadString(key, L"EndpointId", &endpoint) &&
+              endpoint == L"{0.0.1.12345678}.{12345678-1234-1234-1234-123456789ABC}");
+        CHECK(ReadString(key, L"OperationId", &recorded_operation) &&
+              recorded_operation == operation);
+        CHECK(RegQueryValueExW(key, L"SchemaVersion", nullptr, &type,
+              reinterpret_cast<BYTE*>(&version), &bytes) == ERROR_SUCCESS);
+        CHECK(type == REG_DWORD && version == 1);
+        RegCloseKey(key);
+    }
+    DeleteTree(base);
+}
+
+void TestExistingTargetIsNeverClaimed() {
+    const std::wstring base = L"Software\\MicBridgeAPO.OwnershipTxTest\\" + GuidText();
+    const std::wstring target = base + L"\\FxProperties";
+    const std::wstring marker = base + L"\\Ownership\\Endpoint";
+    HKEY key = nullptr;
+    CHECK(RegCreateKeyExW(HKEY_CURRENT_USER, target.c_str(), 0, nullptr, 0,
+        KEY_READ | KEY_WRITE, nullptr, &key, nullptr) == ERROR_SUCCESS);
+    if (key) RegCloseKey(key);
+
+    std::wstring operation;
+    const LONG status = micbridge::platform::windows::CreateRegistryKeyWithOwnershipMarker(
+        HKEY_CURRENT_USER, target, marker, L"{ENDPOINT}", &operation);
+    CHECK(status == ERROR_ALREADY_EXISTS);
+    CHECK(!KeyExists(marker));
+    DeleteTree(base);
+}
+
+void TestExistingMarkerPreventsClaimingTarget() {
+    const std::wstring base = L"Software\\MicBridgeAPO.OwnershipTxTest\\" + GuidText();
+    const std::wstring target = base + L"\\FxProperties";
+    const std::wstring marker = base + L"\\Ownership\\Endpoint";
+    HKEY key = nullptr;
+    CHECK(RegCreateKeyExW(HKEY_CURRENT_USER, marker.c_str(), 0, nullptr, 0,
+        KEY_READ | KEY_WRITE, nullptr, &key, nullptr) == ERROR_SUCCESS);
+    if (key) RegCloseKey(key);
+
+    std::wstring operation;
+    const LONG status = micbridge::platform::windows::CreateRegistryKeyWithOwnershipMarker(
+        HKEY_CURRENT_USER, target, marker, L"{ENDPOINT}", &operation);
+    CHECK(status == ERROR_ALREADY_EXISTS);
+    CHECK(!KeyExists(target));
+    DeleteTree(base);
+}
+
+void TestInvalidArgumentsDoNotCreateKeys() {
+    std::wstring operation;
+    const LONG status = micbridge::platform::windows::CreateRegistryKeyWithOwnershipMarker(
+        HKEY_CURRENT_USER, L"Software\\MicBridgeAPO.InvalidTarget", L"",
+        L"{ENDPOINT}", &operation);
+    CHECK(status == ERROR_INVALID_PARAMETER);
+    CHECK(!KeyExists(L"Software\\MicBridgeAPO.InvalidTarget"));
+}
+}
+
+int wmain() {
+    TestTargetAndMarkerAreCreatedTogether();
+    TestExistingTargetIsNeverClaimed();
+    TestExistingMarkerPreventsClaimingTarget();
+    TestInvalidArgumentsDoNotCreateKeys();
+    if (failures) std::printf("%d registry ownership transaction test(s) failed\n", failures);
+    else std::printf("All registry ownership transaction tests passed\n");
+    return failures == 0 ? 0 : 1;
+}

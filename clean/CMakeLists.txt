@@ -25,12 +25,13 @@ if(WIN32)
         src/device/capture_endpoint_enumerator.cpp
         src/platform/windows/windows_endpoint_validator.cpp
         src/platform/windows/windows_endpoint_registry.cpp
+        src/platform/windows/registry_ownership_transaction.cpp
         src/platform/windows/registry_security_override.cpp
         src/platform/windows/endpoint_baseline_store.cpp
         src/platform/windows/endpoint_operation_journal.cpp
         src/platform/windows/windows_apo_registration.cpp
     )
-    target_link_libraries(micbridge_core PUBLIC ole32 propsys uuid advapi32)
+    target_link_libraries(micbridge_core PUBLIC ole32 propsys uuid advapi32 KtmW32)
 
     add_executable(MicBridgeClean src/app/micbridge_clean_main.cpp)
     target_include_directories(MicBridgeClean PRIVATE src)
@@ -171,6 +172,16 @@ if(MICBRIDGE_BUILD_TESTS)
         target_link_libraries(micbridge_windows_capture_endpoint_smoke PRIVATE micbridge_core)
         add_test(NAME micbridge_windows_capture_endpoint_smoke
             COMMAND micbridge_windows_capture_endpoint_smoke)
+
+        add_executable(micbridge_windows_registry_ownership_transaction_tests
+            tests/windows_registry_ownership_transaction_tests.cpp)
+        target_include_directories(micbridge_windows_registry_ownership_transaction_tests PRIVATE src)
+        target_compile_definitions(micbridge_windows_registry_ownership_transaction_tests PRIVATE
+            UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+        target_compile_options(micbridge_windows_registry_ownership_transaction_tests PRIVATE /W4 /permissive- /EHsc)
+        target_link_libraries(micbridge_windows_registry_ownership_transaction_tests PRIVATE micbridge_core KtmW32)
+        add_test(NAME micbridge_windows_registry_ownership_transaction_tests
+            COMMAND micbridge_windows_registry_ownership_transaction_tests)
 
         add_executable(micbridge_registry_security_override_tests
             tests/registry_security_override_tests.cpp)
