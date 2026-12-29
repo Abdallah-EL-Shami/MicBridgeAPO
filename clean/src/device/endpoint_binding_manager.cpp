@@ -77,6 +77,12 @@ bool RestoreAndVerifyBaselineValues(IEndpointRegistry& registry,
     std::vector<NamedRegistryValue> live_values;
     if (!registry.CaptureFxValues(device_id, &live_values)) return false;
     for (const auto& original : baseline.fx_values) {
+        // Association conflicts and CompositeFX vendor additions are resolved
+        // by the dedicated conflict-aware transaction above. Requiring byte
+        // equality here would incorrectly reject preserved third-party edits.
+        if (EqualOrdinalIgnoreCase(original.name, kFxAssociationValue) ||
+            EqualOrdinalIgnoreCase(original.name, kCompositeFxValue))
+            continue;
         const auto found = std::find_if(live_values.begin(), live_values.end(),
             [&](const NamedRegistryValue& item) {
                 return EqualOrdinalIgnoreCase(item.name, original.name);
