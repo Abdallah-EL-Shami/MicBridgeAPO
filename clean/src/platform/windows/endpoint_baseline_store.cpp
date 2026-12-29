@@ -14,7 +14,8 @@ bool IsHexDigit(wchar_t value) {
 }
 constexpr BYTE kLegacyMagic[] = {'M','B','E','P','B','0','0','1'};
 constexpr BYTE kV2Magic[] = {'M','B','E','P','B','0','0','2'};
-constexpr BYTE kMagic[] = {'M','B','E','P','B','0','0','3'};
+constexpr BYTE kV3Magic[] = {'M','B','E','P','B','0','0','3'};
+constexpr BYTE kMagic[] = {'M','B','E','P','B','0','0','4'};
 constexpr DWORD kMaxBytes = 1024 * 1024;
 constexpr uint32_t kMaxSecurityDescriptorBytes = 64 * 1024;
 void Put32(std::vector<BYTE>& b, uint32_t v) {
@@ -116,8 +117,10 @@ bool FileFor(const std::wstring& endpoint,std::wstring* path,const std::wstring&
 }
 bool Decode(const std::vector<BYTE>& b,device::EndpointBaseline* out){
  if(!out||b.size()<sizeof(kMagic))return false;
- const bool has_security = memcmp(b.data(),kMagic,sizeof(kMagic))==0 || memcmp(b.data(),kV2Magic,sizeof(kV2Magic))==0;
- const bool has_full_values = memcmp(b.data(),kMagic,sizeof(kMagic))==0;
+ const bool has_v4 = memcmp(b.data(),kMagic,sizeof(kMagic))==0;
+ const bool has_v3 = memcmp(b.data(),kV3Magic,sizeof(kV3Magic))==0;
+ const bool has_security = has_v4 || has_v3 || memcmp(b.data(),kV2Magic,sizeof(kV2Magic))==0;
+ const bool has_full_values = has_v4 || has_v3;
  const bool is_legacy = memcmp(b.data(),kLegacyMagic,sizeof(kLegacyMagic))==0;
  if(!has_security&&!is_legacy)return false;
  std::vector<BYTE> payload(b.begin()+sizeof(kMagic),b.end());Reader r(payload);BYTE exists=0;
@@ -125,6 +128,8 @@ bool Decode(const std::vector<BYTE>& b,device::EndpointBaseline* out){
  if(has_security&&(!r.Security(&x.device_key_security)||!r.Security(&x.fx_key_security)))return false;
  if(!r.Val(&x.endpoint_effect)||!r.Val(&x.association)||!r.Val(&x.composite_fx))return false;
  if(has_full_values&&!r.NamedValues(&x.fx_values))return false;
+ if(has_v4) { BYTE captured=0; if(!r.U8(&captured)||captured>1)return false; x.fx_values_captured=captured!=0; }
+ else x.fx_values_captured=has_v3;
  if(!r.End())return false;
  if((x.endpoint_effect&&x.endpoint_effect->kind!=device::RegistryValueKind::String)||(x.association&&x.association->kind!=device::RegistryValueKind::String)||(x.composite_fx&&x.composite_fx->kind!=device::RegistryValueKind::MultiString))return false;
  *out=std::move(x);return true;
@@ -145,7 +150,7 @@ bool FileEndpointBaselineStore::SaveIfAbsent(const std::wstring& id,const device
  std::wstring path;if(!FileFor(id,&path,state_directory_))return false;
  std::vector<BYTE>b(kMagic,kMagic+sizeof(kMagic));b.push_back(x.fx_key_existed?1:0);
  if(!PutSecurity(b,x.device_key_security)||!PutSecurity(b,x.fx_key_security))return false;
- PutValue(b,x.endpoint_effect);PutValue(b,x.association);PutValue(b,x.composite_fx);PutNamedValues(b,x.fx_values);if(b.size()>kMaxBytes)return false;
+ PutValue(b,x.endpoint_effect);PutValue(b,x.association);PutValue(b,x.composite_fx);PutNamedValues(b,x.fx_values);b.push_back(x.fx_values_captured?1:0);if(b.size()>kMaxBytes)return false;
  // Write to a unique sibling file and publish it atomically. A process or
  // power interruption must not leave a truncated .mbbase file that blocks
  // future Attach attempts from reading the original endpoint baseline.
