@@ -625,7 +625,10 @@ bool WindowsEndpointRegistry::ReadValue(const std::wstring& endpoint_id,
     DWORD type = 0, bytes = 0;
     LONG status = RegQueryValueExW(key, value_name.c_str(), nullptr, &type, nullptr, &bytes);
     if (status == ERROR_FILE_NOT_FOUND) { RegCloseKey(key); return true; }
-    if (status != ERROR_SUCCESS || bytes > 1024 * 1024 || bytes % sizeof(wchar_t) != 0) {
+    if (status != ERROR_SUCCESS || bytes > 1024 * 1024 ||
+        ((type == REG_SZ || type == REG_MULTI_SZ ||
+          type == REG_EXPAND_SZ || type == REG_LINK) &&
+         bytes % sizeof(wchar_t) != 0)) {
         RegCloseKey(key);
         LogRegistryFailure(L"ReadValue.QuerySize", endpoint_id, value_name,
             status == ERROR_SUCCESS ? ERROR_INVALID_DATA : status);
@@ -675,7 +678,10 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
             if (i) result += L" | ";
             result += item.multi_string_value[i];
         }
-        return result + L"]";
+        if (item.kind == device::RegistryValueKind::MultiString)
+            return result + L"]";
+        return L"REG_RAW(type=" + std::to_wstring(item.native_type) +
+            L", bytes=" + std::to_wstring(item.raw_data.size()) + L")";
     };
 
     std::optional<device::RegistryValue> previous;
