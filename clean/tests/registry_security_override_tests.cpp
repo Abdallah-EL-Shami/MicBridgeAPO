@@ -83,6 +83,63 @@ bool IsDaclProtected(HKEY key) {
         (control & SE_DACL_PROTECTED) != 0;
 }
 
+void TestOpenRegistryHandlePreventsPathReplacement() {
+    constexpr wchar_t path[] =
+        L"Software\\\\MicBridgeAPO\\\\Tests\\\\RegistryHandleIdentity";
+    HKEY original = nullptr;
+    DWORD disposition = 0;
+    LONG status = RegCreateKeyExW(HKEY_CURRENT_USER, path, 0, nullptr, 0,
+        KEY_ALL_ACCESS | READ_CONTROL | WRITE_DAC | WRITE_OWNER,
+        nullptr, &original, &disposition);
+    Check(status == ERROR_SUCCESS, "create registry identity fixture");
+    if (status != ERROR_SUCCESS) return;
+
+    status = RegSetValueExW(original, L"Identity", 0, REG_SZ,
+        reinterpret_cast<const BYTE*>(L"original"),
+        static_cast<DWORD>(sizeof(L"original")));
+    Check(status == ERROR_SUCCESS, "write original registry identity value");
+
+    status = RegDeleteKeyW(HKEY_CURRENT_USER, path);
+    Check(status == ERROR_SUCCESS, "mark registry key deleted while original handle remains open");
+
+    HKEY replacement = nullptr;
+    status = RegCreateKeyExW(HKEY_CURRENT_USER, path, 0, nullptr, 0,
+        KEY_ALL_ACCESS, nullptr, &replacement, &disposition);
+    if (status == ERROR_SUCCESS) {
+        const LONG write_status = RegSetValueExW(replacement, L"ReplacementProbe", 0,
+            REG_DWORD, reinterpret_cast<const BYTE*>(&(const DWORD&)(1)),
+            sizeof(DWORD));
+        Check(write_status != ERROR_SUCCESS,
+              "an open handle to a deleted key must not permit a writable replacement at the same path");
+        RegCloseKey(replacement);
+    } else {
+        Check(status == ERROR_ACCESS_DENIED || status == ERROR_KEY_DELETED ||
+                  status == ERROR_BUSY,
+              "same-path recreation while original key handle is open fails with a deletion-related status");
+    }
+
+    // The original handle must continue to identify the deleted object; it
+    // must never silently retarget a new key that reuses the same path.
+    DWORD type = 0, bytes = sizeof(DWORD);
+    DWORD probe = 0;
+    const LONG original_probe = RegQueryValueExW(
+        original, L"ReplacementProbe", nullptr, &type,
+        reinterpret_cast<BYTE*>(&probe), &bytes);
+    Check(original_probe != ERROR_SUCCESS,
+          "original handle cannot observe values from a same-path replacement");
+
+    RegCloseKey(original);
+
+    replacement = nullptr;
+    status = RegCreateKeyExW(HKEY_CURRENT_USER, path, 0, nullptr, 0,
+        KEY_ALL_ACCESS, nullptr, &replacement, &disposition);
+    Check(status == ERROR_SUCCESS,
+          "same-path key can be created after the original handle is closed");
+    if (status == ERROR_SUCCESS) RegCloseKey(replacement);
+    RegDeleteTreeW(HKEY_CURRENT_USER, path);
+    RegDeleteKeyW(HKEY_CURRENT_USER, path);
+}
+
 void TestExistingFxPropertiesRestoresIndependentDescriptor() {
     using micbridge::platform::windows::RegistrySecurityOverride;
     constexpr wchar_t path[] =
@@ -649,6 +706,7 @@ int main() {
     RegDeleteTreeW(HKEY_CURRENT_USER, retry_path);
     RegDeleteKeyW(HKEY_CURRENT_USER, retry_path);
 
+    TestOpenRegistryHandlePreventsPathReplacement();
     TestInheritancePropagationAndFailClosedPreflight();
     TestExistingFxPropertiesRestoresIndependentDescriptor();
     TestProtectedParentKeepsDaclProtection();
