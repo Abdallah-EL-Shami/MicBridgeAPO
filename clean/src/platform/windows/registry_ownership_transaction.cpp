@@ -24,6 +24,22 @@ LONG WriteDword(HKEY key, const wchar_t* name, DWORD value) {
     return RegSetValueExW(key, name, 0, REG_DWORD,
         reinterpret_cast<const BYTE*>(&value), sizeof(value));
 }
+
+LONG ReadKeyClass(HKEY key, std::wstring* key_class) {
+    if (!key || !key_class) return ERROR_INVALID_PARAMETER;
+    wchar_t buffer[64]{};
+    DWORD chars = static_cast<DWORD>(sizeof(buffer) / sizeof(buffer[0]));
+    const LONG status = RegQueryInfoKeyW(
+        key, buffer, &chars, nullptr, nullptr, nullptr, nullptr,
+        nullptr, nullptr, nullptr, nullptr, nullptr);
+    if (status != ERROR_SUCCESS) return status;
+    if (chars == 0 || chars >= sizeof(buffer) / sizeof(buffer[0]))
+        return ERROR_INVALID_DATA;
+    *key_class = std::wstring(buffer, chars);
+    if (key_class->find(L'\\0') != std::wstring::npos)
+        return ERROR_INVALID_DATA;
+    return ERROR_SUCCESS;
+}
 }
 
 LONG CreateRegistryKeyWithOwnershipMarker(
@@ -57,7 +73,7 @@ LONG CreateRegistryKeyWithOwnershipMarker(
     DWORD target_disposition = 0;
     DWORD marker_disposition = 0;
     LONG status = RegCreateKeyTransactedW(
-        hive, target_key_path.c_str(), 0, nullptr, REG_OPTION_NON_VOLATILE,
+        hive, target_key_path.c_str(), 0, operation_text, REG_OPTION_NON_VOLATILE,
         KEY_QUERY_VALUE | KEY_SET_VALUE | KEY_CREATE_SUB_KEY | DELETE,
         nullptr, &target, &target_disposition, transaction, nullptr);
 
@@ -73,6 +89,13 @@ LONG CreateRegistryKeyWithOwnershipMarker(
         if (status == ERROR_SUCCESS &&
             marker_disposition != REG_CREATED_NEW_KEY)
             status = ERROR_ALREADY_EXISTS;
+    }
+
+    if (status == ERROR_SUCCESS) {
+        std::wstring observed_class;
+        status = ReadKeyClass(target, &observed_class);
+        if (status == ERROR_SUCCESS && observed_class != operation_text)
+            status = ERROR_INVALID_DATA;
     }
 
     if (status == ERROR_SUCCESS)
@@ -125,7 +148,9 @@ LONG ReadMarkerString(HKEY key, const wchar_t* name, std::wstring* value) {
     return ERROR_SUCCESS;
 }
 
-LONG ValidateOwnershipMarker(HKEY marker, const std::wstring& endpoint_id) {
+LONG ValidateOwnershipMarker(
+    HKEY marker, const std::wstring& endpoint_id, std::wstring* operation_id) {
+    if (!operation_id) return ERROR_INVALID_PARAMETER;
     DWORD subkeys = 0, values = 0;
     LONG status = RegQueryInfoKeyW(marker, nullptr, nullptr, nullptr,
         &subkeys, nullptr, nullptr, &values, nullptr, nullptr, nullptr, nullptr);
@@ -153,6 +178,7 @@ LONG ValidateOwnershipMarker(HKEY marker, const std::wstring& endpoint_id) {
     if (type != REG_DWORD || bytes != sizeof(version) ||
         version != kSchemaVersion)
         return ERROR_INVALID_DATA;
+    *operation_id = operation;
     return ERROR_SUCCESS;
 }
 }
@@ -192,8 +218,15 @@ LONG RemoveRegistryKeyWithOwnershipMarkerIfEmpty(
         status = RegOpenKeyTransactedW(hive, marker_key_path.c_str(), 0,
             KEY_QUERY_VALUE | KEY_ENUMERATE_SUB_KEYS | DELETE,
             &marker, transaction, nullptr);
+    std::wstring recorded_operation;
     if (status == ERROR_SUCCESS)
-        status = ValidateOwnershipMarker(marker, endpoint_id);
+        status = ValidateOwnershipMarker(marker, endpoint_id, &recorded_operation);
+    if (status == ERROR_SUCCESS) {
+        std::wstring observed_class;
+        status = ReadKeyClass(target, &observed_class);
+        if (status == ERROR_SUCCESS && observed_class != recorded_operation)
+            status = ERROR_ACCESS_DENIED;
+    }
 
     if (status == ERROR_SUCCESS) {
         DWORD subkeys = 0, values = 0;

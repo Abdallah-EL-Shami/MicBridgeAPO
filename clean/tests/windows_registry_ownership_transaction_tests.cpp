@@ -24,6 +24,22 @@ bool KeyExists(const std::wstring& path) {
     return status == ERROR_SUCCESS;
 }
 
+bool ReadKeyClass(HKEY key, std::wstring* key_class) {
+    wchar_t buffer[64]{};
+    DWORD chars = static_cast<DWORD>(sizeof(buffer) / sizeof(buffer[0]));
+    const LONG status = RegQueryInfoKeyW(
+        key, buffer, &chars, nullptr, nullptr, nullptr, nullptr,
+        nullptr, nullptr, nullptr, nullptr, nullptr);
+    if (status != ERROR_SUCCESS || chars == 0 ||
+        chars >= sizeof(buffer) / sizeof(buffer[0])) return false;
+    *key_class = std::wstring(buffer, chars);
+    return true;
+}
+
+bool DeleteSingleKey(const std::wstring& path) {
+    return RegDeleteKeyW(HKEY_CURRENT_USER, path.c_str()) == ERROR_SUCCESS;
+}
+
 bool ReadString(HKEY key, const wchar_t* name, std::wstring* value) {
     DWORD type = 0, bytes = 0;
     if (RegQueryValueExW(key, name, nullptr, &type, nullptr, &bytes) != ERROR_SUCCESS ||
@@ -55,6 +71,15 @@ void TestTargetAndMarkerAreCreatedTogether() {
     CHECK(!operation.empty());
     CHECK(KeyExists(target));
     CHECK(KeyExists(marker));
+    HKEY target_key = nullptr;
+    CHECK(RegOpenKeyExW(HKEY_CURRENT_USER, target.c_str(), 0,
+                        KEY_QUERY_VALUE, &target_key) == ERROR_SUCCESS);
+    if (target_key) {
+        std::wstring target_class;
+        CHECK(ReadKeyClass(target_key, &target_class));
+        CHECK(target_class == operation);
+        RegCloseKey(target_key);
+    }
 
     HKEY key = nullptr;
     CHECK(RegOpenKeyExW(HKEY_CURRENT_USER, marker.c_str(), 0, KEY_READ, &key) == ERROR_SUCCESS);
@@ -193,6 +218,8 @@ void TestInvalidArgumentsDoNotCreateKeys() {
 
 int wmain() {
     TestTargetAndMarkerAreCreatedTogether();
+    TestRecreatedTargetWithoutClassIsPreserved();
+    TestRecreatedTargetWithDifferentClassIsPreserved();
     TestExistingTargetIsNeverClaimed();
     TestExistingMarkerPreventsClaimingTarget();
     TestInvalidArgumentsDoNotCreateKeys();
