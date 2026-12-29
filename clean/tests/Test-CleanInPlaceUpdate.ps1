@@ -36,6 +36,11 @@ try {
     $env:ProgramFiles=$programFiles
     $env:ProgramData=$programData
     Set-Content -LiteralPath $state -Value 'baseline-preserved'
+    $endpointControl=Join-Path $programData 'MicBridgeAPO\\State\\EndpointControl'
+    New-Item -ItemType Directory -Path $endpointControl -Force | Out-Null
+    $endpointSentinel=Join-Path $endpointControl 'existing-state.txt'
+    Set-Content -LiteralPath $endpointSentinel -Value 'endpoint-state-preserved'
+    $endpointControlDacl=(Get-Acl -LiteralPath $endpointControl -ErrorAction Stop).GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]::Access)
     New-MBPackageTree
     Reset-MBInstallTree
 
@@ -79,6 +84,11 @@ try {
     if((Get-Content -LiteralPath $state -Raw).Trim() -ne 'baseline-preserved') {
         throw 'ProgramData registration baseline was modified.'
     }
+    if((Get-Content -LiteralPath $endpointSentinel -Raw).Trim() -ne 'endpoint-state-preserved') {
+        throw 'Updater modified existing ProgramData EndpointControl state.'
+    }
+    $actualEndpointDacl=(Get-Acl -LiteralPath $endpointControl -ErrorAction Stop).GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]::Access)
+    if($actualEndpointDacl -ne $endpointControlDacl) { throw 'Updater modified the existing ProgramData EndpointControl ACL.' }
     $upgradeLog=Join-Path (Join-Path (Join-Path $programData 'MicBridgeAPO') 'Logs') 'Upgrade.log'
     if(-not (Test-Path -LiteralPath $upgradeLog -PathType Leaf)) { throw 'Updater did not create ProgramData Upgrade.log.' }
     $logText=Get-Content -LiteralPath $upgradeLog -Raw
@@ -233,6 +243,38 @@ try {
     }
     if(@(Get-ChildItem -LiteralPath $programFiles -Directory -Filter '.MicBridgeAPO-update-backup-*').Count -ne 0) {
         throw 'Updater retained a backup after successful full-directory rollback.'
+    }
+
+    # A shortcut writer that leaves a partial file and then fails must
+    # restore both the original shortcut and the complete original app tree.
+    $desktop=Join-Path $root 'Desktop'
+    New-Item -ItemType Directory -Path $desktop -Force | Out-Null
+    $shortcutPath=Join-Path $desktop 'MicBridge APO.lnk'
+    Set-Content -LiteralPath $shortcutPath -Value 'original-shortcut-content'
+    Reset-MBInstallTree
+    $shortcutFault={
+        param([string]$InstallDirectory,[string]$DesktopDirectory)
+        Set-Content -LiteralPath (Join-Path $DesktopDirectory 'MicBridge APO.lnk') -Value 'partial-new-shortcut'
+        throw 'Injected shortcut creation failure after partial write.'
+    }
+    $shortcutUpdateFailed=$false
+    try {
+        Invoke-MBInPlaceUpdate -Source $package -Destination $install -NoProcessStop -DesktopDirectory $desktop -CreateDesktopShortcut $shortcutFault | Out-Null
+    } catch { $shortcutUpdateFailed=$_.Exception.Message -like '*Injected shortcut creation failure*' }
+    if(-not $shortcutUpdateFailed) { throw 'Injected partial shortcut creation failure was not surfaced.' }
+    if((Get-Content -LiteralPath $shortcutPath -Raw).Trim() -ne 'original-shortcut-content') {
+        throw 'Updater did not restore the previous Desktop shortcut after partial shortcut creation.'
+    }
+    if((Get-Content -LiteralPath (Join-Path $install 'MicBridgeClean.exe') -Raw).Trim() -ne 'original-binary' -or
+       (Get-Content -LiteralPath (Join-Path $install 'legacy-only.txt') -Raw).Trim() -ne 'must-be-removed') {
+        throw 'Updater did not restore the complete original application after shortcut creation failure.'
+    }
+    if(@(Get-ChildItem -LiteralPath $desktop -Filter '.MicBridge APO.update-backup-*.lnk' -File).Count -ne 0) {
+        throw 'Updater left an unnecessary shortcut backup after successful shortcut rollback.'
+    }
+    if((Get-Content -LiteralPath $endpointSentinel -Raw).Trim() -ne 'endpoint-state-preserved' -or
+       (Get-Acl -LiteralPath $endpointControl -ErrorAction Stop).GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]::Access) -ne $endpointControlDacl) {
+        throw 'Shortcut rollback modified ProgramData EndpointControl state or ACL.'
     }
 
     $restoreState=[pscustomobject]@{ MoveCount=0; PublicationInjected=$false; RestoreInjected=$false }

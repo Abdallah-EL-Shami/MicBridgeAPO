@@ -280,6 +280,8 @@ function Invoke-MBInPlaceUpdate {
         [string]$Source,
         [string]$Destination,
         [switch]$NoProcessStop,
+        [string]$DesktopDirectory = $DesktopPath,
+        [scriptblock]$CreateDesktopShortcut,
         [scriptblock]$MoveDirectory = {
             param([string]$From,[string]$To)
             [IO.Directory]::Move($From,$To)
@@ -314,7 +316,6 @@ function Invoke-MBInPlaceUpdate {
        (Test-MBPathInside $targetPath $programData) -or
        (Test-MBPathInside $programData $targetPath)) { throw 'ProgramData is never an update target or staging location.' }
     [void](Ensure-MBLogsDirectory)
-    [void](Ensure-MBEndpointControlDirectory)
 
     $manifest=@(Get-MBTreeManifest -Root $sourcePath)
     # Capture the existing installation DACLs before staging or renaming.
@@ -330,6 +331,11 @@ function Invoke-MBInPlaceUpdate {
     $newPublished=$false
     $preserveBackup=$false
     $rollbackComplete=$true
+    $shortcutPath=$null
+    $shortcutBackup=$null
+    $shortcutBackupMoved=$false
+    $shortcutCreated=$false
+    $preserveShortcutBackup=$false
     try {
         New-Item -ItemType Directory -Path $stage -ErrorAction Stop | Out-Null
         Write-MBUpgradeLog 'INFO' ("Update.Staging started. Stage='{0}'. SHA256 verification enabled." -f $stage)
@@ -364,6 +370,31 @@ function Invoke-MBInPlaceUpdate {
         & $MoveDirectory $stage $targetPath
         $newPublished=$true
         Assert-MBTreeMatchesManifest -Root $targetPath -Manifest $manifest
+
+        # Keep the previous desktop shortcut until both the new application
+        # tree and the replacement shortcut have been verified.
+        if ([string]::IsNullOrWhiteSpace($DesktopDirectory) -or
+            -not (Test-Path -LiteralPath $DesktopDirectory -PathType Container)) {
+            throw 'The current user Desktop folder is unavailable; update transaction cannot publish its shortcut.'
+        }
+        $shortcutPath=Join-Path $DesktopDirectory 'MicBridge APO.lnk'
+        $shortcutBackup=Join-Path $DesktopDirectory ('.MicBridge APO.update-backup-'+[guid]::NewGuid().ToString('N')+'.lnk')
+        if (Test-Path -LiteralPath $shortcutPath -PathType Leaf) {
+            [IO.File]::Move($shortcutPath,$shortcutBackup)
+            $shortcutBackupMoved=$true
+        } elseif (Test-Path -LiteralPath $shortcutPath) {
+            throw 'The existing MicBridge APO Desktop shortcut path is not a regular file.'
+        }
+        if ($null -ne $CreateDesktopShortcut) {
+            & $CreateDesktopShortcut $targetPath $DesktopDirectory
+        } else {
+            [void](New-MBDesktopShortcut -InstallDirectory $targetPath -DesktopDirectory $DesktopDirectory)
+        }
+        if (-not (Test-Path -LiteralPath $shortcutPath -PathType Leaf)) {
+            throw 'Desktop shortcut creation did not produce the expected shortcut file.'
+        }
+        $shortcutCreated=$true
+        Write-MBUpgradeLog 'INFO' ("Update.DesktopShortcutCreated path='{0}'." -f $shortcutPath)
         Write-MBUpgradeLog 'INFO' ("Update.Complete files={0}; directories={1}; installRoot='{2}'; ProgramDataSettingsAndStatePreserved=true; ProgramDataLogsUpdated=true; ApoBindingsModified=false; ComRegistrationModified=false." -f $fileCount,$directoryCount,$targetPath)
         return [pscustomobject]@{
             Success=$true; UpdatedFiles=$fileCount; UpdatedDirectories=$directoryCount
@@ -373,6 +404,24 @@ function Invoke-MBInPlaceUpdate {
     } catch {
         $updateError=$_.Exception.Message
         Write-MBUpgradeLog 'ERROR' ("Update.Failed error='{0}'." -f $updateError)
+        if ($null -ne $shortcutPath) {
+            try {
+                if (Test-Path -LiteralPath $shortcutPath -PathType Leaf) {
+                    Remove-Item -LiteralPath $shortcutPath -Force -ErrorAction Stop
+                } elseif (Test-Path -LiteralPath $shortcutPath) {
+                    throw 'The failed shortcut path is not a regular file and cannot be safely removed.'
+                }
+                if ($shortcutBackupMoved) {
+                    if (Test-Path -LiteralPath $shortcutPath) { throw 'Cannot restore the previous shortcut because the destination is occupied.' }
+                    [IO.File]::Move($shortcutBackup,$shortcutPath)
+                    $shortcutBackupMoved=$false
+                }
+            } catch {
+                $preserveShortcutBackup=$shortcutBackupMoved
+                Write-MBUpgradeLog 'ERROR' ("Update.DesktopShortcutRollbackFailed backup='{0}' error='{1}'." -f $shortcutBackup,$_.Exception.Message)
+                Write-Warning ('Desktop shortcut rollback failed. Preserve the previous shortcut backup at '+$shortcutBackup+'. '+$_.Exception.Message)
+            }
+        }
         if($oldMoved) {
             try {
                 if(Test-Path -LiteralPath $targetPath) {
@@ -405,16 +454,21 @@ function Invoke-MBInPlaceUpdate {
         } elseif(Test-Path -LiteralPath $backup) {
             Remove-Item -LiteralPath $backup -Recurse -Force -ErrorAction SilentlyContinue
         }
+        if ($shortcutBackupMoved -and $preserveShortcutBackup) {
+            Write-MBUpgradeLog 'ERROR' ("Update.DesktopShortcutBackupRetained path='{0}'." -f $shortcutBackup)
+        } elseif ($shortcutBackupMoved -and (Test-Path -LiteralPath $shortcutBackup -PathType Leaf)) {
+            # This branch is reached only after an otherwise successful update.
+            Remove-Item -LiteralPath $shortcutBackup -Force -ErrorAction SilentlyContinue
+        }
     }
 }
 if(-not [string]::IsNullOrWhiteSpace($PackageRoot)) {
     if(-not $SkipProcessStop -and -not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
         throw 'Run the update from an elevated PowerShell session.'
     }
-    $result=Invoke-MBInPlaceUpdate -Source $PackageRoot -Destination $InstallRoot -NoProcessStop:$SkipProcessStop
+    $result=Invoke-MBInPlaceUpdate -Source $PackageRoot -Destination $InstallRoot -NoProcessStop:$SkipProcessStop -DesktopDirectory $DesktopPath
     if(-not $result.Success) { throw 'In-place update failed.' }
-    $desktopShortcut = New-MBDesktopShortcut -InstallDirectory (Get-MBCanonicalPath $InstallRoot)
-    Write-MBUpgradeLog 'INFO' ("Update.DesktopShortcutCreated path='{0}'." -f $desktopShortcut)
+    $desktopShortcut = Join-Path $DesktopPath 'MicBridge APO.lnk'
     Write-Output ('Desktop shortcut created/updated: '+$desktopShortcut)
     Write-Output ('Updated '+$result.UpdatedFiles+' application files. APO links, COM registration, ProgramData settings and device state were not modified; ProgramData Logs were initialized/updated.')
 }
