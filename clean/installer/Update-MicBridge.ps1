@@ -86,8 +86,8 @@ function Write-MBUpgradeLog([string]$Level,[string]$Message) {
     }
 }
 
-function New-MBDesktopShortcut([string]$InstallDirectory) {
-    $desktopPath = $DesktopPath
+function New-MBDesktopShortcut([string]$InstallDirectory,[string]$DesktopDirectory = $DesktopPath) {
+    $desktopPath = $DesktopDirectory
     if ([string]::IsNullOrWhiteSpace($desktopPath) -or
         -not (Test-Path -LiteralPath $desktopPath -PathType Container)) {
         throw "The current user's Desktop folder is unavailable; MicBridge APO shortcut was not updated."
