@@ -83,7 +83,7 @@ bool IsDaclProtected(HKEY key) {
         (control & SE_DACL_PROTECTED) != 0;
 }
 
-void TestOpenRegistryHandlePreventsPathReplacement() {
+void TestOpenRegistryHandleIsolatedFromPathReplacement() {
     constexpr wchar_t path[] =
         L"Software\\\\MicBridgeAPO\\\\Tests\\\\RegistryHandleIdentity";
     HKEY original = nullptr;
