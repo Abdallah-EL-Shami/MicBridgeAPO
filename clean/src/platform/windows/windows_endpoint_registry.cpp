@@ -197,11 +197,6 @@ bool WindowsEndpointRegistry::PrepareAttachSecurity(
                            ERROR_GEN_FAILURE);
         return false;
     }
-    if (baseline.fx_key_existed && !fx_exists) {
-        LogRegistryFailure(L"AttachSecurity.FxKeyBaselineMismatch", endpoint_id,
-                           L"", ERROR_FILE_NOT_FOUND);
-        return false;
-    }
     if (!baseline.fx_key_existed && fx_exists) {
         // The immutable baseline says FxProperties was absent at first
         // capture, but it now exists. It may have been created by Windows or
@@ -326,7 +321,9 @@ bool WindowsEndpointRegistry::PrepareAttachSecurity(
                     const auto actual = std::find_if(
                         restored_values.begin(), restored_values.end(),
                         [&](const device::NamedRegistryValue& value) {
-                            return EqualOrdinalIgnoreCase(value.name, expected.name);
+                            return CompareStringOrdinal(
+                                value.name.c_str(), -1, expected.name.c_str(), -1,
+                                TRUE) == CSTR_EQUAL;
                         });
                     if (actual == restored_values.end() ||
                         actual->value.native_type != expected.value.native_type ||
