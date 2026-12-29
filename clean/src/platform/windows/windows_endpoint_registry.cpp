@@ -251,7 +251,7 @@ bool WindowsEndpointRegistry::PrepareAttachSecurity(
         return false;
     }
 
-    attach_fx_originally_existed_ = false;
+    attach_fx_originally_existed_ = baseline.fx_key_existed;
     attach_fx_restore_required_ = false;
     attach_parent_restored_ = false;
     if (baseline.fx_key_existed) {
@@ -378,7 +378,6 @@ bool WindowsEndpointRegistry::PrepareAttachSecurity(
             attach_fx_restore_required_ = true;
         }
     }
-    attach_fx_originally_existed_ = attach_fx_restore_required_;
     diagnostics::WriteDiagnosticLog(
         L"EndpointRegistry", L"AttachSecurity.Prepared", L"SUCCESS",
         L"endpoint=" + endpoint_id +
@@ -861,6 +860,14 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
             diagnostics::WriteDiagnosticLog(L"EndpointRegistry", L"WriteValue.CreateRefused",
                 L"FAIL", L"FxProperties existence could not be established; win32=" +
                 std::to_wstring(readProbe));
+            return false;
+        }
+        if (!MayCreateOwnedFxKeyForAttach(attach_fx_originally_existed_)) {
+            diagnostics::WriteDiagnosticLog(
+                L"EndpointRegistry", L"WriteValue.BaselineFxRecreationRefused",
+                L"FAIL",
+                L"endpoint=" + endpoint_id +
+                L" action=refuse_owned_recreation_of_baseline_key");
             return false;
         }
         std::wstring marker_path;
