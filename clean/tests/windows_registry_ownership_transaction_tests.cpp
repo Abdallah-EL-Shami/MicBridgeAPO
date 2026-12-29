@@ -145,6 +145,27 @@ void TestRecreatedTargetWithDifferentClassIsPreserved() {
     DeleteTree(base);
 }
 
+void TestMissingTargetPreservesOwnershipMarker() {
+    const std::wstring base = L"Software\\MicBridgeAPO.OwnershipTxTest\\" + GuidText();
+    const std::wstring target = base + L"\\FxProperties";
+    const std::wstring marker = base + L"\\Ownership\\Endpoint";
+    std::wstring operation;
+    CHECK(micbridge::platform::windows::CreateRegistryKeyWithOwnershipMarker(
+        HKEY_CURRENT_USER, target, marker, L"{ENDPOINT-MISSING-TARGET}",
+        &operation) == ERROR_SUCCESS);
+    CHECK(DeleteSingleKey(target));
+    bool absent = false;
+    CHECK(micbridge::platform::windows::RemoveRegistryKeyWithOwnershipMarkerIfEmpty(
+        HKEY_CURRENT_USER, target, marker, L"{ENDPOINT-MISSING-TARGET}",
+        &absent) == ERROR_SUCCESS);
+    CHECK(absent);
+    CHECK(!KeyExists(target));
+    // The marker is retained when its target has disappeared: it is not
+    // evidence that a subsequently-created replacement belongs to us.
+    CHECK(KeyExists(marker));
+    DeleteTree(base);
+}
+
 void TestExistingTargetIsNeverClaimed() {
     const std::wstring base = L"Software\\MicBridgeAPO.OwnershipTxTest\\" + GuidText();
     const std::wstring target = base + L"\\FxProperties";
@@ -266,6 +287,7 @@ int wmain() {
     TestTargetAndMarkerAreCreatedTogether();
     TestRecreatedTargetWithoutClassIsPreserved();
     TestRecreatedTargetWithDifferentClassIsPreserved();
+    TestMissingTargetPreservesOwnershipMarker();
     TestExistingTargetIsNeverClaimed();
     TestExistingMarkerPreventsClaimingTarget();
     TestInvalidArgumentsDoNotCreateKeys();
