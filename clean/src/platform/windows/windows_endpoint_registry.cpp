@@ -557,6 +557,58 @@ bool WindowsEndpointRegistry::RestoreKeySecurity(
     return true;
 }
 
+bool WindowsEndpointRegistry::CaptureFxValues(
+    const std::wstring& endpoint_id,
+    std::vector<device::NamedRegistryValue>* values) {
+    if (!values) return false;
+    values->clear();
+    HKEY key = nullptr;
+    const LONG opened = OpenFxKey(endpoint_id, KEY_QUERY_VALUE, &key);
+    if (opened == ERROR_FILE_NOT_FOUND || opened == ERROR_PATH_NOT_FOUND) {
+        bool exists = false;
+        return FxKeyExists(endpoint_id, &exists) && !exists;
+    }
+    if (opened != ERROR_SUCCESS) {
+        LogRegistryFailure(L"CaptureFxValues.Open", endpoint_id, L"", opened);
+        return false;
+    }
+    DWORD count = 0, max_name = 0, max_data = 0;
+    LONG status = RegQueryInfoKeyW(key, nullptr, nullptr, nullptr, nullptr,
+        nullptr, nullptr, &count, &max_name, &max_data, nullptr, nullptr);
+    if (status != ERROR_SUCCESS || count > 16384 || max_name > 32767 ||
+        max_data > 1024 * 1024) {
+        RegCloseKey(key);
+        LogRegistryFailure(L"CaptureFxValues.QueryInfo", endpoint_id, L"",
+            status == ERROR_SUCCESS ? ERROR_INVALID_DATA : status);
+        return false;
+    }
+    std::vector<wchar_t> name(static_cast<size_t>(max_name) + 2);
+    std::vector<BYTE> data(static_cast<size_t>(max_data) + 2);
+    values->reserve(count);
+    for (DWORD index = 0; index < count; ++index) {
+        DWORD name_chars = static_cast<DWORD>(name.size());
+        DWORD data_bytes = static_cast<DWORD>(data.size());
+        DWORD type = 0;
+        status = RegEnumValueW(key, index, name.data(), &name_chars, nullptr,
+                               &type, data.data(), &data_bytes);
+        if (status != ERROR_SUCCESS || data_bytes > 1024 * 1024) {
+            RegCloseKey(key);
+            values->clear();
+            LogRegistryFailure(L"CaptureFxValues.Enum", endpoint_id, L"",
+                status == ERROR_SUCCESS ? ERROR_INVALID_DATA : status);
+            return false;
+        }
+        device::NamedRegistryValue item;
+        item.name.assign(name.data(), name_chars);
+        item.value.kind = device::RegistryValueKind::Raw;
+        item.value.native_type = type;
+        item.value.raw_data.assign(data.begin(), data.begin() + data_bytes);
+        values->push_back(std::move(item));
+    }
+    RegCloseKey(key);
+    return true;
+}
+
 bool WindowsEndpointRegistry::ReadValue(const std::wstring& endpoint_id,
     const std::wstring& value_name, std::optional<device::RegistryValue>* value) {
     if (!value) return false;
