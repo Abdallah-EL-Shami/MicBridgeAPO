@@ -10,6 +10,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <string>
 #include <vector>
 
 namespace {
@@ -426,6 +427,260 @@ void TestSingleHandlePrivilegeAccessAndReplacement() {
             AdjustTokenPrivileges(token, FALSE, &previous_restore, 0, nullptr, nullptr);
         if (take_enabled)
             AdjustTokenPrivileges(token, FALSE, &previous_take, 0, nullptr, nullptr);
+        CloseHandle(token);
+    }
+}
+
+
+void TestBackupRestoreOptionSingleHandle() {
+    constexpr wchar_t suffix[] = L"RegistryBackupRestoreProbe_";
+    const std::wstring path = std::wstring(
+        L"Software\\MicBridgeAPO\\Tests\\") + suffix +
+        std::to_wstring(GetCurrentProcessId());
+
+    HANDLE token = nullptr;
+    TOKEN_PRIVILEGES previous_backup{};
+    TOKEN_PRIVILEGES previous_restore{};
+    bool backup_enabled = false;
+    bool restore_enabled = false;
+    HKEY setup = nullptr;
+    HKEY key = nullptr;
+    HKEY replacement = nullptr;
+    PSID administrators = nullptr;
+    PACL restricted_dacl = nullptr;
+    PACL temporary_dacl = nullptr;
+    std::vector<std::uint8_t> baseline;
+    std::vector<std::uint8_t> replacement_before;
+    bool path_created = false;
+    LONG status = ERROR_SUCCESS;
+
+    do {
+        DWORD disposition = 0;
+        status = RegCreateKeyExW(HKEY_CURRENT_USER, path.c_str(), 0, nullptr, 0,
+            KEY_ALL_ACCESS, nullptr, &setup, &disposition);
+        Check(status == ERROR_SUCCESS, "create REG_OPTION_BACKUP_RESTORE fixture");
+        if (status != ERROR_SUCCESS) break;
+        path_created = true;
+
+        Check(CaptureDescriptor(setup, &baseline),
+              "capture backup/restore fixture baseline descriptor");
+        if (baseline.empty()) break;
+
+        status = OpenProcessToken(GetCurrentProcess(),
+            TOKEN_QUERY | TOKEN_ADJUST_PRIVILEGES, &token)
+            ? ERROR_SUCCESS : GetLastError();
+        Check(status == ERROR_SUCCESS,
+              "open process token for backup/restore privilege probe");
+        if (status != ERROR_SUCCESS) break;
+
+        backup_enabled = EnableTestPrivilege(
+            token, L"SeBackupPrivilege", &previous_backup);
+        Check(backup_enabled, "enable SeBackupPrivilege for backup/restore open");
+        if (!backup_enabled) break;
+
+        restore_enabled = EnableTestPrivilege(
+            token, L"SeRestorePrivilege", &previous_restore);
+        Check(restore_enabled, "enable SeRestorePrivilege for backup/restore open");
+        if (!restore_enabled) break;
+
+        DWORD token_bytes = 0;
+        GetTokenInformation(token, TokenUser, nullptr, 0, &token_bytes);
+        if (GetLastError() != ERROR_INSUFFICIENT_BUFFER || token_bytes == 0) {
+            Check(false, "query backup/restore current-user SID size");
+            break;
+        }
+        std::vector<std::uint8_t> token_user_bytes(token_bytes);
+        if (!GetTokenInformation(token, TokenUser, token_user_bytes.data(),
+                                 token_bytes, &token_bytes)) {
+            Check(false, "read backup/restore current-user SID");
+            break;
+        }
+        auto* token_user = reinterpret_cast<TOKEN_USER*>(token_user_bytes.data());
+
+        EXPLICIT_ACCESSW read_only{};
+        read_only.grfAccessPermissions = READ_CONTROL | KEY_QUERY_VALUE;
+        read_only.grfAccessMode = SET_ACCESS;
+        read_only.grfInheritance = NO_INHERITANCE;
+        read_only.Trustee.TrusteeForm = TRUSTEE_IS_SID;
+        read_only.Trustee.TrusteeType = TRUSTEE_IS_USER;
+        read_only.Trustee.ptstrName = static_cast<LPWSTR>(token_user->User.Sid);
+        DWORD acl_status = SetEntriesInAclW(1, &read_only, nullptr, &restricted_dacl);
+        Check(acl_status == ERROR_SUCCESS,
+              "build restrictive backup/restore fixture DACL");
+        if (acl_status != ERROR_SUCCESS) break;
+
+        const DWORD restricted_status = SetSecurityInfo(
+            setup, SE_REGISTRY_KEY,
+            DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+            nullptr, nullptr, restricted_dacl, nullptr);
+        Check(restricted_status == ERROR_SUCCESS,
+              "restrict fixture DACL before REG_OPTION_BACKUP_RESTORE open");
+        if (restricted_status != ERROR_SUCCESS) break;
+
+        disposition = 0;
+        status = RegCreateKeyExW(HKEY_CURRENT_USER, path.c_str(), 0, nullptr,
+            REG_OPTION_BACKUP_RESTORE, 0, nullptr, &key, &disposition);
+        std::printf(
+            "DIAGNOSTIC: REG_OPTION_BACKUP_RESTORE open win32=%ld disposition=%lu options=0x%08lx\\n",
+            status, static_cast<unsigned long>(disposition),
+            static_cast<unsigned long>(REG_OPTION_BACKUP_RESTORE));
+        Check(status == ERROR_SUCCESS,
+              "open existing restricted key with REG_OPTION_BACKUP_RESTORE");
+        if (status != ERROR_SUCCESS) break;
+        Check(disposition == REG_OPENED_EXISTING_KEY,
+              "REG_OPTION_BACKUP_RESTORE must open the existing fixture, never create it");
+        if (disposition != REG_OPENED_EXISTING_KEY) break;
+
+        std::vector<std::uint8_t> opened_descriptor;
+        Check(CaptureDescriptor(key, &opened_descriptor) &&
+                  opened_descriptor == baseline,
+              "backup/restore handle can read the original security descriptor");
+
+        status = ConvertStringSidToSidW(L"S-1-5-32-544", &administrators)
+            ? ERROR_SUCCESS : GetLastError();
+        Check(status == ERROR_SUCCESS,
+              "resolve Administrators SID for backup/restore owner probe");
+        if (status != ERROR_SUCCESS) break;
+
+        DWORD security_status = SetSecurityInfo(
+            key, SE_REGISTRY_KEY, OWNER_SECURITY_INFORMATION,
+            administrators, nullptr, nullptr, nullptr);
+        Check(security_status == ERROR_SUCCESS,
+              "REG_OPTION_BACKUP_RESTORE handle can change the key owner");
+        if (security_status != ERROR_SUCCESS) break;
+
+        EXPLICIT_ACCESSW write_access{};
+        write_access.grfAccessPermissions =
+            READ_CONTROL | KEY_QUERY_VALUE | KEY_SET_VALUE;
+        write_access.grfAccessMode = SET_ACCESS;
+        write_access.grfInheritance = NO_INHERITANCE;
+        write_access.Trustee.TrusteeForm = TRUSTEE_IS_SID;
+        write_access.Trustee.TrusteeType = TRUSTEE_IS_USER;
+        write_access.Trustee.ptstrName = static_cast<LPWSTR>(token_user->User.Sid);
+        acl_status = SetEntriesInAclW(1, &write_access, nullptr, &temporary_dacl);
+        Check(acl_status == ERROR_SUCCESS,
+              "build temporary backup/restore write DACL");
+        if (acl_status != ERROR_SUCCESS) break;
+
+        security_status = SetSecurityInfo(
+            key, SE_REGISTRY_KEY,
+            DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+            nullptr, nullptr, temporary_dacl, nullptr);
+        Check(security_status == ERROR_SUCCESS,
+              "REG_OPTION_BACKUP_RESTORE handle can change the key DACL");
+        if (security_status != ERROR_SUCCESS) break;
+
+        constexpr wchar_t value_name[] = L"BackupRestoreSingleHandleWrite";
+        constexpr wchar_t value_data[] = L"written-through-backup-restore-handle";
+        status = RegSetValueExW(key, value_name, 0, REG_SZ,
+            reinterpret_cast<const BYTE*>(value_data),
+            static_cast<DWORD>(sizeof(value_data)));
+        Check(status == ERROR_SUCCESS,
+              "REG_OPTION_BACKUP_RESTORE handle can write a registry value");
+        if (status != ERROR_SUCCESS) break;
+
+        status = RegSetKeySecurity(key,
+            OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION |
+                DACL_SECURITY_INFORMATION,
+            reinterpret_cast<PSECURITY_DESCRIPTOR>(baseline.data()));
+        Check(status == ERROR_SUCCESS,
+              "restore original Owner, Group and DACL through backup/restore handle");
+        if (status != ERROR_SUCCESS) break;
+
+        std::vector<std::uint8_t> restored;
+        Check(CaptureDescriptor(key, &restored) && restored == baseline,
+              "backup/restore handle restores the exact original descriptor");
+
+        status = RegDeleteKeyW(HKEY_CURRENT_USER, path.c_str());
+        Check(status == ERROR_SUCCESS,
+              "delete original fixture while backup/restore handle remains open");
+        if (status != ERROR_SUCCESS) break;
+
+        disposition = 0;
+        status = RegCreateKeyExW(HKEY_CURRENT_USER, path.c_str(), 0, nullptr, 0,
+            KEY_ALL_ACCESS, nullptr, &replacement, &disposition);
+        Check(status == ERROR_SUCCESS,
+              "create same-path replacement while backup/restore handle remains open");
+        if (status != ERROR_SUCCESS) break;
+
+        security_status = SetSecurityInfo(
+            replacement, SE_REGISTRY_KEY, OWNER_SECURITY_INFORMATION,
+            administrators, nullptr, nullptr, nullptr);
+        Check(security_status == ERROR_SUCCESS,
+              "give same-path replacement a distinguishable owner");
+        if (security_status != ERROR_SUCCESS) break;
+
+        Check(CaptureDescriptor(replacement, &replacement_before),
+              "capture replacement descriptor before old-handle operations");
+        if (replacement_before.empty()) break;
+
+        constexpr wchar_t late_name[] = L"MustNotReachBackupRestoreReplacement";
+        constexpr DWORD late_value = 0x4D425247;
+        const LONG old_handle_write = RegSetValueExW(
+            key, late_name, 0, REG_DWORD,
+            reinterpret_cast<const BYTE*>(&late_value), sizeof(late_value));
+        Check(old_handle_write == ERROR_SUCCESS ||
+                  old_handle_write == ERROR_KEY_DELETED ||
+                  old_handle_write == ERROR_FILE_NOT_FOUND,
+              "old backup/restore handle write stays on the original object or fails");
+
+        const LONG old_handle_restore = RegSetKeySecurity(
+            key, OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION |
+                DACL_SECURITY_INFORMATION,
+            reinterpret_cast<PSECURITY_DESCRIPTOR>(baseline.data()));
+        Check(old_handle_restore == ERROR_SUCCESS ||
+                  old_handle_restore == ERROR_KEY_DELETED ||
+                  old_handle_restore == ERROR_FILE_NOT_FOUND,
+              "old backup/restore handle restore stays on the original object or fails");
+
+        std::vector<std::uint8_t> replacement_after;
+        Check(CaptureDescriptor(replacement, &replacement_after) &&
+                  replacement_after == replacement_before,
+              "old backup/restore handle cannot change replacement security descriptor");
+
+        DWORD observed_type = 0;
+        DWORD observed_bytes = sizeof(DWORD);
+        DWORD observed_value = 0;
+        const LONG replacement_probe = RegQueryValueExW(
+            replacement, late_name, nullptr, &observed_type,
+            reinterpret_cast<BYTE*>(&observed_value), &observed_bytes);
+        Check(replacement_probe == ERROR_FILE_NOT_FOUND,
+              "old backup/restore handle cannot write into same-path replacement");
+    } while (false);
+
+    // Restore through the retained setup handle before cleanup if any earlier
+    // assertion interrupted the probe after the fixture DACL was restricted.
+    if (setup && !baseline.empty()) {
+        const LONG recovery_status = RegSetKeySecurity(
+            setup, OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION |
+                DACL_SECURITY_INFORMATION,
+            reinterpret_cast<PSECURITY_DESCRIPTOR>(baseline.data()));
+        if (recovery_status != ERROR_SUCCESS) {
+            std::printf("DIAGNOSTIC: backup/restore fixture recovery win32=%ld\\n",
+                        recovery_status);
+            Check(false, "restore backup/restore fixture through retained setup handle");
+        }
+    }
+    if (replacement) RegCloseKey(replacement);
+    if (key) RegCloseKey(key);
+    if (setup) RegCloseKey(setup);
+    if (path_created) {
+        const LONG cleanup = RegDeleteKeyW(HKEY_CURRENT_USER, path.c_str());
+        if (cleanup != ERROR_SUCCESS && cleanup != ERROR_FILE_NOT_FOUND &&
+            cleanup != ERROR_PATH_NOT_FOUND) {
+            std::printf("DIAGNOSTIC: backup/restore fixture cleanup win32=%ld\\n",
+                        cleanup);
+            Check(false, "remove backup/restore fixture leaf key");
+        }
+    }
+    if (temporary_dacl) LocalFree(temporary_dacl);
+    if (restricted_dacl) LocalFree(restricted_dacl);
+    if (administrators) LocalFree(administrators);
+    if (token) {
+        if (restore_enabled)
+            AdjustTokenPrivileges(token, FALSE, &previous_restore, 0, nullptr, nullptr);
+        if (backup_enabled)
+            AdjustTokenPrivileges(token, FALSE, &previous_backup, 0, nullptr, nullptr);
         CloseHandle(token);
     }
 }
@@ -998,6 +1253,7 @@ int main() {
 
     TestOpenRegistryHandleIsolatedFromPathReplacement();
     TestSingleHandlePrivilegeAccessAndReplacement();
+    TestBackupRestoreOptionSingleHandle();
     TestInheritancePropagationAndFailClosedPreflight();
     TestExistingFxPropertiesRestoresIndependentDescriptor();
     TestProtectedParentKeepsDaclProtection();
