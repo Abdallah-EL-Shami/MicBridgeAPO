@@ -740,18 +740,21 @@ void TestBackupRestoreOptionSingleHandle() {
                   DescriptorsEquivalent(same_handle_restored, restricted_baseline),
               "same-handle DACL restoration matches the restricted descriptor semantically");
 
-        status = RegSetKeySecurity(setup,
+        status = RegSetKeySecurity(
+            key,
             OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION |
-                DACL_SECURITY_INFORMATION,
+                DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
             reinterpret_cast<PSECURITY_DESCRIPTOR>(baseline.data()));
         Check(status == ERROR_SUCCESS,
-              "restore original Owner, Group and DACL through retained setup handle");
+              "backup/restore handle restores original Owner, Group and DACL through the same handle");
         if (status != ERROR_SUCCESS) break;
-        baseline_restored = true;
 
         std::vector<std::uint8_t> restored;
-        Check(CaptureDescriptor(setup, &restored) && restored == baseline,
-              "retained setup handle restores the exact original descriptor");
+        Check(CaptureDescriptor(key, &restored) &&
+                  DescriptorsEquivalent(restored, baseline),
+              "same backup/restore handle restores original security descriptor semantically");
+        if (!DescriptorsEquivalent(restored, baseline)) break;
+        baseline_restored = true;
 
         status = RegDeleteKeyW(HKEY_CURRENT_USER, path.c_str());
         Check(status == ERROR_SUCCESS,
