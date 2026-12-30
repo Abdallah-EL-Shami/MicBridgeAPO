@@ -32,6 +32,10 @@ public:
     virtual ~IRegistrySecurityOverride() = default;
     virtual bool active() const noexcept = 0;
     virtual bool has_target_handle() const noexcept = 0;
+    // Borrowed target handle. It must never be closed by the caller and is
+    // valid only while the override object remains alive. A null default keeps
+    // existing test doubles source-compatible until they model real handles.
+    virtual HKEY target_handle() const noexcept { return nullptr; }
     virtual DWORD error() const noexcept = 0;
     virtual DWORD failure_stage() const noexcept = 0;
     virtual bool adjust_returned_true() const noexcept = 0;
@@ -48,8 +52,7 @@ public:
     using OverrideFactoryForTesting = std::unique_ptr<IRegistrySecurityOverride> (*) (
         HKEY, const std::wstring&, bool);
     static void SetOverrideFactoryForTesting(OverrideFactoryForTesting factory) noexcept;
-    using FxKeyExistsFunctionForTesting = bool (*)(
-        const std::wstring&, bool*) noexcept;
+    using FxKeyExistsFunctionForTesting = bool (*)(const std::wstring&, bool*) noexcept;
     static void SetFxKeyExistsForTesting(
         FxKeyExistsFunctionForTesting function) noexcept;
     static void SetRegistryRootForTesting(HKEY root) noexcept;
