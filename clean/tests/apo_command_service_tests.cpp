@@ -1,6 +1,7 @@
 #include "app/apo_command_service.h"
 
 #include <cstdio>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -61,6 +62,8 @@ public:
     std::vector<std::string>* calls = nullptr;
     device::BindingResult attach_result = device::BindingResult::Success;
     device::BindingResult detach_result = device::BindingResult::Success;
+    std::vector<device::BindingResult> detach_results;
+    std::function<void(const std::wstring&)> on_successful_detach;
 
     device::BindingResult Attach(const std::wstring&) override {
         if (calls) calls->push_back("attach");
@@ -69,8 +72,13 @@ public:
     std::vector<std::wstring> detached_endpoints;
     device::BindingResult Detach(const std::wstring& endpoint_id) override {
         if (calls) calls->push_back("detach");
+        const size_t call_index = detached_endpoints.size();
         detached_endpoints.push_back(endpoint_id);
-        return detach_result;
+        const device::BindingResult result = call_index < detach_results.size()
+            ? detach_results[call_index] : detach_result;
+        if (result == device::BindingResult::Success && on_successful_detach)
+            on_successful_detach(endpoint_id);
+        return result;
     }
 };
 
@@ -91,9 +99,16 @@ void TestStartupRecoveryProcessesEveryPendingEndpoint() {
     FakeRecoveryJournal journal;
     journal.pending = {L"mic-1", L"mic-2"};
     FakeBinding binding;
+    binding.on_successful_detach = [&journal](const std::wstring& endpoint_id) {
+        for (auto it = journal.pending.begin(); it != journal.pending.end();) {
+            if (*it == endpoint_id) it = journal.pending.erase(it);
+            else ++it;
+        }
+    };
     StartupRecoveryService service(journal, binding);
     CHECK(service.RecoverPendingOperations());
     CHECK(journal.load_calls == 1);
+    CHECK(journal.pending.empty());
     CHECK(binding.detached_endpoints.size() == 2);
     CHECK(binding.detached_endpoints[0] == L"mic-1");
     CHECK(binding.detached_endpoints[1] == L"mic-2");
@@ -123,12 +138,21 @@ void TestStartupRecoveryStopsAtFirstDetachFailure() {
     FakeRecoveryJournal journal;
     journal.pending = {L"mic-1", L"mic-2"};
     FakeBinding binding;
-    binding.detach_result = device::BindingResult::RegistryFailure;
+    binding.detach_results = {device::BindingResult::Success,
+                              device::BindingResult::RegistryFailure};
+    binding.on_successful_detach = [&journal](const std::wstring& endpoint_id) {
+        for (auto it = journal.pending.begin(); it != journal.pending.end();) {
+            if (*it == endpoint_id) it = journal.pending.erase(it);
+            else ++it;
+        }
+    };
     StartupRecoveryService service(journal, binding);
     CHECK(!service.RecoverPendingOperations());
-    CHECK(binding.detached_endpoints.size() == 1);
+    CHECK(binding.detached_endpoints.size() == 2);
     CHECK(binding.detached_endpoints[0] == L"mic-1");
-    CHECK(journal.pending.size() == 2);
+    CHECK(binding.detached_endpoints[1] == L"mic-2");
+    CHECK(journal.pending.size() == 1);
+    CHECK(journal.pending[0] == L"mic-2");
 }
 
 void TestAttachRegistersBeforeBinding() {
