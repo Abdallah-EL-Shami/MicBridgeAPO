@@ -226,6 +226,92 @@ private:
     std::map<std::wstring, RegistryValue> values;
 };
 
+
+std::wstring FxParentPath(const std::wstring& endpoint) {
+    return L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\MMDevices\\Audio\\Capture\\" + endpoint.substr(17);
+}
+std::wstring FxPath(const std::wstring& endpoint) {
+    return FxParentPath(endpoint) + L"\\FxProperties";
+}
+std::wstring OwnershipMarkerPath(const std::wstring& endpoint) {
+    return L"SOFTWARE\\MicBridgeAPO\\EndpointOwnership\\" + endpoint.substr(17);
+}
+bool CreateTestKey(const std::wstring& path, const wchar_t* key_class = nullptr) {
+    HKEY key = nullptr;
+    const LONG status = RegCreateKeyExW(HKEY_CURRENT_USER, path.c_str(), 0,
+        const_cast<wchar_t*>(key_class), REG_OPTION_NON_VOLATILE,
+        KEY_READ | KEY_WRITE | DELETE, nullptr, &key, nullptr);
+    if (key) RegCloseKey(key);
+    return status == ERROR_SUCCESS;
+}
+bool TestKeyExists(const std::wstring& path) {
+    HKEY key = nullptr;
+    const LONG status = RegOpenKeyExW(HKEY_CURRENT_USER, path.c_str(), 0, KEY_READ, &key);
+    if (key) RegCloseKey(key);
+    return status == ERROR_SUCCESS;
+}
+void CleanupTestOwnership(const std::wstring& endpoint) {
+    const std::wstring target = FxPath(endpoint);
+    const std::wstring marker = OwnershipMarkerPath(endpoint);
+    HKEY key = nullptr;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, marker.c_str(), 0, KEY_SET_VALUE, &key) == ERROR_SUCCESS) {
+        RegDeleteValueW(key, L"Owner");
+        RegDeleteValueW(key, L"EndpointId");
+        RegDeleteValueW(key, L"OperationId");
+        RegDeleteValueW(key, L"SchemaVersion");
+        RegCloseKey(key);
+    }
+    RegDeleteKeyW(HKEY_CURRENT_USER, target.c_str());
+    RegDeleteKeyW(HKEY_CURRENT_USER, marker.c_str());
+}
+void TestAdapterOwnedFxKeyLifecycleUsesTransactionalOwnership() {
+    const std::wstring endpoint =
+        L"{0.0.1.00000002}.{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}";
+    Check(CreateTestKey(FxParentPath(endpoint)), "create isolated HKCU endpoint parent");
+    WindowsEndpointRegistry::SetRegistryRootForTesting(HKEY_CURRENT_USER);
+    WindowsEndpointRegistry adapter;
+    RegistryValue desired;
+    desired.kind = RegistryValueKind::String;
+    desired.native_type = REG_SZ;
+    desired.string_value = L"owned-value";
+    Check(adapter.WriteValue(endpoint, L"IntegrationValue", desired),
+          "WriteValue creates owned FxProperties and verifies the value");
+    Check(TestKeyExists(FxPath(endpoint)) && TestKeyExists(OwnershipMarkerPath(endpoint)),
+          "owned FxProperties and independent marker both exist");
+    Check(adapter.DeleteValue(endpoint, L"IntegrationValue"),
+          "delete integration value before owned-key cleanup");
+    Check(adapter.RemoveFxKeyIfEmpty(endpoint),
+          "RemoveFxKeyIfEmpty deletes an empty key with matching ownership");
+    Check(!TestKeyExists(FxPath(endpoint)) && !TestKeyExists(OwnershipMarkerPath(endpoint)),
+          "owned target and marker are removed together");
+    CleanupTestOwnership(endpoint);
+    WindowsEndpointRegistry::SetRegistryRootForTesting(nullptr);
+}
+void TestAdapterPreservesReplacementFxKeyWithoutOwnershipClass() {
+    const std::wstring endpoint =
+        L"{0.0.1.00000003}.{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}";
+    Check(CreateTestKey(FxParentPath(endpoint)), "create isolated HKCU replacement parent");
+    WindowsEndpointRegistry::SetRegistryRootForTesting(HKEY_CURRENT_USER);
+    WindowsEndpointRegistry adapter;
+    RegistryValue desired;
+    desired.kind = RegistryValueKind::String;
+    desired.native_type = REG_SZ;
+    desired.string_value = L"temporary";
+    Check(adapter.WriteValue(endpoint, L"IntegrationValue", desired),
+          "create initial owned key before replacement simulation");
+    Check(adapter.DeleteValue(endpoint, L"IntegrationValue"),
+          "empty initial key before replacement simulation");
+    Check(RegDeleteKeyW(HKEY_CURRENT_USER, FxPath(endpoint).c_str()) == ERROR_SUCCESS,
+          "delete original owned key while retaining marker");
+    Check(CreateTestKey(FxPath(endpoint)), "create replacement key without ownership Class");
+    Check(!adapter.RemoveFxKeyIfEmpty(endpoint),
+          "refuse to delete replacement key without matching Class");
+    Check(TestKeyExists(FxPath(endpoint)) && TestKeyExists(OwnershipMarkerPath(endpoint)),
+          "preserve replacement key and marker after ownership mismatch");
+    CleanupTestOwnership(endpoint);
+    WindowsEndpointRegistry::SetRegistryRootForTesting(nullptr);
+}
+
 void TestFxOverrideFailuresKeepJournalPendingUntilRecovery() {
     state = {};
     state.expected_fx_descriptor = MakeDescriptor();
@@ -287,6 +373,8 @@ void TestFxOverrideFailuresKeepJournalPendingUntilRecovery() {
 }
 
 int main() {
+    TestAdapterOwnedFxKeyLifecycleUsesTransactionalOwnership();
+    TestAdapterPreservesReplacementFxKeyWithoutOwnershipClass();
     TestFxOverrideFailuresKeepJournalPendingUntilRecovery();
     std::printf("windows_endpoint_registry_tests: %s (%d failures)\n",
         failures == 0 ? "PASS" : "FAIL", failures);
