@@ -182,6 +182,7 @@ void TestSingleHandlePrivilegeAccessAndReplacement() {
     std::vector<std::uint8_t> baseline;
     std::vector<std::uint8_t> replacement_before;
     bool path_created = false;
+    bool baseline_restored = false;
     LONG status = ERROR_SUCCESS;
 
     do {
@@ -330,7 +331,7 @@ void TestSingleHandlePrivilegeAccessAndReplacement() {
         if (status != ERROR_SUCCESS) break;
 
         std::vector<std::uint8_t> restored;
-        const bool baseline_restored =
+        baseline_restored =
             CaptureDescriptor(key, &restored) && restored == baseline;
         Check(baseline_restored,
               "same-handle security restoration matches the original descriptor");
