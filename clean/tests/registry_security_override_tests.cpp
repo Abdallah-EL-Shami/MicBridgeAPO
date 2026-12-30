@@ -1237,6 +1237,58 @@ void TestInheritancePropagationAndFailClosedPreflight() {
     }
 }
 
+
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+int g_adjust_call_count = 0;
+BOOL WINAPI FailOneReportedPrivilegeRestore(
+    HANDLE token, BOOL disable_all, PTOKEN_PRIVILEGES new_state,
+    DWORD buffer_length, PTOKEN_PRIVILEGES previous_state,
+    PDWORD return_length) {
+    ++g_adjust_call_count;
+    const BOOL actual = ::AdjustTokenPrivileges(
+        token, disable_all, new_state, buffer_length,
+        previous_state, return_length);
+    if (g_adjust_call_count == 3) {
+        SetLastError(ERROR_ACCESS_DENIED);
+        return FALSE;
+    }
+    return actual;
+}
+
+void TestFinalPrivilegeRestoreFailureIsReportedAndClosed() {
+    using micbridge::platform::windows::RegistrySecurityOverride;
+    constexpr wchar_t path[] =
+        L"Software\\MicBridgeAPO\\Tests\\RegistrySecurityOverrideFinalPrivilegeFailure";
+    HKEY key = nullptr;
+    DWORD disposition = 0;
+    const LONG status = RegCreateKeyExW(
+        HKEY_CURRENT_USER, path, 0, nullptr, 0,
+        KEY_ALL_ACCESS | READ_CONTROL | WRITE_DAC | WRITE_OWNER,
+        nullptr, &key, &disposition);
+    Check(status == ERROR_SUCCESS,
+          "create final privilege restoration failure fixture");
+    if (status != ERROR_SUCCESS) return;
+    RegCloseKey(key);
+
+    g_adjust_call_count = 0;
+    RegistrySecurityOverride::SetAdjustTokenPrivilegesForTesting(
+        &FailOneReportedPrivilegeRestore);
+    {
+        RegistrySecurityOverride override(HKEY_CURRENT_USER, path, false);
+        Check(override.active(),
+              "override activates with deterministic privilege API hook");
+    }
+    RegistrySecurityOverride::SetAdjustTokenPrivilegesForTesting(nullptr);
+    Check(g_adjust_call_count == 4,
+          "destructor attempts both privilege restorations after one reported failure");
+    Check(RegOpenKeyExW(HKEY_CURRENT_USER, path, KEY_READ, &key) == ERROR_SUCCESS,
+          "registry fixture remains accessible after final privilege failure");
+    if (key) RegCloseKey(key);
+    RegDeleteTreeW(HKEY_CURRENT_USER, path);
+    RegDeleteKeyW(HKEY_CURRENT_USER, path);
+}
+#endif
+
 }
 
 int main() {
@@ -1419,6 +1471,9 @@ int main() {
     TestInheritancePropagationAndFailClosedPreflight();
     TestExistingFxPropertiesRestoresIndependentDescriptor();
     TestProtectedParentKeepsDaclProtection();
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+    TestFinalPrivilegeRestoreFailureIsReportedAndClosed();
+#endif
 
     RegCloseKey(key);
     RegDeleteTreeW(HKEY_CURRENT_USER, path);
