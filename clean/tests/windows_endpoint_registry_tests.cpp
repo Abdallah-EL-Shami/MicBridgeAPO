@@ -143,6 +143,102 @@ public:
 
 // The real Windows adapter is used only for its Attach security lifecycle.
 // All ordinary Registry reads/writes in the manager are isolated in memory.
+
+class OwnershipRecoveryRegistry final : public IEndpointRegistry {
+public:
+    explicit OwnershipRecoveryRegistry(WindowsEndpointRegistry& adapter)
+        : adapter_(adapter) {}
+    bool FxKeyExists(const std::wstring& endpoint, bool* exists) override {
+        return adapter_.FxKeyExists(endpoint, exists);
+    }
+    bool CaptureKeySecurity(const std::wstring&, bool,
+                            RegistryKeySecuritySnapshot* snapshot) override {
+        if (!snapshot) return false;
+        snapshot->captured = true;
+        snapshot->self_relative_descriptor = {1};
+        return true;
+    }
+    bool CaptureFxValues(const std::wstring&,
+                         std::vector<NamedRegistryValue>* values) override {
+        if (!values) return false;
+        values->clear();
+        return true;
+    }
+    bool ReadValue(const std::wstring& endpoint, const std::wstring& name,
+                   std::optional<RegistryValue>* value) override {
+        return adapter_.ReadValue(endpoint, name, value);
+    }
+    bool WriteValue(const std::wstring& endpoint, const std::wstring& name,
+                    const RegistryValue& value) override {
+        return adapter_.WriteValue(endpoint, name, value);
+    }
+    bool DeleteValue(const std::wstring& endpoint, const std::wstring& name) override {
+        return adapter_.DeleteValue(endpoint, name);
+    }
+    bool RemoveFxKeyIfEmpty(const std::wstring& endpoint) override {
+        return adapter_.RemoveFxKeyIfEmpty(endpoint);
+    }
+    bool ValidateSecurityDescriptor(
+        const RegistryKeySecuritySnapshot& snapshot) override {
+        return snapshot.captured && !snapshot.self_relative_descriptor.empty();
+    }
+    bool PreflightParentSecurityRestore(
+        const std::wstring&, const RegistryKeySecuritySnapshot& snapshot) override {
+        return snapshot.captured && !snapshot.self_relative_descriptor.empty();
+    }
+    bool RestoreKeySecurity(const std::wstring&, bool,
+                            const RegistryKeySecuritySnapshot& snapshot) override {
+        return snapshot.captured && !snapshot.self_relative_descriptor.empty();
+    }
+private:
+    WindowsEndpointRegistry& adapter_;
+};
+
+void TestDetachRecoveryKeepsReplacementFxKeyAndJournalPending() {
+    const std::wstring endpoint =
+        L"{0.0.1.00000004}.{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}";
+    Check(CreateTestKey(FxParentPath(endpoint)),
+          "create isolated HKCU endpoint parent for Detach recovery");
+    WindowsEndpointRegistry::SetRegistryRootForTesting(HKEY_CURRENT_USER);
+    WindowsEndpointRegistry adapter;
+    RegistryValue temporary;
+    temporary.kind = RegistryValueKind::String;
+    temporary.native_type = REG_SZ;
+    temporary.string_value = L"temporary";
+    Check(adapter.WriteValue(endpoint, L"IntegrationValue", temporary),
+          "create original owned FxProperties key before recovery simulation");
+    Check(adapter.DeleteValue(endpoint, L"IntegrationValue"),
+          "empty original owned FxProperties key");
+    Check(RegDeleteKeyW(HKEY_CURRENT_USER, FxPath(endpoint).c_str()) == ERROR_SUCCESS,
+          "remove original owned key while retaining its marker");
+    Check(CreateTestKey(FxPath(endpoint)),
+          "create foreign replacement key without MicBridge ownership Class");
+
+    EndpointBaseline baseline;
+    baseline.fx_key_existed = false;
+    baseline.fx_values_captured = true;
+    baseline.device_key_security.captured = true;
+    baseline.device_key_security.self_relative_descriptor = {1};
+    baseline.fx_key_security.captured = true;
+    FakeBaselineStore baselines(baseline);
+    FakeValidator validator;
+    FakeJournal journal;
+    OwnershipRecoveryRegistry registry(adapter);
+    EndpointBindingManager manager(registry, baselines, validator, &journal);
+
+    Check(manager.Detach(endpoint) == BindingResult::RegistryFailure,
+          "Detach recovery must remain incomplete when the live Fx key is a foreign replacement");
+    Check(TestKeyExists(FxPath(endpoint)) &&
+              TestKeyExists(OwnershipMarkerPath(endpoint)),
+          "Detach recovery must preserve the foreign replacement and ownership marker");
+    Check(journal.pending && journal.begin_calls == 1 &&
+              journal.complete_calls == 0,
+          "Detach recovery must keep its journal pending while replacement key remains");
+
+    CleanupTestOwnership(endpoint);
+    WindowsEndpointRegistry::SetRegistryRootForTesting(nullptr);
+}
+
 class AdapterBackedRegistry final : public IEndpointRegistry {
 public:
     AdapterBackedRegistry(
@@ -373,6 +469,7 @@ void TestFxOverrideFailuresKeepJournalPendingUntilRecovery() {
 }
 
 int main() {
+    TestDetachRecoveryKeepsReplacementFxKeyAndJournalPending();
     TestAdapterOwnedFxKeyLifecycleUsesTransactionalOwnership();
     TestAdapterPreservesReplacementFxKeyWithoutOwnershipClass();
     TestFxOverrideFailuresKeepJournalPendingUntilRecovery();
