@@ -48,6 +48,10 @@ public:
     using OverrideFactoryForTesting = std::unique_ptr<IRegistrySecurityOverride> (*) (
         HKEY, const std::wstring&, bool);
     static void SetOverrideFactoryForTesting(OverrideFactoryForTesting factory) noexcept;
+    using FxKeyExistsFunctionForTesting = bool (*)(
+        const std::wstring&, bool*) noexcept;
+    static void SetFxKeyExistsForTesting(
+        FxKeyExistsFunctionForTesting function) noexcept;
 #endif
     bool PrepareAttachSecurity(const std::wstring& endpoint_id, const device::EndpointBaseline& baseline) override;
     bool AttachSecurityRestorePending() const noexcept override;
