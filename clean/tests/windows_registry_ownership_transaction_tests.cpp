@@ -59,6 +59,61 @@ void DeleteTree(const std::wstring& path) {
     RegDeleteTreeW(HKEY_CURRENT_USER, path.c_str());
 }
 
+LONG replacement_delete_status = ERROR_GEN_FAILURE;
+LONG replacement_create_status = ERROR_GEN_FAILURE;
+
+void ReplaceCommittedTargetBeforeOpen(HKEY hive, const std::wstring& path) {
+    replacement_delete_status = RegDeleteKeyW(hive, path.c_str());
+    HKEY replacement = nullptr;
+    DWORD disposition = 0;
+    replacement_create_status = RegCreateKeyExW(
+        hive, path.c_str(), 0, nullptr, 0, KEY_READ | KEY_WRITE,
+        nullptr, &replacement, &disposition);
+    if (replacement) RegCloseKey(replacement);
+}
+
+void TestSameNameReplacementBeforeCommittedHandleOpenIsRejected() {
+    const std::wstring base =
+        L"Software\\MicBridgeAPO.OwnershipTxTest\\" + GuidText();
+    const std::wstring target = base + L"\\FxProperties";
+    const std::wstring marker = base + L"\\Ownership\\Endpoint";
+    std::wstring operation;
+    HKEY returned_target = nullptr;
+
+    replacement_delete_status = ERROR_GEN_FAILURE;
+    replacement_create_status = ERROR_GEN_FAILURE;
+    micbridge::platform::windows::SetBeforeCommittedTargetOpenHookForTesting(
+        ReplaceCommittedTargetBeforeOpen);
+    const LONG status =
+        micbridge::platform::windows::CreateRegistryKeyWithOwnershipMarker(
+            HKEY_CURRENT_USER, target, marker, L"{ENDPOINT-REPLACEMENT}",
+            &operation, &returned_target);
+    micbridge::platform::windows::SetBeforeCommittedTargetOpenHookForTesting(
+        nullptr);
+
+    CHECK(replacement_delete_status == ERROR_SUCCESS);
+    CHECK(replacement_create_status == ERROR_SUCCESS);
+    CHECK(status != ERROR_SUCCESS);
+    CHECK(returned_target == nullptr);
+    CHECK(operation.empty());
+    CHECK(KeyExists(target));
+    CHECK(KeyExists(marker));
+
+    HKEY replacement = nullptr;
+    CHECK(RegOpenKeyExW(HKEY_CURRENT_USER, target.c_str(), 0,
+                        KEY_QUERY_VALUE | KEY_SET_VALUE, &replacement) ==
+          ERROR_SUCCESS);
+    if (replacement) {
+        DWORD subkeys = 0, values = 0;
+        CHECK(RegQueryInfoKeyW(replacement, nullptr, nullptr, nullptr,
+              &subkeys, nullptr, nullptr, &values, nullptr, nullptr,
+              nullptr, nullptr) == ERROR_SUCCESS);
+        CHECK(subkeys == 0 && values == 0);
+        RegCloseKey(replacement);
+    }
+    DeleteTree(base);
+}
+
 void TestTargetAndMarkerAreCreatedTogether() {
     const std::wstring base = L"Software\\MicBridgeAPO.OwnershipTxTest\\" + GuidText();
     const std::wstring target = base + L"\\FxProperties";
@@ -392,6 +447,7 @@ void TestInvalidArgumentsDoNotCreateKeys() {
 
 int wmain() {
     TestTargetAndMarkerAreCreatedTogether();
+    TestSameNameReplacementBeforeCommittedHandleOpenIsRejected();
     TestRecreatedTargetWithoutClassIsPreserved();
     TestRecreatedTargetWithDifferentClassIsPreserved();
     TestMissingTargetPreservesOwnershipMarker();
