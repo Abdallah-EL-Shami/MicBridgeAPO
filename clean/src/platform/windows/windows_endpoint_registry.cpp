@@ -442,9 +442,24 @@ bool WindowsEndpointRegistry::RestoreAttachSecurity(
 
     if (attach_fx_restore_required_) {
         if (!attach_fx_override_) {
-            LogRegistryFailure(L"AttachSecurity.RestoreFx.Missing", endpoint_id,
-                               L"", ERROR_INVALID_STATE);
-            return false;
+            std::wstring fx_path;
+            if (!ResolveFxPath(endpoint_id, &fx_path)) {
+                LogRegistryFailure(L"AttachSecurity.RestoreFx.ResolvePath",
+                                   endpoint_id, L"", ERROR_INVALID_NAME);
+                return false;
+            }
+            // The initial constructor may have failed before opening the child.
+            // Reopen it only now, after parent inheritance has been restored,
+            // and apply the immutable descriptor through this retained handle.
+            attach_fx_override_ =
+                std::make_unique<RegistrySecurityOverride>(
+                    HKEY_LOCAL_MACHINE, fx_path, false);
+            if (!attach_fx_override_->has_target_handle()) {
+                log_override_failure(L"AttachSecurity.RestoreFx.Reopen",
+                                     L"FxProperties", *attach_fx_override_);
+                attach_fx_override_.reset();
+                return false;
+            }
         }
         if (!attach_fx_override_->RestoreTo(
                 baseline.fx_key_security.self_relative_descriptor)) {
