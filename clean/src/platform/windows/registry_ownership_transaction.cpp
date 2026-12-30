@@ -3,6 +3,7 @@
 #include <ktmw32.h>
 #include <objbase.h>
 #include <cwchar>
+#include <cstdio>
 
 namespace micbridge::platform::windows {
 namespace {
@@ -124,7 +125,20 @@ LONG CreateRegistryKeyWithOwnershipMarker(
         if (!CommitTransaction(transaction)) {
             status = GetLastError();
             if (status == ERROR_SUCCESS) status = ERROR_GEN_FAILURE;
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+            std::fwprintf(stderr,
+                L"RegistryOwnership.Create.CommitFailed win32=%lu handle_requested=%u target_handle_open=%u\\n",
+                static_cast<unsigned long>(status),
+                created_target_handle ? 1u : 0u, target ? 1u : 0u);
+#endif
         }
+    } else {
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+        std::fwprintf(stderr,
+            L"RegistryOwnership.Create.PreCommitFailed win32=%lu handle_requested=%u target_handle_open=%u\\n",
+            static_cast<unsigned long>(status),
+            created_target_handle ? 1u : 0u, target ? 1u : 0u);
+#endif
     }
     if (status != ERROR_SUCCESS)
         RollbackTransaction(transaction);
@@ -138,6 +152,12 @@ LONG CreateRegistryKeyWithOwnershipMarker(
         }
     }
     if (target) RegCloseKey(target);
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+    if (status != ERROR_SUCCESS)
+        std::fwprintf(stderr,
+            L"RegistryOwnership.Create.ReturnFailure win32=%lu\\n",
+            static_cast<unsigned long>(status));
+#endif
     return status;
 }
 
