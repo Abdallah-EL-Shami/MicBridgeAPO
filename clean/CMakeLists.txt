@@ -38,7 +38,7 @@ if(WIN32)
     target_compile_definitions(MicBridgeClean PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(MicBridgeClean PRIVATE /W4 /permissive- /EHsc)
     target_link_libraries(MicBridgeClean PRIVATE micbridge_core ole32 advapi32)
-    target_compile_definitions(micbridge_core PUBLIC
+    target_compile_definitions(micbridge_core PRIVATE
         $<$<BOOL:${MICBRIDGE_BUILD_TESTS}>:MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS>
     )
 endif()
@@ -186,9 +186,24 @@ if(MICBRIDGE_BUILD_TESTS)
         add_executable(micbridge_registry_security_override_tests
             tests/registry_security_override_tests.cpp)
         target_include_directories(micbridge_registry_security_override_tests PRIVATE src)
+        target_compile_definitions(micbridge_registry_security_override_tests PRIVATE
+            MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS)
         target_link_libraries(micbridge_registry_security_override_tests PRIVATE micbridge_core advapi32)
         add_test(NAME micbridge_registry_security_override_tests
             COMMAND micbridge_registry_security_override_tests)
+
+        add_executable(micbridge_windows_endpoint_registry_tests
+            tests/windows_endpoint_registry_tests.cpp)
+        target_include_directories(micbridge_windows_endpoint_registry_tests PRIVATE src)
+        target_compile_definitions(micbridge_windows_endpoint_registry_tests PRIVATE
+            UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX
+            MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS)
+        target_compile_options(micbridge_windows_endpoint_registry_tests PRIVATE
+            /W4 /permissive- /EHsc)
+        target_link_libraries(micbridge_windows_endpoint_registry_tests PRIVATE
+            micbridge_core advapi32)
+        add_test(NAME micbridge_windows_endpoint_registry_tests
+            COMMAND micbridge_windows_endpoint_registry_tests)
 
         add_executable(micbridge_win10_registry_acl_inheritance_test
             tests/win10_registry_acl_inheritance_test.cpp)
