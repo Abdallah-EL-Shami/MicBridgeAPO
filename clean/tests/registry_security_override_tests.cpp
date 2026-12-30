@@ -1294,10 +1294,9 @@ void TestFinalPrivilegeRestoreFailureIsReportedAndClosed() {
         std::ifstream log(std::filesystem::path(log_path), std::ios::binary);
         const std::string contents((std::istreambuf_iterator<char>(log)),
                                    std::istreambuf_iterator<char>());
-        Check(contents.find("component='RegistrySecurityOverride'") != std::string::npos ||
-              contents.find("component=\\\"RegistrySecurityOverride\\\"") != std::string::npos,
+        Check(contents.find("component=\"RegistrySecurityOverride\"") != std::string::npos,
               "final privilege failure writes RegistrySecurityOverride diagnostic");
-        Check(contents.find("outcome=\\\"FATAL\\\"") != std::string::npos,
+        Check(contents.find("outcome=\"FATAL\"") != std::string::npos,
               "final privilege failure is recorded with FATAL outcome");
         Check(contents.find("Final process-token privilege restoration failed") != std::string::npos,
               "final privilege failure detail is persisted");
