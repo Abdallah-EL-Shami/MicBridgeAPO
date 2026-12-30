@@ -47,7 +47,10 @@ LONG CreateRegistryKeyWithOwnershipMarker(
     const std::wstring& target_key_path,
     const std::wstring& marker_key_path,
     const std::wstring& endpoint_id,
-    std::wstring* operation_id) {
+    std::wstring* operation_id,
+    HKEY* created_target_handle) {
+    if (created_target_handle) *created_target_handle = nullptr;
+    if (operation_id) operation_id->clear();
     if (!hive || target_key_path.empty() || marker_key_path.empty() ||
         endpoint_id.empty() || !operation_id ||
         target_key_path == marker_key_path)
@@ -107,7 +110,9 @@ LONG CreateRegistryKeyWithOwnershipMarker(
     if (status == ERROR_SUCCESS)
         status = WriteDword(marker, kSchemaValue, kSchemaVersion);
 
-    if (target) RegCloseKey(target);
+    // The target handle is retained until the transaction outcome is known.
+    // Returning this handle avoids reopening the path and accidentally selecting
+    // a same-name replacement after the ownership transaction commits.
     if (marker) RegCloseKey(marker);
 
     if (status == ERROR_SUCCESS) {
@@ -120,8 +125,14 @@ LONG CreateRegistryKeyWithOwnershipMarker(
         RollbackTransaction(transaction);
     CloseHandle(transaction);
 
-    if (status == ERROR_SUCCESS)
+    if (status == ERROR_SUCCESS) {
         *operation_id = operation_text;
+        if (created_target_handle) {
+            *created_target_handle = target;
+            target = nullptr;
+        }
+    }
+    if (target) RegCloseKey(target);
     return status;
 }
 
