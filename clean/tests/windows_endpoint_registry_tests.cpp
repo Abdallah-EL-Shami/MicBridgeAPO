@@ -144,6 +144,44 @@ public:
 // The real Windows adapter is used only for its Attach security lifecycle.
 // All ordinary Registry reads/writes in the manager are isolated in memory.
 
+std::wstring FxParentPath(const std::wstring& endpoint) {
+    return L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\MMDevices\\Audio\\Capture\\" + endpoint.substr(17);
+}
+std::wstring FxPath(const std::wstring& endpoint) {
+    return FxParentPath(endpoint) + L"\\FxProperties";
+}
+std::wstring OwnershipMarkerPath(const std::wstring& endpoint) {
+    return L"SOFTWARE\\MicBridgeAPO\\EndpointOwnership\\" + endpoint.substr(17);
+}
+bool CreateTestKey(const std::wstring& path, const wchar_t* key_class = nullptr) {
+    HKEY key = nullptr;
+    const LONG status = RegCreateKeyExW(HKEY_CURRENT_USER, path.c_str(), 0,
+        const_cast<wchar_t*>(key_class), REG_OPTION_NON_VOLATILE,
+        KEY_READ | KEY_WRITE | DELETE, nullptr, &key, nullptr);
+    if (key) RegCloseKey(key);
+    return status == ERROR_SUCCESS;
+}
+bool TestKeyExists(const std::wstring& path) {
+    HKEY key = nullptr;
+    const LONG status = RegOpenKeyExW(HKEY_CURRENT_USER, path.c_str(), 0, KEY_READ, &key);
+    if (key) RegCloseKey(key);
+    return status == ERROR_SUCCESS;
+}
+void CleanupTestOwnership(const std::wstring& endpoint) {
+    const std::wstring target = FxPath(endpoint);
+    const std::wstring marker = OwnershipMarkerPath(endpoint);
+    HKEY key = nullptr;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, marker.c_str(), 0, KEY_SET_VALUE, &key) == ERROR_SUCCESS) {
+        RegDeleteValueW(key, L"Owner");
+        RegDeleteValueW(key, L"EndpointId");
+        RegDeleteValueW(key, L"OperationId");
+        RegDeleteValueW(key, L"SchemaVersion");
+        RegCloseKey(key);
+    }
+    RegDeleteKeyW(HKEY_CURRENT_USER, target.c_str());
+    RegDeleteKeyW(HKEY_CURRENT_USER, marker.c_str());
+}
+
 class OwnershipRecoveryRegistry final : public IEndpointRegistry {
 public:
     explicit OwnershipRecoveryRegistry(WindowsEndpointRegistry& adapter)
@@ -323,43 +361,6 @@ private:
 };
 
 
-std::wstring FxParentPath(const std::wstring& endpoint) {
-    return L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\MMDevices\\Audio\\Capture\\" + endpoint.substr(17);
-}
-std::wstring FxPath(const std::wstring& endpoint) {
-    return FxParentPath(endpoint) + L"\\FxProperties";
-}
-std::wstring OwnershipMarkerPath(const std::wstring& endpoint) {
-    return L"SOFTWARE\\MicBridgeAPO\\EndpointOwnership\\" + endpoint.substr(17);
-}
-bool CreateTestKey(const std::wstring& path, const wchar_t* key_class = nullptr) {
-    HKEY key = nullptr;
-    const LONG status = RegCreateKeyExW(HKEY_CURRENT_USER, path.c_str(), 0,
-        const_cast<wchar_t*>(key_class), REG_OPTION_NON_VOLATILE,
-        KEY_READ | KEY_WRITE | DELETE, nullptr, &key, nullptr);
-    if (key) RegCloseKey(key);
-    return status == ERROR_SUCCESS;
-}
-bool TestKeyExists(const std::wstring& path) {
-    HKEY key = nullptr;
-    const LONG status = RegOpenKeyExW(HKEY_CURRENT_USER, path.c_str(), 0, KEY_READ, &key);
-    if (key) RegCloseKey(key);
-    return status == ERROR_SUCCESS;
-}
-void CleanupTestOwnership(const std::wstring& endpoint) {
-    const std::wstring target = FxPath(endpoint);
-    const std::wstring marker = OwnershipMarkerPath(endpoint);
-    HKEY key = nullptr;
-    if (RegOpenKeyExW(HKEY_CURRENT_USER, marker.c_str(), 0, KEY_SET_VALUE, &key) == ERROR_SUCCESS) {
-        RegDeleteValueW(key, L"Owner");
-        RegDeleteValueW(key, L"EndpointId");
-        RegDeleteValueW(key, L"OperationId");
-        RegDeleteValueW(key, L"SchemaVersion");
-        RegCloseKey(key);
-    }
-    RegDeleteKeyW(HKEY_CURRENT_USER, target.c_str());
-    RegDeleteKeyW(HKEY_CURRENT_USER, marker.c_str());
-}
 void TestAdapterOwnedFxKeyLifecycleUsesTransactionalOwnership() {
     const std::wstring endpoint =
         L"{0.0.1.00000002}.{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}";
