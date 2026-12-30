@@ -19,7 +19,15 @@ namespace {
 #ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
 WindowsEndpointRegistry::OverrideFactoryForTesting g_override_factory_for_testing = nullptr;
 WindowsEndpointRegistry::FxKeyExistsFunctionForTesting g_fx_key_exists_for_testing = nullptr;
+HKEY g_registry_root_for_testing = nullptr;
 #endif
+HKEY RegistryRoot() noexcept {
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+    if (g_registry_root_for_testing) return g_registry_root_for_testing;
+#endif
+    return HKEY_LOCAL_MACHINE;
+}
+
 
 class RegistrySecurityOverrideAdapter final
     : public IRegistrySecurityOverride {
@@ -119,7 +127,7 @@ LONG OpenFxKey(const std::wstring& endpoint_id, REGSAM access, HKEY* key) {
     *key = nullptr;
     std::wstring path;
     if (!ResolveFxPath(endpoint_id, &path)) return ERROR_INVALID_NAME;
-    return RegOpenKeyExW(HKEY_LOCAL_MACHINE, path.c_str(), 0, access, key);
+    return RegOpenKeyExW(RegistryRoot(), path.c_str(), 0, access, key);
 }
 bool IsUsableDaclDescriptor(
     const std::vector<std::uint8_t>& descriptor) {
@@ -250,6 +258,10 @@ void WindowsEndpointRegistry::SetFxKeyExistsForTesting(
     FxKeyExistsFunctionForTesting function) noexcept {
     g_fx_key_exists_for_testing = function;
 }
+
+void WindowsEndpointRegistry::SetRegistryRootForTesting(HKEY root) noexcept {
+    g_registry_root_for_testing = root;
+}
 #endif
 
 bool WindowsEndpointRegistry::PrepareAttachSecurity(
@@ -318,7 +330,7 @@ bool WindowsEndpointRegistry::PrepareAttachSecurity(
     };
 
     attach_parent_override_ =
-        CreateRegistrySecurityOverride(HKEY_LOCAL_MACHINE, parent_path, true);
+        CreateRegistrySecurityOverride(RegistryRoot(), parent_path, true);
     if (!attach_parent_override_->active()) {
         log_override_failure(L"AttachSecurity.ParentOverride", L"parent",
                              *attach_parent_override_);
@@ -343,7 +355,7 @@ bool WindowsEndpointRegistry::PrepareAttachSecurity(
             HKEY recreated_fx_key = nullptr;
             DWORD disposition = 0;
             LONG create_status = RegCreateKeyExW(
-                HKEY_LOCAL_MACHINE, fx_path.c_str(), 0, nullptr, 0,
+                RegistryRoot(), fx_path.c_str(), 0, nullptr, 0,
                 KEY_QUERY_VALUE | KEY_SET_VALUE | READ_CONTROL | WRITE_DAC,
                 nullptr, &recreated_fx_key, &disposition);
             if (create_status != ERROR_SUCCESS) {
@@ -362,7 +374,7 @@ bool WindowsEndpointRegistry::PrepareAttachSecurity(
                 attach_fx_restore_required_ = true;
                 attach_fx_override_ =
                     CreateRegistrySecurityOverride(
-                        HKEY_LOCAL_MACHINE, fx_path, false);
+                        RegistryRoot(), fx_path, false);
                 if (!attach_fx_override_->active()) {
                     log_override_failure(L"AttachSecurity.RecreatedFxOverride",
                                          L"FxProperties", *attach_fx_override_);
@@ -373,7 +385,7 @@ bool WindowsEndpointRegistry::PrepareAttachSecurity(
 
                 HKEY restore_key = nullptr;
                 LONG open_status = RegOpenKeyExW(
-                    HKEY_LOCAL_MACHINE, fx_path.c_str(), 0, KEY_SET_VALUE,
+                    RegistryRoot(), fx_path.c_str(), 0, KEY_SET_VALUE,
                     &restore_key);
                 if (open_status != ERROR_SUCCESS) {
                     LogRegistryFailure(L"AttachSecurity.RestoreBaselineValues.Open",
@@ -452,7 +464,7 @@ bool WindowsEndpointRegistry::PrepareAttachSecurity(
             attach_fx_restore_required_ = true;
             attach_fx_override_ =
                 CreateRegistrySecurityOverride(
-                    HKEY_LOCAL_MACHINE, fx_path, false);
+                    RegistryRoot(), fx_path, false);
             if (!attach_fx_override_->active()) {
                 log_override_failure(L"AttachSecurity.FxOverride", L"FxProperties",
                                      *attach_fx_override_);
@@ -512,7 +524,7 @@ bool WindowsEndpointRegistry::RestoreAttachSecurity(
             // and apply the immutable descriptor through this retained handle.
             attach_fx_override_ =
                 CreateRegistrySecurityOverride(
-                    HKEY_LOCAL_MACHINE, fx_path, false);
+                    RegistryRoot(), fx_path, false);
             if (!attach_fx_override_->has_target_handle()) {
                 diagnostics::WriteDiagnosticLog(
                     L"EndpointRegistry", L"AttachSecurity.RestoreFx.Reopen",
@@ -549,7 +561,7 @@ bool WindowsEndpointRegistry::RestoreAttachSecurity(
             return false;
         }
         HKEY fx_key = nullptr;
-        LONG status = RegOpenKeyExW(HKEY_LOCAL_MACHINE, fx_path.c_str(), 0,
+        LONG status = RegOpenKeyExW(RegistryRoot(), fx_path.c_str(), 0,
                                     READ_CONTROL, &fx_key);
         if (status != ERROR_SUCCESS) {
             LogRegistryFailure(L"AttachSecurity.VerifyCreatedFx.Open",
@@ -645,7 +657,7 @@ bool WindowsEndpointRegistry::FxKeyExists(const std::wstring& endpoint_id, bool*
     std::wstring path;
     if (!ResolveFxPath(endpoint_id, &path)) return false;
     HKEY key = nullptr;
-    LONG status = RegOpenKeyExW(HKEY_LOCAL_MACHINE, path.c_str(), 0, KEY_READ, &key);
+    LONG status = RegOpenKeyExW(RegistryRoot(), path.c_str(), 0, KEY_READ, &key);
     if (status == ERROR_FILE_NOT_FOUND || status == ERROR_PATH_NOT_FOUND) return true;
     if (status != ERROR_SUCCESS) return false;
     RegCloseKey(key);
@@ -666,7 +678,7 @@ bool WindowsEndpointRegistry::CaptureKeySecurity(const std::wstring& endpoint_id
     }
 
     HKEY key = nullptr;
-    const LONG open_status = RegOpenKeyExW(HKEY_LOCAL_MACHINE, path.c_str(), 0,
+    const LONG open_status = RegOpenKeyExW(RegistryRoot(), path.c_str(), 0,
                                            READ_CONTROL, &key);
     if (fx_key && (open_status == ERROR_FILE_NOT_FOUND ||
                    open_status == ERROR_PATH_NOT_FOUND)) {
@@ -731,7 +743,7 @@ bool WindowsEndpointRegistry::PreflightParentSecurityRestore(
     const std::wstring parent_path = fx_path.substr(0, slash);
     DWORD error = ERROR_SUCCESS;
     if (!RegistrySecurityOverride::PreflightInheritance(
-            HKEY_LOCAL_MACHINE, parent_path, &error)) {
+            RegistryRoot(), parent_path, &error)) {
         LogRegistryFailure(L"PreflightSecurity.Descendants", endpoint_id, L"",
                            static_cast<LONG>(error));
         return false;
@@ -760,7 +772,7 @@ bool WindowsEndpointRegistry::RestoreKeySecurity(
         path.resize(slash);
     }
 
-    RegistrySecurityOverride security_override(HKEY_LOCAL_MACHINE, path, !fx_key);
+    RegistrySecurityOverride security_override(RegistryRoot(), path, !fx_key);
     if (!security_override.active()) {
         LogRegistryFailure(L"RestoreSecurity.Override", endpoint_id, L"",
                            static_cast<LONG>(security_override.error()));
@@ -937,7 +949,7 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
 
     if (openStatus != ERROR_SUCCESS) {
         HKEY probe = nullptr;
-        const LONG readProbe = RegOpenKeyExW(HKEY_LOCAL_MACHINE, path.c_str(), 0, KEY_READ, &probe);
+        const LONG readProbe = RegOpenKeyExW(RegistryRoot(), path.c_str(), 0, KEY_READ, &probe);
         if (probe) RegCloseKey(probe);
         diagnostics::WriteDiagnosticLog(L"EndpointRegistry", L"WriteValue.ProbeRead",
             readProbe == ERROR_SUCCESS ? L"EXISTS_READABLE" :
@@ -950,7 +962,7 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
         if (slash != std::wstring::npos) {
             const std::wstring parentPath = path.substr(0, slash);
             HKEY parent = nullptr;
-            const LONG parentProbe = RegOpenKeyExW(HKEY_LOCAL_MACHINE, parentPath.c_str(),
+            const LONG parentProbe = RegOpenKeyExW(RegistryRoot(), parentPath.c_str(),
                 0, KEY_READ, &parent);
             if (parent) RegCloseKey(parent);
             diagnostics::WriteDiagnosticLog(L"EndpointRegistry", L"WriteValue.ProbeParentRead",
@@ -978,7 +990,7 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
         }
         std::wstring operation_id;
         openStatus = CreateOwnedFxKeyForWrite(
-            HKEY_LOCAL_MACHINE, path, marker_path, endpoint_id,
+            RegistryRoot(), path, marker_path, endpoint_id,
             attach_fx_originally_existed_, &operation_id);
         if (openStatus == ERROR_ACCESS_DENIED && attach_fx_originally_existed_) {
             diagnostics::WriteDiagnosticLog(
@@ -995,7 +1007,7 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
             L" win32=" + std::to_wstring(openStatus));
         if (openStatus != ERROR_SUCCESS) return false;
 
-        openStatus = RegOpenKeyExW(HKEY_LOCAL_MACHINE, path.c_str(), 0,
+        openStatus = RegOpenKeyExW(RegistryRoot(), path.c_str(), 0,
                                    KEY_SET_VALUE, &key);
         if (openStatus != ERROR_SUCCESS) {
             LogRegistryFailure(L"WriteValue.OpenCreatedFxKey", endpoint_id,
@@ -1108,7 +1120,7 @@ bool WindowsEndpointRegistry::RemoveFxKeyIfEmpty(const std::wstring& endpoint_id
         return false;
     }
     HKEY key = nullptr;
-    LONG status = RegOpenKeyExW(HKEY_LOCAL_MACHINE, path.c_str(), 0,
+    LONG status = RegOpenKeyExW(RegistryRoot(), path.c_str(), 0,
                                 KEY_READ, &key);
     if (status == ERROR_FILE_NOT_FOUND || status == ERROR_PATH_NOT_FOUND) {
         diagnostics::WriteDiagnosticLog(
@@ -1145,7 +1157,7 @@ bool WindowsEndpointRegistry::RemoveFxKeyIfEmpty(const std::wstring& endpoint_id
     }
     bool target_absent = false;
     status = RemoveRegistryKeyWithOwnershipMarkerIfEmpty(
-        HKEY_LOCAL_MACHINE, path, marker_path, endpoint_id, &target_absent);
+        RegistryRoot(), path, marker_path, endpoint_id, &target_absent);
     if (status != ERROR_SUCCESS || !target_absent) {
         diagnostics::WriteDiagnosticLog(
             L"EndpointRegistry", L"RemoveFxKeyIfEmpty.OwnershipCheck",
