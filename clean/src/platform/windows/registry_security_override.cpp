@@ -348,7 +348,7 @@ bool RegistrySecurityOverride::RestorePrivileges() noexcept {
         } else {
             restored = false;
             if (error_ == ERROR_SUCCESS)
-                error_ = adjusted ? status : GetLastError();
+                error_ = status;
             failure_stage_ = 13;
         }
     }
@@ -363,7 +363,7 @@ bool RegistrySecurityOverride::RestorePrivileges() noexcept {
         } else {
             restored = false;
             if (error_ == ERROR_SUCCESS)
-                error_ = adjusted ? status : GetLastError();
+                error_ = status;
             failure_stage_ = 14;
         }
     }
