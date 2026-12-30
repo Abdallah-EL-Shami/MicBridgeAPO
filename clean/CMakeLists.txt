@@ -233,6 +233,8 @@ if(MICBRIDGE_BUILD_TESTS)
             tests/windows_apo_registration_tests.cpp
         )
         target_include_directories(micbridge_windows_apo_registration_tests PRIVATE src)
+        target_compile_definitions(micbridge_windows_apo_registration_tests PRIVATE
+            MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS)
         target_link_libraries(micbridge_windows_apo_registration_tests PRIVATE micbridge_core advapi32)
         add_test(NAME micbridge_windows_apo_registration_tests
             COMMAND micbridge_windows_apo_registration_tests)
