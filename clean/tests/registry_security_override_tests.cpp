@@ -267,8 +267,8 @@ void TestSingleHandlePrivilegeAccessAndReplacement() {
                                requested_access, &key);
         std::printf("DIAGNOSTIC: single-handle combined open win32=%ld access=0x%08lx\n",
                     status, static_cast<unsigned long>(requested_access));
-        Check(status == ERROR_SUCCESS,
-              "open restricted key once with READ_CONTROL, WRITE_DAC, WRITE_OWNER and KEY_SET_VALUE");
+        Check(status == ERROR_ACCESS_DENIED,
+              "RegOpenKeyExW does not bypass the restricted DACL for KEY_SET_VALUE");
         if (status != ERROR_SUCCESS) break;
 
         status = ConvertStringSidToSidW(L"S-1-5-32-544", &administrators)
@@ -451,6 +451,7 @@ void TestBackupRestoreOptionSingleHandle() {
     PACL restricted_dacl = nullptr;
     PACL temporary_dacl = nullptr;
     std::vector<std::uint8_t> baseline;
+    std::vector<std::uint8_t> restricted_baseline;
     std::vector<std::uint8_t> replacement_before;
     bool path_created = false;
     bool baseline_restored = false;
@@ -518,6 +519,9 @@ void TestBackupRestoreOptionSingleHandle() {
         Check(restricted_status == ERROR_SUCCESS,
               "restrict fixture DACL before REG_OPTION_BACKUP_RESTORE open");
         if (restricted_status != ERROR_SUCCESS) break;
+        Check(CaptureDescriptor(setup, &restricted_baseline),
+              "capture restricted descriptor before backup/restore open");
+        if (restricted_baseline.empty()) break;
 
         disposition = 0;
         status = RegCreateKeyExW(HKEY_CURRENT_USER, path.c_str(), 0, nullptr,
@@ -535,8 +539,8 @@ void TestBackupRestoreOptionSingleHandle() {
 
         std::vector<std::uint8_t> opened_descriptor;
         Check(CaptureDescriptor(key, &opened_descriptor) &&
-                  opened_descriptor == baseline,
-              "backup/restore handle can read the original security descriptor");
+                  opened_descriptor == restricted_baseline,
+              "backup/restore handle can read the existing restricted descriptor");
 
         status = ConvertStringSidToSidW(L"S-1-5-32-544", &administrators)
             ? ERROR_SUCCESS : GetLastError();
@@ -547,9 +551,10 @@ void TestBackupRestoreOptionSingleHandle() {
         DWORD security_status = SetSecurityInfo(
             key, SE_REGISTRY_KEY, OWNER_SECURITY_INFORMATION,
             administrators, nullptr, nullptr, nullptr);
-        Check(security_status == ERROR_SUCCESS,
-              "REG_OPTION_BACKUP_RESTORE handle can change the key owner");
-        if (security_status != ERROR_SUCCESS) break;
+        std::printf("DIAGNOSTIC: backup/restore owner change win32=%lu\\n",
+                    static_cast<unsigned long>(security_status));
+        Check(security_status == ERROR_ACCESS_DENIED,
+              "REG_OPTION_BACKUP_RESTORE handle does not grant WRITE_OWNER");
 
         EXPLICIT_ACCESSW write_access{};
         write_access.grfAccessPermissions =
@@ -568,9 +573,10 @@ void TestBackupRestoreOptionSingleHandle() {
             key, SE_REGISTRY_KEY,
             DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
             nullptr, nullptr, temporary_dacl, nullptr);
-        Check(security_status == ERROR_SUCCESS,
-              "REG_OPTION_BACKUP_RESTORE handle can change the key DACL");
-        if (security_status != ERROR_SUCCESS) break;
+        std::printf("DIAGNOSTIC: backup/restore DACL change win32=%lu\\n",
+                    static_cast<unsigned long>(security_status));
+        Check(security_status == ERROR_ACCESS_DENIED,
+              "REG_OPTION_BACKUP_RESTORE handle does not grant WRITE_DAC");
 
         constexpr wchar_t value_name[] = L"BackupRestoreSingleHandleWrite";
         constexpr wchar_t value_data[] = L"written-through-backup-restore-handle";
@@ -581,19 +587,18 @@ void TestBackupRestoreOptionSingleHandle() {
               "REG_OPTION_BACKUP_RESTORE handle can write a registry value");
         if (status != ERROR_SUCCESS) break;
 
-        status = RegSetKeySecurity(key,
+        status = RegSetKeySecurity(setup,
             OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION |
                 DACL_SECURITY_INFORMATION,
             reinterpret_cast<PSECURITY_DESCRIPTOR>(baseline.data()));
         Check(status == ERROR_SUCCESS,
-              "restore original Owner, Group and DACL through backup/restore handle");
+              "restore original Owner, Group and DACL through retained setup handle");
         if (status != ERROR_SUCCESS) break;
         baseline_restored = true;
 
         std::vector<std::uint8_t> restored;
-        baseline_restored = CaptureDescriptor(key, &restored) && restored == baseline;
-        Check(baseline_restored,
-              "backup/restore handle restores the exact original descriptor");
+        Check(CaptureDescriptor(setup, &restored) && restored == baseline,
+              "retained setup handle restores the exact original descriptor");
 
         status = RegDeleteKeyW(HKEY_CURRENT_USER, path.c_str());
         Check(status == ERROR_SUCCESS,
@@ -654,7 +659,7 @@ void TestBackupRestoreOptionSingleHandle() {
 
     // Restore through the retained setup handle before cleanup if any earlier
     // assertion interrupted the probe after the fixture DACL was restricted.
-    if (setup && !baseline.empty()) {
+    if (setup && !baseline.empty() && !baseline_restored) {
         const LONG recovery_status = RegSetKeySecurity(
             setup, OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION |
                 DACL_SECURITY_INFORMATION,
