@@ -216,12 +216,12 @@ bool ReadRegistryStringForTest(const std::wstring& path,
         RegCloseKey(key);
         return false;
     }
-    std::wstring result(bytes / sizeof(wchar_t), L'\\0');
+    std::wstring result(bytes / sizeof(wchar_t), L'\0');
     status = RegQueryValueExW(key, value_name, nullptr, &type,
         reinterpret_cast<BYTE*>(result.data()), &bytes);
     RegCloseKey(key);
     if (status != ERROR_SUCCESS) return false;
-    if (!result.empty() && result.back() == L'\\0') result.pop_back();
+    if (!result.empty() && result.back() == L'\0') result.pop_back();
     *value = std::move(result);
     return true;
 }
