@@ -593,7 +593,17 @@ void TestBackupRestoreOptionSingleHandle() {
         std::printf("DIAGNOSTIC: backup/restore owner change win32=%lu\\n",
                     static_cast<unsigned long>(security_status));
         Check(security_status == ERROR_ACCESS_DENIED,
-              "REG_OPTION_BACKUP_RESTORE handle does not grant WRITE_OWNER");
+              "SetSecurityInfo owner probe records the observed WRITE_OWNER denial");
+
+        // Probe the Registry-specific security API separately. The privilege
+        // override may be handled differently from SetSecurityInfo's access check.
+        status = RegSetKeySecurity(
+            key, OWNER_SECURITY_INFORMATION,
+            reinterpret_cast<PSECURITY_DESCRIPTOR>(restricted_baseline.data()));
+        std::printf("DIAGNOSTIC: backup/restore RegSetKeySecurity owner change win32=%ld\\n",
+                    status);
+        Check(status == ERROR_SUCCESS,
+              "REG_OPTION_BACKUP_RESTORE handle restores Owner through RegSetKeySecurity");
 
         EXPLICIT_ACCESSW write_access{};
         write_access.grfAccessPermissions =
