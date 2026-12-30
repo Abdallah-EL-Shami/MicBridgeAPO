@@ -913,13 +913,29 @@ void TestAttachRetainsJournalWhenSecurityRestoreFails() {
     FakeBaselineStore baselines;
     FakeEndpointValidator validator;
     FakeOperationJournal journal;
+    registry.fx_key_exists = true;
+    registry.values[kFxAssociationValue] = StringValue(L"{ORIGINAL-ASSOCIATION}");
     registry.values[kCompositeFxValue] = MultiValue({L"{VENDOR-A}"});
     registry.fail_attach_restore = true;
     EndpointBindingManager manager(registry, baselines, validator, &journal);
-    CHECK(manager.Attach(L"{DEVICE-ATTACH-ACL-RESTORE-FAIL}") == BindingResult::RegistryFailure);
+    const std::wstring endpoint = L"{DEVICE-ATTACH-ACL-RESTORE-FAIL}";
+    CHECK(manager.Attach(endpoint) == BindingResult::RegistryFailure);
     CHECK(journal.begin_calls == 1);
     CHECK(journal.complete_calls == 0);
-    CHECK(journal.pending.find(L"{DEVICE-ATTACH-ACL-RESTORE-FAIL}") != journal.pending.end());
+    CHECK(journal.pending.find(endpoint) != journal.pending.end());
+
+    // A failed Fx/parent security rollback must leave the operation recoverable.
+    // Detach consumes the immutable baseline and may complete the pending journal
+    // only after the original values and security target have been restored.
+    registry.fail_attach_restore = false;
+    CHECK(manager.Detach(endpoint) == BindingResult::Success);
+    CHECK(journal.begin_calls == 2);
+    CHECK(journal.complete_calls == 1);
+    CHECK(journal.pending.find(endpoint) == journal.pending.end());
+    CHECK(registry.values[kFxAssociationValue].string_value ==
+          L"{ORIGINAL-ASSOCIATION}");
+    const auto& restored_chain = registry.values[kCompositeFxValue].multi_string_value;
+    CHECK(restored_chain.size() == 1 && restored_chain[0] == L"{VENDOR-A}");
 }
 
 void TestAttachRecreatesMissingFxKeyFromImmutableBaseline() {
