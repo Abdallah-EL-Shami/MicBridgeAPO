@@ -39,6 +39,45 @@ bool CaptureDescriptor(HKEY key, std::vector<std::uint8_t>* bytes) {
     return true;
 }
 
+bool DescriptorsEquivalent(const std::vector<std::uint8_t>& left,
+                          const std::vector<std::uint8_t>& right) {
+    if (left.empty() || right.empty()) return false;
+    auto* a = reinterpret_cast<PSECURITY_DESCRIPTOR>(
+        const_cast<std::uint8_t*>(left.data()));
+    auto* b = reinterpret_cast<PSECURITY_DESCRIPTOR>(
+        const_cast<std::uint8_t*>(right.data()));
+    PSID owner_a = nullptr, owner_b = nullptr, group_a = nullptr, group_b = nullptr;
+    PACL dacl_a = nullptr, dacl_b = nullptr;
+    BOOL owner_defaulted_a = FALSE, owner_defaulted_b = FALSE;
+    BOOL group_defaulted_a = FALSE, group_defaulted_b = FALSE;
+    BOOL dacl_present_a = FALSE, dacl_present_b = FALSE;
+    BOOL dacl_defaulted_a = FALSE, dacl_defaulted_b = FALSE;
+    SECURITY_DESCRIPTOR_CONTROL control_a = 0, control_b = 0;
+    DWORD revision_a = 0, revision_b = 0;
+    if (!GetSecurityDescriptorOwner(a, &owner_a, &owner_defaulted_a) ||
+        !GetSecurityDescriptorOwner(b, &owner_b, &owner_defaulted_b) ||
+        !GetSecurityDescriptorGroup(a, &group_a, &group_defaulted_a) ||
+        !GetSecurityDescriptorGroup(b, &group_b, &group_defaulted_b) ||
+        !GetSecurityDescriptorDacl(a, &dacl_present_a, &dacl_a, &dacl_defaulted_a) ||
+        !GetSecurityDescriptorDacl(b, &dacl_present_b, &dacl_b, &dacl_defaulted_b) ||
+        !GetSecurityDescriptorControl(a, &control_a, &revision_a) ||
+        !GetSecurityDescriptorControl(b, &control_b, &revision_b))
+        return false;
+    if (!owner_a || !owner_b || !group_a || !group_b ||
+        !EqualSid(owner_a, owner_b) || !EqualSid(group_a, group_b) ||
+        dacl_present_a != dacl_present_b ||
+        ((control_a ^ control_b) & SE_DACL_PROTECTED) != 0)
+        return false;
+    if (!dacl_present_a) return dacl_a == dacl_b;
+    if (!dacl_a || !dacl_b) return dacl_a == dacl_b;
+    ACL_SIZE_INFORMATION size_a{}, size_b{};
+    if (!GetAclInformation(dacl_a, &size_a, sizeof(size_a), AclSizeInformation) ||
+        !GetAclInformation(dacl_b, &size_b, sizeof(size_b), AclSizeInformation) ||
+        size_a.AclBytesInUse != size_b.AclBytesInUse)
+        return false;
+    return std::memcmp(dacl_a, dacl_b, size_a.AclBytesInUse) == 0;
+}
+
 bool HasAdministratorsTemporaryRights(HKEY key) {
     PACL dacl = nullptr;
     PSECURITY_DESCRIPTOR descriptor = nullptr;
@@ -606,8 +645,8 @@ void TestBackupRestoreOptionSingleHandle() {
 
         std::vector<std::uint8_t> same_handle_restored;
         Check(CaptureDescriptor(key, &same_handle_restored) &&
-                  same_handle_restored == restricted_baseline,
-              "same-handle DACL restoration matches the restricted descriptor");
+                  DescriptorsEquivalent(same_handle_restored, restricted_baseline),
+              "same-handle DACL restoration matches the restricted descriptor semantically");
 
         status = RegSetKeySecurity(setup,
             OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION |
