@@ -1,4 +1,5 @@
 #include "platform/windows/windows_endpoint_registry.h"
+#include "device/endpoint_binding_manager.h"
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -7,13 +8,15 @@
 #include <sddl.h>
 
 #include <cstdio>
+#include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
 namespace {
 using namespace micbridge::platform::windows;
-using micbridge::device::EndpointBaseline;
+using namespace micbridge::device;
 
 int failures = 0;
 void Check(bool condition, const char* message) {
@@ -45,7 +48,6 @@ struct FakeState {
     int fx_restore_calls = 0;
     std::vector<std::uint8_t> expected_fx_descriptor;
     std::vector<std::uint8_t> received_fx_descriptor;
-    bool fx_exists = true;
 } state;
 
 class FakeOverride final : public IRegistrySecurityOverride {
@@ -97,15 +99,131 @@ std::unique_ptr<IRegistrySecurityOverride> CreateFakeOverride(
 
 bool FakeFxKeyExists(const std::wstring&, bool* exists) noexcept {
     if (!exists) return false;
-    *exists = state.fx_exists;
+    *exists = true;
     return true;
 }
 
-void TestFxOverrideInitializationAndReopenFailuresRemainRecoverable() {
+class FakeBaselineStore final : public IEndpointBaselineStore {
+public:
+    explicit FakeBaselineStore(EndpointBaseline baseline)
+        : baseline_(std::move(baseline)) {}
+    bool Load(const std::wstring&, std::optional<EndpointBaseline>* baseline) override {
+        if (!baseline) return false;
+        *baseline = baseline_;
+        return true;
+    }
+    bool SaveIfAbsent(const std::wstring&, const EndpointBaseline&) override {
+        return true;
+    }
+private:
+    EndpointBaseline baseline_;
+};
+
+class FakeValidator final : public IEndpointValidator {
+public:
+    bool IsActiveCaptureEndpoint(const std::wstring&) override { return true; }
+};
+
+class FakeJournal final : public IEndpointOperationJournal {
+public:
+    bool pending = false;
+    int begin_calls = 0;
+    int complete_calls = 0;
+    bool Begin(const std::wstring&) override {
+        ++begin_calls;
+        pending = true;
+        return true;
+    }
+    bool Complete(const std::wstring&) override {
+        ++complete_calls;
+        pending = false;
+        return true;
+    }
+};
+
+// The real Windows adapter is used only for its Attach security lifecycle.
+// All ordinary Registry reads/writes in the manager are isolated in memory.
+class AdapterBackedRegistry final : public IEndpointRegistry {
+public:
+    explicit AdapterBackedRegistry(WindowsEndpointRegistry& adapter)
+        : adapter_(adapter) {}
+
+    bool FxKeyExists(const std::wstring&, bool* exists) override {
+        if (!exists) return false;
+        *exists = true;
+        return true;
+    }
+    bool CaptureKeySecurity(const std::wstring&, bool,
+                            RegistryKeySecuritySnapshot* snapshot) override {
+        if (!snapshot) return false;
+        snapshot->captured = true;
+        snapshot->self_relative_descriptor = {1};
+        return true;
+    }
+    bool CaptureFxValues(const std::wstring&,
+                         std::vector<NamedRegistryValue>* snapshot) override {
+        if (!snapshot) return false;
+        snapshot->clear();
+        for (const auto& entry : values)
+            snapshot->push_back({entry.first, entry.second});
+        return true;
+    }
+    bool ReadValue(const std::wstring&, const std::wstring& name,
+                   std::optional<RegistryValue>* value) override {
+        if (!value) return false;
+        const auto it = values.find(name);
+        if (it == values.end()) value->reset();
+        else *value = it->second;
+        return true;
+    }
+    bool WriteValue(const std::wstring&, const std::wstring& name,
+                    const RegistryValue& value) override {
+        values[name] = value;
+        return true;
+    }
+    bool DeleteValue(const std::wstring&, const std::wstring& name) override {
+        values.erase(name);
+        return true;
+    }
+    bool RemoveFxKeyIfEmpty(const std::wstring&) override {
+        return values.empty();
+    }
+    bool PrepareAttachSecurity(const std::wstring& endpoint,
+                               const EndpointBaseline& baseline) override {
+        return adapter_.PrepareAttachSecurity(endpoint, baseline);
+    }
+    bool AttachSecurityRestorePending() const noexcept override {
+        return adapter_.AttachSecurityRestorePending();
+    }
+    bool RestoreAttachSecurity(const std::wstring& endpoint,
+                               const EndpointBaseline& baseline) override {
+        return adapter_.RestoreAttachSecurity(endpoint, baseline);
+    }
+    bool ValidateSecurityDescriptor(
+        const RegistryKeySecuritySnapshot& snapshot) override {
+        return snapshot.captured && !snapshot.self_relative_descriptor.empty();
+    }
+    bool PreflightParentSecurityRestore(
+        const std::wstring&, const RegistryKeySecuritySnapshot& snapshot) override {
+        return snapshot.captured && !snapshot.self_relative_descriptor.empty();
+    }
+    bool RestoreKeySecurity(const std::wstring&, bool,
+                            const RegistryKeySecuritySnapshot& snapshot) override {
+        return snapshot.captured && !snapshot.self_relative_descriptor.empty();
+    }
+
+private:
+    WindowsEndpointRegistry& adapter_;
+    std::map<std::wstring, RegistryValue> values;
+};
+
+void TestFxOverrideFailuresKeepJournalPendingUntilRecovery() {
     state = {};
     state.expected_fx_descriptor = MakeDescriptor();
     Check(!state.expected_fx_descriptor.empty(),
           "create valid immutable FxProperties security descriptor");
+    // First factory call fails while creating the Fx override. The immediate
+    // rollback reopen fails too. A later recovery retry receives a valid handle.
     state.fx_factory_results = {0, 0, 1};
 
     EndpointBaseline baseline;
@@ -124,29 +242,39 @@ void TestFxOverrideInitializationAndReopenFailuresRemainRecoverable() {
     WindowsEndpointRegistry::SetOverrideFactoryForTesting(&CreateFakeOverride);
     WindowsEndpointRegistry::SetFxKeyExistsForTesting(&FakeFxKeyExists);
     {
-        WindowsEndpointRegistry registry;
-        Check(!registry.PrepareAttachSecurity(endpoint, baseline),
-              "initial Fx override initialization failure must fail Attach preparation");
-        Check(registry.AttachSecurityRestorePending(),
-              "failed Fx initialization must retain mandatory restore state");
-        Check(state.parent_factory_calls == 1,
-              "parent override should remain retained after child initialization failure");
+        WindowsEndpointRegistry adapter;
+        AdapterBackedRegistry registry(adapter);
+        FakeBaselineStore baselines(baseline);
+        FakeValidator validator;
+        FakeJournal journal;
+        EndpointBindingManager manager(registry, baselines, validator, &journal);
 
-        Check(!registry.RestoreAttachSecurity(endpoint, baseline),
-              "first Fx reopen failure must keep restoration incomplete");
+        Check(manager.Attach(endpoint) == BindingResult::RegistryFailure,
+              "Attach must fail when Fx override creation and rollback reopen fail");
+        Check(state.fx_factory_index == 2,
+              "Attach and its immediate rollback must both attempt Fx override creation");
         Check(registry.AttachSecurityRestorePending(),
-              "failed Fx reopen must keep restoration pending");
-        Check(state.parent_restore_calls == 1,
-              "parent baseline should be restored before child reopen");
+              "failed rollback must retain mandatory adapter restoration state");
+        Check(journal.pending && journal.begin_calls == 1 &&
+                  journal.complete_calls == 0,
+              "Journal must remain pending after native Fx restore failure");
 
-        Check(registry.RestoreAttachSecurity(endpoint, baseline),
-              "retry should restore FxProperties from immutable baseline");
+        Check(adapter.RestoreAttachSecurity(endpoint, baseline),
+              "recovery retry must restore FxProperties from immutable baseline");
         Check(!registry.AttachSecurityRestorePending(),
-              "successful retry should clear pending adapter state");
-        Check(state.fx_restore_calls == 1,
-              "successful retry should apply the Fx baseline exactly once");
-        Check(state.received_fx_descriptor == state.expected_fx_descriptor,
-              "retry must pass the original immutable Fx descriptor");
+              "successful native retry must clear adapter restore state");
+        Check(state.fx_restore_calls == 1 &&
+                  state.received_fx_descriptor == state.expected_fx_descriptor,
+              "recovery retry must apply the original Fx descriptor exactly once");
+        Check(journal.pending && journal.complete_calls == 0,
+              "native ACL retry alone must not complete the durable Journal");
+
+        Check(manager.Detach(endpoint) == BindingResult::Success,
+              "Detach recovery must verify the restored endpoint and complete Journal");
+        Check(!journal.pending && journal.complete_calls == 1,
+              "Journal may complete only after successful recovery verification");
+        Check(state.parent_factory_calls == 1 && state.parent_restore_calls == 1,
+              "parent override must remain retained and be restored before FxProperties");
     }
     WindowsEndpointRegistry::SetOverrideFactoryForTesting(nullptr);
     WindowsEndpointRegistry::SetFxKeyExistsForTesting(nullptr);
@@ -154,7 +282,7 @@ void TestFxOverrideInitializationAndReopenFailuresRemainRecoverable() {
 }
 
 int main() {
-    TestFxOverrideInitializationAndReopenFailuresRemainRecoverable();
+    TestFxOverrideFailuresKeepJournalPendingUntilRecovery();
     std::printf("windows_endpoint_registry_tests: %s (%d failures)\n",
         failures == 0 ? "PASS" : "FAIL", failures);
     return failures == 0 ? 0 : 1;
