@@ -259,6 +259,7 @@ RegistrySecurityOverride::RegistrySecurityOverride(
     if (!EnableRequiredPrivileges()) {
         const DWORD failure = error_ == ERROR_SUCCESS ? ERROR_ACCESS_DENIED : error_;
         Restore();
+        RestorePrivileges();
         error_ = failure;
         return;
     }
@@ -266,12 +267,14 @@ RegistrySecurityOverride::RegistrySecurityOverride(
     if (!OpenTargetKey()) {
         const DWORD failure = error_ == ERROR_SUCCESS ? ERROR_ACCESS_DENIED : error_;
         Restore();
+        RestorePrivileges();
         error_ = failure;
         return;
     }
     if (!CaptureOriginalDescriptor()) {
         const DWORD failure = error_ == ERROR_SUCCESS ? ERROR_ACCESS_DENIED : error_;
         Restore();
+        RestorePrivileges();
         error_ = failure;
         return;
     }
@@ -291,7 +294,11 @@ RegistrySecurityOverride::RegistrySecurityOverride(
     mutation_started_ = true;
     if (!ApplyTemporaryOwnerAndDacl()) {
         const DWORD failure = error_ == ERROR_SUCCESS ? ERROR_ACCESS_DENIED : error_;
-        Restore();
+        // A partial Owner/DACL mutation must be rolled back before dropping
+        // the privileges needed for recovery. Keep them only if rollback fails;
+        // the destructor can then retry using the retained original handle.
+        if (Restore())
+            RestorePrivileges();
         error_ = failure;
     }
 }
