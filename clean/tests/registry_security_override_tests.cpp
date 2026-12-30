@@ -597,7 +597,8 @@ void TestBackupRestoreOptionSingleHandle() {
         // Owner and Group remain unchanged in this subtest; the retained setup
         // handle is used only afterward to restore the fixture's original state.
         status = RegSetKeySecurity(
-            key, DACL_SECURITY_INFORMATION,
+            key,
+            DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
             reinterpret_cast<PSECURITY_DESCRIPTOR>(restricted_baseline.data()));
         Check(status == ERROR_SUCCESS,
               "backup/restore handle restores the restricted DACL through the same handle");
