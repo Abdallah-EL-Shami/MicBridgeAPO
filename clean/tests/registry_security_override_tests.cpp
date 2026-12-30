@@ -1242,6 +1242,65 @@ void TestInheritancePropagationAndFailClosedPreflight() {
 
 
 #ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+void TestPartialFxOverrideFailureRetainsDescriptorRestoreHandle() {
+    using micbridge::platform::windows::RegistrySecurityOverride;
+    constexpr wchar_t path[] =
+        L"Software\\MicBridgeAPO\\Tests\\RegistrySecurityOverridePartialFxRestore";
+    HKEY key = nullptr;
+    DWORD disposition = 0;
+    LONG status = RegCreateKeyExW(
+        HKEY_CURRENT_USER, path, 0, nullptr, 0,
+        KEY_ALL_ACCESS | READ_CONTROL | WRITE_DAC | WRITE_OWNER,
+        nullptr, &key, &disposition);
+    Check(status == ERROR_SUCCESS,
+          "create partial Fx override rollback fixture");
+    if (status != ERROR_SUCCESS) return;
+
+    std::vector<std::uint8_t> baseline;
+    Check(CaptureDescriptor(key, &baseline),
+          "capture immutable Fx descriptor before partial override");
+    RegCloseKey(key);
+    if (baseline.empty()) {
+        RegDeleteTreeW(HKEY_CURRENT_USER, path);
+        RegDeleteKeyW(HKEY_CURRENT_USER, path);
+        return;
+    }
+
+    RegistrySecurityOverride::SetRestoreFailureInjectionForTesting(true, true);
+    bool pending = false;
+    {
+        RegistrySecurityOverride override(HKEY_CURRENT_USER, path, false);
+        Check(!override.active(),
+              "injected partial Owner mutation must not report active override");
+        pending = override.restore_pending();
+        Check(pending,
+              "partial Owner mutation with failed first rollback retains restore-pending state");
+        Check(override.failure_stage() == 34 || override.error() == ERROR_ACCESS_DENIED,
+              "partial override failure preserves its diagnostic failure state");
+        if (pending) {
+            Check(override.RestoreTo(baseline),
+                  "retry applies and verifies immutable Fx descriptor on retained handle");
+            Check(!override.restore_pending(),
+                  "successful baseline restore clears pending rollback state");
+        }
+    }
+    RegistrySecurityOverride::SetRestoreFailureInjectionForTesting(false, false);
+
+    key = nullptr;
+    status = RegOpenKeyExW(HKEY_CURRENT_USER, path, 0,
+        KEY_READ | READ_CONTROL, &key);
+    Check(status == ERROR_SUCCESS,
+          "partial override fixture remains openable after recovery retry");
+    if (status == ERROR_SUCCESS) {
+        std::vector<std::uint8_t> restored;
+        Check(CaptureDescriptor(key, &restored) && restored == baseline,
+              "recovered Fx descriptor exactly matches immutable baseline");
+        RegCloseKey(key);
+    }
+    RegDeleteTreeW(HKEY_CURRENT_USER, path);
+    RegDeleteKeyW(HKEY_CURRENT_USER, path);
+}
+
 int g_adjust_call_count = 0;
 BOOL WINAPI FailOneReportedPrivilegeRestore(
     HANDLE token, BOOL disable_all, PTOKEN_PRIVILEGES new_state,
