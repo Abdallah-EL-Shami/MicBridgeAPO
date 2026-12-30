@@ -29,7 +29,7 @@ public:
         return mutation_started_ && !restored_ && key_ != nullptr;
     }
     bool has_target_handle() const noexcept {
-        return key_ != nullptr && !original_descriptor_.empty();
+        return key_ != nullptr;
     }
     DWORD error() const noexcept { return error_; }
     DWORD failure_stage() const noexcept { return failure_stage_; }
