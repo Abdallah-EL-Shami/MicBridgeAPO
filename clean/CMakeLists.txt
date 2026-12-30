@@ -177,7 +177,8 @@ if(MICBRIDGE_BUILD_TESTS)
             tests/windows_registry_ownership_transaction_tests.cpp)
         target_include_directories(micbridge_windows_registry_ownership_transaction_tests PRIVATE src)
         target_compile_definitions(micbridge_windows_registry_ownership_transaction_tests PRIVATE
-            UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+            UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX
+            MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS)
         target_compile_options(micbridge_windows_registry_ownership_transaction_tests PRIVATE /W4 /permissive- /EHsc)
         target_link_libraries(micbridge_windows_registry_ownership_transaction_tests PRIVATE micbridge_core KtmW32)
         add_test(NAME micbridge_windows_registry_ownership_transaction_tests
