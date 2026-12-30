@@ -467,6 +467,50 @@ void TestDetachRecoveryKeepsOwnedKeyWhenMarkerOperationIdIsTampered() {
 }
 
 
+void TestDetachRecoveryKeepsOwnedKeyWhenMarkerOperationIdIsMalformed() {
+    const std::wstring endpoint =
+        L"{0.0.1.00000019}.{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}";
+    Check(CreateTestKey(FxParentPath(endpoint)),
+          "create isolated HKCU endpoint parent for malformed OperationId recovery");
+    WindowsEndpointRegistry::SetRegistryRootForTesting(HKEY_CURRENT_USER);
+    WindowsEndpointRegistry adapter;
+    RegistryValue temporary;
+    temporary.kind = RegistryValueKind::String;
+    temporary.native_type = REG_SZ;
+    temporary.string_value = L"temporary";
+    Check(adapter.WriteValue(endpoint, L"IntegrationValue", temporary),
+          "create original owned FxProperties key before malformed OperationId simulation");
+    Check(adapter.DeleteValue(endpoint, L"IntegrationValue"),
+          "empty original owned FxProperties key");
+    Check(SetTestRegistryStringValue(OwnershipMarkerPath(endpoint), L"OperationId",
+          L"not-a-guid"),
+          "replace marker OperationId with malformed GUID text");
+
+    EndpointBaseline baseline;
+    baseline.fx_key_existed = false;
+    baseline.fx_values_captured = true;
+    baseline.device_key_security.captured = true;
+    baseline.device_key_security.self_relative_descriptor = {1};
+    baseline.fx_key_security.captured = true;
+    FakeBaselineStore baselines(baseline);
+    FakeValidator validator;
+    FakeJournal journal;
+    OwnershipRecoveryRegistry registry(adapter);
+    EndpointBindingManager manager(registry, baselines, validator, &journal);
+
+    Check(manager.Detach(endpoint) == BindingResult::RegistryFailure,
+          "Detach must reject a marker whose OperationId is not a valid GUID");
+    Check(TestKeyExists(FxPath(endpoint)) &&
+              TestKeyExists(OwnershipMarkerPath(endpoint)),
+          "malformed OperationId must preserve target and ownership marker");
+    Check(journal.pending && journal.begin_calls == 1 &&
+              journal.complete_calls == 0,
+          "journal must remain pending when marker OperationId is malformed");
+
+    CleanupTestOwnership(endpoint);
+    WindowsEndpointRegistry::SetRegistryRootForTesting(nullptr);
+}
+
 void TestDetachRecoveryKeepsOwnedKeyWhenMarkerEndpointIdIsTampered() {
     const std::wstring endpoint =
         L"{0.0.1.00000007}.{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}";
@@ -1138,6 +1182,7 @@ int main() {
     TestDetachRecoveryKeepsReplacementFxKeyAndJournalPending();
     TestDetachRecoveryKeepsReplacementFxKeyWithDifferentClass();
     TestDetachRecoveryKeepsOwnedKeyWhenMarkerOperationIdIsTampered();
+    TestDetachRecoveryKeepsOwnedKeyWhenMarkerOperationIdIsMalformed();
     TestDetachRecoveryKeepsOwnedKeyWhenMarkerEndpointIdIsTampered();
     TestDetachRecoveryKeepsOwnedKeyWhenMarkerSchemaIsUnsupported();
     TestDetachRecoveryKeepsOwnedKeyWhenMarkerSchemaTypeIsInvalid();
