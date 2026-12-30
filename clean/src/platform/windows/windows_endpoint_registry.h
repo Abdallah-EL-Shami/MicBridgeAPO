@@ -27,9 +27,28 @@ LONG CreateOwnedFxKeyForWrite(
     bool baseline_fx_key_existed,
     std::wstring* operation_id);
 
+class IRegistrySecurityOverride {
+public:
+    virtual ~IRegistrySecurityOverride() = default;
+    virtual bool active() const noexcept = 0;
+    virtual bool has_target_handle() const noexcept = 0;
+    virtual DWORD error() const noexcept = 0;
+    virtual DWORD failure_stage() const noexcept = 0;
+    virtual bool adjust_returned_true() const noexcept = 0;
+    virtual DWORD adjust_last_error() const noexcept = 0;
+    virtual bool RestoreTo(const std::vector<std::uint8_t>& descriptor) noexcept = 0;
+    virtual bool RestoreToWithInheritance(
+        const std::vector<std::uint8_t>& descriptor) noexcept = 0;
+};
+
 class WindowsEndpointRegistry final : public device::IEndpointRegistry {
 public:
     ~WindowsEndpointRegistry() override;
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+    using OverrideFactoryForTesting = std::unique_ptr<IRegistrySecurityOverride> (*) (
+        HKEY, const std::wstring&, bool);
+    static void SetOverrideFactoryForTesting(OverrideFactoryForTesting factory) noexcept;
+#endif
     bool PrepareAttachSecurity(const std::wstring& endpoint_id, const device::EndpointBaseline& baseline) override;
     bool AttachSecurityRestorePending() const noexcept override;
     bool RestoreAttachSecurity(const std::wstring& endpoint_id, const device::EndpointBaseline& baseline) override;
@@ -55,8 +74,8 @@ public:
     bool RemoveFxKeyIfEmpty(const std::wstring& endpoint_id) override;
 
 private:
-    std::unique_ptr<RegistrySecurityOverride> attach_parent_override_;
-    std::unique_ptr<RegistrySecurityOverride> attach_fx_override_;
+    std::unique_ptr<IRegistrySecurityOverride> attach_parent_override_;
+    std::unique_ptr<IRegistrySecurityOverride> attach_fx_override_;
     bool attach_fx_originally_existed_ = false;
     bool attach_fx_restore_required_ = false;
     bool attach_parent_restored_ = false;
