@@ -397,7 +397,7 @@ void TestSingleHandlePrivilegeAccessAndReplacement() {
     // Keep the setup handle open as a recovery handle. If the probe exits
     // before the same-handle restore, use this already-authorized handle to
     // put the fixture descriptor back before deleting the leaf key.
-    if (setup && !baseline.empty()) {
+    if (setup && !baseline.empty() && !baseline_restored) {
         const LONG recovery_status = RegSetKeySecurity(
             setup, OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION |
                 DACL_SECURITY_INFORMATION,
@@ -452,6 +452,7 @@ void TestBackupRestoreOptionSingleHandle() {
     std::vector<std::uint8_t> baseline;
     std::vector<std::uint8_t> replacement_before;
     bool path_created = false;
+    bool baseline_restored = false;
     LONG status = ERROR_SUCCESS;
 
     do {
@@ -586,6 +587,7 @@ void TestBackupRestoreOptionSingleHandle() {
         Check(status == ERROR_SUCCESS,
               "restore original Owner, Group and DACL through backup/restore handle");
         if (status != ERROR_SUCCESS) break;
+        baseline_restored = true;
 
         std::vector<std::uint8_t> restored;
         Check(CaptureDescriptor(key, &restored) && restored == baseline,
