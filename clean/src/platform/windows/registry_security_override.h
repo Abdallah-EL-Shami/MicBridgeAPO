@@ -31,6 +31,9 @@ public:
     bool has_target_handle() const noexcept {
         return key_ != nullptr;
     }
+    // Borrowed handle: valid only while this override object remains alive.
+    // Callers must not close it or retain it beyond the object's lifetime.
+    HKEY target_handle() const noexcept { return key_; }
     bool mutation_started() const noexcept { return mutation_started_; }
     DWORD error() const noexcept { return error_; }
     DWORD failure_stage() const noexcept { return failure_stage_; }
