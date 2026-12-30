@@ -20,13 +20,46 @@ namespace {
 WindowsEndpointRegistry::OverrideFactoryForTesting g_override_factory_for_testing = nullptr;
 #endif
 
+class RegistrySecurityOverrideAdapter final
+    : public IRegistrySecurityOverride {
+public:
+    RegistrySecurityOverrideAdapter(
+        HKEY root, const std::wstring& path, bool grant_inheritance)
+        : implementation_(root, path, grant_inheritance) {}
+
+    bool active() const noexcept override { return implementation_.active(); }
+    bool has_target_handle() const noexcept override {
+        return implementation_.has_target_handle();
+    }
+    DWORD error() const noexcept override { return implementation_.error(); }
+    DWORD failure_stage() const noexcept override {
+        return implementation_.failure_stage();
+    }
+    bool adjust_returned_true() const noexcept override {
+        return implementation_.adjust_returned_true();
+    }
+    DWORD adjust_last_error() const noexcept override {
+        return implementation_.adjust_last_error();
+    }
+    bool RestoreTo(const std::vector<std::uint8_t>& descriptor) noexcept override {
+        return implementation_.RestoreTo(descriptor);
+    }
+    bool RestoreToWithInheritance(
+        const std::vector<std::uint8_t>& descriptor) noexcept override {
+        return implementation_.RestoreToWithInheritance(descriptor);
+    }
+
+private:
+    RegistrySecurityOverride implementation_;
+};
+
 std::unique_ptr<IRegistrySecurityOverride> CreateRegistrySecurityOverride(
     HKEY root, const std::wstring& path, bool grant_inheritance) {
 #ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
     if (g_override_factory_for_testing)
         return g_override_factory_for_testing(root, path, grant_inheritance);
 #endif
-    return std::make_unique<RegistrySecurityOverride>(
+    return std::make_unique<RegistrySecurityOverrideAdapter>(
         root, path, grant_inheritance);
 }
 constexpr wchar_t kCaptureRoot[] =
