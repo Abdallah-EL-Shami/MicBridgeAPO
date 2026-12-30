@@ -42,13 +42,6 @@ constexpr bool FxDescriptorRestoreSucceeded(
     return !restore_required || (override_present && descriptor_restored);
 }
 
-LONG CreateOwnedFxKeyForWrite(
-    HKEY hive,
-    const std::wstring& target_key_path,
-    const std::wstring& marker_key_path,
-    const std::wstring& endpoint_id,
-    bool baseline_fx_key_existed,
-    std::wstring* operation_id);
 
 class WindowsEndpointRegistry final : public device::IEndpointRegistry {
 public:
