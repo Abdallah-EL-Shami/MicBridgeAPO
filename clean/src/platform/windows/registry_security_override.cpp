@@ -470,67 +470,29 @@ bool RegistrySecurityOverride::ApplyTemporaryOwnerAndDacl() noexcept {
     PACL updated_dacl = nullptr;
     const DWORD acl_status = SetEntriesInAclW(1, &grant, old_dacl, &updated_dacl);
     DWORD apply_status = acl_status;
-    std::vector<std::uint8_t> dacl_relative;
     if (acl_status == ERROR_SUCCESS) {
-        SECURITY_DESCRIPTOR dacl_absolute{};
-        if (!InitializeSecurityDescriptor(
-                &dacl_absolute, SECURITY_DESCRIPTOR_REVISION) ||
-            !SetSecurityDescriptorDacl(
-                &dacl_absolute, TRUE, updated_dacl, FALSE)) {
+        SECURITY_DESCRIPTOR_CONTROL original_control = 0;
+        DWORD original_revision = 0;
+        if (!IsValidSecurityDescriptor(original_descriptor_.data()) ||
+            !GetSecurityDescriptorControl(
+                reinterpret_cast<PSECURITY_DESCRIPTOR>(
+                    original_descriptor_.data()),
+                &original_control, &original_revision)) {
             apply_status = GetLastError();
+            if (apply_status == ERROR_SUCCESS)
+                apply_status = ERROR_INVALID_SECURITY_DESCR;
         } else {
-            DWORD dacl_bytes = 0;
-            MakeSelfRelativeSD(&dacl_absolute, nullptr, &dacl_bytes);
-            if (GetLastError() != ERROR_INSUFFICIENT_BUFFER || dacl_bytes == 0) {
-                apply_status = GetLastError();
-            } else {
-                try {
-                    dacl_relative.resize(dacl_bytes);
-                } catch (...) {
-                    apply_status = ERROR_NOT_ENOUGH_MEMORY;
-                }
-                if (apply_status == ERROR_SUCCESS &&
-                    !MakeSelfRelativeSD(&dacl_absolute,
-                        reinterpret_cast<PSECURITY_DESCRIPTOR>(dacl_relative.data()),
-                        &dacl_bytes))
-                    apply_status = GetLastError();
-                if (apply_status == ERROR_SUCCESS) {
-                    if (grant_inheritance_) {
-                        SECURITY_DESCRIPTOR_CONTROL original_control = 0;
-                        DWORD original_revision = 0;
-                        if (!IsValidSecurityDescriptor(
-                                original_descriptor_.data()) ||
-                            !GetSecurityDescriptorControl(
-                                reinterpret_cast<PSECURITY_DESCRIPTOR>(
-                                    original_descriptor_.data()),
-                                &original_control, &original_revision)) {
-                            apply_status = GetLastError();
-                            if (apply_status == ERROR_SUCCESS)
-                                apply_status = ERROR_INVALID_SECURITY_DESCR;
-                        } else {
-                            // SetSecurityInfo is required here because it
-                            // propagates inheritable ACE changes to existing
-                            // descendants. Preserve the target's original
-                            // DACL protection bit while publishing the grant.
-                            const SECURITY_INFORMATION protection =
-                                (original_control & SE_DACL_PROTECTED)
-                                    ? PROTECTED_DACL_SECURITY_INFORMATION
-                                    : UNPROTECTED_DACL_SECURITY_INFORMATION;
-                            apply_status = SetSecurityInfo(
-                                key_, SE_REGISTRY_KEY,
-                                DACL_SECURITY_INFORMATION | protection,
-                                nullptr, nullptr, updated_dacl, nullptr);
-                        }
-                    } else {
-                        // FxProperties gets an independent, non-inheriting
-                        // override; do not propagate its temporary ACE.
-                        apply_status = static_cast<DWORD>(RegSetKeySecurity(
-                            key_, DACL_SECURITY_INFORMATION,
-                            reinterpret_cast<PSECURITY_DESCRIPTOR>(
-                                dacl_relative.data())));
-                    }
-                }
-            }
+            // Use SetSecurityInfo for both inheriting and non-inheriting
+            // grants. ACE inheritance flags decide propagation; these control
+            // flags preserve the target's original DACL protection state.
+            const SECURITY_INFORMATION protection =
+                (original_control & SE_DACL_PROTECTED)
+                    ? PROTECTED_DACL_SECURITY_INFORMATION
+                    : UNPROTECTED_DACL_SECURITY_INFORMATION;
+            apply_status = SetSecurityInfo(
+                key_, SE_REGISTRY_KEY,
+                DACL_SECURITY_INFORMATION | protection,
+                nullptr, nullptr, updated_dacl, nullptr);
         }
     }
 
