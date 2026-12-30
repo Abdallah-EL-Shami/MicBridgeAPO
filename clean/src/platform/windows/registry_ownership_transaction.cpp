@@ -14,6 +14,17 @@ constexpr wchar_t kSchemaValue[] = L"SchemaVersion";
 constexpr wchar_t kOwnerName[] = L"MicBridgeAPO";
 constexpr DWORD kSchemaVersion = 1;
 
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+void LogCreateStage(const char* stage, LONG status,
+                    bool handle_requested, bool target_open) {
+    std::fprintf(stderr,
+        "[RegistryOwnership.Create] stage=%s win32=%ld handle_requested=%u target_open=%u\n",
+        stage, static_cast<long>(status),
+        handle_requested ? 1u : 0u, target_open ? 1u : 0u);
+    std::fflush(stderr);
+}
+#endif
+
 LONG WriteString(HKEY key, const wchar_t* name, const std::wstring& value) {
     if (value.size() >= (MAXDWORD / sizeof(wchar_t))) return ERROR_INVALID_DATA;
     const DWORD bytes = static_cast<DWORD>((value.size() + 1) * sizeof(wchar_t));
@@ -59,18 +70,35 @@ LONG CreateRegistryKeyWithOwnershipMarker(
 
     GUID operation{};
     HRESULT guid_status = CoCreateGuid(&operation);
-    if (FAILED(guid_status)) return HRESULT_CODE(guid_status);
+    if (FAILED(guid_status)) {
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+        LogCreateStage("CoCreateGuid", static_cast<LONG>(guid_status),
+                       created_target_handle != nullptr, false);
+#endif
+        return HRESULT_CODE(guid_status);
+    }
     wchar_t operation_text[40]{};
     if (StringFromGUID2(operation, operation_text,
                         static_cast<int>(sizeof(operation_text) /
-                                         sizeof(operation_text[0]))) == 0)
+                                         sizeof(operation_text[0]))) == 0) {
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+        LogCreateStage("StringFromGUID2", ERROR_INVALID_DATA,
+                       created_target_handle != nullptr, false);
+#endif
         return ERROR_INVALID_DATA;
+    }
 
     wchar_t transaction_description[] = L"MicBridgeAPO endpoint ownership";
     HANDLE transaction = CreateTransaction(
         nullptr, nullptr, 0, 0, 0, 0, transaction_description);
-    if (transaction == INVALID_HANDLE_VALUE)
-        return GetLastError();
+    if (transaction == INVALID_HANDLE_VALUE) {
+        const LONG create_transaction_status = GetLastError();
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+        LogCreateStage("CreateTransaction", create_transaction_status,
+                       created_target_handle != nullptr, false);
+#endif
+        return create_transaction_status;
+    }
 
     HKEY target = nullptr;
     HKEY marker = nullptr;
@@ -80,6 +108,10 @@ LONG CreateRegistryKeyWithOwnershipMarker(
         hive, target_key_path.c_str(), 0, operation_text, REG_OPTION_NON_VOLATILE,
         KEY_QUERY_VALUE | KEY_SET_VALUE | KEY_CREATE_SUB_KEY | DELETE,
         nullptr, &target, &target_disposition, transaction, nullptr);
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+    LogCreateStage("RegCreateTarget", status,
+                   created_target_handle != nullptr, target != nullptr);
+#endif
 
     if (status == ERROR_SUCCESS &&
         target_disposition != REG_CREATED_NEW_KEY)
@@ -90,6 +122,10 @@ LONG CreateRegistryKeyWithOwnershipMarker(
             hive, marker_key_path.c_str(), 0, nullptr, REG_OPTION_NON_VOLATILE,
             KEY_QUERY_VALUE | KEY_SET_VALUE | DELETE,
             nullptr, &marker, &marker_disposition, transaction, nullptr);
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+        LogCreateStage("RegCreateMarker", status,
+                       created_target_handle != nullptr, target != nullptr);
+#endif
         if (status == ERROR_SUCCESS &&
             marker_disposition != REG_CREATED_NEW_KEY)
             status = ERROR_ALREADY_EXISTS;
@@ -100,16 +136,40 @@ LONG CreateRegistryKeyWithOwnershipMarker(
         status = ReadKeyClass(target, &observed_class);
         if (status == ERROR_SUCCESS && observed_class != operation_text)
             status = ERROR_INVALID_DATA;
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+        LogCreateStage("ReadAndVerifyTargetClass", status,
+                       created_target_handle != nullptr, target != nullptr);
+#endif
     }
 
-    if (status == ERROR_SUCCESS)
+    if (status == ERROR_SUCCESS) {
         status = WriteString(marker, kOwnerValue, kOwnerName);
-    if (status == ERROR_SUCCESS)
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+        LogCreateStage("WriteMarkerOwner", status,
+                       created_target_handle != nullptr, target != nullptr);
+#endif
+    }
+    if (status == ERROR_SUCCESS) {
         status = WriteString(marker, kEndpointValue, endpoint_id);
-    if (status == ERROR_SUCCESS)
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+        LogCreateStage("WriteMarkerEndpointId", status,
+                       created_target_handle != nullptr, target != nullptr);
+#endif
+    }
+    if (status == ERROR_SUCCESS) {
         status = WriteString(marker, kOperationValue, operation_text);
-    if (status == ERROR_SUCCESS)
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+        LogCreateStage("WriteMarkerOperationId", status,
+                       created_target_handle != nullptr, target != nullptr);
+#endif
+    }
+    if (status == ERROR_SUCCESS) {
         status = WriteDword(marker, kSchemaValue, kSchemaVersion);
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+        LogCreateStage("WriteMarkerSchemaVersion", status,
+                       created_target_handle != nullptr, target != nullptr);
+#endif
+    }
 
     // The target handle is retained only when the caller explicitly asks
     // for it. Legacy callers keep the original close-before-commit lifecycle.
@@ -121,24 +181,24 @@ LONG CreateRegistryKeyWithOwnershipMarker(
         target = nullptr;
     }
 
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+    LogCreateStage("BeforeCommit", status,
+                   created_target_handle != nullptr, target != nullptr);
+#endif
     if (status == ERROR_SUCCESS) {
         if (!CommitTransaction(transaction)) {
             status = GetLastError();
             if (status == ERROR_SUCCESS) status = ERROR_GEN_FAILURE;
 #ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
-            std::fwprintf(stderr,
-                L"RegistryOwnership.Create.CommitFailed win32=%lu handle_requested=%u target_handle_open=%u\\n",
-                static_cast<unsigned long>(status),
-                created_target_handle ? 1u : 0u, target ? 1u : 0u);
+            LogCreateStage("CommitTransaction", status,
+                           created_target_handle != nullptr, target != nullptr);
+#endif
+        } else {
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+            LogCreateStage("CommitTransaction", ERROR_SUCCESS,
+                           created_target_handle != nullptr, target != nullptr);
 #endif
         }
-    } else {
-#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
-        std::fwprintf(stderr,
-            L"RegistryOwnership.Create.PreCommitFailed win32=%lu handle_requested=%u target_handle_open=%u\\n",
-            static_cast<unsigned long>(status),
-            created_target_handle ? 1u : 0u, target ? 1u : 0u);
-#endif
     }
     if (status != ERROR_SUCCESS)
         RollbackTransaction(transaction);
@@ -153,10 +213,9 @@ LONG CreateRegistryKeyWithOwnershipMarker(
     }
     if (target) RegCloseKey(target);
 #ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
-    if (status != ERROR_SUCCESS)
-        std::fwprintf(stderr,
-            L"RegistryOwnership.Create.ReturnFailure win32=%lu\\n",
-            static_cast<unsigned long>(status));
+    LogCreateStage("Return", status,
+                   created_target_handle != nullptr,
+                   created_target_handle && *created_target_handle != nullptr);
 #endif
     return status;
 }
