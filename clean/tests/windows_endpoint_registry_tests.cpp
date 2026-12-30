@@ -145,8 +145,9 @@ public:
 // All ordinary Registry reads/writes in the manager are isolated in memory.
 class AdapterBackedRegistry final : public IEndpointRegistry {
 public:
-    explicit AdapterBackedRegistry(WindowsEndpointRegistry& adapter)
-        : adapter_(adapter) {}
+    AdapterBackedRegistry(
+        WindowsEndpointRegistry& adapter, EndpointBaseline baseline)
+        : adapter_(adapter), baseline_(std::move(baseline)) {}
 
     bool FxKeyExists(const std::wstring&, bool* exists) override {
         if (!exists) return false;
@@ -207,13 +208,21 @@ public:
         const std::wstring&, const RegistryKeySecuritySnapshot& snapshot) override {
         return snapshot.captured && !snapshot.self_relative_descriptor.empty();
     }
-    bool RestoreKeySecurity(const std::wstring&, bool,
+    bool RestoreKeySecurity(const std::wstring& endpoint, bool fx_key,
                             const RegistryKeySecuritySnapshot& snapshot) override {
-        return snapshot.captured && !snapshot.self_relative_descriptor.empty();
+        if (!snapshot.captured || snapshot.self_relative_descriptor.empty())
+            return false;
+        // Detach restores the parent first. Route that recovery stage through
+        // the real adapter lifecycle so its retained Fx override is retried
+        // by EndpointBindingManager, not manually by the test.
+        if (!fx_key && adapter_.AttachSecurityRestorePending())
+            return adapter_.RestoreAttachSecurity(endpoint, baseline_);
+        return true;
     }
 
 private:
     WindowsEndpointRegistry& adapter_;
+    EndpointBaseline baseline_;
     std::map<std::wstring, RegistryValue> values;
 };
 
@@ -243,7 +252,7 @@ void TestFxOverrideFailuresKeepJournalPendingUntilRecovery() {
     WindowsEndpointRegistry::SetFxKeyExistsForTesting(&FakeFxKeyExists);
     {
         WindowsEndpointRegistry adapter;
-        AdapterBackedRegistry registry(adapter);
+        AdapterBackedRegistry registry(adapter, baseline);
         FakeBaselineStore baselines(baseline);
         FakeValidator validator;
         FakeJournal journal;
@@ -259,20 +268,16 @@ void TestFxOverrideFailuresKeepJournalPendingUntilRecovery() {
                   journal.complete_calls == 0,
               "Journal must remain pending after native Fx restore failure");
 
-        Check(adapter.RestoreAttachSecurity(endpoint, baseline),
-              "recovery retry must restore FxProperties from immutable baseline");
-        Check(!registry.AttachSecurityRestorePending(),
-              "successful native retry must clear adapter restore state");
-        Check(state.fx_restore_calls == 1 &&
-                  state.received_fx_descriptor == state.expected_fx_descriptor,
-              "recovery retry must apply the original Fx descriptor exactly once");
-        Check(journal.pending && journal.complete_calls == 0,
-              "native ACL retry alone must not complete the durable Journal");
-
         Check(manager.Detach(endpoint) == BindingResult::Success,
-              "Detach recovery must verify the restored endpoint and complete Journal");
-        Check(!journal.pending && journal.complete_calls == 1,
-              "Journal may complete only after successful recovery verification");
+              "Detach recovery must retry Fx override restoration and verify the endpoint");
+        Check(!registry.AttachSecurityRestorePending(),
+              "successful manager recovery must clear adapter restore state");
+        Check(state.fx_factory_index == 3 && state.fx_restore_calls == 1 &&
+                  state.received_fx_descriptor == state.expected_fx_descriptor,
+              "Detach recovery must apply the original Fx descriptor exactly once");
+        Check(!journal.pending && journal.begin_calls == 2 &&
+                  journal.complete_calls == 1,
+              "Journal may complete only after manager recovery verification");
         Check(state.parent_factory_calls == 1 && state.parent_restore_calls == 1,
               "parent override must remain retained and be restored before FxProperties");
     }
