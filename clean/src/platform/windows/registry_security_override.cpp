@@ -344,7 +344,25 @@ RegistrySecurityOverride::RegistrySecurityOverride(
 }
 
 RegistrySecurityOverride::~RegistrySecurityOverride() {
-    Restore();
+    const bool registry_restored = Restore();
+    if (!registry_restored) {
+        // This is the final attempt: the target handle is about to close, so
+        // the host must be told that the original Registry descriptor may
+        // remain unrestored and cannot be retried through this object.
+        const DWORD restore_failure_stage = failure_stage_;
+        const DWORD restore_error = error_;
+        diagnostics::WriteDiagnosticLog(
+            L"RegistrySecurityOverride", L"RestoreFinal",
+            L"FATAL",
+            L"target=" + subkey_ +
+            L" failure_stage=" + std::to_wstring(restore_failure_stage) +
+            L" win32=" + std::to_wstring(restore_error) +
+            L" target_handle_present=" + std::to_wstring(key_ ? 1 : 0) +
+            L" mutation_started=" + std::to_wstring(mutation_started_ ? 1 : 0) +
+            L" original_descriptor_captured=" +
+            std::to_wstring(original_descriptor_.empty() ? 0 : 1) +
+            L" original_descriptor_may_remain_unrestored=1");
+    }
     if (!RestorePrivileges()) {
         const std::wstring detail =
             L"Final process-token privilege restoration failed; failure_stage=" +
