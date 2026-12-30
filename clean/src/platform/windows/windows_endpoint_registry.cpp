@@ -40,6 +40,9 @@ public:
     bool has_target_handle() const noexcept override {
         return implementation_.has_target_handle();
     }
+    HKEY target_handle() const noexcept override {
+        return implementation_.target_handle();
+    }
     DWORD error() const noexcept override { return implementation_.error(); }
     DWORD failure_stage() const noexcept override {
         return implementation_.failure_stage();
