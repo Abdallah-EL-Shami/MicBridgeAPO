@@ -182,6 +182,7 @@ void TestSingleHandlePrivilegeAccessAndReplacement() {
     std::vector<std::uint8_t> baseline;
     std::vector<std::uint8_t> replacement_before;
     bool path_created = false;
+    bool baseline_restored = false;
     LONG status = ERROR_SUCCESS;
 
     do {
