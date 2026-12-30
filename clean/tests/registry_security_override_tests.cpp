@@ -9,6 +9,9 @@
 #include <sddl.h>
 
 #include <cstdio>
+#include <fstream>
+#include <iterator>
+#include <filesystem>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -1281,6 +1284,26 @@ void TestFinalPrivilegeRestoreFailureIsReportedAndClosed() {
     RegistrySecurityOverride::SetAdjustTokenPrivilegesForTesting(nullptr);
     Check(g_adjust_call_count == 4,
           "destructor attempts both privilege restorations after one reported failure");
+
+    wchar_t program_data[32768] = {};
+    const DWORD program_data_length = GetEnvironmentVariableW(
+        L"ProgramData", program_data, static_cast<DWORD>(_countof(program_data)));
+    if (program_data_length > 0 && program_data_length < _countof(program_data)) {
+        const std::wstring log_path = std::wstring(program_data, program_data_length) +
+            L"\\MicBridgeAPO\\Logs\\MicBridge-Backend.log";
+        std::ifstream log(std::filesystem::path(log_path), std::ios::binary);
+        const std::string contents((std::istreambuf_iterator<char>(log)),
+                                   std::istreambuf_iterator<char>());
+        Check(contents.find("component='RegistrySecurityOverride'") != std::string::npos ||
+              contents.find("component=\\\"RegistrySecurityOverride\\\"") != std::string::npos,
+              "final privilege failure writes RegistrySecurityOverride diagnostic");
+        Check(contents.find("outcome=\\\"FATAL\\\"") != std::string::npos,
+              "final privilege failure is recorded with FATAL outcome");
+        Check(contents.find("Final process-token privilege restoration failed") != std::string::npos,
+              "final privilege failure detail is persisted");
+    } else {
+        Check(false, "ProgramData path is available for fatal diagnostic verification");
+    }
     Check(RegOpenKeyExW(HKEY_CURRENT_USER, path, 0, KEY_READ, &key) == ERROR_SUCCESS,
           "registry fixture remains accessible after final privilege failure");
     if (key) RegCloseKey(key);
