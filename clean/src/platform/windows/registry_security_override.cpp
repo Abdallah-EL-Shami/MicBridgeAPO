@@ -495,9 +495,40 @@ bool RegistrySecurityOverride::ApplyTemporaryOwnerAndDacl() noexcept {
                         &dacl_bytes))
                     apply_status = GetLastError();
                 if (apply_status == ERROR_SUCCESS) {
-                    apply_status = static_cast<DWORD>(RegSetKeySecurity(
-                        key_, DACL_SECURITY_INFORMATION,
-                        reinterpret_cast<PSECURITY_DESCRIPTOR>(dacl_relative.data())));
+                    if (grant_inheritance_) {
+                        SECURITY_DESCRIPTOR_CONTROL original_control = 0;
+                        DWORD original_revision = 0;
+                        if (!IsValidSecurityDescriptor(
+                                original_descriptor_.data()) ||
+                            !GetSecurityDescriptorControl(
+                                reinterpret_cast<PSECURITY_DESCRIPTOR>(
+                                    original_descriptor_.data()),
+                                &original_control, &original_revision)) {
+                            apply_status = GetLastError();
+                            if (apply_status == ERROR_SUCCESS)
+                                apply_status = ERROR_INVALID_SECURITY_DESCR;
+                        } else {
+                            // SetSecurityInfo is required here because it
+                            // propagates inheritable ACE changes to existing
+                            // descendants. Preserve the target's original
+                            // DACL protection bit while publishing the grant.
+                            const SECURITY_INFORMATION protection =
+                                (original_control & SE_DACL_PROTECTED)
+                                    ? PROTECTED_DACL_SECURITY_INFORMATION
+                                    : UNPROTECTED_DACL_SECURITY_INFORMATION;
+                            apply_status = SetSecurityInfo(
+                                key_, SE_REGISTRY_KEY,
+                                DACL_SECURITY_INFORMATION | protection,
+                                nullptr, nullptr, updated_dacl, nullptr);
+                        }
+                    } else {
+                        // FxProperties gets an independent, non-inheriting
+                        // override; do not propagate its temporary ACE.
+                        apply_status = static_cast<DWORD>(RegSetKeySecurity(
+                            key_, DACL_SECURITY_INFORMATION,
+                            reinterpret_cast<PSECURITY_DESCRIPTOR>(
+                                dacl_relative.data())));
+                    }
                 }
             }
         }
