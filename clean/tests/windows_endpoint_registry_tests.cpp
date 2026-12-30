@@ -184,6 +184,10 @@ bool TestKeyExists(const std::wstring& path) {
 LONG rename_owned_target_status = ERROR_GEN_FAILURE;
 LONG create_replacement_target_status = ERROR_GEN_FAILURE;
 std::wstring renamed_owned_target_path;
+LONG security_replacement_rename_status = ERROR_GEN_FAILURE;
+LONG security_replacement_create_status = ERROR_GEN_FAILURE;
+std::wstring renamed_security_target_path;
+std::vector<std::uint8_t> replacement_security_before;
 
 void RenameOwnedTargetAndCreateReplacement(HKEY hive, const std::wstring& target_path) {
     const size_t slash = target_path.find_last_of(L'\\');
@@ -200,6 +204,47 @@ void RenameOwnedTargetAndCreateReplacement(HKEY hive, const std::wstring& target
         hive, target_path.c_str(), 0, nullptr, REG_OPTION_NON_VOLATILE,
         KEY_READ | KEY_WRITE, nullptr, &replacement, &disposition);
     if (replacement) RegCloseKey(replacement);
+}
+
+bool CaptureRegistrySecurityForTest(HKEY key,
+        std::vector<std::uint8_t>* descriptor) {
+    if (!key || !descriptor) return false;
+    constexpr SECURITY_INFORMATION requested = OWNER_SECURITY_INFORMATION |
+        GROUP_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION;
+    DWORD bytes = 0;
+    LONG status = RegGetKeySecurity(key, requested, nullptr, &bytes);
+    if (status != ERROR_INSUFFICIENT_BUFFER || bytes == 0) return false;
+    descriptor->resize(bytes);
+    status = RegGetKeySecurity(key, requested,
+        reinterpret_cast<PSECURITY_DESCRIPTOR>(descriptor->data()), &bytes);
+    if (status != ERROR_SUCCESS) {
+        descriptor->clear();
+        return false;
+    }
+    descriptor->resize(bytes);
+    return true;
+}
+
+void ReplaceSecurityTargetAfterHandleOpen(
+    HKEY hive, const std::wstring& target_path, HKEY) {
+    const size_t slash = target_path.find_last_of(L'\\');
+    const std::wstring parent = slash == std::wstring::npos
+        ? std::wstring() : target_path.substr(0, slash);
+    renamed_security_target_path = parent + L"\\FxProperties.original";
+    security_replacement_rename_status =
+        RegRenameKey(hive, target_path.c_str(), L"FxProperties.original");
+    if (security_replacement_rename_status != ERROR_SUCCESS) return;
+
+    HKEY replacement = nullptr;
+    DWORD disposition = 0;
+    security_replacement_create_status = RegCreateKeyExW(
+        hive, target_path.c_str(), 0, nullptr, REG_OPTION_NON_VOLATILE,
+        KEY_READ | KEY_WRITE | READ_CONTROL | WRITE_DAC, nullptr,
+        &replacement, &disposition);
+    if (security_replacement_create_status == ERROR_SUCCESS && replacement) {
+        CaptureRegistrySecurityForTest(replacement, &replacement_security_before);
+        RegCloseKey(replacement);
+    }
 }
 
 bool ReadRegistryStringForTest(const std::wstring& path,
@@ -1183,6 +1228,72 @@ void TestWriteValueKeepsUsingOriginalHandleAfterSameNameReplacement() {
     WindowsEndpointRegistry::SetRegistryRootForTesting(nullptr);
 }
 
+void TestRestoreKeySecurityUsesOriginalHandleAfterSameNameReplacement() {
+    const std::wstring endpoint =
+        L"{0.0.1.00000006}.{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}";
+    const std::wstring parent_path = FxParentPath(endpoint);
+    const std::wstring target_path = FxPath(endpoint);
+    Check(CreateTestKey(parent_path),
+          "create isolated HKCU parent for security restore replacement test");
+    Check(CreateTestKey(target_path),
+          "create original FxProperties key for security restore replacement test");
+
+    WindowsEndpointRegistry::SetRegistryRootForTesting(HKEY_CURRENT_USER);
+    WindowsEndpointRegistry adapter;
+    RegistryKeySecuritySnapshot baseline;
+    Check(adapter.CaptureKeySecurity(endpoint, true, &baseline) &&
+              baseline.captured && !baseline.self_relative_descriptor.empty(),
+          "capture immutable original FxProperties security descriptor");
+
+    security_replacement_rename_status = ERROR_GEN_FAILURE;
+    security_replacement_create_status = ERROR_GEN_FAILURE;
+    renamed_security_target_path.clear();
+    replacement_security_before.clear();
+    WindowsEndpointRegistry::SetAfterRestoreSecurityHandleOpenHookForTesting(
+        ReplaceSecurityTargetAfterHandleOpen);
+    const bool restored = adapter.RestoreKeySecurity(endpoint, true, baseline);
+    WindowsEndpointRegistry::SetAfterRestoreSecurityHandleOpenHookForTesting(nullptr);
+
+    Check(security_replacement_rename_status == ERROR_SUCCESS,
+          "rename original FxProperties after restore opens its security handle");
+    Check(security_replacement_create_status == ERROR_SUCCESS,
+          "create same-name replacement while original security handle remains open");
+    Check(restored,
+          "restore original descriptor through the already-opened original handle");
+
+    HKEY original = nullptr;
+    std::vector<std::uint8_t> original_after;
+    Check(RegOpenKeyExW(HKEY_CURRENT_USER, renamed_security_target_path.c_str(),
+                        0, READ_CONTROL, &original) == ERROR_SUCCESS,
+          "open renamed original FxProperties after restore");
+    if (original) {
+        Check(CaptureRegistrySecurityForTest(original, &original_after),
+              "capture restored descriptor from renamed original key");
+        RegCloseKey(original);
+    }
+    Check(original_after == baseline.self_relative_descriptor,
+          "original key receives its immutable baseline Owner and DACL");
+
+    HKEY replacement = nullptr;
+    std::vector<std::uint8_t> replacement_after;
+    Check(RegOpenKeyExW(HKEY_CURRENT_USER, target_path.c_str(), 0,
+                        READ_CONTROL, &replacement) == ERROR_SUCCESS,
+          "open same-name replacement after restore");
+    if (replacement) {
+        Check(CaptureRegistrySecurityForTest(replacement, &replacement_after),
+              "capture same-name replacement security descriptor after restore");
+        RegCloseKey(replacement);
+    }
+    Check(!replacement_security_before.empty() &&
+              replacement_after == replacement_security_before,
+          "same-name replacement Owner and DACL remain unchanged");
+
+    RegDeleteKeyW(HKEY_CURRENT_USER, renamed_security_target_path.c_str());
+    RegDeleteKeyW(HKEY_CURRENT_USER, target_path.c_str());
+    RegDeleteKeyW(HKEY_CURRENT_USER, parent_path.c_str());
+    WindowsEndpointRegistry::SetRegistryRootForTesting(nullptr);
+}
+
 void TestAdapterPreservesReplacementFxKeyWithoutOwnershipClass() {
     const std::wstring endpoint =
         L"{0.0.1.00000003}.{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}";
@@ -1286,6 +1397,7 @@ int main() {
     TestDetachRecoveryKeepsTargetWhenOwnershipMarkerIsMissing();
     TestAdapterOwnedFxKeyLifecycleUsesTransactionalOwnership();
     TestWriteValueKeepsUsingOriginalHandleAfterSameNameReplacement();
+    TestRestoreKeySecurityUsesOriginalHandleAfterSameNameReplacement();
     TestAdapterPreservesReplacementFxKeyWithoutOwnershipClass();
     TestFxOverrideFailuresKeepJournalPendingUntilRecovery();
     std::printf("windows_endpoint_registry_tests: %s (%d failures)\n",
