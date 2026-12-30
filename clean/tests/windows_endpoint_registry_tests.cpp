@@ -619,6 +619,60 @@ void TestDetachRecoveryKeepsOwnedKeyWhenMarkerSchemaTypeIsInvalid() {
     WindowsEndpointRegistry::SetRegistryRootForTesting(nullptr);
 }
 
+void TestDetachRecoveryKeepsOwnedKeyWhenMarkerHasUnexpectedValue() {
+    const std::wstring endpoint =
+        L"{0.0.1.00000017}.{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}";
+    Check(CreateTestKey(FxParentPath(endpoint)),
+          "create isolated HKCU endpoint parent for unexpected marker value");
+    WindowsEndpointRegistry::SetRegistryRootForTesting(HKEY_CURRENT_USER);
+    WindowsEndpointRegistry adapter;
+    RegistryValue temporary;
+    temporary.kind = RegistryValueKind::String;
+    temporary.native_type = REG_SZ;
+    temporary.string_value = L"temporary";
+    Check(adapter.WriteValue(endpoint, L"IntegrationValue", temporary),
+          "create owned FxProperties key before adding unexpected marker value");
+    Check(adapter.DeleteValue(endpoint, L"IntegrationValue"),
+          "empty owned FxProperties key before adding unexpected marker value");
+
+    HKEY marker = nullptr;
+    Check(RegOpenKeyExW(HKEY_CURRENT_USER, OwnershipMarkerPath(endpoint).c_str(),
+                        0, KEY_SET_VALUE, &marker) == ERROR_SUCCESS,
+          "open ownership marker to add an unexpected value");
+    if (marker) {
+        const DWORD unexpected = 7;
+        Check(RegSetValueExW(marker, L"Unexpected", 0, REG_DWORD,
+              reinterpret_cast<const BYTE*>(&unexpected),
+              sizeof(unexpected)) == ERROR_SUCCESS,
+              "add unexpected value to ownership marker");
+        RegCloseKey(marker);
+    }
+
+    EndpointBaseline baseline;
+    baseline.fx_key_existed = false;
+    baseline.fx_values_captured = true;
+    baseline.device_key_security.captured = true;
+    baseline.device_key_security.self_relative_descriptor = {1};
+    baseline.fx_key_security.captured = true;
+    FakeBaselineStore baselines(baseline);
+    FakeValidator validator;
+    FakeJournal journal;
+    OwnershipRecoveryRegistry registry(adapter);
+    EndpointBindingManager manager(registry, baselines, validator, &journal);
+
+    Check(manager.Detach(endpoint) == BindingResult::RegistryFailure,
+          "Detach must reject an ownership marker containing an unexpected value");
+    Check(TestKeyExists(FxPath(endpoint)) &&
+              TestKeyExists(OwnershipMarkerPath(endpoint)),
+          "unexpected marker value must preserve target and marker");
+    Check(journal.pending && journal.begin_calls == 1 &&
+              journal.complete_calls == 0,
+          "journal must remain pending when marker contains an unexpected value");
+
+    CleanupTestOwnership(endpoint);
+    WindowsEndpointRegistry::SetRegistryRootForTesting(nullptr);
+}
+
 void TestDetachRecoveryKeepsOwnedKeyWhenOwnerMarkerOwnerNameIsTampered() {
     const std::wstring endpoint =
         L"{0.0.1.00000016}.{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}";
@@ -1039,6 +1093,7 @@ int main() {
     TestDetachRecoveryKeepsOwnedKeyWhenMarkerEndpointIdIsTampered();
     TestDetachRecoveryKeepsOwnedKeyWhenMarkerSchemaIsUnsupported();
     TestDetachRecoveryKeepsOwnedKeyWhenMarkerSchemaTypeIsInvalid();
+    TestDetachRecoveryKeepsOwnedKeyWhenMarkerHasUnexpectedValue();
     TestDetachRecoveryKeepsOwnedKeyWhenOwnerMarkerOwnerNameIsTampered();
     TestDetachRecoveryKeepsOwnedKeyWhenOwnerMarkerTypeIsInvalid();
     TestDetachRecoveryKeepsOwnedKeyWhenOwnerMarkerFieldIsMissing();
