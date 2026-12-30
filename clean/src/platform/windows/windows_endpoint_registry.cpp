@@ -263,7 +263,10 @@ bool WindowsEndpointRegistry::PrepareAttachSecurity(
     if (!attach_parent_override_->active()) {
         log_override_failure(L"AttachSecurity.ParentOverride", L"parent",
                              *attach_parent_override_);
-        attach_parent_override_.reset();
+        // Retain a successfully opened target handle even if construction
+        // failed after a partial mutation or before a durable baseline apply.
+        if (!attach_parent_override_->has_target_handle())
+            attach_parent_override_.reset();
         return false;
     }
 
