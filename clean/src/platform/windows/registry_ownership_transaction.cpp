@@ -110,10 +110,15 @@ LONG CreateRegistryKeyWithOwnershipMarker(
     if (status == ERROR_SUCCESS)
         status = WriteDword(marker, kSchemaValue, kSchemaVersion);
 
-    // The target handle is retained until the transaction outcome is known.
-    // Returning this handle avoids reopening the path and accidentally selecting
-    // a same-name replacement after the ownership transaction commits.
+    // The target handle is retained only when the caller explicitly asks
+    // for it. Legacy callers keep the original close-before-commit lifecycle.
+    // Callers requesting the handle receive this exact transaction handle,
+    // avoiding a path reopen that could select a same-name replacement.
     if (marker) RegCloseKey(marker);
+    if (!created_target_handle && target) {
+        RegCloseKey(target);
+        target = nullptr;
+    }
 
     if (status == ERROR_SUCCESS) {
         if (!CommitTransaction(transaction)) {
