@@ -7,6 +7,9 @@
 
 namespace micbridge::platform::windows {
 namespace {
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+BeforeCommittedTargetOpenHookForTesting g_before_committed_target_open_hook = nullptr;
+#endif
 constexpr wchar_t kOwnerValue[] = L"Owner";
 constexpr wchar_t kEndpointValue[] = L"EndpointId";
 constexpr wchar_t kOperationValue[] = L"OperationId";
@@ -56,6 +59,13 @@ LONG ReadKeyClass(HKEY key, std::wstring* key_class) {
     return ERROR_SUCCESS;
 }
 }
+
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+void SetBeforeCommittedTargetOpenHookForTesting(
+    BeforeCommittedTargetOpenHookForTesting hook) noexcept {
+    g_before_committed_target_open_hook = hook;
+}
+#endif
 
 LONG CreateRegistryKeyWithOwnershipMarker(
     HKEY hive,
@@ -217,6 +227,10 @@ LONG CreateRegistryKeyWithOwnershipMarker(
             target = nullptr;
         }
 
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+        if (g_before_committed_target_open_hook)
+            g_before_committed_target_open_hook(hive, target_key_path);
+#endif
         HKEY committed_target = nullptr;
         HKEY committed_marker = nullptr;
         status = RegOpenKeyExW(
