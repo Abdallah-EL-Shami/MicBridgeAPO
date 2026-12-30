@@ -396,7 +396,7 @@ bool RegistrySecurityOverride::RestorePrivileges() noexcept {
 
     if (backup_changed_) {
         SetLastError(ERROR_SUCCESS);
-        const BOOL adjusted = AdjustTokenPrivileges(
+        const BOOL adjusted = AdjustTokenPrivilegesCall(
             token_, FALSE, &previous_backup_, 0, nullptr, nullptr);
         const DWORD status = GetLastError();
         if (adjusted && status == ERROR_SUCCESS) {
