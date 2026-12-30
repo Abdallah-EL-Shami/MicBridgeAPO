@@ -37,6 +37,9 @@ LONG WriteDword(HKEY key, const wchar_t* name, DWORD value) {
         reinterpret_cast<const BYTE*>(&value), sizeof(value));
 }
 
+LONG ValidateOwnershipMarker(
+    HKEY marker, const std::wstring& endpoint_id, std::wstring* operation_id);
+
 LONG ReadKeyClass(HKEY key, std::wstring* key_class) {
     if (!key || !key_class) return ERROR_INVALID_PARAMETER;
     wchar_t buffer[64]{};
@@ -204,13 +207,69 @@ LONG CreateRegistryKeyWithOwnershipMarker(
         RollbackTransaction(transaction);
     CloseHandle(transaction);
 
-    if (status == ERROR_SUCCESS) {
-        *operation_id = operation_text;
-        if (created_target_handle) {
-            *created_target_handle = target;
+    if (status == ERROR_SUCCESS && created_target_handle) {
+        // KTM handles become unusable for registry operations after commit
+        // (ERROR_TRANSACTION_NOT_ACTIVE). Close the transaction-bound handle,
+        // then open the committed target once and validate its identity through
+        // that same stable handle before returning it to the caller.
+        if (target) {
+            RegCloseKey(target);
             target = nullptr;
         }
+
+        HKEY committed_target = nullptr;
+        HKEY committed_marker = nullptr;
+        status = RegOpenKeyExW(
+            hive, target_key_path.c_str(), 0,
+            KEY_QUERY_VALUE | KEY_SET_VALUE | KEY_CREATE_SUB_KEY | DELETE,
+            &committed_target);
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+        LogCreateStage("ReopenCommittedTarget", status,
+                       true, committed_target != nullptr);
+#endif
+        if (status == ERROR_SUCCESS) {
+            status = RegOpenKeyExW(
+                hive, marker_key_path.c_str(), 0,
+                KEY_QUERY_VALUE | KEY_ENUMERATE_SUB_KEYS,
+                &committed_marker);
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+            LogCreateStage("ReopenCommittedMarker", status,
+                           true, committed_target != nullptr);
+#endif
+        }
+
+        std::wstring verified_operation;
+        if (status == ERROR_SUCCESS)
+            status = ValidateOwnershipMarker(
+                committed_marker, endpoint_id, &verified_operation);
+        if (status == ERROR_SUCCESS && verified_operation != operation_text)
+            status = ERROR_ACCESS_DENIED;
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+        LogCreateStage("VerifyCommittedMarker", status,
+                       true, committed_target != nullptr);
+#endif
+
+        if (status == ERROR_SUCCESS) {
+            std::wstring committed_class;
+            status = ReadKeyClass(committed_target, &committed_class);
+            if (status == ERROR_SUCCESS && committed_class != operation_text)
+                status = ERROR_ACCESS_DENIED;
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+            LogCreateStage("VerifyCommittedTargetClass", status,
+                           true, committed_target != nullptr);
+#endif
+        }
+
+        if (committed_marker) RegCloseKey(committed_marker);
+        if (status == ERROR_SUCCESS) {
+            *created_target_handle = committed_target;
+            committed_target = nullptr;
+        }
+        if (committed_target) RegCloseKey(committed_target);
     }
+
+    if (status == ERROR_SUCCESS)
+        *operation_id = operation_text;
     if (target) RegCloseKey(target);
 #ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
     LogCreateStage("Return", status,
