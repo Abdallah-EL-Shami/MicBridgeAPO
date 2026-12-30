@@ -318,8 +318,8 @@ RegistrySecurityOverride::RegistrySecurityOverride(
         if (!PreflightDescendantDaclsFromKey(key_, &preflight_error)) {
             // This preflight is read-only. Do not write the unchanged Registry
             // descriptor during destruction after a rejected preflight.
-            restored_ = true;
-            RestorePrivileges();
+            // No mutation occurred, but the adapter may still need to apply
+            // the independent immutable child descriptor after parent restore.
             error_ = preflight_error;
             return;
         }
@@ -331,8 +331,11 @@ RegistrySecurityOverride::RegistrySecurityOverride(
         // A partial Owner/DACL mutation must be rolled back before dropping
         // the privileges needed for recovery. Keep them only if rollback fails;
         // the destructor can then retry using the retained original handle.
-        if (Restore())
-            RestorePrivileges();
+        // Keep the token privileges and retained key handle alive until
+        // the owner either applies its immutable baseline or destroys us.
+        // A successful local rollback does not replace the later durable
+        // baseline restore required after the parent ACL is restored.
+        Restore();
         error_ = failure;
     }
 }
@@ -613,7 +616,7 @@ bool RegistrySecurityOverride::ApplyTemporaryOwnerAndDacl() noexcept {
 bool RegistrySecurityOverride::RestoreTo(
     const std::vector<std::uint8_t>& descriptor) noexcept {
     failure_stage_ = 40;
-    if (!key_ || restored_ || descriptor.empty() ||
+    if (!key_ || descriptor.empty() ||
         descriptor.size() > kMaximumSecurityDescriptorBytes) {
         error_ = ERROR_INVALID_PARAMETER;
         return false;
@@ -684,6 +687,7 @@ bool RegistrySecurityOverride::RestoreTo(
         return false;
     }
     restored_ = true;
+    durable_restore_completed_ = true;
     active_ = false;
     error_ = ERROR_SUCCESS;
     return true;
@@ -692,7 +696,7 @@ bool RegistrySecurityOverride::RestoreTo(
 bool RegistrySecurityOverride::RestoreToWithInheritance(
     const std::vector<std::uint8_t>& descriptor) noexcept {
     failure_stage_ = 50;
-    if (!key_ || restored_ || !grant_inheritance_ || descriptor.empty() ||
+    if (!key_ || !grant_inheritance_ || descriptor.empty() ||
         descriptor.size() > kMaximumSecurityDescriptorBytes) {
         error_ = ERROR_INVALID_PARAMETER;
         return false;
@@ -785,6 +789,7 @@ bool RegistrySecurityOverride::RestoreToWithInheritance(
     }
 
     restored_ = true;
+    durable_restore_completed_ = true;
     active_ = false;
     error_ = ERROR_SUCCESS;
     return true;
