@@ -23,6 +23,8 @@ namespace {
 WindowsEndpointRegistry::OverrideFactoryForTesting g_override_factory_for_testing = nullptr;
 WindowsEndpointRegistry::FxKeyExistsFunctionForTesting g_fx_key_exists_for_testing = nullptr;
 HKEY g_registry_root_for_testing = nullptr;
+WindowsEndpointRegistry::BeforeOwnedFxValueWriteHookForTesting
+    g_before_owned_fx_value_write_hook = nullptr;
 #endif
 HKEY RegistryRoot() noexcept {
 #ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
@@ -327,6 +329,11 @@ void WindowsEndpointRegistry::SetFxKeyExistsForTesting(
 
 void WindowsEndpointRegistry::SetRegistryRootForTesting(HKEY root) noexcept {
     g_registry_root_for_testing = root;
+}
+
+void WindowsEndpointRegistry::SetBeforeOwnedFxValueWriteHookForTesting(
+    BeforeOwnedFxValueWriteHookForTesting hook) noexcept {
+    g_before_owned_fx_value_write_hook = hook;
 }
 #endif
 
@@ -1058,6 +1065,13 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
 #endif
     }
 
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+    if (!borrowed_handle && g_before_owned_fx_value_write_hook) {
+        auto hook = g_before_owned_fx_value_write_hook;
+        g_before_owned_fx_value_write_hook = nullptr;
+        hook(RegistryRoot(), path);
+    }
+#endif
     LONG status = ERROR_INVALID_DATA;
     if (value.kind == device::RegistryValueKind::Raw) {
         if (value.raw_data.size() <= (std::numeric_limits<DWORD>::max)())
