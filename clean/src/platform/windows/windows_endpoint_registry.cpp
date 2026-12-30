@@ -7,6 +7,9 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+#include <cstdio>
+#endif
 #include <sddl.h>
 #include <objbase.h>
 
@@ -1042,8 +1045,17 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
         if (!key) {
             LogRegistryFailure(L"WriteValue.CreatedFxKeyHandle", endpoint_id,
                                value_name, ERROR_INVALID_HANDLE);
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+            std::fprintf(stderr, "[WriteValue] stage=CreatedHandle win32=%ld handle=%p\\n",
+                         static_cast<long>(ERROR_INVALID_HANDLE), key);
+            std::fflush(stderr);
+#endif
             return false;
         }
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+        std::fprintf(stderr, "[WriteValue] stage=CreatedHandle win32=0 handle=%p\\n", key);
+        std::fflush(stderr);
+#endif
     }
 
     LONG status = ERROR_INVALID_DATA;
@@ -1091,6 +1103,11 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
             value.raw_data.empty() ? nullptr : value.raw_data.data(),
             static_cast<DWORD>(value.raw_data.size()));
     }
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+    std::fprintf(stderr, "[WriteValue] stage=RegSetValue win32=%ld handle=%p borrowed=%u\\n",
+                 static_cast<long>(status), key, borrowed_handle ? 1u : 0u);
+    std::fflush(stderr);
+#endif
     diagnostics::WriteDiagnosticLog(L"EndpointRegistry", L"WriteValue.Set",
         status == ERROR_SUCCESS ? L"SUCCESS" : L"FAIL",
         L"path=HKLM\\" + path + L" value=" + value_name +
@@ -1102,6 +1119,11 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
         std::optional<device::RegistryValue> observed;
         readBack = ReadRegistryValueFromHandle(
             key, endpoint_id, value_name, &observed);
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+        std::fprintf(stderr, "[WriteValue] stage=ReadBack readable=%u observed=%u handle=%p\\n",
+                     readBack ? 1u : 0u, observed ? 1u : 0u, key);
+        std::fflush(stderr);
+#endif
         const DWORD expected_type =
             value.kind == device::RegistryValueKind::Raw ? value.native_type :
             value.kind == device::RegistryValueKind::String ? REG_SZ : REG_MULTI_SZ;
@@ -1121,6 +1143,11 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
             L" readable=" + (readBack ? L"1" : L"0") +
             L" observed=" + (observed ? describe(*observed) : L"(absent-or-unreadable)"));
     }
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+    std::fprintf(stderr, "[WriteValue] stage=Return win32=%ld readable=%u matches=%u\\n",
+                 static_cast<long>(status), readBack ? 1u : 0u, matches ? 1u : 0u);
+    std::fflush(stderr);
+#endif
     if (!borrowed_handle && key) RegCloseKey(key);
     return status == ERROR_SUCCESS && readBack && matches;
 }
