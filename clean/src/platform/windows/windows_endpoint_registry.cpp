@@ -304,7 +304,7 @@ bool WindowsEndpointRegistry::PrepareAttachSecurity(
                 if (!attach_fx_override_->active()) {
                     log_override_failure(L"AttachSecurity.RecreatedFxOverride",
                                          L"FxProperties", *attach_fx_override_);
-                    if (!attach_fx_override_->restore_pending())
+                    if (!attach_fx_override_->has_target_handle())
                         attach_fx_override_.reset();
                     return false;
                 }
@@ -394,7 +394,7 @@ bool WindowsEndpointRegistry::PrepareAttachSecurity(
             if (!attach_fx_override_->active()) {
                 log_override_failure(L"AttachSecurity.FxOverride", L"FxProperties",
                                      *attach_fx_override_);
-                if (!attach_fx_override_->restore_pending())
+                if (!attach_fx_override_->has_target_handle())
                     attach_fx_override_.reset();
                 return false;
             }
@@ -409,8 +409,7 @@ bool WindowsEndpointRegistry::PrepareAttachSecurity(
 }
 
 bool WindowsEndpointRegistry::AttachSecurityRestorePending() const noexcept {
-    return attach_parent_override_ != nullptr ||
-           (attach_fx_restore_required_ && attach_fx_override_ != nullptr);
+    return attach_parent_override_ != nullptr || attach_fx_restore_required_;
 }
 
 bool WindowsEndpointRegistry::RestoreAttachSecurity(
