@@ -61,6 +61,11 @@ public:
         void (*)(HKEY hive, const std::wstring& target_key_path);
     static void SetBeforeOwnedFxValueWriteHookForTesting(
         BeforeOwnedFxValueWriteHookForTesting hook) noexcept;
+    using AfterRestoreSecurityHandleOpenHookForTesting =
+        void (*)(HKEY hive, const std::wstring& target_key_path,
+                 HKEY target_handle);
+    static void SetAfterRestoreSecurityHandleOpenHookForTesting(
+        AfterRestoreSecurityHandleOpenHookForTesting hook) noexcept;
 #endif
     bool PrepareAttachSecurity(const std::wstring& endpoint_id, const device::EndpointBaseline& baseline) override;
     bool AttachSecurityRestorePending() const noexcept override;
