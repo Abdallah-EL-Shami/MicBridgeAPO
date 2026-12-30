@@ -19,6 +19,21 @@ constexpr bool MayCreateOwnedFxKeyForAttach(bool baseline_fx_key_existed) noexce
 // Creates a missing FxProperties key only when the immutable baseline says it
 // did not exist. Returns ERROR_ACCESS_DENIED rather than claiming a recreated
 // key when the baseline originally contained it.
+// An existing FxProperties key always requires restoration of its immutable
+// descriptor once an override attempt is made, even if construction fails.
+constexpr bool RequiresFxDescriptorRestoreForAttach(
+    bool baseline_fx_key_existed, bool override_attempted) noexcept {
+    return baseline_fx_key_existed && override_attempted;
+}
+
+// A required descriptor restore is complete only when an override object
+// exists and its descriptor restoration and verification both succeeded.
+constexpr bool FxDescriptorRestoreSucceeded(
+    bool restore_required, bool override_present,
+    bool descriptor_restored) noexcept {
+    return !restore_required || (override_present && descriptor_restored);
+}
+
 LONG CreateOwnedFxKeyForWrite(
     HKEY hive,
     const std::wstring& target_key_path,
