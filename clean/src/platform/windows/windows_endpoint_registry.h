@@ -25,7 +25,8 @@ LONG CreateOwnedFxKeyForWrite(
     const std::wstring& marker_key_path,
     const std::wstring& endpoint_id,
     bool baseline_fx_key_existed,
-    std::wstring* operation_id);
+    std::wstring* operation_id,
+    HKEY* created_target_handle = nullptr);
 
 class IRegistrySecurityOverride {
 public:
