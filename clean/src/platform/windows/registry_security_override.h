@@ -28,6 +28,12 @@ public:
     DWORD failure_stage() const noexcept { return failure_stage_; }
     bool adjust_returned_true() const noexcept { return adjust_returned_true_; }
     DWORD adjust_last_error() const noexcept { return adjust_last_error_; }
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+    using AdjustTokenPrivilegesFunction = BOOL (WINAPI *)(
+        HANDLE, BOOL, PTOKEN_PRIVILEGES, DWORD, PTOKEN_PRIVILEGES, PDWORD);
+    static void SetAdjustTokenPrivilegesForTesting(
+        AdjustTokenPrivilegesFunction function) noexcept;
+#endif
     bool Restore() noexcept;
     // Applies a validated self-relative Owner/Group/DACL descriptor and marks
     // the temporary override complete so the destructor cannot undo it.
@@ -64,6 +70,8 @@ private:
     DWORD failure_stage_ = 0;
     bool adjust_returned_true_ = false;
     DWORD adjust_last_error_ = ERROR_SUCCESS;
+    DWORD privilege_restore_error_ = ERROR_SUCCESS;
+    DWORD privilege_restore_failure_stage_ = 0;
 };
 
 } // namespace micbridge::platform::windows
