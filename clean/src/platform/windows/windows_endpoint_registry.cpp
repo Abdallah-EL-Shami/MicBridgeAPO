@@ -25,6 +25,8 @@ WindowsEndpointRegistry::FxKeyExistsFunctionForTesting g_fx_key_exists_for_testi
 HKEY g_registry_root_for_testing = nullptr;
 WindowsEndpointRegistry::BeforeOwnedFxValueWriteHookForTesting
     g_before_owned_fx_value_write_hook = nullptr;
+WindowsEndpointRegistry::AfterRestoreSecurityHandleOpenHookForTesting
+    g_after_restore_security_handle_open_hook = nullptr;
 #endif
 HKEY RegistryRoot() noexcept {
 #ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
@@ -334,6 +336,11 @@ void WindowsEndpointRegistry::SetRegistryRootForTesting(HKEY root) noexcept {
 void WindowsEndpointRegistry::SetBeforeOwnedFxValueWriteHookForTesting(
     BeforeOwnedFxValueWriteHookForTesting hook) noexcept {
     g_before_owned_fx_value_write_hook = hook;
+}
+
+void WindowsEndpointRegistry::SetAfterRestoreSecurityHandleOpenHookForTesting(
+    AfterRestoreSecurityHandleOpenHookForTesting hook) noexcept {
+    g_after_restore_security_handle_open_hook = hook;
 }
 #endif
 
@@ -846,6 +853,12 @@ bool WindowsEndpointRegistry::RestoreKeySecurity(
     }
 
     RegistrySecurityOverride security_override(RegistryRoot(), path, !fx_key);
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+    if (security_override.has_target_handle() &&
+        g_after_restore_security_handle_open_hook)
+        g_after_restore_security_handle_open_hook(
+            RegistryRoot(), path, security_override.target_handle());
+#endif
     if (!security_override.active()) {
         LogRegistryFailure(L"RestoreSecurity.Override", endpoint_id, L"",
                            static_cast<LONG>(security_override.error()));
