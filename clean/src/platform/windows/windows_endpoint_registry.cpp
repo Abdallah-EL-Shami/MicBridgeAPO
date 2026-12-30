@@ -296,14 +296,17 @@ LONG CreateOwnedFxKeyForWrite(
     const std::wstring& marker_key_path,
     const std::wstring& endpoint_id,
     bool baseline_fx_key_existed,
-    std::wstring* operation_id) {
+    std::wstring* operation_id,
+    HKEY* created_target_handle) {
+    if (created_target_handle) *created_target_handle = nullptr;
     if (!operation_id || target_key_path.empty() || marker_key_path.empty() ||
         endpoint_id.empty() || target_key_path == marker_key_path)
         return ERROR_INVALID_PARAMETER;
     operation_id->clear();
     if (baseline_fx_key_existed) return ERROR_ACCESS_DENIED;
     return CreateRegistryKeyWithOwnershipMarker(
-        hive, target_key_path, marker_key_path, endpoint_id, operation_id);
+        hive, target_key_path, marker_key_path, endpoint_id, operation_id,
+        created_target_handle);
 }
 
 WindowsEndpointRegistry::~WindowsEndpointRegistry() = default;
@@ -1020,7 +1023,7 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
         std::wstring operation_id;
         openStatus = CreateOwnedFxKeyForWrite(
             RegistryRoot(), path, marker_path, endpoint_id,
-            attach_fx_originally_existed_, &operation_id);
+            attach_fx_originally_existed_, &operation_id, &key);
         if (openStatus == ERROR_ACCESS_DENIED && attach_fx_originally_existed_) {
             diagnostics::WriteDiagnosticLog(
                 L"EndpointRegistry", L"WriteValue.BaselineFxRecreationRefused",
@@ -1036,11 +1039,9 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
             L" win32=" + std::to_wstring(openStatus));
         if (openStatus != ERROR_SUCCESS) return false;
 
-        openStatus = RegOpenKeyExW(RegistryRoot(), path.c_str(), 0,
-                                   KEY_SET_VALUE, &key);
-        if (openStatus != ERROR_SUCCESS) {
-            LogRegistryFailure(L"WriteValue.OpenCreatedFxKey", endpoint_id,
-                               value_name, openStatus);
+        if (!key) {
+            LogRegistryFailure(L"WriteValue.CreatedFxKeyHandle", endpoint_id,
+                               value_name, ERROR_INVALID_HANDLE);
             return false;
         }
     }
@@ -1090,7 +1091,6 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
             value.raw_data.empty() ? nullptr : value.raw_data.data(),
             static_cast<DWORD>(value.raw_data.size()));
     }
-    if (!borrowed_handle) RegCloseKey(key);
     diagnostics::WriteDiagnosticLog(L"EndpointRegistry", L"WriteValue.Set",
         status == ERROR_SUCCESS ? L"SUCCESS" : L"FAIL",
         L"path=HKLM\\" + path + L" value=" + value_name +
@@ -1100,7 +1100,8 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
     bool matches = false;
     if (status == ERROR_SUCCESS) {
         std::optional<device::RegistryValue> observed;
-        readBack = ReadValue(endpoint_id, value_name, &observed);
+        readBack = ReadRegistryValueFromHandle(
+            key, endpoint_id, value_name, &observed);
         const DWORD expected_type =
             value.kind == device::RegistryValueKind::Raw ? value.native_type :
             value.kind == device::RegistryValueKind::String ? REG_SZ : REG_MULTI_SZ;
@@ -1120,6 +1121,7 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
             L" readable=" + (readBack ? L"1" : L"0") +
             L" observed=" + (observed ? describe(*observed) : L"(absent-or-unreadable)"));
     }
+    if (!borrowed_handle && key) RegCloseKey(key);
     return status == ERROR_SUCCESS && readBack && matches;
 }
 
