@@ -102,30 +102,20 @@ bool ReadUsableDacl(HKEY key, DWORD* error) noexcept {
 // SetSecurityInfo propagates inheritable ACE changes to every unprotected
 // descendant. Inspect the complete existing subtree before granting or
 // removing an inheritable ACE; absent/NULL DACLs are fail-closed.
-bool PreflightDescendantDacls(HKEY root, const std::wstring& subkey,
-                              DWORD* error) noexcept {
-    if (!root || subkey.empty() || !error) return false;
-    HKEY first = nullptr;
-    LONG status = RegOpenKeyExW(
-        root, subkey.c_str(), 0,
-        READ_CONTROL | KEY_QUERY_VALUE | KEY_ENUMERATE_SUB_KEYS, &first);
-    if (status != ERROR_SUCCESS) {
-        *error = static_cast<DWORD>(status);
-        return false;
-    }
-
+bool PreflightDescendantDaclsFromKey(HKEY first, DWORD* error) noexcept {
+    if (!first || !error) return false;
     struct PendingKey { HKEY key; unsigned depth; };
     std::vector<PendingKey> pending;
     try {
         pending.push_back({first, 0});
     } catch (...) {
-        RegCloseKey(first);
         *error = ERROR_NOT_ENOUGH_MEMORY;
         return false;
     }
     size_t visited = 0;
     auto close_pending = [&]() {
-        for (const auto& item : pending) RegCloseKey(item.key);
+        for (const auto& item : pending)
+            if (item.key != first) RegCloseKey(item.key);
         pending.clear();
     };
 
@@ -133,18 +123,18 @@ bool PreflightDescendantDacls(HKEY root, const std::wstring& subkey,
         const PendingKey current = pending.back();
         pending.pop_back();
         if (++visited > 16384 || current.depth >= 256) {
-            RegCloseKey(current.key);
+            if (current.key != first) RegCloseKey(current.key);
             close_pending();
             *error = ERROR_TOO_MANY_NAMES;
             return false;
         }
 
         DWORD subkey_count = 0;
-        status = RegQueryInfoKeyW(
+        LONG status = RegQueryInfoKeyW(
             current.key, nullptr, nullptr, nullptr, &subkey_count,
             nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
         if (status != ERROR_SUCCESS) {
-            RegCloseKey(current.key);
+            if (current.key != first) RegCloseKey(current.key);
             close_pending();
             *error = static_cast<DWORD>(status);
             return false;
@@ -156,7 +146,7 @@ bool PreflightDescendantDacls(HKEY root, const std::wstring& subkey,
             status = RegEnumKeyExW(current.key, index, name.data(),
                 &name_length, nullptr, nullptr, nullptr, nullptr);
             if (status != ERROR_SUCCESS) {
-                RegCloseKey(current.key);
+                if (current.key != first) RegCloseKey(current.key);
                 close_pending();
                 *error = static_cast<DWORD>(status);
                 return false;
@@ -167,14 +157,14 @@ bool PreflightDescendantDacls(HKEY root, const std::wstring& subkey,
                 current.key, name.data(), 0,
                 READ_CONTROL | KEY_QUERY_VALUE | KEY_ENUMERATE_SUB_KEYS, &child);
             if (status != ERROR_SUCCESS) {
-                RegCloseKey(current.key);
+                if (current.key != first) RegCloseKey(current.key);
                 close_pending();
                 *error = static_cast<DWORD>(status);
                 return false;
             }
             if (!ReadUsableDacl(child, error)) {
                 RegCloseKey(child);
-                RegCloseKey(current.key);
+                if (current.key != first) RegCloseKey(current.key);
                 close_pending();
                 return false;
             }
@@ -182,16 +172,31 @@ bool PreflightDescendantDacls(HKEY root, const std::wstring& subkey,
                 pending.push_back({child, current.depth + 1});
             } catch (...) {
                 RegCloseKey(child);
-                RegCloseKey(current.key);
+                if (current.key != first) RegCloseKey(current.key);
                 close_pending();
                 *error = ERROR_NOT_ENOUGH_MEMORY;
                 return false;
             }
         }
-        RegCloseKey(current.key);
+        if (current.key != first) RegCloseKey(current.key);
     }
     *error = ERROR_SUCCESS;
     return true;
+}
+
+bool PreflightDescendantDacls(HKEY root, const std::wstring& subkey,
+                              DWORD* error) noexcept {
+    if (!root || subkey.empty() || !error) return false;
+    HKEY first = nullptr;
+    const LONG status = RegOpenKeyExW(root, subkey.c_str(), 0,
+        READ_CONTROL | KEY_QUERY_VALUE | KEY_ENUMERATE_SUB_KEYS, &first);
+    if (status != ERROR_SUCCESS) {
+        *error = static_cast<DWORD>(status);
+        return false;
+    }
+    const bool result = PreflightDescendantDaclsFromKey(first, error);
+    RegCloseKey(first);
+    return result;
 }
 
 bool EnablePrivilege(HANDLE token, const wchar_t* name,
@@ -258,6 +263,12 @@ RegistrySecurityOverride::RegistrySecurityOverride(
         return;
     }
     failure_stage_ = 2;
+    if (!OpenTargetKey()) {
+        const DWORD failure = error_ == ERROR_SUCCESS ? ERROR_ACCESS_DENIED : error_;
+        Restore();
+        error_ = failure;
+        return;
+    }
     if (!CaptureOriginalDescriptor()) {
         const DWORD failure = error_ == ERROR_SUCCESS ? ERROR_ACCESS_DENIED : error_;
         Restore();
@@ -288,6 +299,7 @@ RegistrySecurityOverride::RegistrySecurityOverride(
 RegistrySecurityOverride::~RegistrySecurityOverride() {
     Restore();
     RestorePrivileges();
+    if (key_) { RegCloseKey(key_); key_ = nullptr; }
 }
 
 bool RegistrySecurityOverride::EnableRequiredPrivileges() noexcept {
@@ -298,9 +310,9 @@ bool RegistrySecurityOverride::EnableRequiredPrivileges() noexcept {
         return false;
     }
     failure_stage_ = 11;
-    if (!EnablePrivilege(token_, L"SeTakeOwnershipPrivilege",
-                         &previous_take_ownership_,
-                         &take_ownership_changed_, &error_, &failure_stage_,
+    if (!EnablePrivilege(token_, L"SeBackupPrivilege",
+                         &previous_backup_,
+                         &backup_changed_, &error_, &failure_stage_,
                          &adjust_returned_true_, &adjust_last_error_))
         return false;
     failure_stage_ = 12;
@@ -315,43 +327,56 @@ void RegistrySecurityOverride::RestorePrivileges() noexcept {
     if (token_) {
         if (restore_changed_)
             AdjustTokenPrivileges(token_, FALSE, &previous_restore_, 0, nullptr, nullptr);
-        if (take_ownership_changed_)
-            AdjustTokenPrivileges(token_, FALSE, &previous_take_ownership_, 0, nullptr, nullptr);
+        if (backup_changed_)
+            AdjustTokenPrivileges(token_, FALSE, &previous_backup_, 0, nullptr, nullptr);
         CloseHandle(token_);
         token_ = nullptr;
     }
     restore_changed_ = false;
-    take_ownership_changed_ = false;
+    backup_changed_ = false;
+}
+
+bool RegistrySecurityOverride::OpenTargetKey() noexcept {
+    failure_stage_ = 19;
+    if (key_) return true;
+    DWORD disposition = 0;
+    const LONG status = RegCreateKeyExW(
+        root_, subkey_.c_str(), 0, nullptr, REG_OPTION_BACKUP_RESTORE,
+        0, nullptr, &key_, &disposition);
+    if (status != ERROR_SUCCESS) {
+        key_ = nullptr;
+        error_ = static_cast<DWORD>(status);
+        return false;
+    }
+    if (disposition != REG_OPENED_EXISTING_KEY) {
+        RegCloseKey(key_);
+        key_ = nullptr;
+        error_ = ERROR_FILE_NOT_FOUND;
+        return false;
+    }
+    return true;
 }
 
 bool RegistrySecurityOverride::CaptureOriginalDescriptor() noexcept {
     failure_stage_ = 20;
-    HKEY key = nullptr;
-    LONG status = RegOpenKeyExW(root_, subkey_.c_str(), 0, READ_CONTROL, &key);
-    if (status != ERROR_SUCCESS) {
-        error_ = static_cast<DWORD>(status);
-        return false;
-    }
+    if (!key_) { error_ = ERROR_INVALID_HANDLE; return false; }
     failure_stage_ = 21;
     DWORD bytes = 0;
-    status = RegGetKeySecurity(key,
-        OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION |
-            DACL_SECURITY_INFORMATION,
-        nullptr, &bytes);
+    LONG status = RegGetKeySecurity(key_, kOwnerGroupDacl, nullptr, &bytes);
     if (status != ERROR_INSUFFICIENT_BUFFER || bytes == 0 ||
         bytes > kMaximumSecurityDescriptorBytes) {
-        RegCloseKey(key);
         error_ = status == ERROR_SUCCESS ? ERROR_INVALID_DATA : static_cast<DWORD>(status);
         return false;
     }
     failure_stage_ = 22;
-    original_descriptor_.resize(bytes);
-    status = RegGetKeySecurity(key,
-        OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION |
-            DACL_SECURITY_INFORMATION,
-        reinterpret_cast<PSECURITY_DESCRIPTOR>(original_descriptor_.data()),
-        &bytes);
-    RegCloseKey(key);
+    try {
+        original_descriptor_.resize(bytes);
+    } catch (...) {
+        error_ = ERROR_NOT_ENOUGH_MEMORY;
+        return false;
+    }
+    status = RegGetKeySecurity(key_, kOwnerGroupDacl,
+        reinterpret_cast<PSECURITY_DESCRIPTOR>(original_descriptor_.data()), &bytes);
     if (status != ERROR_SUCCESS) {
         original_descriptor_.clear();
         error_ = static_cast<DWORD>(status);
