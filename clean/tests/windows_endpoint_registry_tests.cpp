@@ -144,6 +144,20 @@ public:
 // The real Windows adapter is used only for its Attach security lifecycle.
 // All ordinary Registry reads/writes in the manager are isolated in memory.
 
+
+bool SetTestRegistryStringValue(const std::wstring& path,
+                                const wchar_t* value_name,
+                                const std::wstring& value) {
+    HKEY key = nullptr;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, path.c_str(), 0, KEY_SET_VALUE, &key) != ERROR_SUCCESS)
+        return false;
+    const DWORD bytes = static_cast<DWORD>((value.size() + 1) * sizeof(wchar_t));
+    const LONG status = RegSetValueExW(key, value_name, 0, REG_SZ,
+        reinterpret_cast<const BYTE*>(value.c_str()), bytes);
+    RegCloseKey(key);
+    return status == ERROR_SUCCESS;
+}
+
 std::wstring FxParentPath(const std::wstring& endpoint) {
     return L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\MMDevices\\Audio\\Capture\\" + endpoint.substr(17);
 }
@@ -407,6 +421,51 @@ void TestDetachRecoveryKeepsReplacementFxKeyWithDifferentClass() {
     WindowsEndpointRegistry::SetRegistryRootForTesting(nullptr);
 }
 
+
+void TestDetachRecoveryKeepsOwnedKeyWhenMarkerOperationIdIsTampered() {
+    const std::wstring endpoint =
+        L"{0.0.1.00000006}.{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}";
+    Check(CreateTestKey(FxParentPath(endpoint)),
+          "create isolated HKCU endpoint parent for tampered-marker recovery");
+    WindowsEndpointRegistry::SetRegistryRootForTesting(HKEY_CURRENT_USER);
+    WindowsEndpointRegistry adapter;
+    RegistryValue temporary;
+    temporary.kind = RegistryValueKind::String;
+    temporary.native_type = REG_SZ;
+    temporary.string_value = L"temporary";
+    Check(adapter.WriteValue(endpoint, L"IntegrationValue", temporary),
+          "create original owned FxProperties key before marker tampering");
+    Check(adapter.DeleteValue(endpoint, L"IntegrationValue"),
+          "empty original owned FxProperties key");
+    Check(SetTestRegistryStringValue(OwnershipMarkerPath(endpoint), L"OperationId",
+          L"{99999999-8888-7777-6666-555555555555}"),
+          "tamper marker OperationId while retaining original target Class");
+
+    EndpointBaseline baseline;
+    baseline.fx_key_existed = false;
+    baseline.fx_values_captured = true;
+    baseline.device_key_security.captured = true;
+    baseline.device_key_security.self_relative_descriptor = {1};
+    baseline.fx_key_security.captured = true;
+    FakeBaselineStore baselines(baseline);
+    FakeValidator validator;
+    FakeJournal journal;
+    OwnershipRecoveryRegistry registry(adapter);
+    EndpointBindingManager manager(registry, baselines, validator, &journal);
+
+    Check(manager.Detach(endpoint) == BindingResult::RegistryFailure,
+          "Detach must reject a marker whose OperationId no longer matches target Class");
+    Check(TestKeyExists(FxPath(endpoint)) &&
+              TestKeyExists(OwnershipMarkerPath(endpoint)),
+          "tampered marker must not cause deletion of target or marker");
+    Check(journal.pending && journal.begin_calls == 1 &&
+              journal.complete_calls == 0,
+          "journal must remain pending when marker identity is tampered");
+
+    CleanupTestOwnership(endpoint);
+    WindowsEndpointRegistry::SetRegistryRootForTesting(nullptr);
+}
+
 void TestAdapterOwnedFxKeyLifecycleUsesTransactionalOwnership() {
     const std::wstring endpoint =
         L"{0.0.1.00000002}.{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}";
@@ -518,6 +577,7 @@ void TestFxOverrideFailuresKeepJournalPendingUntilRecovery() {
 int main() {
     TestDetachRecoveryKeepsReplacementFxKeyAndJournalPending();
     TestDetachRecoveryKeepsReplacementFxKeyWithDifferentClass();
+    TestDetachRecoveryKeepsOwnedKeyWhenMarkerOperationIdIsTampered();
     TestAdapterOwnedFxKeyLifecycleUsesTransactionalOwnership();
     TestAdapterPreservesReplacementFxKeyWithoutOwnershipClass();
     TestFxOverrideFailuresKeepJournalPendingUntilRecovery();
