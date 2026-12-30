@@ -17,7 +17,8 @@ LONG CreateRegistryKeyWithOwnershipMarker(
     const std::wstring& target_key_path,
     const std::wstring& marker_key_path,
     const std::wstring& endpoint_id,
-    std::wstring* operation_id);
+    std::wstring* operation_id,
+    HKEY* created_target_handle = nullptr);
 
 // Deletes target_key_path and its marker in one transaction only when the
 // marker is structurally valid, identifies endpoint_id, and the target key is
