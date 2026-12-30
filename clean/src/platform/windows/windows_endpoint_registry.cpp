@@ -294,18 +294,20 @@ bool WindowsEndpointRegistry::PrepareAttachSecurity(
 
             if (disposition == REG_CREATED_NEW_KEY) {
                 // We have positive ownership evidence: RegCreateKeyEx created
-                // this key in this operation. Restore the complete immutable
-                // value inventory and original child ACL before attaching.
+                // this key in this operation. Its immutable baseline descriptor
+                // must be restored even if applying the temporary override fails
+                // after a partial Owner/DACL mutation.
+                attach_fx_restore_required_ = true;
                 attach_fx_override_ =
                     std::make_unique<RegistrySecurityOverride>(
                         HKEY_LOCAL_MACHINE, fx_path, false);
                 if (!attach_fx_override_->active()) {
                     log_override_failure(L"AttachSecurity.RecreatedFxOverride",
                                          L"FxProperties", *attach_fx_override_);
-                    attach_fx_override_.reset();
+                    if (!attach_fx_override_->restore_pending())
+                        attach_fx_override_.reset();
                     return false;
                 }
-                attach_fx_restore_required_ = true;
 
                 HKEY restore_key = nullptr;
                 LONG open_status = RegOpenKeyExW(
@@ -382,16 +384,20 @@ bool WindowsEndpointRegistry::PrepareAttachSecurity(
                     L" action=preserve_live_values_and_acl");
             }
         } else {
+            // The key existed in the immutable baseline. Once an override
+            // attempt begins, its independent descriptor must remain a
+            // mandatory restore target, including after a partial apply failure.
+            attach_fx_restore_required_ = true;
             attach_fx_override_ =
                 std::make_unique<RegistrySecurityOverride>(
                     HKEY_LOCAL_MACHINE, fx_path, false);
             if (!attach_fx_override_->active()) {
                 log_override_failure(L"AttachSecurity.FxOverride", L"FxProperties",
                                      *attach_fx_override_);
-                attach_fx_override_.reset();
+                if (!attach_fx_override_->restore_pending())
+                    attach_fx_override_.reset();
                 return false;
             }
-            attach_fx_restore_required_ = true;
         }
     }
     diagnostics::WriteDiagnosticLog(
@@ -403,7 +409,8 @@ bool WindowsEndpointRegistry::PrepareAttachSecurity(
 }
 
 bool WindowsEndpointRegistry::AttachSecurityRestorePending() const noexcept {
-    return attach_parent_override_ != nullptr || attach_fx_override_ != nullptr;
+    return attach_parent_override_ != nullptr ||
+           (attach_fx_restore_required_ && attach_fx_override_ != nullptr);
 }
 
 bool WindowsEndpointRegistry::RestoreAttachSecurity(
