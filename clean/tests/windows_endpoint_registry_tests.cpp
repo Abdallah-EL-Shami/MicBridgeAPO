@@ -619,6 +619,60 @@ void TestDetachRecoveryKeepsOwnedKeyWhenMarkerSchemaTypeIsInvalid() {
     WindowsEndpointRegistry::SetRegistryRootForTesting(nullptr);
 }
 
+void TestDetachRecoveryKeepsOwnedKeyWhenOwnerMarkerOwnerNameIsTampered() {
+    const std::wstring endpoint =
+        L"{0.0.1.00000016}.{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}";
+    Check(CreateTestKey(FxParentPath(endpoint)),
+          "create isolated HKCU endpoint parent for tampered owner name");
+    WindowsEndpointRegistry::SetRegistryRootForTesting(HKEY_CURRENT_USER);
+    WindowsEndpointRegistry adapter;
+    RegistryValue temporary;
+    temporary.kind = RegistryValueKind::String;
+    temporary.native_type = REG_SZ;
+    temporary.string_value = L"temporary";
+    Check(adapter.WriteValue(endpoint, L"IntegrationValue", temporary),
+          "create owned FxProperties key before owner-name tampering");
+    Check(adapter.DeleteValue(endpoint, L"IntegrationValue"),
+          "empty owned FxProperties key before owner-name tampering");
+
+    HKEY marker = nullptr;
+    Check(RegOpenKeyExW(HKEY_CURRENT_USER, OwnershipMarkerPath(endpoint).c_str(),
+                        0, KEY_SET_VALUE, &marker) == ERROR_SUCCESS,
+          "open ownership marker to tamper with Owner value");
+    if (marker) {
+        const wchar_t foreign_owner[] = L"MicBridgeAPO-Other";
+        Check(RegSetValueExW(marker, L"Owner", 0, REG_SZ,
+              reinterpret_cast<const BYTE*>(foreign_owner),
+              sizeof(foreign_owner)) == ERROR_SUCCESS,
+              "replace Owner value with a different REG_SZ identity");
+        RegCloseKey(marker);
+    }
+
+    EndpointBaseline baseline;
+    baseline.fx_key_existed = false;
+    baseline.fx_values_captured = true;
+    baseline.device_key_security.captured = true;
+    baseline.device_key_security.self_relative_descriptor = {1};
+    baseline.fx_key_security.captured = true;
+    FakeBaselineStore baselines(baseline);
+    FakeValidator validator;
+    FakeJournal journal;
+    OwnershipRecoveryRegistry registry(adapter);
+    EndpointBindingManager manager(registry, baselines, validator, &journal);
+
+    Check(manager.Detach(endpoint) == BindingResult::RegistryFailure,
+          "Detach must reject a marker whose Owner identity was changed");
+    Check(TestKeyExists(FxPath(endpoint)) &&
+              TestKeyExists(OwnershipMarkerPath(endpoint)),
+          "tampered Owner identity must preserve target and marker");
+    Check(journal.pending && journal.begin_calls == 1 &&
+              journal.complete_calls == 0,
+          "journal must remain pending when Owner identity is tampered");
+
+    CleanupTestOwnership(endpoint);
+    WindowsEndpointRegistry::SetRegistryRootForTesting(nullptr);
+}
+
 void TestDetachRecoveryKeepsOwnedKeyWhenOwnerMarkerTypeIsInvalid() {
     const std::wstring endpoint =
         L"{0.0.1.00000015}.{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}";
@@ -985,6 +1039,7 @@ int main() {
     TestDetachRecoveryKeepsOwnedKeyWhenMarkerEndpointIdIsTampered();
     TestDetachRecoveryKeepsOwnedKeyWhenMarkerSchemaIsUnsupported();
     TestDetachRecoveryKeepsOwnedKeyWhenMarkerSchemaTypeIsInvalid();
+    TestDetachRecoveryKeepsOwnedKeyWhenOwnerMarkerOwnerNameIsTampered();
     TestDetachRecoveryKeepsOwnedKeyWhenOwnerMarkerTypeIsInvalid();
     TestDetachRecoveryKeepsOwnedKeyWhenOwnerMarkerFieldIsMissing();
     TestDetachRecoveryKeepsOwnedKeyWhenOperationMarkerFieldIsMissing();
