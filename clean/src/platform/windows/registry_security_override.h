@@ -24,6 +24,10 @@ public:
     RegistrySecurityOverride& operator=(const RegistrySecurityOverride&) = delete;
 
     bool active() const noexcept { return active_; }
+    // True when a partial temporary ACL mutation still needs rollback.
+    bool restore_pending() const noexcept {
+        return mutation_started_ && !restored_ && key_ != nullptr;
+    }
     DWORD error() const noexcept { return error_; }
     DWORD failure_stage() const noexcept { return failure_stage_; }
     bool adjust_returned_true() const noexcept { return adjust_returned_true_; }
@@ -33,6 +37,8 @@ public:
         HANDLE, BOOL, PTOKEN_PRIVILEGES, DWORD, PTOKEN_PRIVILEGES, PDWORD);
     static void SetAdjustTokenPrivilegesForTesting(
         AdjustTokenPrivilegesFunction function) noexcept;
+    static void SetRestoreFailureInjectionForTesting(
+        bool fail_after_owner_mutation, bool fail_next_restore) noexcept;
 #endif
     bool Restore() noexcept;
     // Applies a validated self-relative Owner/Group/DACL descriptor and marks
@@ -66,6 +72,7 @@ private:
     bool restore_changed_ = false;
     bool active_ = false;
     bool restored_ = false;
+    bool durable_restore_completed_ = false;
     DWORD error_ = ERROR_SUCCESS;
     DWORD failure_stage_ = 0;
     bool adjust_returned_true_ = false;
