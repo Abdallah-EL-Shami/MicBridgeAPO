@@ -15,6 +15,8 @@ namespace micbridge::platform::windows {
 namespace {
 #ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
 RegistrySecurityOverride::AdjustTokenPrivilegesFunction g_adjust_token_privileges_for_testing = nullptr;
+bool g_fail_after_owner_mutation_for_testing = false;
+bool g_fail_next_restore_for_testing = false;
 #endif
 
 BOOL AdjustTokenPrivilegesCall(HANDLE token, BOOL disable_all,
@@ -266,6 +268,12 @@ bool EnablePrivilege(HANDLE token, const wchar_t* name,
 void RegistrySecurityOverride::SetAdjustTokenPrivilegesForTesting(
     AdjustTokenPrivilegesFunction function) noexcept {
     g_adjust_token_privileges_for_testing = function;
+}
+
+void RegistrySecurityOverride::SetRestoreFailureInjectionForTesting(
+    bool fail_after_owner_mutation, bool fail_next_restore) noexcept {
+    g_fail_after_owner_mutation_for_testing = fail_after_owner_mutation;
+    g_fail_next_restore_for_testing = fail_next_restore;
 }
 #endif
 
@@ -530,6 +538,15 @@ bool RegistrySecurityOverride::ApplyTemporaryOwnerAndDacl() noexcept {
         error_ = static_cast<DWORD>(owner_status);
         return false;
     }
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+    if (g_fail_after_owner_mutation_for_testing) {
+        g_fail_after_owner_mutation_for_testing = false;
+        LocalFree(administrators);
+        error_ = ERROR_ACCESS_DENIED;
+        failure_stage_ = 34;
+        return false;
+    }
+#endif
 
     failure_stage_ = 32;
     PACL old_dacl = nullptr;
@@ -596,7 +613,7 @@ bool RegistrySecurityOverride::ApplyTemporaryOwnerAndDacl() noexcept {
 bool RegistrySecurityOverride::RestoreTo(
     const std::vector<std::uint8_t>& descriptor) noexcept {
     failure_stage_ = 40;
-    if (!active_ || !key_ || descriptor.empty() ||
+    if ((!active_ && !restore_pending()) || !key_ || descriptor.empty() ||
         descriptor.size() > kMaximumSecurityDescriptorBytes) {
         error_ = ERROR_INVALID_PARAMETER;
         return false;
@@ -675,8 +692,8 @@ bool RegistrySecurityOverride::RestoreTo(
 bool RegistrySecurityOverride::RestoreToWithInheritance(
     const std::vector<std::uint8_t>& descriptor) noexcept {
     failure_stage_ = 50;
-    if (!active_ || !key_ || !grant_inheritance_ || descriptor.empty() ||
-        descriptor.size() > kMaximumSecurityDescriptorBytes) {
+    if ((!active_ && !restore_pending()) || !key_ || !grant_inheritance_ ||
+        descriptor.empty() || descriptor.size() > kMaximumSecurityDescriptorBytes) {
         error_ = ERROR_INVALID_PARAMETER;
         return false;
     }
@@ -784,9 +801,17 @@ bool RegistrySecurityOverride::Restore() noexcept {
         error_ = ERROR_INVALID_HANDLE;
         return false;
     }
-    if (active_ && grant_inheritance_)
+    if ((active_ || restore_pending()) && grant_inheritance_)
         return RestoreToWithInheritance(original_descriptor_);
 
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+    if (g_fail_next_restore_for_testing) {
+        g_fail_next_restore_for_testing = false;
+        failure_stage_ = 62;
+        error_ = ERROR_ACCESS_DENIED;
+        return false;
+    }
+#endif
     failure_stage_ = 61;
     const LONG status = RegSetKeySecurity(
         key_, kOwnerGroupDacl,
