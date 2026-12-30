@@ -231,6 +231,63 @@ void LogRegistryFailure(const wchar_t* stage, const std::wstring& endpoint_id,
         (value_name.empty() ? L"(key)" : value_name) +
         L" win32=" + std::to_wstring(status));
 }
+bool ReadRegistryValueFromHandle(
+    HKEY key, const std::wstring& endpoint_id, const std::wstring& value_name,
+    std::optional<device::RegistryValue>* value) {
+    if (!key || !value) return false;
+    value->reset();
+    DWORD type = 0, bytes = 0;
+    LONG status = RegQueryValueExW(
+        key, value_name.c_str(), nullptr, &type, nullptr, &bytes);
+    if (status == ERROR_FILE_NOT_FOUND) return true;
+    if (status != ERROR_SUCCESS || bytes > 1024 * 1024 ||
+        ((type == REG_SZ || type == REG_MULTI_SZ ||
+          type == REG_EXPAND_SZ || type == REG_LINK) &&
+         bytes % sizeof(wchar_t) != 0)) {
+        LogRegistryFailure(L"ReadValue.QuerySize", endpoint_id, value_name,
+            status == ERROR_SUCCESS ? ERROR_INVALID_DATA : status);
+        return false;
+    }
+    std::vector<BYTE> buffer(static_cast<size_t>(bytes) + sizeof(wchar_t) * 2, 0);
+    status = RegQueryValueExW(key, value_name.c_str(), nullptr, &type,
+        buffer.empty() ? nullptr : buffer.data(), &bytes);
+    if (status != ERROR_SUCCESS) {
+        LogRegistryFailure(L"ReadValue.QueryData", endpoint_id, value_name, status);
+        return false;
+    }
+    device::RegistryValue result;
+    if (type == REG_SZ) {
+        if (bytes % sizeof(wchar_t) != 0) return false;
+        const wchar_t* text = reinterpret_cast<const wchar_t*>(buffer.data());
+        size_t chars = bytes / sizeof(wchar_t);
+        if (chars && text[chars - 1] == L'\0') --chars;
+        result.kind = device::RegistryValueKind::String;
+        result.native_type = type;
+        result.raw_data.assign(buffer.begin(), buffer.begin() + bytes);
+        result.string_value.assign(text, chars);
+    } else if (type == REG_MULTI_SZ) {
+        if (bytes % sizeof(wchar_t) != 0) return false;
+        const wchar_t* text = reinterpret_cast<const wchar_t*>(buffer.data());
+        const size_t chars = bytes / sizeof(wchar_t);
+        result.kind = device::RegistryValueKind::MultiString;
+        result.native_type = type;
+        result.raw_data.assign(buffer.begin(), buffer.begin() + bytes);
+        size_t pos = 0;
+        while (pos < chars && text[pos] != L'\0') {
+            const size_t first = pos;
+            while (pos < chars && text[pos] != L'\0') ++pos;
+            result.multi_string_value.emplace_back(text + first, pos - first);
+            if (pos < chars) ++pos;
+        }
+    } else {
+        result.kind = device::RegistryValueKind::Raw;
+        result.native_type = type;
+        result.raw_data.assign(buffer.begin(), buffer.begin() + bytes);
+    }
+    *value = std::move(result);
+    return true;
+}
+
 }
 
 LONG CreateOwnedFxKeyForWrite(
@@ -851,66 +908,29 @@ bool WindowsEndpointRegistry::ReadValue(const std::wstring& endpoint_id,
     const std::wstring& value_name, std::optional<device::RegistryValue>* value) {
     if (!value) return false;
     value->reset();
+
     HKEY key = nullptr;
-    const LONG openStatus = OpenFxKey(endpoint_id, KEY_QUERY_VALUE, &key);
-    if (openStatus != ERROR_SUCCESS) {
+    bool borrowed_handle = false;
+    if (attach_fx_override_) {
+        key = attach_fx_override_->target_handle();
+        borrowed_handle = key != nullptr;
+    }
+    LONG open_status = ERROR_SUCCESS;
+    if (!key) open_status = OpenFxKey(endpoint_id, KEY_QUERY_VALUE, &key);
+    if (open_status != ERROR_SUCCESS) {
         bool exists = false;
-        if ((openStatus == ERROR_FILE_NOT_FOUND || openStatus == ERROR_PATH_NOT_FOUND) &&
-            FxKeyExists(endpoint_id, &exists) && !exists) return true;
-        LogRegistryFailure(L"ReadValue.Open", endpoint_id, value_name, openStatus);
+        if ((open_status == ERROR_FILE_NOT_FOUND ||
+             open_status == ERROR_PATH_NOT_FOUND) &&
+            FxKeyExists(endpoint_id, &exists) && !exists)
+            return true;
+        LogRegistryFailure(L"ReadValue.Open", endpoint_id, value_name, open_status);
         return false;
     }
-    DWORD type = 0, bytes = 0;
-    LONG status = RegQueryValueExW(key, value_name.c_str(), nullptr, &type, nullptr, &bytes);
-    if (status == ERROR_FILE_NOT_FOUND) { RegCloseKey(key); return true; }
-    if (status != ERROR_SUCCESS || bytes > 1024 * 1024 ||
-        ((type == REG_SZ || type == REG_MULTI_SZ ||
-          type == REG_EXPAND_SZ || type == REG_LINK) &&
-         bytes % sizeof(wchar_t) != 0)) {
-        RegCloseKey(key);
-        LogRegistryFailure(L"ReadValue.QuerySize", endpoint_id, value_name,
-            status == ERROR_SUCCESS ? ERROR_INVALID_DATA : status);
-        return false;
-    }
-    std::vector<BYTE> buffer(static_cast<size_t>(bytes) + sizeof(wchar_t) * 2, 0);
-    status = RegQueryValueExW(key, value_name.c_str(), nullptr, &type,
-        buffer.empty() ? nullptr : buffer.data(), &bytes);
-    RegCloseKey(key);
-    if (status != ERROR_SUCCESS) {
-        LogRegistryFailure(L"ReadValue.QueryData", endpoint_id, value_name, status);
-        return false;
-    }
-    device::RegistryValue result;
-    if (type == REG_SZ) {
-        if (bytes % sizeof(wchar_t) != 0) return false;
-        const wchar_t* text = reinterpret_cast<const wchar_t*>(buffer.data());
-        size_t chars = bytes / sizeof(wchar_t);
-        if (chars && text[chars - 1] == L'\0') --chars;
-        result.kind = device::RegistryValueKind::String;
-        result.native_type = type;
-        result.raw_data.assign(buffer.begin(), buffer.begin() + bytes);
-        result.string_value.assign(text, chars);
-    } else if (type == REG_MULTI_SZ) {
-        if (bytes % sizeof(wchar_t) != 0) return false;
-        const wchar_t* text = reinterpret_cast<const wchar_t*>(buffer.data());
-        const size_t chars = bytes / sizeof(wchar_t);
-        result.kind = device::RegistryValueKind::MultiString;
-        result.native_type = type;
-        result.raw_data.assign(buffer.begin(), buffer.begin() + bytes);
-        size_t pos = 0;
-        while (pos < chars && text[pos] != L'\0') {
-            const size_t first = pos;
-            while (pos < chars && text[pos] != L'\0') ++pos;
-            result.multi_string_value.emplace_back(text + first, pos - first);
-            if (pos < chars) ++pos;
-        }
-    } else {
-        result.kind = device::RegistryValueKind::Raw;
-        result.native_type = type;
-        result.raw_data.assign(buffer.begin(), buffer.begin() + bytes);
-    }
-    *value = std::move(result);
-    return true;
+
+    const bool result = ReadRegistryValueFromHandle(
+        key, endpoint_id, value_name, value);
+    if (!borrowed_handle) RegCloseKey(key);
+    return result;
 }
 
 bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
@@ -944,7 +964,13 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
         L" desired=" + describe(value));
 
     HKEY key = nullptr;
-    LONG openStatus = OpenFxKey(endpoint_id, KEY_SET_VALUE, &key);
+    bool borrowed_handle = false;
+    if (attach_fx_override_) {
+        key = attach_fx_override_->target_handle();
+        borrowed_handle = key != nullptr;
+    }
+    LONG openStatus = key ? ERROR_SUCCESS
+                          : OpenFxKey(endpoint_id, KEY_SET_VALUE, &key);
     diagnostics::WriteDiagnosticLog(L"EndpointRegistry", L"WriteValue.OpenExisting",
         openStatus == ERROR_SUCCESS ? L"SUCCESS" : L"FAIL",
         L"path=HKLM\\" + path + L" access=KEY_SET_VALUE win32=" +
@@ -1064,7 +1090,7 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
             value.raw_data.empty() ? nullptr : value.raw_data.data(),
             static_cast<DWORD>(value.raw_data.size()));
     }
-    RegCloseKey(key);
+    if (!borrowed_handle) RegCloseKey(key);
     diagnostics::WriteDiagnosticLog(L"EndpointRegistry", L"WriteValue.Set",
         status == ERROR_SUCCESS ? L"SUCCESS" : L"FAIL",
         L"path=HKLM\\" + path + L" value=" + value_name +
