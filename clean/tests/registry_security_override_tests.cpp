@@ -1281,7 +1281,7 @@ void TestFinalPrivilegeRestoreFailureIsReportedAndClosed() {
     RegistrySecurityOverride::SetAdjustTokenPrivilegesForTesting(nullptr);
     Check(g_adjust_call_count == 4,
           "destructor attempts both privilege restorations after one reported failure");
-    Check(RegOpenKeyExW(HKEY_CURRENT_USER, path, KEY_READ, &key) == ERROR_SUCCESS,
+    Check(RegOpenKeyExW(HKEY_CURRENT_USER, path, 0, KEY_READ, &key) == ERROR_SUCCESS,
           "registry fixture remains accessible after final privilege failure");
     if (key) RegCloseKey(key);
     RegDeleteTreeW(HKEY_CURRENT_USER, path);
