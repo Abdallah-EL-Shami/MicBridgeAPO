@@ -52,6 +52,7 @@ public:
         const std::wstring&, bool*) noexcept;
     static void SetFxKeyExistsForTesting(
         FxKeyExistsFunctionForTesting function) noexcept;
+    static void SetRegistryRootForTesting(HKEY root) noexcept;
 #endif
     bool PrepareAttachSecurity(const std::wstring& endpoint_id, const device::EndpointBaseline& baseline) override;
     bool AttachSecurityRestorePending() const noexcept override;
