@@ -1,4 +1,5 @@
 #include "platform/windows/registry_security_override.h"
+#include "diagnostics/diagnostic_log.h"
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -12,6 +13,24 @@
 
 namespace micbridge::platform::windows {
 namespace {
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+RegistrySecurityOverride::AdjustTokenPrivilegesFunction g_adjust_token_privileges_for_testing = nullptr;
+#endif
+
+BOOL AdjustTokenPrivilegesCall(HANDLE token, BOOL disable_all,
+                               PTOKEN_PRIVILEGES new_state, DWORD buffer_length,
+                               PTOKEN_PRIVILEGES previous_state,
+                               PDWORD return_length) noexcept {
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+    if (g_adjust_token_privileges_for_testing)
+        return g_adjust_token_privileges_for_testing(
+            token, disable_all, new_state, buffer_length,
+            previous_state, return_length);
+#endif
+    return ::AdjustTokenPrivileges(token, disable_all, new_state,
+        buffer_length, previous_state, return_length);
+}
+
 constexpr DWORD kMaximumSecurityDescriptorBytes = 64 * 1024;
 constexpr SECURITY_INFORMATION kOwnerGroupDacl =
     OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION |
@@ -218,7 +237,7 @@ bool EnablePrivilege(HANDLE token, const wchar_t* name,
     DWORD previous_length = 0;
     SetLastError(ERROR_SUCCESS);
     *failure_stage = 112;
-    const BOOL adjust_result = AdjustTokenPrivileges(
+    const BOOL adjust_result = AdjustTokenPrivilegesCall(
         token, FALSE, &requested, sizeof(*previous), previous, &previous_length);
     const DWORD adjust_status = GetLastError();
     if (adjust_returned_true) *adjust_returned_true = adjust_result != FALSE;
@@ -242,6 +261,13 @@ bool EnablePrivilege(HANDLE token, const wchar_t* name,
     return true;
 }
 }
+
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+void RegistrySecurityOverride::SetAdjustTokenPrivilegesForTesting(
+    AdjustTokenPrivilegesFunction function) noexcept {
+    g_adjust_token_privileges_for_testing = function;
+}
+#endif
 
 bool RegistrySecurityOverride::PreflightInheritance(
     HKEY root, const std::wstring& subkey, DWORD* error) noexcept {
@@ -305,7 +331,20 @@ RegistrySecurityOverride::RegistrySecurityOverride(
 
 RegistrySecurityOverride::~RegistrySecurityOverride() {
     Restore();
-    RestorePrivileges();
+    if (!RestorePrivileges()) {
+        const std::wstring detail =
+            L"Final process-token privilege restoration failed; failure_stage=" +
+            std::to_wstring(privilege_restore_failure_stage_) +
+            L"; win32_error=" + std::to_wstring(privilege_restore_error_) +
+            L"; process token state may remain modified. The host process must not continue normal work.";
+        diagnostics::WriteDiagnosticLog(
+            L"RegistrySecurityOverride", L"RestorePrivileges",
+            L"FATAL", detail);
+        if (token_) {
+            CloseHandle(token_);
+            token_ = nullptr;
+        }
+    }
     if (key_) { RegCloseKey(key_); key_ = nullptr; }
 }
 
@@ -340,13 +379,15 @@ bool RegistrySecurityOverride::RestorePrivileges() noexcept {
     bool restored = true;
     if (restore_changed_) {
         SetLastError(ERROR_SUCCESS);
-        const BOOL adjusted = AdjustTokenPrivileges(
+        const BOOL adjusted = AdjustTokenPrivilegesCall(
             token_, FALSE, &previous_restore_, 0, nullptr, nullptr);
         const DWORD status = GetLastError();
         if (adjusted && status == ERROR_SUCCESS) {
             restore_changed_ = false;
         } else {
             restored = false;
+            privilege_restore_error_ = status;
+            privilege_restore_failure_stage_ = 13;
             if (error_ == ERROR_SUCCESS)
                 error_ = status;
             failure_stage_ = 13;
@@ -362,6 +403,8 @@ bool RegistrySecurityOverride::RestorePrivileges() noexcept {
             backup_changed_ = false;
         } else {
             restored = false;
+            privilege_restore_error_ = status;
+            privilege_restore_failure_stage_ = 14;
             if (error_ == ERROR_SUCCESS)
                 error_ = status;
             failure_stage_ = 14;
@@ -369,7 +412,9 @@ bool RegistrySecurityOverride::RestorePrivileges() noexcept {
     }
 
     // Keep the token handle and outstanding previous-state snapshots when
-    // either restoration fails. A later destructor call can retry safely.
+    // either restoration fails. The owner may retry while the object is alive;
+    // the destructor records a fatal diagnostic and closes the handle if the
+    // final attempt still fails.
     if (!backup_changed_ && !restore_changed_) {
         CloseHandle(token_);
         token_ = nullptr;
