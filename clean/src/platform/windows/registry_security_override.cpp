@@ -402,15 +402,46 @@ bool RegistrySecurityOverride::ApplyTemporaryOwnerAndDacl() noexcept {
         return false;
     }
 
-    // Every operation below targets the one retained REG_OPTION_BACKUP_RESTORE
-    // handle. Never reopen the target by its path after identity is established.
+    // REG_OPTION_BACKUP_RESTORE access was verified with RegSetKeySecurity.
+    // SetSecurityInfo's owner path was observed to return ACCESS_DENIED for
+    // this handle, so use Registry security APIs for both owner and DACL.
     failure_stage_ = 31;
-    const DWORD owner_status = SetSecurityInfo(
-        key_, SE_REGISTRY_KEY, OWNER_SECURITY_INFORMATION,
-        administrators, nullptr, nullptr, nullptr);
+    SECURITY_DESCRIPTOR owner_absolute{};
+    std::vector<std::uint8_t> owner_relative;
+    if (!InitializeSecurityDescriptor(&owner_absolute, SECURITY_DESCRIPTOR_REVISION) ||
+        !SetSecurityDescriptorOwner(&owner_absolute, administrators, FALSE)) {
+        error_ = GetLastError();
+        LocalFree(administrators);
+        return false;
+    }
+    DWORD owner_bytes = 0;
+    MakeSelfRelativeSD(&owner_absolute, nullptr, &owner_bytes);
+    if (GetLastError() != ERROR_INSUFFICIENT_BUFFER || owner_bytes == 0) {
+        error_ = GetLastError();
+        LocalFree(administrators);
+        return false;
+    }
+    try {
+        owner_relative.resize(owner_bytes);
+    } catch (...) {
+        error_ = ERROR_NOT_ENOUGH_MEMORY;
+        LocalFree(administrators);
+        return false;
+    }
+    if (!MakeSelfRelativeSD(&owner_absolute,
+            reinterpret_cast<PSECURITY_DESCRIPTOR>(owner_relative.data()),
+            &owner_bytes)) {
+        error_ = GetLastError();
+        LocalFree(administrators);
+        return false;
+    }
+
+    const LONG owner_status = RegSetKeySecurity(
+        key_, OWNER_SECURITY_INFORMATION,
+        reinterpret_cast<PSECURITY_DESCRIPTOR>(owner_relative.data()));
     if (owner_status != ERROR_SUCCESS) {
         LocalFree(administrators);
-        error_ = owner_status;
+        error_ = static_cast<DWORD>(owner_status);
         return false;
     }
 
@@ -439,13 +470,37 @@ bool RegistrySecurityOverride::ApplyTemporaryOwnerAndDacl() noexcept {
     PACL updated_dacl = nullptr;
     const DWORD acl_status = SetEntriesInAclW(1, &grant, old_dacl, &updated_dacl);
     DWORD apply_status = acl_status;
+    std::vector<std::uint8_t> dacl_relative;
     if (acl_status == ERROR_SUCCESS) {
-        failure_stage_ = 34;
-        // Keep the original protected/unprotected DACL control state. The
-        // same retained key handle is used for both query and mutation.
-        apply_status = SetSecurityInfo(
-            key_, SE_REGISTRY_KEY, DACL_SECURITY_INFORMATION,
-            nullptr, nullptr, updated_dacl, nullptr);
+        SECURITY_DESCRIPTOR dacl_absolute{};
+        if (!InitializeSecurityDescriptor(
+                &dacl_absolute, SECURITY_DESCRIPTOR_REVISION) ||
+            !SetSecurityDescriptorDacl(
+                &dacl_absolute, TRUE, updated_dacl, FALSE)) {
+            apply_status = GetLastError();
+        } else {
+            DWORD dacl_bytes = 0;
+            MakeSelfRelativeSD(&dacl_absolute, nullptr, &dacl_bytes);
+            if (GetLastError() != ERROR_INSUFFICIENT_BUFFER || dacl_bytes == 0) {
+                apply_status = GetLastError();
+            } else {
+                try {
+                    dacl_relative.resize(dacl_bytes);
+                } catch (...) {
+                    apply_status = ERROR_NOT_ENOUGH_MEMORY;
+                }
+                if (apply_status == ERROR_SUCCESS &&
+                    !MakeSelfRelativeSD(&dacl_absolute,
+                        reinterpret_cast<PSECURITY_DESCRIPTOR>(dacl_relative.data()),
+                        &dacl_bytes))
+                    apply_status = GetLastError();
+                if (apply_status == ERROR_SUCCESS) {
+                    apply_status = static_cast<DWORD>(RegSetKeySecurity(
+                        key_, DACL_SECURITY_INFORMATION,
+                        reinterpret_cast<PSECURITY_DESCRIPTOR>(dacl_relative.data())));
+                }
+            }
+        }
     }
 
     if (updated_dacl) LocalFree(updated_dacl);
