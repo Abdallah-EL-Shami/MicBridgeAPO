@@ -1551,6 +1551,9 @@ int main() {
     TestBackupRestoreOptionSingleHandle();
     TestInheritancePropagationAndFailClosedPreflight();
     TestExistingFxPropertiesRestoresIndependentDescriptor();
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+    TestPartialFxOverrideFailureRetainsDescriptorRestoreHandle();
+#endif
     TestProtectedParentKeepsDaclProtection();
 #ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
     TestFinalPrivilegeRestoreFailureIsReportedAndClosed();
