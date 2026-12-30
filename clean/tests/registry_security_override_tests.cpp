@@ -182,7 +182,6 @@ void TestSingleHandlePrivilegeAccessAndReplacement() {
     std::vector<std::uint8_t> baseline;
     std::vector<std::uint8_t> replacement_before;
     bool path_created = false;
-    bool baseline_restored = false;
     LONG status = ERROR_SUCCESS;
 
     do {
@@ -591,7 +590,8 @@ void TestBackupRestoreOptionSingleHandle() {
         baseline_restored = true;
 
         std::vector<std::uint8_t> restored;
-        Check(CaptureDescriptor(key, &restored) && restored == baseline,
+        baseline_restored = CaptureDescriptor(key, &restored) && restored == baseline;
+        Check(baseline_restored,
               "backup/restore handle restores the exact original descriptor");
 
         status = RegDeleteKeyW(HKEY_CURRENT_USER, path.c_str());
