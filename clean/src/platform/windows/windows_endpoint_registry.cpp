@@ -18,6 +18,7 @@ namespace micbridge::platform::windows {
 namespace {
 #ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
 WindowsEndpointRegistry::OverrideFactoryForTesting g_override_factory_for_testing = nullptr;
+WindowsEndpointRegistry::FxKeyExistsFunctionForTesting g_fx_key_exists_for_testing = nullptr;
 #endif
 
 class RegistrySecurityOverrideAdapter final
@@ -243,6 +244,11 @@ WindowsEndpointRegistry::~WindowsEndpointRegistry() = default;
 void WindowsEndpointRegistry::SetOverrideFactoryForTesting(
     OverrideFactoryForTesting factory) noexcept {
     g_override_factory_for_testing = factory;
+}
+
+void WindowsEndpointRegistry::SetFxKeyExistsForTesting(
+    FxKeyExistsFunctionForTesting function) noexcept {
+    g_fx_key_exists_for_testing = function;
 }
 #endif
 
@@ -631,6 +637,10 @@ bool WindowsEndpointRegistry::RestoreAttachSecurity(
 
 bool WindowsEndpointRegistry::FxKeyExists(const std::wstring& endpoint_id, bool* exists) {
     if (!exists) return false;
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+    if (g_fx_key_exists_for_testing)
+        return g_fx_key_exists_for_testing(endpoint_id, exists);
+#endif
     *exists = false;
     std::wstring path;
     if (!ResolveFxPath(endpoint_id, &path)) return false;
