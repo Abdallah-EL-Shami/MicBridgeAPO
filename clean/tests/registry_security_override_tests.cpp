@@ -575,8 +575,14 @@ void TestBackupRestoreOptionSingleHandle() {
             nullptr, nullptr, temporary_dacl, nullptr);
         std::printf("DIAGNOSTIC: backup/restore DACL change win32=%lu\\n",
                     static_cast<unsigned long>(security_status));
-        Check(security_status == ERROR_ACCESS_DENIED,
-              "REG_OPTION_BACKUP_RESTORE handle does not grant WRITE_DAC");
+        Check(security_status == ERROR_SUCCESS,
+              "REG_OPTION_BACKUP_RESTORE handle can change the key DACL");
+        if (security_status != ERROR_SUCCESS) break;
+
+        std::vector<std::uint8_t> changed_descriptor;
+        Check(CaptureDescriptor(key, &changed_descriptor) &&
+                  changed_descriptor != restricted_baseline,
+              "backup/restore handle applies the changed DACL to the opened key");
 
         constexpr wchar_t value_name[] = L"BackupRestoreSingleHandleWrite";
         constexpr wchar_t value_data[] = L"written-through-backup-restore-handle";
