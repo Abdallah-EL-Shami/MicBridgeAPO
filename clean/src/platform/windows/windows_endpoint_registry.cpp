@@ -16,6 +16,19 @@
 
 namespace micbridge::platform::windows {
 namespace {
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+WindowsEndpointRegistry::OverrideFactoryForTesting g_override_factory_for_testing = nullptr;
+#endif
+
+std::unique_ptr<IRegistrySecurityOverride> CreateRegistrySecurityOverride(
+    HKEY root, const std::wstring& path, bool grant_inheritance) {
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+    if (g_override_factory_for_testing)
+        return g_override_factory_for_testing(root, path, grant_inheritance);
+#endif
+    return std::make_unique<RegistrySecurityOverride>(
+        root, path, grant_inheritance);
+}
 constexpr wchar_t kCaptureRoot[] =
     L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\MMDevices\\Audio\\Capture";
 constexpr wchar_t kFxSubkey[] = L"FxProperties";
@@ -193,6 +206,13 @@ LONG CreateOwnedFxKeyForWrite(
 
 WindowsEndpointRegistry::~WindowsEndpointRegistry() = default;
 
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+void WindowsEndpointRegistry::SetOverrideFactoryForTesting(
+    OverrideFactoryForTesting factory) noexcept {
+    g_override_factory_for_testing = factory;
+}
+#endif
+
 bool WindowsEndpointRegistry::PrepareAttachSecurity(
     const std::wstring& endpoint_id,
     const device::EndpointBaseline& baseline) {
@@ -246,7 +266,7 @@ bool WindowsEndpointRegistry::PrepareAttachSecurity(
 
     const auto log_override_failure = [&](const wchar_t* stage,
                                           const wchar_t* target,
-                                          const RegistrySecurityOverride& value) {
+                                          const IRegistrySecurityOverride& value) {
         diagnostics::WriteDiagnosticLog(
             L"EndpointRegistry", stage, L"FAIL",
             L"endpoint=" + endpoint_id + L" target=" + target +
@@ -259,7 +279,7 @@ bool WindowsEndpointRegistry::PrepareAttachSecurity(
     };
 
     attach_parent_override_ =
-        std::make_unique<RegistrySecurityOverride>(HKEY_LOCAL_MACHINE, parent_path, true);
+        CreateRegistrySecurityOverride(HKEY_LOCAL_MACHINE, parent_path, true);
     if (!attach_parent_override_->active()) {
         log_override_failure(L"AttachSecurity.ParentOverride", L"parent",
                              *attach_parent_override_);
@@ -302,7 +322,7 @@ bool WindowsEndpointRegistry::PrepareAttachSecurity(
                 // after a partial Owner/DACL mutation.
                 attach_fx_restore_required_ = true;
                 attach_fx_override_ =
-                    std::make_unique<RegistrySecurityOverride>(
+                    CreateRegistrySecurityOverride(
                         HKEY_LOCAL_MACHINE, fx_path, false);
                 if (!attach_fx_override_->active()) {
                     log_override_failure(L"AttachSecurity.RecreatedFxOverride",
@@ -392,7 +412,7 @@ bool WindowsEndpointRegistry::PrepareAttachSecurity(
             // mandatory restore target, including after a partial apply failure.
             attach_fx_restore_required_ = true;
             attach_fx_override_ =
-                std::make_unique<RegistrySecurityOverride>(
+                CreateRegistrySecurityOverride(
                     HKEY_LOCAL_MACHINE, fx_path, false);
             if (!attach_fx_override_->active()) {
                 log_override_failure(L"AttachSecurity.FxOverride", L"FxProperties",
@@ -452,7 +472,7 @@ bool WindowsEndpointRegistry::RestoreAttachSecurity(
             // Reopen it only now, after parent inheritance has been restored,
             // and apply the immutable descriptor through this retained handle.
             attach_fx_override_ =
-                std::make_unique<RegistrySecurityOverride>(
+                CreateRegistrySecurityOverride(
                     HKEY_LOCAL_MACHINE, fx_path, false);
             if (!attach_fx_override_->has_target_handle()) {
                 diagnostics::WriteDiagnosticLog(
