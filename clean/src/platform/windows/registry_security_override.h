@@ -43,7 +43,7 @@ public:
 private:
     bool EnableRequiredPrivileges() noexcept;
     bool OpenTargetKey() noexcept;
-    void RestorePrivileges() noexcept;
+    bool RestorePrivileges() noexcept;
     bool CaptureOriginalDescriptor() noexcept;
     bool ApplyTemporaryOwnerAndDacl() noexcept;
 
