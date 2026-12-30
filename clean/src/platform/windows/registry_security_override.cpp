@@ -793,8 +793,18 @@ bool RegistrySecurityOverride::RestoreToWithInheritance(
 
 bool RegistrySecurityOverride::Restore() noexcept {
     failure_stage_ = 60;
-    if (restored_ || original_descriptor_.empty() || !mutation_started_) {
-        restored_ = true;
+    if (restored_) {
+        active_ = false;
+        return true;
+    }
+    if (original_descriptor_.empty()) {
+        active_ = false;
+        return true;
+    }
+    if (!mutation_started_) {
+        // No temporary mutation needs rollback, but retain the captured
+        // descriptor/handle so the caller can still apply an immutable
+        // independent baseline after parent ACL inheritance is restored.
         active_ = false;
         return true;
     }
