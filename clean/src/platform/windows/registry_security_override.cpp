@@ -308,7 +308,10 @@ RegistrySecurityOverride::RegistrySecurityOverride(
     if (!CaptureOriginalDescriptor()) {
         const DWORD failure = error_ == ERROR_SUCCESS ? ERROR_ACCESS_DENIED : error_;
         Restore();
-        RestorePrivileges();
+        // If the target handle was opened, the adapter may still need to apply
+        // its separately captured immutable baseline descriptor. Keep the
+        // required token privileges until that explicit restore or destruction.
+        if (!key_) RestorePrivileges();
         error_ = failure;
         return;
     }
