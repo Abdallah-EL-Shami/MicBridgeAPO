@@ -593,6 +593,21 @@ void TestBackupRestoreOptionSingleHandle() {
               "REG_OPTION_BACKUP_RESTORE handle can write a registry value");
         if (status != ERROR_SUCCESS) break;
 
+        // Restore the restricted DACL through the same backup/restore handle.
+        // Owner and Group remain unchanged in this subtest; the retained setup
+        // handle is used only afterward to restore the fixture's original state.
+        status = RegSetKeySecurity(
+            key, DACL_SECURITY_INFORMATION,
+            reinterpret_cast<PSECURITY_DESCRIPTOR>(restricted_baseline.data()));
+        Check(status == ERROR_SUCCESS,
+              "backup/restore handle restores the restricted DACL through the same handle");
+        if (status != ERROR_SUCCESS) break;
+
+        std::vector<std::uint8_t> same_handle_restored;
+        Check(CaptureDescriptor(key, &same_handle_restored) &&
+                  same_handle_restored == restricted_baseline,
+              "same-handle DACL restoration matches the restricted descriptor");
+
         status = RegSetKeySecurity(setup,
             OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION |
                 DACL_SECURITY_INFORMATION,
