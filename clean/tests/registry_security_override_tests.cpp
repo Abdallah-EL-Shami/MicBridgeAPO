@@ -54,6 +54,21 @@ bool BuildOwnerOnlyDescriptor(PSID owner, std::vector<std::uint8_t>* bytes) {
         reinterpret_cast<PSECURITY_DESCRIPTOR>(bytes->data()), &required) != FALSE;
 }
 
+bool BuildGroupOnlyDescriptor(PSID group, std::vector<std::uint8_t>* bytes) {
+    if (!group || !bytes) return false;
+    SECURITY_DESCRIPTOR absolute{};
+    if (!InitializeSecurityDescriptor(&absolute, SECURITY_DESCRIPTOR_REVISION) ||
+        !SetSecurityDescriptorGroup(&absolute, group, FALSE))
+        return false;
+    DWORD required = 0;
+    MakeSelfRelativeSD(&absolute, nullptr, &required);
+    if (GetLastError() != ERROR_INSUFFICIENT_BUFFER || required == 0)
+        return false;
+    bytes->resize(required);
+    return MakeSelfRelativeSD(&absolute,
+        reinterpret_cast<PSECURITY_DESCRIPTOR>(bytes->data()), &required) != FALSE;
+}
+
 bool DescriptorsEquivalent(const std::vector<std::uint8_t>& left,
                           const std::vector<std::uint8_t>& right) {
     if (left.empty() || right.empty()) return false;
@@ -641,6 +656,35 @@ void TestBackupRestoreOptionSingleHandle() {
             reinterpret_cast<PSECURITY_DESCRIPTOR>(restricted_baseline.data()));
         Check(status == ERROR_SUCCESS,
               "backup/restore handle restores original Owner through RegSetKeySecurity");
+        if (status != ERROR_SUCCESS) break;
+
+        std::vector<std::uint8_t> alternate_group_descriptor;
+        Check(BuildGroupOnlyDescriptor(administrators, &alternate_group_descriptor),
+              "build alternate group-only security descriptor");
+        if (alternate_group_descriptor.empty()) break;
+        status = RegSetKeySecurity(
+            key, GROUP_SECURITY_INFORMATION,
+            reinterpret_cast<PSECURITY_DESCRIPTOR>(alternate_group_descriptor.data()));
+        std::printf("DIAGNOSTIC: backup/restore RegSetKeySecurity group change win32=%ld\\n",
+                    status);
+        Check(status == ERROR_SUCCESS,
+              "REG_OPTION_BACKUP_RESTORE handle changes Group through RegSetKeySecurity");
+        if (status != ERROR_SUCCESS) break;
+
+        std::vector<std::uint8_t> group_changed_descriptor;
+        PSID observed_group = nullptr;
+        BOOL group_defaulted = FALSE;
+        Check(CaptureDescriptor(key, &group_changed_descriptor) &&
+                  GetSecurityDescriptorGroup(
+                      reinterpret_cast<PSECURITY_DESCRIPTOR>(group_changed_descriptor.data()),
+                      &observed_group, &group_defaulted) &&
+                  observed_group && EqualSid(observed_group, administrators),
+              "backup/restore handle applies the alternate Group to the opened key");
+        status = RegSetKeySecurity(
+            key, GROUP_SECURITY_INFORMATION,
+            reinterpret_cast<PSECURITY_DESCRIPTOR>(restricted_baseline.data()));
+        Check(status == ERROR_SUCCESS,
+              "backup/restore handle restores original Group through RegSetKeySecurity");
         if (status != ERROR_SUCCESS) break;
 
         EXPLICIT_ACCESSW write_access{};
