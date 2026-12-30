@@ -39,6 +39,21 @@ bool CaptureDescriptor(HKEY key, std::vector<std::uint8_t>* bytes) {
     return true;
 }
 
+bool BuildOwnerOnlyDescriptor(PSID owner, std::vector<std::uint8_t>* bytes) {
+    if (!owner || !bytes) return false;
+    SECURITY_DESCRIPTOR absolute{};
+    if (!InitializeSecurityDescriptor(&absolute, SECURITY_DESCRIPTOR_REVISION) ||
+        !SetSecurityDescriptorOwner(&absolute, owner, FALSE))
+        return false;
+    DWORD required = 0;
+    MakeSelfRelativeSD(&absolute, nullptr, &required);
+    if (GetLastError() != ERROR_INSUFFICIENT_BUFFER || required == 0)
+        return false;
+    bytes->resize(required);
+    return MakeSelfRelativeSD(&absolute,
+        reinterpret_cast<PSECURITY_DESCRIPTOR>(bytes->data()), &required) != FALSE;
+}
+
 bool DescriptorsEquivalent(const std::vector<std::uint8_t>& left,
                           const std::vector<std::uint8_t>& right) {
     if (left.empty() || right.empty()) return false;
@@ -597,13 +612,36 @@ void TestBackupRestoreOptionSingleHandle() {
 
         // Probe the Registry-specific security API separately. The privilege
         // override may be handled differently from SetSecurityInfo's access check.
+        std::vector<std::uint8_t> alternate_owner_descriptor;
+        Check(BuildOwnerOnlyDescriptor(administrators, &alternate_owner_descriptor),
+              "build alternate owner-only security descriptor");
+        if (alternate_owner_descriptor.empty()) break;
+
         status = RegSetKeySecurity(
             key, OWNER_SECURITY_INFORMATION,
-            reinterpret_cast<PSECURITY_DESCRIPTOR>(restricted_baseline.data()));
+            reinterpret_cast<PSECURITY_DESCRIPTOR>(alternate_owner_descriptor.data()));
         std::printf("DIAGNOSTIC: backup/restore RegSetKeySecurity owner change win32=%ld\\n",
                     status);
         Check(status == ERROR_SUCCESS,
-              "REG_OPTION_BACKUP_RESTORE handle restores Owner through RegSetKeySecurity");
+              "REG_OPTION_BACKUP_RESTORE handle changes Owner through RegSetKeySecurity");
+        if (status != ERROR_SUCCESS) break;
+
+        std::vector<std::uint8_t> owner_changed_descriptor;
+        PSID observed_owner = nullptr;
+        BOOL owner_defaulted = FALSE;
+        Check(CaptureDescriptor(key, &owner_changed_descriptor) &&
+                  GetSecurityDescriptorOwner(
+                      reinterpret_cast<PSECURITY_DESCRIPTOR>(owner_changed_descriptor.data()),
+                      &observed_owner, &owner_defaulted) &&
+                  observed_owner && EqualSid(observed_owner, administrators),
+              "backup/restore handle applies the alternate Owner to the opened key");
+
+        status = RegSetKeySecurity(
+            key, OWNER_SECURITY_INFORMATION,
+            reinterpret_cast<PSECURITY_DESCRIPTOR>(restricted_baseline.data()));
+        Check(status == ERROR_SUCCESS,
+              "backup/restore handle restores original Owner through RegSetKeySecurity");
+        if (status != ERROR_SUCCESS) break;
 
         EXPLICIT_ACCESSW write_access{};
         write_access.grfAccessPermissions =
