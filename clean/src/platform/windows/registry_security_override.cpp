@@ -613,8 +613,8 @@ bool RegistrySecurityOverride::ApplyTemporaryOwnerAndDacl() noexcept {
 bool RegistrySecurityOverride::RestoreTo(
     const std::vector<std::uint8_t>& descriptor) noexcept {
     failure_stage_ = 40;
-    if (!key_ || restored_ || original_descriptor_.empty() ||
-        descriptor.empty() || descriptor.size() > kMaximumSecurityDescriptorBytes) {
+    if (!key_ || restored_ || descriptor.empty() ||
+        descriptor.size() > kMaximumSecurityDescriptorBytes) {
         error_ = ERROR_INVALID_PARAMETER;
         return false;
     }
@@ -692,8 +692,7 @@ bool RegistrySecurityOverride::RestoreTo(
 bool RegistrySecurityOverride::RestoreToWithInheritance(
     const std::vector<std::uint8_t>& descriptor) noexcept {
     failure_stage_ = 50;
-    if (!key_ || restored_ || original_descriptor_.empty() ||
-        !grant_inheritance_ || descriptor.empty() ||
+    if (!key_ || restored_ || !grant_inheritance_ || descriptor.empty() ||
         descriptor.size() > kMaximumSecurityDescriptorBytes) {
         error_ = ERROR_INVALID_PARAMETER;
         return false;
