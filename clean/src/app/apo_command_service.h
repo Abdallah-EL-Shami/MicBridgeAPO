@@ -33,6 +33,24 @@ public:
 
 // Enumerates only endpoints whose live CompositeFX chain contains the MicBridge CLSID.
 // Implementations must fail closed if any endpoint or registry query cannot be inspected.
+// Startup recovery uses the same endpoint-binding contract as normal detach,
+// while journal enumeration remains independently injectable for orchestration tests.
+class IStartupRecoveryJournal {
+public:
+    virtual ~IStartupRecoveryJournal() = default;
+    virtual bool LoadPending(std::vector<std::wstring>* endpoint_ids) = 0;
+};
+
+class StartupRecoveryService final {
+public:
+    StartupRecoveryService(IStartupRecoveryJournal& journal,
+                           IEndpointBinding& binding) noexcept;
+    bool RecoverPendingOperations();
+private:
+    IStartupRecoveryJournal& journal_;
+    IEndpointBinding& binding_;
+};
+
 class IEndpointBindingInventory {
 public:
     virtual ~IEndpointBindingInventory() = default;
