@@ -455,8 +455,13 @@ bool WindowsEndpointRegistry::RestoreAttachSecurity(
                 std::make_unique<RegistrySecurityOverride>(
                     HKEY_LOCAL_MACHINE, fx_path, false);
             if (!attach_fx_override_->has_target_handle()) {
-                log_override_failure(L"AttachSecurity.RestoreFx.Reopen",
-                                     L"FxProperties", *attach_fx_override_);
+                diagnostics::WriteDiagnosticLog(
+                    L"EndpointRegistry", L"AttachSecurity.RestoreFx.Reopen",
+                    L"FAIL",
+                    L"endpoint=" + endpoint_id +
+                    L" failure_stage=" +
+                    std::to_wstring(attach_fx_override_->failure_stage()) +
+                    L" win32=" + std::to_wstring(attach_fx_override_->error()));
                 attach_fx_override_.reset();
                 return false;
             }
