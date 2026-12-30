@@ -330,17 +330,51 @@ bool RegistrySecurityOverride::EnableRequiredPrivileges() noexcept {
     return true;
 }
 
-void RegistrySecurityOverride::RestorePrivileges() noexcept {
-    if (token_) {
-        if (restore_changed_)
-            AdjustTokenPrivileges(token_, FALSE, &previous_restore_, 0, nullptr, nullptr);
-        if (backup_changed_)
-            AdjustTokenPrivileges(token_, FALSE, &previous_backup_, 0, nullptr, nullptr);
+bool RegistrySecurityOverride::RestorePrivileges() noexcept {
+    if (!token_) {
+        restore_changed_ = false;
+        backup_changed_ = false;
+        return true;
+    }
+
+    bool restored = true;
+    if (restore_changed_) {
+        SetLastError(ERROR_SUCCESS);
+        const BOOL adjusted = AdjustTokenPrivileges(
+            token_, FALSE, &previous_restore_, 0, nullptr, nullptr);
+        const DWORD status = GetLastError();
+        if (adjusted && status == ERROR_SUCCESS) {
+            restore_changed_ = false;
+        } else {
+            restored = false;
+            if (error_ == ERROR_SUCCESS)
+                error_ = adjusted ? status : GetLastError();
+            failure_stage_ = 13;
+        }
+    }
+
+    if (backup_changed_) {
+        SetLastError(ERROR_SUCCESS);
+        const BOOL adjusted = AdjustTokenPrivileges(
+            token_, FALSE, &previous_backup_, 0, nullptr, nullptr);
+        const DWORD status = GetLastError();
+        if (adjusted && status == ERROR_SUCCESS) {
+            backup_changed_ = false;
+        } else {
+            restored = false;
+            if (error_ == ERROR_SUCCESS)
+                error_ = adjusted ? status : GetLastError();
+            failure_stage_ = 14;
+        }
+    }
+
+    // Keep the token handle and outstanding previous-state snapshots when
+    // either restoration fails. A later destructor call can retry safely.
+    if (!backup_changed_ && !restore_changed_) {
         CloseHandle(token_);
         token_ = nullptr;
     }
-    restore_changed_ = false;
-    backup_changed_ = false;
+    return restored && !backup_changed_ && !restore_changed_;
 }
 
 bool RegistrySecurityOverride::OpenTargetKey() noexcept {
