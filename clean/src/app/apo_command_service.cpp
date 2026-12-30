@@ -5,6 +5,58 @@
 
 namespace micbridge::app {
 
+StartupRecoveryService::StartupRecoveryService(
+    IStartupRecoveryJournal& journal, IEndpointBinding& binding) noexcept
+    : journal_(journal), binding_(binding) {}
+
+bool StartupRecoveryService::RecoverPendingOperations() {
+#ifdef _WIN32
+    diagnostics::WriteDiagnosticLog(L"Recovery", L"Startup.Begin", L"ENTER",
+        L"loading durable endpoint operation records");
+#endif
+    std::vector<std::wstring> pending;
+    if (!journal_.LoadPending(&pending)) {
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Recovery", L"Startup.LoadJournal", L"FAIL",
+            L"journal enumeration or validation failed; new mutations must remain blocked");
+#endif
+        return false;
+    }
+#ifdef _WIN32
+    diagnostics::WriteDiagnosticLog(L"Recovery", L"Startup.LoadJournal",
+        pending.empty() ? L"EMPTY" : L"PENDING",
+        L"pending_count=" + std::to_wstring(pending.size()));
+#endif
+    for (size_t index = 0; index < pending.size(); ++index) {
+        const auto& endpoint_id = pending[index];
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Recovery", L"Endpoint.Begin", L"ENTER",
+            L"index=" + std::to_wstring(index + 1) + L" total=" +
+            std::to_wstring(pending.size()) + L" endpoint=" + endpoint_id +
+            L" action=retry_idempotent_detach");
+#endif
+        const device::BindingResult result = binding_.Detach(endpoint_id);
+        if (result != device::BindingResult::Success) {
+#ifdef _WIN32
+            diagnostics::WriteDiagnosticLog(L"Recovery", L"Endpoint.Detach", L"FAIL",
+                L"endpoint=" + endpoint_id + L" binding_result=" +
+                std::to_wstring(static_cast<int>(result)) +
+                L" action=retain_journal_block_new_mutations");
+#endif
+            return false;
+        }
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Recovery", L"Endpoint.Detach", L"SUCCESS",
+            L"endpoint=" + endpoint_id + L" journal_completion=confirmed");
+#endif
+    }
+#ifdef _WIN32
+    diagnostics::WriteDiagnosticLog(L"Recovery", L"Startup.Complete", L"SUCCESS",
+        L"recovered_count=" + std::to_wstring(pending.size()));
+#endif
+    return true;
+}
+
 ApoCommandService::ApoCommandService(IApoRegistration& registration,
                                      IEndpointBinding& binding) noexcept
     : registration_(registration), binding_(binding) {}
