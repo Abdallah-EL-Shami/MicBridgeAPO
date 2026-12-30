@@ -42,19 +42,21 @@ public:
 
 private:
     bool EnableRequiredPrivileges() noexcept;
+    bool OpenTargetKey() noexcept;
     void RestorePrivileges() noexcept;
     bool CaptureOriginalDescriptor() noexcept;
     bool ApplyTemporaryOwnerAndDacl() noexcept;
 
     HKEY root_ = nullptr;
     std::wstring subkey_;
+    HKEY key_ = nullptr;
     bool grant_inheritance_ = true;
     bool mutation_started_ = false;
     std::vector<std::uint8_t> original_descriptor_;
     HANDLE token_ = nullptr;
-    TOKEN_PRIVILEGES previous_take_ownership_{};
+    TOKEN_PRIVILEGES previous_backup_{};
     TOKEN_PRIVILEGES previous_restore_{};
-    bool take_ownership_changed_ = false;
+    bool backup_changed_ = false;
     bool restore_changed_ = false;
     bool active_ = false;
     bool restored_ = false;
