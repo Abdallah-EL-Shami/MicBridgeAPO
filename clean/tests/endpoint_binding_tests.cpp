@@ -181,7 +181,9 @@ public:
     std::map<std::wstring, bool> pending;
     std::map<std::wstring, EndpointOperationIntent> pending_records;
     int begin_calls = 0;
+    int begin_recovery_calls = 0;
     int complete_calls = 0;
+    std::wstring last_completed_operation_id;
     bool fail_begin = false;
     bool fail_complete = false;
     bool Begin(const std::wstring& id) override {
@@ -208,6 +210,17 @@ public:
         if (intent) *intent = record;
         return true;
     }
+    bool BeginRecovery(const std::wstring& id,
+                       EndpointOperationKind recovery_kind,
+                       EndpointOperationIntent* intent) override {
+        ++begin_recovery_calls;
+        const auto found = pending_records.find(id);
+        if (found != pending_records.end()) {
+            if (intent) *intent = found->second;
+            return true;
+        }
+        return Begin(id, recovery_kind, intent);
+    }
     bool LoadPendingRecords(
         std::vector<EndpointOperationIntent>* intents) const override {
         if (!intents) return false;
@@ -219,6 +232,9 @@ public:
     bool Complete(const std::wstring& id) override {
         ++complete_calls;
         if (fail_complete) return false;
+        const auto found = pending_records.find(id);
+        if (found != pending_records.end())
+            last_completed_operation_id = found->second.operation_id;
         pending.erase(id);
         pending_records.erase(id);
         return true;
@@ -313,6 +329,34 @@ void TestJournalFailureBlocksRegistryMutation() {
     CHECK(registry.values.find(kFxAssociationValue) == registry.values.end());
     CHECK(registry.values[kCompositeFxValue].multi_string_value.size() == 1);
     CHECK(registry.values[kCompositeFxValue].multi_string_value[0] == L"{VENDOR-ONLY}");
+}
+
+void TestRecoveryUsesOriginalIntentWithoutStartingAnotherJournalOperation() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    FakeEndpointValidator validator;
+    FakeOperationJournal journal;
+    const std::wstring endpoint = L"{DEVICE-RECOVERY-ORIGINAL-INTENT}";
+    registry.values[kFxAssociationValue] = StringValue(L"{ORIGINAL-ASSOCIATION}");
+    registry.values[kCompositeFxValue] = MultiValue({L"{VENDOR-A}"});
+    EndpointBindingManager manager(registry, baselines, validator, &journal);
+
+    CHECK(manager.Attach(endpoint) == BindingResult::Success);
+    EndpointOperationIntent original;
+    original.endpoint_id = endpoint;
+    original.operation_id = L"{33333333-3333-3333-3333-333333333333}";
+    original.temporary_key_name = L"MBAPO-Txn-" + original.operation_id;
+    original.kind = EndpointOperationKind::Attach;
+    original.stage = EndpointOperationStage::TemporaryKeyCreated;
+    journal.pending[endpoint] = true;
+    journal.pending_records[endpoint] = original;
+
+    const int begins_before_recovery = journal.begin_calls;
+    CHECK(manager.Detach(endpoint) == BindingResult::Success);
+    CHECK(journal.begin_calls == begins_before_recovery);
+    CHECK(journal.begin_recovery_calls == 0);
+    CHECK(journal.last_completed_operation_id == original.operation_id);
+    CHECK(journal.pending_records.find(endpoint) == journal.pending_records.end());
 }
 
 void TestDetachPreflightBlocksBeforeAnyRegistryMutation() {
@@ -1101,6 +1145,7 @@ int main() {
     TestAclRestoreTargetNeverInventsLegacyAclBaseline();
     TestAclRestoreTargetRejectsInconsistentSnapshots();
     TestJournalWrapsAttachAndDetachAndRetainsFailedOperation();
+    TestRecoveryUsesOriginalIntentWithoutStartingAnotherJournalOperation();
     TestDetachPreflightBlocksBeforeAnyRegistryMutation();
     TestAttachRetainsJournalWhenSecurityRestoreFails();
     TestAttachRecreatesMissingFxKeyFromImmutableBaseline();

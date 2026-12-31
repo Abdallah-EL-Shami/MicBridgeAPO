@@ -556,3 +556,16 @@ Attach/Detach request
 - الحالة: بانتظار GitHub Actions؛ لا انتقال إلى Executor حتى اجتيازها.
 
 | 2026-12-31 | تشخيص وإصلاح عقد FakeJournal وتمرير سبب فشل Recovery بدل طمسه؛ لا تغيير في Registry ownership أو assertions | P-05 بانتظار إعادة Actions |
+
+
+### P-05 / الخطوة الفرعية 2 — تمرير Intent الأصلي إلى مسار الاستعادة
+
+- تحقق GitHub Actions للالتزام `cd19e86e2414f41bb5c44a77ddd96e85c93e43aa`: run **#891** نجح بالكامل؛ كل خطوات Windows وPortable انتهت بنجاح.
+- التدقيق أكد أن Recovery كان يقرأ Intent الأصلي من inventory ثم يستدعي Restorer دون تمريره؛ وكان Restorer يعيد استدعاء `BeginRecovery`، فيكرر مسؤولية Journal داخل التنفيذ.
+- التغيير الحالي يمرر Intent الأصلي كما هو من `EndpointRecoveryEngine` إلى `RestoreEndpointToBaseline`، ويشغّل `BuildRecoveryPlan` للتحقق من صلاحيته قبل أي Registry mutation.
+- Recovery لا يستدعي `Begin` أو `BeginRecovery` ولا ينشئ OperationId جديدًا ولا يحول Attach إلى Detach.
+- Detach جديد، بعد اكتمال read-only preflight وقبل أول Registry mutation، ينشئ Intent typed جديدًا عبر `Begin(..., Detach, ...)` ويتحقق من هويته وخطوته.
+- أضيف اختبار يثبت أن Recovery لعملية Attach معلقة لا يبدأ Journal operation جديدة، ولا يستدعي BeginRecovery، ويكمل بنفس OperationId الأصلي.
+- لم تتغير Registry ownership logic أو Attach/Detach value semantics أو assertions القائمة.
+- `Complete(endpoint)` ما زال endpoint-keyed في هذه الخطوة؛ تحويله إلى هوية OperationId وإغلاق atomicity ضمن P-07 كما هو مخطط، ولا ندعي اكتماله هنا.
+- الحالة: التعديل أُعدّ للتحقق عبر GitHub Actions؛ لا يُعلن نجاحه قبل مراجعة جميع Jobs والـlogs.

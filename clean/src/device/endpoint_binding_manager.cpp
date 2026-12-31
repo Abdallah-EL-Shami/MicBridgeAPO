@@ -1,4 +1,5 @@
 #include "device/endpoint_binding_manager.h"
+#include "device/endpoint_recovery_plan.h"
 #ifdef _WIN32
 #include "diagnostics/diagnostic_log.h"
 #endif
@@ -240,7 +241,8 @@ bool ReadLiveComposite(IEndpointRegistry& registry,
 // independent recovery coordinator. Defined below the Attach implementation.
 BindingResult RestoreEndpointToBaseline(
     IEndpointRegistry& registry, IEndpointBaselineStore& baselines,
-    IEndpointOperationJournal* journal, const std::wstring& device_id);
+    IEndpointOperationJournal* journal, const std::wstring& device_id,
+    const EndpointOperationIntent* original_intent);
 
 EndpointRecoveryEngine::EndpointRecoveryEngine(
     IEndpointRegistry& registry, IEndpointBaselineStore& baselines,
@@ -278,8 +280,15 @@ RecoveryResult EndpointRecoveryEngine::RecoverPendingOperation(
         if (failure_reason) *failure_reason = BindingResult::Success;
         return RecoveryResult::NoPending;
     }
+
+    // Validate and preserve the exact durable operation identity. Recovery
+    // must never manufacture a replacement intent or convert Attach to Detach.
+    RecoveryPlan recovery_plan;
+    if (!BuildRecoveryPlan(*match, &recovery_plan))
+        return RecoveryResult::Failed;
+
     const BindingResult restored = RestoreEndpointToBaseline(
-        registry_, baselines_, journal_, endpoint_id);
+        registry_, baselines_, journal_, endpoint_id, match);
     if (failure_reason) *failure_reason = restored;
     return restored == BindingResult::Success
         ? RecoveryResult::Recovered : RecoveryResult::Failed;
@@ -501,7 +510,8 @@ BindingResult EndpointBindingManager::Attach(const std::wstring& device_id) {
 
 BindingResult RestoreEndpointToBaseline(
     IEndpointRegistry& registry, IEndpointBaselineStore& baselines,
-    IEndpointOperationJournal* journal, const std::wstring& device_id) {
+    IEndpointOperationJournal* journal, const std::wstring& device_id,
+    const EndpointOperationIntent* original_intent) {
 #ifdef _WIN32
     diagnostics::WriteDiagnosticLog(L"Endpoint", L"Detach.Start", L"ENTER", device_id);
 #endif
@@ -644,11 +654,26 @@ BindingResult RestoreEndpointToBaseline(
         desired_composite = std::move(retained);
     }
 
-    // Persist intent before the first registry mutation. Startup recovery
-    // retries this idempotent detach using the immutable pre-attach baseline.
-    if (journal && !journal->BeginRecovery(
-            device_id, EndpointOperationKind::Detach, nullptr))
-        return BindingResult::BaselineFailure;
+    // A Recovery execution consumes the already-durable original intent.
+    // Only a new, user-requested Detach may create a fresh typed intent here.
+    EndpointOperationIntent operation_intent;
+    if (original_intent) {
+        operation_intent = *original_intent;
+        RecoveryPlan recovery_plan;
+        if (operation_intent.endpoint_id != device_id ||
+            !BuildRecoveryPlan(operation_intent, &recovery_plan))
+            return BindingResult::BaselineFailure;
+    } else if (journal) {
+        if (!journal->Begin(device_id, EndpointOperationKind::Detach,
+                            &operation_intent))
+            return BindingResult::BaselineFailure;
+        RecoveryPlan detach_plan;
+        if (operation_intent.endpoint_id != device_id ||
+            operation_intent.kind != EndpointOperationKind::Detach ||
+            operation_intent.stage != EndpointOperationStage::IntentPersisted ||
+            !BuildRecoveryPlan(operation_intent, &detach_plan))
+            return BindingResult::BaselineFailure;
+    }
 
     // Write CompositeFX first. If restoring the association then fails,
     // put the original live CompositeFX value back before reporting failure.
@@ -843,7 +868,8 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
         return recovery_failure;
     if (recovered == RecoveryResult::Recovered)
         return BindingResult::Success;
-    return RestoreEndpointToBaseline(registry_, baselines_, journal_, device_id);
+    return RestoreEndpointToBaseline(registry_, baselines_, journal_, device_id,
+                                       nullptr);
 }
 
 } // namespace micbridge::device
