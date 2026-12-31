@@ -300,11 +300,9 @@ public:
         snapshot->self_relative_descriptor = {1};
         return true;
     }
-    bool CaptureFxValues(const std::wstring&,
-                         std::vector<NamedRegistryValue>* values) override {
-        if (!values) return false;
-        values->clear();
-        return true;
+    bool CaptureFxRegistryTree(const std::wstring& endpoint,
+                               EndpointRegistryTreeSnapshot* snapshot) override {
+        return adapter_.CaptureFxRegistryTree(endpoint, snapshot);
     }
     bool ReadValue(const std::wstring& endpoint, const std::wstring& name,
                    std::optional<RegistryValue>* value) override {
@@ -399,12 +397,17 @@ public:
         snapshot->self_relative_descriptor = {1};
         return true;
     }
-    bool CaptureFxValues(const std::wstring&,
-                         std::vector<NamedRegistryValue>* snapshot) override {
+    bool CaptureFxRegistryTree(const std::wstring&,
+                               EndpointRegistryTreeSnapshot* snapshot) override {
         if (!snapshot) return false;
-        snapshot->clear();
+        *snapshot = {};
+        snapshot->captured = true;
+        RegistryKeyTreeSnapshot root;
+        root.exists = true;
+        root.values_captured = true;
         for (const auto& entry : values)
-            snapshot->push_back({entry.first, entry.second});
+            root.values.push_back({entry.first, entry.second});
+        snapshot->fx_properties_keys.push_back(std::move(root));
         return true;
     }
     bool ReadValue(const std::wstring&, const std::wstring& name,

@@ -71,7 +71,6 @@ public:
     bool AttachSecurityRestorePending() const noexcept override;
     bool RestoreAttachSecurity(const std::wstring& endpoint_id, const device::EndpointBaseline& baseline) override;
     bool FxKeyExists(const std::wstring& endpoint_id, bool* exists) override;
-    bool CaptureFxValues(const std::wstring& endpoint_id, std::vector<device::NamedRegistryValue>* values) override;
     bool CaptureFxRegistryTree(const std::wstring& endpoint_id, device::EndpointRegistryTreeSnapshot* snapshot) override;
     bool CaptureKeySecurity(const std::wstring& endpoint_id, bool fx_key,
                             device::RegistryKeySecuritySnapshot* snapshot) override;

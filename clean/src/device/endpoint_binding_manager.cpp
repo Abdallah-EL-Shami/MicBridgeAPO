@@ -61,12 +61,30 @@ bool RegistryValuesEqual(const std::optional<RegistryValue>& left,
     return left->raw_data == right->raw_data;
 }
 
+bool CaptureFxRootValues(
+    IEndpointRegistry& registry, const std::wstring& device_id,
+    std::vector<NamedRegistryValue>* values) {
+    if (!values) return false;
+    values->clear();
+    EndpointRegistryTreeSnapshot snapshot;
+    if (!registry.CaptureFxRegistryTree(device_id, &snapshot) ||
+        !snapshot.captured) return false;
+    const auto root = std::find_if(snapshot.fx_properties_keys.begin(),
+        snapshot.fx_properties_keys.end(), [](const RegistryKeyTreeSnapshot& node) {
+            return node.relative_path.empty();
+        });
+    if (root == snapshot.fx_properties_keys.end()) return true;
+    if (!root->exists || !root->values_captured) return false;
+    *values = root->values;
+    return true;
+}
+
 bool VerifyUnownedFxValuesUnchanged(
     IEndpointRegistry& registry,
     const std::wstring& device_id,
     const std::vector<NamedRegistryValue>& before_detach) {
     std::vector<NamedRegistryValue> after_detach;
-    if (!registry.CaptureFxValues(device_id, &after_detach)) return false;
+    if (!CaptureFxRootValues(registry, device_id, &after_detach)) return false;
 
     // Detach owns only Association and CompositeFX. Every other value is
     // external state: compare it with the live pre-Detach snapshot, not the
@@ -106,14 +124,23 @@ bool ReadBaseline(IEndpointRegistry& registry,
         !registry.ReadValue(device_id, kCompositeFxValue,
                             &baseline->composite_fx))
         return false;
-    // Capture every value, not only the three APO properties known to
-    // MicBridge. This is the immutable pre-attach inventory used to audit
-    // ownership and verify that unrelated values are not lost.
-    if (baseline->fx_key_existed &&
-        !registry.CaptureFxValues(device_id, &baseline->fx_values))
-        return false;
-    // An absent FxProperties key is also a complete snapshot: it contained
-    // no values at first capture.
+    // The complete tree is the authoritative pre-Attach image. The direct
+    // root-value list remains a compatibility projection for the current
+    // MBEPB005 writer until the tree-aware MBEPB006 codec is installed.
+    if (!registry.CaptureFxRegistryTree(device_id, &baseline->registry_tree) ||
+        !baseline->registry_tree.captured) return false;
+    const auto root = std::find_if(
+        baseline->registry_tree.fx_properties_keys.begin(),
+        baseline->registry_tree.fx_properties_keys.end(),
+        [](const RegistryKeyTreeSnapshot& node) {
+            return node.relative_path.empty();
+        });
+    if (baseline->fx_key_existed !=
+        (root != baseline->registry_tree.fx_properties_keys.end())) return false;
+    if (root != baseline->registry_tree.fx_properties_keys.end()) {
+        if (!root->exists || !root->values_captured) return false;
+        baseline->fx_values = root->values;
+    }
     baseline->fx_values_captured = true;
     return true;
 }
@@ -428,7 +455,7 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
     // Comparing against this live snapshot preserves legitimate changes made
     // by Windows or other APO vendors since the original Attach.
     std::vector<NamedRegistryValue> unowned_values_before_detach;
-    if (!registry_.CaptureFxValues(device_id, &unowned_values_before_detach))
+    if (!CaptureFxRootValues(registry_, device_id, &unowned_values_before_detach))
         return BindingResult::RegistryFailure;
 
     const std::wstring installed_association =
