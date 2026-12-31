@@ -134,6 +134,19 @@ public:
         pending = true;
         return true;
     }
+    bool Begin(const std::wstring& endpoint, EndpointOperationKind kind,
+               EndpointOperationIntent* intent) override {
+        ++begin_calls;
+        pending = true;
+        if (intent) {
+            intent->endpoint_id = endpoint;
+            intent->operation_id = L"{22222222-2222-2222-2222-222222222222}";
+            intent->temporary_key_name = L"MBAPO-Txn-" + intent->operation_id;
+            intent->kind = kind;
+            intent->stage = EndpointOperationStage::IntentPersisted;
+        }
+        return true;
+    }
     bool Complete(const std::wstring&) override {
         ++complete_calls;
         pending = false;
@@ -433,6 +446,11 @@ public:
     bool PrepareAttachSecurity(const std::wstring& endpoint,
                                const EndpointBaseline& baseline) override {
         return adapter_.PrepareAttachSecurity(endpoint, baseline);
+    }
+    bool PrepareAttachSecurity(const std::wstring& endpoint,
+                               const EndpointBaseline& baseline,
+                               const EndpointOperationIntent& intent) override {
+        return adapter_.PrepareAttachSecurity(endpoint, baseline, intent);
     }
     bool AttachSecurityRestorePending() const noexcept override {
         return adapter_.AttachSecurityRestorePending();

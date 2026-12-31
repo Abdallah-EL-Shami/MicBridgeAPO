@@ -118,6 +118,8 @@ inline AclRestoreTarget DetermineAclRestoreTarget(
     return AclRestoreTarget::EndpointKey;
 }
 
+struct EndpointOperationIntent;
+
 class IEndpointRegistry {
 public:
     virtual ~IEndpointRegistry() = default;
@@ -141,6 +143,12 @@ public:
     // Attach transaction keeps temporary parent/child overrides alive across writes.
     // Adapters without this contract fail closed.
     virtual bool PrepareAttachSecurity(const std::wstring&, const EndpointBaseline&) { return false; }
+    virtual bool PrepareAttachSecurity(const std::wstring& endpoint_id,
+                                       const EndpointBaseline& baseline,
+                                       const EndpointOperationIntent& intent) {
+        (void)intent;
+        return PrepareAttachSecurity(endpoint_id, baseline);
+    }
     virtual bool AttachSecurityRestorePending() const noexcept { return false; }
     virtual bool RestoreAttachSecurity(const std::wstring&, const EndpointBaseline&) { return false; }
     // Validate the immutable baseline before Detach makes any Registry changes.

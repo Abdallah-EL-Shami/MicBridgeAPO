@@ -437,6 +437,22 @@ LONG CreateOwnedFxKeyForWrite(
         created_target_handle);
 }
 
+LONG CreateOwnedFxKeyForWriteForOperation(
+    HKEY hive, const std::wstring& target_key_path,
+    const std::wstring& marker_key_path, const std::wstring& endpoint_id,
+    bool baseline_fx_key_existed, const std::wstring& operation_id,
+    HKEY* created_target_handle) {
+    if (created_target_handle) *created_target_handle = nullptr;
+    if (!hive || target_key_path.empty() || marker_key_path.empty() ||
+        endpoint_id.empty() || target_key_path == marker_key_path ||
+        operation_id.size() != 38)
+        return ERROR_INVALID_PARAMETER;
+    if (baseline_fx_key_existed) return ERROR_ACCESS_DENIED;
+    return CreateRegistryKeyWithOwnershipMarkerForOperation(
+        hive, target_key_path, marker_key_path, endpoint_id, operation_id,
+        created_target_handle);
+}
+
 WindowsEndpointRegistry::~WindowsEndpointRegistry() = default;
 
 #ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
@@ -468,6 +484,30 @@ void WindowsEndpointRegistry::SetAfterRestoreSecurityHandleOpenHookForTesting(
 bool WindowsEndpointRegistry::PrepareAttachSecurity(
     const std::wstring& endpoint_id,
     const device::EndpointBaseline& baseline) {
+    attach_operation_context_active_ = false;
+    attach_operation_id_.clear();
+    return PrepareAttachSecurity(endpoint_id, baseline,
+                                 device::EndpointOperationIntent{});
+}
+
+bool WindowsEndpointRegistry::PrepareAttachSecurity(
+    const std::wstring& endpoint_id,
+    const device::EndpointBaseline& baseline,
+    const device::EndpointOperationIntent& intent) {
+    attach_operation_context_active_ = !intent.operation_id.empty();
+    attach_operation_id_.clear();
+    if (!intent.operation_id.empty()) {
+        if (intent.endpoint_id != endpoint_id ||
+            intent.kind != device::EndpointOperationKind::Attach ||
+            intent.stage != device::EndpointOperationStage::IntentPersisted ||
+            intent.operation_id.size() != 38 ||
+            intent.temporary_key_name != L"MBAPO-Txn-" + intent.operation_id) {
+            LogRegistryFailure(L"AttachSecurity.ValidateJournalIntent", endpoint_id,
+                               L"", ERROR_INVALID_DATA);
+            return false;
+        }
+        attach_operation_id_ = intent.operation_id;
+    }
     if (attach_parent_override_ || attach_fx_override_) {
         LogRegistryFailure(L"AttachSecurity.State", endpoint_id, L"",
                            ERROR_BUSY);
@@ -853,6 +893,8 @@ bool WindowsEndpointRegistry::RestoreAttachSecurity(
 
     attach_fx_override_.reset();
     attach_parent_override_.reset();
+    attach_operation_context_active_ = false;
+    attach_operation_id_.clear();
     attach_fx_originally_existed_ = false;
     attach_fx_restore_required_ = false;
     attach_parent_restored_ = false;
@@ -1177,9 +1219,21 @@ bool WindowsEndpointRegistry::WriteValue(const std::wstring& endpoint_id,
             return false;
         }
         std::wstring operation_id;
-        openStatus = CreateOwnedFxKeyForWrite(
-            RegistryRoot(), path, marker_path, endpoint_id,
-            attach_fx_originally_existed_, &operation_id, &key);
+        if (attach_operation_context_active_) {
+            if (attach_operation_id_.empty()) {
+                LogRegistryFailure(L"WriteValue.MissingJournalOperationId",
+                                   endpoint_id, value_name, ERROR_INVALID_DATA);
+                return false;
+            }
+            operation_id = attach_operation_id_;
+            openStatus = CreateOwnedFxKeyForWriteForOperation(
+                RegistryRoot(), path, marker_path, endpoint_id,
+                attach_fx_originally_existed_, attach_operation_id_, &key);
+        } else {
+            openStatus = CreateOwnedFxKeyForWrite(
+                RegistryRoot(), path, marker_path, endpoint_id,
+                attach_fx_originally_existed_, &operation_id, &key);
+        }
         if (openStatus == ERROR_ACCESS_DENIED && attach_fx_originally_existed_) {
             diagnostics::WriteDiagnosticLog(
                 L"EndpointRegistry", L"WriteValue.BaselineFxRecreationRefused",

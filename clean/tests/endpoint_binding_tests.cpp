@@ -36,6 +36,8 @@ public:
     bool fail_attach_restore = false;
     int attach_prepare_calls = 0;
     int attach_restore_calls = 0;
+    EndpointOperationIntent attach_intent;
+    bool attach_intent_received = false;
     std::wstring fail_write_name;
 
     bool FxKeyExists(const std::wstring&, bool* exists) override {
@@ -123,6 +125,13 @@ public:
         }
         return true;
     }
+    bool PrepareAttachSecurity(const std::wstring& endpoint_id,
+                               const EndpointBaseline& baseline,
+                               const EndpointOperationIntent& intent) override {
+        attach_intent = intent;
+        attach_intent_received = true;
+        return PrepareAttachSecurity(endpoint_id, baseline);
+    }
     bool RestoreAttachSecurity(const std::wstring&,
                                const EndpointBaseline&) override {
         ++attach_restore_calls;
@@ -178,6 +187,20 @@ public:
         ++begin_calls;
         if (fail_begin) return false;
         pending[id] = true;
+        return true;
+    }
+    bool Begin(const std::wstring& id, EndpointOperationKind kind,
+               EndpointOperationIntent* intent) override {
+        ++begin_calls;
+        if (fail_begin) return false;
+        pending[id] = true;
+        if (intent) {
+            intent->endpoint_id = id;
+            intent->operation_id = L"{11111111-1111-1111-1111-111111111111}";
+            intent->temporary_key_name = L"MBAPO-Txn-" + intent->operation_id;
+            intent->kind = kind;
+            intent->stage = EndpointOperationStage::IntentPersisted;
+        }
         return true;
     }
     bool Complete(const std::wstring& id) override {
@@ -238,6 +261,12 @@ void TestJournalWrapsAttachAndDetachAndRetainsFailedOperation() {
     CHECK(manager.Attach(L"{DEVICE-JOURNAL-1}") == BindingResult::Success);
     CHECK(journal.begin_calls == 1);
     CHECK(journal.complete_calls == 1);
+    CHECK(registry.attach_intent_received);
+    CHECK(registry.attach_intent.operation_id ==
+          L"{11111111-1111-1111-1111-111111111111}");
+    CHECK(registry.attach_intent.temporary_key_name ==
+          L"MBAPO-Txn-{11111111-1111-1111-1111-111111111111}");
+    CHECK(registry.attach_intent.kind == EndpointOperationKind::Attach);
     CHECK(journal.pending.empty());
 
     journal.fail_complete = true;

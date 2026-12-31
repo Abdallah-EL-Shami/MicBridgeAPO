@@ -27,6 +27,11 @@ LONG CreateOwnedFxKeyForWrite(
     bool baseline_fx_key_existed,
     std::wstring* operation_id,
     HKEY* created_target_handle = nullptr);
+LONG CreateOwnedFxKeyForWriteForOperation(
+    HKEY hive, const std::wstring& target_key_path,
+    const std::wstring& marker_key_path, const std::wstring& endpoint_id,
+    bool baseline_fx_key_existed, const std::wstring& operation_id,
+    HKEY* created_target_handle = nullptr);
 
 class IRegistrySecurityOverride {
 public:
@@ -68,6 +73,9 @@ public:
         AfterRestoreSecurityHandleOpenHookForTesting hook) noexcept;
 #endif
     bool PrepareAttachSecurity(const std::wstring& endpoint_id, const device::EndpointBaseline& baseline) override;
+    bool PrepareAttachSecurity(const std::wstring& endpoint_id,
+                               const device::EndpointBaseline& baseline,
+                               const device::EndpointOperationIntent& intent) override;
     bool AttachSecurityRestorePending() const noexcept override;
     bool RestoreAttachSecurity(const std::wstring& endpoint_id, const device::EndpointBaseline& baseline) override;
     bool FxKeyExists(const std::wstring& endpoint_id, bool* exists) override;
@@ -97,6 +105,8 @@ private:
     bool attach_fx_originally_existed_ = false;
     bool attach_fx_restore_required_ = false;
     bool attach_parent_restored_ = false;
+    bool attach_operation_context_active_ = false;
+    std::wstring attach_operation_id_;
 };
 
 } // namespace micbridge::platform::windows

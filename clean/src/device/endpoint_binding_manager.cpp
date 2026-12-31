@@ -334,12 +334,23 @@ BindingResult EndpointBindingManager::Attach(const std::wstring& device_id) {
     if (!validator_.IsActiveCaptureEndpoint(device_id))
         return BindingResult::InvalidArgument;
 
-    if (journal_ && !journal_->Begin(device_id, EndpointOperationKind::Attach, nullptr))
-        return BindingResult::BaselineFailure;
+    EndpointOperationIntent operation_intent;
+    if (journal_) {
+        if (!journal_->Begin(device_id, EndpointOperationKind::Attach,
+                             &operation_intent))
+            return BindingResult::BaselineFailure;
+        if (operation_intent.endpoint_id != device_id ||
+            operation_intent.operation_id.size() != 38 ||
+            operation_intent.temporary_key_name !=
+                L"MBAPO-Txn-" + operation_intent.operation_id ||
+            operation_intent.kind != EndpointOperationKind::Attach ||
+            operation_intent.stage != EndpointOperationStage::IntentPersisted)
+            return BindingResult::BaselineFailure;
+    }
 
     // Persisted intent precedes every ACL or value mutation. The adapter retains
     // both overrides until read-back verification and restoration are complete.
-    if (!registry_.PrepareAttachSecurity(device_id, *saved)) {
+    if (!registry_.PrepareAttachSecurity(device_id, *saved, operation_intent)) {
         diagnostics::WriteDiagnosticLog(
             L"Endpoint", L"Attach.PrepareSecurity", L"FAIL", device_id);
         const bool restore_pending = registry_.AttachSecurityRestorePending();
