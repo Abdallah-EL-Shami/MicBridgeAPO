@@ -600,6 +600,59 @@ void ReplaceMarkerPathAfterValidatedOpen(
     }
 }
 
+void TestBaselineMarkerRemovalRejectsClassAndOperationMismatch() {
+    const std::wstring base =
+        L"Software\\MicBridgeAPO.OwnershipTxTest\\" + GuidText();
+    const std::wstring target = base + L"\\FxProperties";
+    const std::wstring temporary = base + L"\\MBAPO-Txn-" +
+        L"{12345678-1234-1234-1234-123456789ABC}";
+    const std::wstring marker = base + L"\\Ownership\\Endpoint";
+    const std::wstring endpoint =
+        L"{0.0.1.12345678}.{12345678-1234-1234-1234-123456789ABC}";
+    const std::wstring operation = L"{12345678-1234-1234-1234-123456789ABC}";
+    const std::wstring other_operation = L"{87654321-4321-4321-4321-CBA987654321}";
+    const std::wstring original_class = L"WindowsOriginalFxClass";
+    HKEY created = nullptr;
+    CHECK(micbridge::platform::windows::CreateRegistryKeyWithOwnershipMarkerForOperationAndClass(
+        HKEY_CURRENT_USER, temporary, marker, endpoint, operation,
+        original_class, &created) == ERROR_SUCCESS);
+    if (created) RegCloseKey(created);
+    HKEY published = nullptr;
+    CHECK(micbridge::platform::windows::PublishTemporaryKeyWithClassForOperation(
+        HKEY_CURRENT_USER, temporary, target, marker, endpoint, operation,
+        original_class, &published) == ERROR_SUCCESS);
+    if (published) RegCloseKey(published);
+
+    CHECK(micbridge::platform::windows::RemovePublishedBaselineOwnershipMarkerForOperation(
+        HKEY_CURRENT_USER, target, marker, endpoint, operation,
+        L"DifferentOriginalClass") == ERROR_ACCESS_DENIED);
+    CHECK(KeyExists(target));
+    CHECK(KeyExists(marker));
+
+    CHECK(micbridge::platform::windows::RemovePublishedBaselineOwnershipMarkerForOperation(
+        HKEY_CURRENT_USER, target, marker, endpoint, other_operation,
+        original_class) == ERROR_ACCESS_DENIED);
+    CHECK(KeyExists(target));
+    CHECK(KeyExists(marker));
+
+    HKEY target_key = nullptr;
+    CHECK(RegOpenKeyExW(HKEY_CURRENT_USER, target.c_str(), 0,
+        KEY_QUERY_VALUE, &target_key) == ERROR_SUCCESS);
+    if (target_key) {
+        std::wstring observed_class;
+        CHECK(ReadKeyClass(target_key, &observed_class));
+        CHECK(observed_class == original_class);
+        RegCloseKey(target_key);
+    }
+
+    CHECK(micbridge::platform::windows::RemovePublishedBaselineOwnershipMarkerForOperation(
+        HKEY_CURRENT_USER, target, marker, endpoint, operation,
+        original_class) == ERROR_SUCCESS);
+    CHECK(KeyExists(target));
+    CHECK(!KeyExists(marker));
+    DeleteTree(base);
+}
+
 void TestBaselineMarkerRemovalUsesValidatedMarkerHandle() {
     const std::wstring base =
         L"Software\\MicBridgeAPO.OwnershipTxTest\\" + GuidText();
@@ -719,6 +772,7 @@ int wmain() {
     TestNonEmptyOwnedTargetIsPreserved();
     TestInvalidMarkerSchemaNeverDeletesOwnedTarget();
     TestTamperedOperationMarkerNeverDeletesTarget();
+    TestBaselineMarkerRemovalRejectsClassAndOperationMismatch();
     TestBaselineMarkerRemovalUsesValidatedMarkerHandle();
     TestBaselineFxKeyIsNeverEligibleForOwnedRecreation();
     TestBaselineFxKeyDisappearanceRefusesOwnedRecreation();
