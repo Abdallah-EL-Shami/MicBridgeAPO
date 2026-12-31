@@ -236,6 +236,11 @@ bool ReadLiveComposite(IEndpointRegistry& registry,
 
 } // namespace
 
+EndpointRecoveryEngine::EndpointRecoveryEngine(
+    IEndpointRegistry& registry, IEndpointBaselineStore& baselines,
+    IEndpointOperationJournal* journal) noexcept
+    : registry_(registry), baselines_(baselines), journal_(journal) {}
+
 RecoveryResult EndpointRecoveryEngine::RecoverPendingOperation(
     const std::wstring& endpoint_id) {
     if (endpoint_id.empty() || !journal_) return RecoveryResult::NoPending;
@@ -274,6 +279,9 @@ BindingResult EndpointBindingManager::Attach(const std::wstring& device_id) {
     diagnostics::WriteDiagnosticLog(L"Endpoint", L"Attach.Start", L"ENTER", device_id);
 #endif
     if (device_id.empty()) return BindingResult::InvalidArgument;
+    EndpointRecoveryEngine recovery(registry_, baselines_, journal_);
+    if (recovery.RecoverPendingOperation(device_id) == RecoveryResult::Failed)
+        return BindingResult::BaselineFailure;
     if (!validator_.IsActiveCaptureEndpoint(device_id)) {
 #ifdef _WIN32
         diagnostics::WriteDiagnosticLog(L"Endpoint", L"Attach.Validate", L"BLOCKED", L"Endpoint is not an active capture device: " + device_id);
