@@ -39,13 +39,7 @@ std::vector<std::wstring> WithoutMicBridge(
     return result;
 }
 
-bool RestoreValue(IEndpointRegistry& registry,
-                  const std::wstring& device_id,
-                  const std::wstring& value_name,
-                  const std::optional<RegistryValue>& previous) {
-    return previous ? registry.WriteValue(device_id, value_name, *previous)
-                    : registry.DeleteValue(device_id, value_name);
-}
+
 
 bool RegistryValuesEqual(const std::optional<RegistryValue>& left,
                          const std::optional<RegistryValue>& right) {
