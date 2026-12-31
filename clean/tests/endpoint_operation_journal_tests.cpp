@@ -24,13 +24,18 @@ public:
         *exists = true;
         return true;
     }
-    bool CaptureFxValues(const std::wstring&,
-                         std::vector<NamedRegistryValue>* snapshot) override {
+    bool CaptureFxRegistryTree(
+        const std::wstring&, EndpointRegistryTreeSnapshot* snapshot) override {
         if (!snapshot) return false;
-        snapshot->clear();
-        snapshot->reserve(values.size());
+        *snapshot = {};
+        snapshot->captured = true;
+        RegistryKeyTreeSnapshot root;
+        root.exists = true;
+        root.values_captured = true;
+        root.values.reserve(values.size());
         for (const auto& entry : values)
-            snapshot->push_back({entry.first, entry.second});
+            root.values.push_back({entry.first, entry.second});
+        snapshot->fx_properties_keys.push_back(std::move(root));
         return true;
     }
     bool CaptureKeySecurity(const std::wstring&, bool,
