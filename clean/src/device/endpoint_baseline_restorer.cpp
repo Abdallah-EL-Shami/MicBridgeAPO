@@ -1,0 +1,523 @@
+#include "device/endpoint_baseline_restorer.h"
+#include "device/endpoint_recovery_plan.h"
+#ifdef _WIN32
+#include "diagnostics/diagnostic_log.h"
+#endif
+
+#include <algorithm>
+
+namespace micbridge::device {
+namespace {
+
+bool EqualOrdinalIgnoreCase(const std::wstring& left,
+                            const std::wstring& right) {
+    if (left.size() != right.size()) return false;
+    for (size_t i = 0; i < left.size(); ++i) {
+        wchar_t a = left[i], b = right[i];
+        if (a >= L'a' && a <= L'z') a = static_cast<wchar_t>(a - (L'a' - L'A'));
+        if (b >= L'a' && b <= L'z') b = static_cast<wchar_t>(b - (L'a' - L'A'));
+        if (a != b) return false;
+    }
+    return true;
+}
+
+bool ContainsClsid(const std::vector<std::wstring>& values) {
+    return std::any_of(values.begin(), values.end(), [](const std::wstring& value) {
+        return EqualOrdinalIgnoreCase(value, kMicBridgeClsid);
+    });
+}
+
+std::vector<std::wstring> WithoutMicBridge(
+    const std::vector<std::wstring>& values) {
+    std::vector<std::wstring> result;
+    result.reserve(values.size());
+    for (const auto& value : values) {
+        if (!EqualOrdinalIgnoreCase(value, kMicBridgeClsid)) result.push_back(value);
+    }
+    return result;
+}
+
+bool RegistryValuesEqual(const std::optional<RegistryValue>& left,
+                         const std::optional<RegistryValue>& right) {
+    if (left.has_value() != right.has_value()) return false;
+    if (!left) return true;
+    if (left->kind != right->kind) return false;
+    if (left->native_type != right->native_type) return false;
+    if (left->kind == RegistryValueKind::String)
+        return left->raw_data == right->raw_data &&
+               left->string_value == right->string_value;
+    if (left->kind == RegistryValueKind::MultiString)
+        // CompositeFX is conflict-aware: vendor entries may be added or
+        // MicBridge removed, so its serialized bytes necessarily change.
+        // Compare the native type and decoded entries, not stale source bytes.
+        return left->multi_string_value == right->multi_string_value;
+    return left->raw_data == right->raw_data;
+}
+
+bool IsMicBridgeOwnedRootValue(const std::wstring& name) {
+    return EqualOrdinalIgnoreCase(name, kFxAssociationValue) ||
+           EqualOrdinalIgnoreCase(name, kCompositeFxValue);
+}
+
+const RegistryKeyTreeSnapshot* FindTreeNode(
+    const EndpointRegistryTreeSnapshot& tree, const std::wstring& path) {
+    const auto found = std::find_if(tree.fx_properties_keys.begin(),
+        tree.fx_properties_keys.end(), [&](const RegistryKeyTreeSnapshot& node) {
+            return EqualOrdinalIgnoreCase(node.relative_path, path);
+        });
+    return found == tree.fx_properties_keys.end() ? nullptr : &*found;
+}
+
+bool SameUnownedTreeValues(const EndpointRegistryTreeSnapshot& before,
+                           const EndpointRegistryTreeSnapshot& after) {
+    if (!before.captured || !after.captured) return false;
+
+    // The root FxProperties key may legitimately disappear when it did not
+    // exist in the immutable baseline and MicBridge created it for Attach.
+    // Its two known MicBridge-owned values are excluded; every other root
+    // value and every value below the root must remain byte/type identical.
+    for (const auto& before_node : before.fx_properties_keys) {
+        const auto* after_node = FindTreeNode(after, before_node.relative_path);
+        if (!after_node) {
+            if (before_node.relative_path.empty()) {
+                const bool has_unowned_values = std::any_of(
+                    before_node.values.begin(), before_node.values.end(),
+                    [](const NamedRegistryValue& item) {
+                        return !IsMicBridgeOwnedRootValue(item.name);
+                    });
+                if (!has_unowned_values) continue;
+            }
+            return false;
+        }
+        if (!before_node.exists || !after_node->exists ||
+            !before_node.values_captured || !after_node->values_captured ||
+            before_node.class_name != after_node->class_name)
+            return false;
+
+        for (const auto& before_value : before_node.values) {
+            if (before_node.relative_path.empty() &&
+                IsMicBridgeOwnedRootValue(before_value.name))
+                continue;
+            const auto found = std::find_if(after_node->values.begin(),
+                after_node->values.end(), [&](const NamedRegistryValue& item) {
+                    return EqualOrdinalIgnoreCase(item.name, before_value.name);
+                });
+            if (found == after_node->values.end() ||
+                !RegistryValuesEqual(std::optional<RegistryValue>(found->value),
+                                     std::optional<RegistryValue>(before_value.value)))
+                return false;
+        }
+
+        const size_t before_unowned_count = static_cast<size_t>(std::count_if(
+            before_node.values.begin(), before_node.values.end(),
+            [&](const NamedRegistryValue& item) {
+                return !(before_node.relative_path.empty() &&
+                         IsMicBridgeOwnedRootValue(item.name));
+            }));
+        const size_t after_unowned_count = static_cast<size_t>(std::count_if(
+            after_node->values.begin(), after_node->values.end(),
+            [&](const NamedRegistryValue& item) {
+                return !(before_node.relative_path.empty() &&
+                         IsMicBridgeOwnedRootValue(item.name));
+            }));
+        if (before_unowned_count != after_unowned_count) return false;
+    }
+
+    for (const auto& after_node : after.fx_properties_keys) {
+        if (!FindTreeNode(before, after_node.relative_path)) {
+            // A newly-created FxProperties root is permitted only when it
+            // contains no unowned values; descendants are never app-created
+            // by the current Attach contract and therefore remain external.
+            if (!after_node.relative_path.empty()) return false;
+            if (std::any_of(after_node.values.begin(), after_node.values.end(),
+                [](const NamedRegistryValue& item) {
+                    return !IsMicBridgeOwnedRootValue(item.name);
+                })) return false;
+        }
+    }
+    return true;
+}
+
+bool CaptureFxTree(
+    IEndpointRegistry& registry, const std::wstring& device_id,
+    EndpointRegistryTreeSnapshot* snapshot) {
+    return snapshot && registry.CaptureFxRegistryTree(device_id, snapshot) &&
+           snapshot->captured;
+}
+
+bool VerifyUnownedFxValuesUnchanged(
+    IEndpointRegistry& registry, const std::wstring& device_id,
+    const EndpointRegistryTreeSnapshot& before_detach) {
+    EndpointRegistryTreeSnapshot after_detach;
+    return CaptureFxTree(registry, device_id, &after_detach) &&
+           SameUnownedTreeValues(before_detach, after_detach);
+}
+
+bool ValidateBaselineTypes(const EndpointBaseline& baseline) {
+    if (baseline.endpoint_effect &&
+        baseline.endpoint_effect->kind != RegistryValueKind::String) return false;
+    if (baseline.association &&
+        baseline.association->kind != RegistryValueKind::String) return false;
+    if (baseline.composite_fx &&
+        baseline.composite_fx->kind != RegistryValueKind::MultiString) return false;
+    return true;
+}
+
+} // namespace
+
+EndpointBaselineRestorer::EndpointBaselineRestorer(
+    IEndpointRegistry& registry, IEndpointBaselineStore& baselines,
+    IEndpointOperationJournal* journal) noexcept
+    : registry_(registry), baselines_(baselines), journal_(journal) {}
+
+BindingResult EndpointBaselineRestorer::Restore(
+    const std::wstring& device_id,
+    const EndpointOperationIntent* original_intent) 
+{
+    IEndpointRegistry& registry = registry_;
+    IEndpointBaselineStore& baselines = baselines_;
+    IEndpointOperationJournal* journal = journal_;
+#ifdef _WIN32
+    diagnostics::WriteDiagnosticLog(L"Endpoint", L"Detach.Start", L"ENTER", device_id);
+#endif
+    if (device_id.empty()) return BindingResult::InvalidArgument;
+
+    std::optional<EndpointBaseline> saved;
+    if (!baselines.Load(device_id, &saved) || !saved) {
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Baseline", L"Detach.Load", L"FAIL", device_id);
+#endif
+        return BindingResult::BaselineFailure;
+    }
+#ifdef _WIN32
+    diagnostics::WriteDiagnosticLog(L"Baseline", L"Detach.Load", L"SUCCESS", device_id);
+#endif
+    if (!ValidateBaselineTypes(*saved))
+        return BindingResult::UnexpectedRegistryType;
+    // Legacy baselines did not capture the complete FxProperties inventory.
+    // Refuse restore before Journal or Registry mutation; do not recapture the
+    // already-modified live key and misrepresent it as the original state.
+    if (!saved->fx_values_captured)
+        return BindingResult::BaselineFailure;
+
+    // Resolve the ACL target from the immutable baseline, not from the current
+    // shape of the Registry. Fail closed for legacy/inconsistent baselines and
+    // when an originally-present FxProperties key has disappeared.
+    bool live_fx_key_exists = false;
+    if (!registry.FxKeyExists(device_id, &live_fx_key_exists))
+        return BindingResult::RegistryFailure;
+    const AclRestoreTarget acl_target =
+        DetermineAclRestoreTarget(*saved, live_fx_key_exists);
+    switch (acl_target) {
+    case AclRestoreTarget::EndpointKey:
+    case AclRestoreTarget::FxPropertiesKey:
+        break;
+    case AclRestoreTarget::LegacyBaselineUnavailable:
+    case AclRestoreTarget::InvalidBaseline:
+    case AclRestoreTarget::OriginalFxKeyMissing:
+        return BindingResult::BaselineFailure;
+    }
+
+    // The original endpoint parent descriptor is always part of the restore
+    // point. If FxProperties existed at first capture, its independent
+    // descriptor is equally mandatory; never substitute the parent's ACL.
+    if (!registry.ValidateSecurityDescriptor(saved->device_key_security) ||
+        (saved->fx_key_existed &&
+         !registry.ValidateSecurityDescriptor(saved->fx_key_security)))
+        return BindingResult::BaselineFailure;
+
+    // Parent DACL propagation affects the complete descendant tree. This
+    // read-only preflight must pass before Journal.Begin or any Registry write.
+    if (!registry.PreflightParentSecurityRestore(
+            device_id, saved->device_key_security))
+        return BindingResult::RegistryFailure;
+
+    // Read and validate the complete live state before the first mutation.
+    // A malformed CompositeFX value must never leave a half-detached endpoint.
+    std::optional<RegistryValue> current_association;
+    std::optional<RegistryValue> live_composite;
+    if (!registry.ReadValue(device_id, kFxAssociationValue,
+                             &current_association) ||
+        !registry.ReadValue(device_id, kCompositeFxValue, &live_composite))
+        return BindingResult::RegistryFailure;
+    if (live_composite &&
+        live_composite->kind != RegistryValueKind::MultiString) {
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.CompositeFX.Validate", L"FAIL", device_id + L" unexpected registry type");
+#endif
+        return BindingResult::UnexpectedRegistryType;
+    }
+
+    // Capture the current non-MicBridge values immediately before Detach.
+    // Comparing against this live snapshot preserves legitimate changes made
+    // by Windows or other APO vendors since the original Attach.
+    EndpointRegistryTreeSnapshot unowned_tree_before_detach;
+    if (!CaptureFxTree(registry, device_id, &unowned_tree_before_detach))
+        return BindingResult::RegistryFailure;
+
+    const std::wstring installed_association =
+        saved->association ? saved->association->string_value : kKsNodeTypeAny;
+    const bool restore_association =
+        current_association &&
+        current_association->kind == RegistryValueKind::String &&
+        EqualOrdinalIgnoreCase(current_association->string_value,
+                               installed_association);
+
+    // Detach starts from the current CompositeFX value. The legacy
+    // EndpointEffect value is intentionally left untouched.
+    std::vector<std::wstring> current_composite;
+    if (live_composite) {
+        current_composite = live_composite->multi_string_value;
+    } else if (saved->composite_fx) {
+        current_composite = saved->composite_fx->multi_string_value;
+    }
+
+    const bool original_had_micbridge = saved->composite_fx &&
+        ContainsClsid(saved->composite_fx->multi_string_value);
+    if (original_had_micbridge) {
+        if (!ContainsClsid(current_composite))
+            current_composite.emplace_back(kMicBridgeClsid);
+        bool kept_first = false;
+        std::vector<std::wstring> normalized;
+        normalized.reserve(current_composite.size());
+        for (const auto& entry : current_composite) {
+            if (EqualOrdinalIgnoreCase(entry, kMicBridgeClsid)) {
+                if (kept_first) continue;
+                kept_first = true;
+            }
+            normalized.push_back(entry);
+        }
+        current_composite = std::move(normalized);
+    } else {
+        current_composite = WithoutMicBridge(current_composite);
+        // Remove only MicBridge's own CLSID. A legacy EndpointEffect value
+        // may identify a third-party APO and must remain in CompositeFX.
+    }
+
+    std::optional<RegistryValue> desired_composite;
+    // An originally absent CompositeFX must remain absent when removing
+    // MicBridge leaves no vendor entries. Reuse the live value only when
+    // third-party entries remain and therefore need to be preserved.
+    const RegistryValue* composite_template = saved->composite_fx
+        ? &*saved->composite_fx
+        : (!current_composite.empty() && live_composite
+            ? &*live_composite : nullptr);
+    if (composite_template) {
+        // Preserve the native Registry type from the captured/live value.
+        // If conflict-aware edits changed the list, discard its old serialized
+        // bytes so the Windows adapter re-encodes the updated MULTI_SZ.
+        RegistryValue restored = *composite_template;
+        if (restored.multi_string_value != current_composite)
+            restored.raw_data.clear();
+        restored.kind = RegistryValueKind::MultiString;
+        restored.multi_string_value = current_composite;
+        desired_composite = std::move(restored);
+    } else if (!current_composite.empty()) {
+        RegistryValue retained;
+        retained.kind = RegistryValueKind::MultiString;
+        retained.multi_string_value = current_composite;
+        desired_composite = std::move(retained);
+    }
+
+    // A Recovery execution consumes the already-durable original intent.
+    // Only a new, user-requested Detach may create a fresh typed intent here.
+    EndpointOperationIntent operation_intent;
+    if (original_intent) {
+        operation_intent = *original_intent;
+        RecoveryPlan recovery_plan;
+        if (operation_intent.endpoint_id != device_id ||
+            !BuildRecoveryPlan(operation_intent, &recovery_plan))
+            return BindingResult::BaselineFailure;
+    } else if (journal) {
+        if (!journal->Begin(device_id, EndpointOperationKind::Detach,
+                            &operation_intent))
+            return BindingResult::BaselineFailure;
+        RecoveryPlan detach_plan;
+        if (operation_intent.endpoint_id != device_id ||
+            operation_intent.kind != EndpointOperationKind::Detach ||
+            operation_intent.stage != EndpointOperationStage::IntentPersisted ||
+            !BuildRecoveryPlan(operation_intent, &detach_plan))
+            return BindingResult::BaselineFailure;
+    }
+
+    // Write CompositeFX first. If restoring the association then fails,
+    // put the original live CompositeFX value back before reporting failure.
+    bool composite_changed = false;
+    if (desired_composite) {
+        if (!live_composite ||
+            live_composite->kind != desired_composite->kind ||
+            live_composite->multi_string_value !=
+                desired_composite->multi_string_value) {
+            if (!registry.WriteValue(device_id, kCompositeFxValue,
+                                      *desired_composite)) {
+#ifdef _WIN32
+                diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.CompositeFX.Restore", L"FAIL", device_id);
+#endif
+                return BindingResult::RegistryFailure;
+            }
+#ifdef _WIN32
+            diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.CompositeFX.Restore", L"SUCCESS", device_id);
+#endif
+            composite_changed = true;
+        }
+    } else if (live_composite) {
+        if (!registry.DeleteValue(device_id, kCompositeFxValue)) {
+#ifdef _WIN32
+            diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.CompositeFX.Delete", L"FAIL", device_id);
+#endif
+            return BindingResult::RegistryFailure;
+        }
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.CompositeFX.Delete", L"SUCCESS", device_id);
+#endif
+        composite_changed = true;
+    }
+
+    if (restore_association) {
+        const bool association_ok = saved->association
+            ? registry.WriteValue(device_id, kFxAssociationValue,
+                                   *saved->association)
+            : registry.DeleteValue(device_id, kFxAssociationValue);
+        if (!association_ok) {
+            bool rollback_ok = true;
+            if (composite_changed) {
+                if (live_composite)
+                    rollback_ok = registry.WriteValue(device_id, kCompositeFxValue, *live_composite);
+                else
+                    rollback_ok = registry.DeleteValue(device_id, kCompositeFxValue);
+            }
+#ifdef _WIN32
+            diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.Association.Restore", L"FAIL", device_id);
+            if (composite_changed) diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.CompositeFX.Rollback", rollback_ok ? L"SUCCESS" : L"FAIL", device_id);
+#endif
+            return BindingResult::RegistryFailure;
+        }
+    }
+
+    bool fx_key_cleanup_verified = true;
+    if (!saved->fx_key_existed) {
+        const bool cleanup_call_succeeded =
+            registry.RemoveFxKeyIfEmpty(device_id);
+        bool fx_key_still_exists = false;
+        if (!registry.FxKeyExists(device_id, &fx_key_still_exists)) {
+#ifdef _WIN32
+            diagnostics::WriteDiagnosticLog(
+                L"Registry", L"Detach.EmptyFxKey.Verify", L"FAIL",
+                device_id + L" unable_to_query_final_key_state");
+#endif
+            return BindingResult::RegistryFailure;
+        }
+        fx_key_cleanup_verified = !fx_key_still_exists;
+#ifdef _WIN32
+        if (fx_key_cleanup_verified) {
+            diagnostics::WriteDiagnosticLog(
+                L"Registry", L"Detach.EmptyFxKey.Remove",
+                cleanup_call_succeeded ? L"VERIFIED_ABSENT" : L"VERIFIED_ABSENT_AFTER_REPORTED_ERROR",
+                device_id);
+        } else {
+            diagnostics::WriteDiagnosticLog(
+                L"Registry", L"Detach.EmptyFxKey.Remove", L"INCOMPLETE",
+                device_id +
+                L" baseline_fx_key_existed=0 live_fx_key_exists=1" +
+                L" action=preserved_remaining_content_no_value_rollback");
+        }
+#endif
+    }
+
+    // Restore the parent first, then the originally-existing child. The
+    // child is restored last so its captured descriptor is authoritative even
+    // when Windows recalculates inherited ACEs after the parent is restored.
+    // Keep the durable Journal pending if either operation fails; retrying
+    // both restores is safe and uses only the immutable first-capture baseline.
+    if (!registry.RestoreKeySecurity(device_id, false,
+                                     saved->device_key_security)) {
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.ParentSecurity.Restore", L"FAIL", device_id);
+#endif
+        return BindingResult::RegistryFailure;
+    }
+#ifdef _WIN32
+    diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.ParentSecurity.Restore", L"SUCCESS", device_id);
+#endif
+    if (saved->fx_key_existed &&
+        !registry.RestoreKeySecurity(device_id, true,
+                                     saved->fx_key_security)) {
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.FxSecurity.Restore", L"FAIL", device_id);
+#endif
+        return BindingResult::RegistryFailure;
+    }
+#ifdef _WIN32
+    if (saved->fx_key_existed)
+        diagnostics::WriteDiagnosticLog(L"Registry", L"Detach.FxSecurity.Restore", L"SUCCESS", device_id);
+#endif
+
+    // Read back the restored MicBridge-owned values before completing the
+    // operation. Preserve a third-party association changed during attach.
+    std::optional<RegistryValue> final_association;
+    std::optional<RegistryValue> final_composite;
+    if (!registry.ReadValue(device_id, kFxAssociationValue, &final_association) ||
+        !registry.ReadValue(device_id, kCompositeFxValue, &final_composite)) {
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(
+            L"Endpoint", L"Detach.FinalValues.Verify", L"FAIL",
+            device_id + L" readback_failed");
+#endif
+        return BindingResult::RegistryFailure;
+    }
+    const auto& expected_association =
+        restore_association ? saved->association : current_association;
+    if (!RegistryValuesEqual(final_association, expected_association) ||
+        !RegistryValuesEqual(final_composite, desired_composite)) {
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(
+            L"Endpoint", L"Detach.FinalValues.Verify", L"FAIL",
+            device_id + L" restored_values_do_not_match_expected_state");
+#endif
+        return BindingResult::RegistryFailure;
+    }
+#ifdef _WIN32
+    diagnostics::WriteDiagnosticLog(
+        L"Endpoint", L"Detach.FinalValues.Verify", L"VERIFIED", device_id);
+#endif
+
+    if (!VerifyUnownedFxValuesUnchanged(
+            registry, device_id, unowned_tree_before_detach)) {
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(
+            L"Endpoint", L"Detach.UnownedFxValues.Verify", L"INCOMPLETE",
+            device_id + L" non_micbridge_values_changed_during_detach");
+#endif
+        return BindingResult::RegistryFailure;
+    }
+#ifdef _WIN32
+    diagnostics::WriteDiagnosticLog(
+        L"Endpoint", L"Detach.UnownedFxValues.Verify", L"VERIFIED", device_id);
+#endif
+
+    bool final_fx_key_exists = false;
+    if (!registry.FxKeyExists(device_id, &final_fx_key_exists))
+        return BindingResult::RegistryFailure;
+    if (final_fx_key_exists != saved->fx_key_existed) {
+#ifdef _WIN32
+        diagnostics::WriteDiagnosticLog(
+            L"Endpoint", L"Detach.FinalState.Verify", L"INCOMPLETE",
+            device_id + L" baseline_fx_key_existed=" +
+            std::to_wstring(saved->fx_key_existed ? 1 : 0) +
+            L" live_fx_key_exists=" +
+            std::to_wstring(final_fx_key_exists ? 1 : 0) +
+            L" action=journalkept_pending");
+#endif
+        return BindingResult::RegistryFailure;
+    }
+#ifdef _WIN32
+    diagnostics::WriteDiagnosticLog(
+        L"Endpoint", L"Detach.FinalState.Verify", L"VERIFIED", device_id);
+    diagnostics::WriteDiagnosticLog(L"Endpoint", L"Detach.RegistryRestore", L"SUCCESS", device_id);
+#endif
+    if (journal && !journal->Complete(device_id))
+        return BindingResult::BaselineFailure;
+    return BindingResult::Success;
+}
+
+} // namespace micbridge::device

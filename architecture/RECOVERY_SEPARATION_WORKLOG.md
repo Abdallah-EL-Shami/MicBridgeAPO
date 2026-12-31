@@ -65,7 +65,7 @@
 | P-02 | إعداد مخطط تسلسل Attach/Detach/Recovery الحالي | لم يبدأ | مخططان واضحان يحددان كل Registry mutation وJournal transition |
 | P-03 | اعتماد عقد النتائج والمسؤوليات | مكتمل — قرار معتمد وموثق أدناه | تعريف دقيق لـNoPending/Recovered/Failed، ودلالة Attach بعد Recovery |
 | P-04 | اعتماد Recovery state machine حسب Kind + Stage | مكتمل — المصفوفة وقواعد الانتقال موثقة أدناه | كل مرحلة لها preconditions/actions/postconditions وفشل آمن |
-| P-05 | فصل التنسيق عن تنفيذ الاستعادة | قيد التنفيذ — Planner وIntent الأصلي وFail-Closed Executor dispatch اجتازت Actions #894؛ Executor source extraction وRestorer extraction ومراحل recovery المتقدمة ما زالت مطلوبة | Recovery تستقبل Intent الأصلي؛ لا تبدأ Journal operation جديدة ولا تبدل OperationId؛ كل Kind/Stage ينفذ مساره الصحيح |
+| P-05 | فصل التنسيق عن تنفيذ الاستعادة | قيد التنفيذ — Planner وIntent الأصلي وExecutor وRestorer boundaries اجتازت Actions #895؛ ما زال تنفيذ مراحل recovery المتقدمة واختبارات crash/restart الخاصة بها مطلوبًا | Recovery تستقبل Intent الأصلي؛ لا تبدأ Journal operation جديدة ولا تبدل OperationId؛ كل Kind/Stage ينفذ مساره الصحيح |
 | P-06 | جعل Attach وDetach يستخدمان Recovery Gate | لم يبدأ | لا عملية جديدة ولا Registry mutation قبل معالجة pending بنجاح |
 | P-07 | تحديث File Journal وواجهته عند الحاجة | لم يبدأ | الحفاظ على atomicity، التوافق المتماسك مع call sites، وعدم إسقاط pending record |
 | P-08 | تحديث جميع Fake implementations | لم يبدأ | Load/Begin/BeginRecovery/UpdateStage/Complete تمثل السلوك الفعلي |
@@ -557,6 +557,16 @@ Attach/Detach request
 
 | 2026-12-31 | تشخيص وإصلاح عقد FakeJournal وتمرير سبب فشل Recovery بدل طمسه؛ لا تغيير في Registry ownership أو assertions | P-05 بانتظار إعادة Actions |
 
+
+### P-05 / الخطوة الفرعية 5 — استخراج EndpointBaselineRestorer
+
+- تحقق Actions #895 للالتزام `d7eef5c7212b5673b8720f1622ec8f8aa5a2d63b` بنجاح كامل؛ انتهى `windows-apo-release` و`portable-core` وجميع خطوات البناء والاختبارات المسجلة بنتيجة success.
+- نُقل تنفيذ استعادة Baseline من `endpoint_binding_manager.cpp` إلى `endpoint_baseline_restorer.h/.cpp` ضمن الصنف `EndpointBaselineRestorer`.
+- أصبح كل من `EndpointRecoveryExecutor` و`EndpointBindingManager::Detach` يستدعيان Restorer مباشرة؛ لم تعد هناك دالة استعادة عامة مشتركة مخفية داخل ملف المدير.
+- احتُفظ بتسلسل التنفيذ الحالي: تحميل Baseline والتحقق منه، فحوص ACL والقراءة المسبقة، إنشاء/استخدام Journal intent، تغييرات Registry، استعادة ACL، التحقق من القيم والشجرة والمفتاح، ثم Journal completion.
+- مسار Recovery يمرر الـIntent الأصلي إلى Restorer كما هو؛ لا ينشئ Restorer عملية جديدة أثناء Recovery. مسار Detach الصريح يظل وحده قادرًا على إنشاء typed Detach intent.
+- نُقلت نسخة داخلية من مساعدات المقارنة والتحقق اللازمة إلى وحدة Restorer؛ بقيت مساعدات Attach في ملف المدير دون تغيير. لم يتغير Registry adapter أو Journal contract أو ترتيب mutation.
+- لا يعني هذا إكمال P-05: مراحل `TemporaryKeyCreated` و`TemporaryKeyValidated` و`TemporaryKeyPublished` و`BaselineKeyRestored` ما زالت تحتاج dispatch وتنفيذًا stage-specific واختبارات crash/restart. تبقى Fail-Closed إلى حين ذلك، ولا انتقال إلى P-06/P-07.
 
 ### P-05 / الخطوة الفرعية 4 — استخراج Recovery Executor إلى وحدة مستقلة
 

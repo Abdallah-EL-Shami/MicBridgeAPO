@@ -1,14 +1,7 @@
 #include "device/endpoint_recovery_executor.h"
+#include "device/endpoint_baseline_restorer.h"
 
 namespace micbridge::device {
-
-// The baseline-restoration implementation remains in the binding manager
-// translation unit during this structural extraction. It will move behind
-// its own restorer boundary in the next P-05 step.
-BindingResult RestoreEndpointToBaseline(
-    IEndpointRegistry& registry, IEndpointBaselineStore& baselines,
-    IEndpointOperationJournal* journal, const std::wstring& device_id,
-    const EndpointOperationIntent* original_intent);
 
 EndpointRecoveryExecutor::EndpointRecoveryExecutor(
     IEndpointRegistry& registry, IEndpointBaselineStore& baselines,
@@ -31,8 +24,8 @@ BindingResult EndpointRecoveryExecutor::Execute(
         // current restorer boundary at this point.
         if (plan.durable_stage != EndpointOperationStage::IntentPersisted)
             return BindingResult::BaselineFailure;
-        return RestoreEndpointToBaseline(
-            registry_, baselines_, journal_, endpoint_id_, &intent);
+        EndpointBaselineRestorer restorer(registry_, baselines_, journal_);
+        return restorer.Restore(endpoint_id_, &intent);
 
     case RecoveryAction::ResumeTemporaryKeyConstruction:
     case RecoveryAction::PublishValidatedTemporaryKey:
