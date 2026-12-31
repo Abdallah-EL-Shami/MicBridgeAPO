@@ -16,6 +16,7 @@ add_library(micbridge_core STATIC
     src/app/apo_command_service.cpp
     src/app/apo_verification_service.cpp
     src/device/endpoint_binding_manager.cpp
+    src/device/endpoint_recovery_executor.cpp
     src/device/endpoint_recovery_plan.cpp
     src/device/device_selection_state.cpp
 )

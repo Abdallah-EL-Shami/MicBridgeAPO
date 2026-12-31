@@ -2,7 +2,7 @@
 
 - الفرع: `diagnostics/apo-warning-forwarding-20261228`
 - نقطة البداية: `324b5e7d69fc5f918f45188c43443f292d721a04`
-- الحالة العامة: **P-03 وP-04 معتمدان؛ P-05 قيد التنفيذ ومتوقف عند فشل اختبارات Recovery القائمة في Actions #890**
+- الحالة العامة: **P-03 وP-04 معتمدان؛ P-05 قيد التنفيذ. اجتاز الالتزام `18bc6064` جميع Jobs في Actions #894؛ Executor dispatch موجود، وما زال فصل Restorer وتنفيذ مراحل الاستعادة المتقدمة مطلوبين.**
 - الغرض: سجل عمل مرحلي ملزم لتوثيق الجرد والخطة والقرارات وحالة كل قسم. يجب تحديث هذا الملف في commit مستقل/متماسك بعد إكمال كل قسم، مع ذكر الأدلة والاختبارات ونتيجة GitHub Actions.
 - النطاق: فصل Recovery الحالية إلى مكوّن مستقل واضح المسؤوليات، مع الحفاظ على السلوك الصحيح وعدم إضعاف الاختبارات.
 
@@ -65,7 +65,7 @@
 | P-02 | إعداد مخطط تسلسل Attach/Detach/Recovery الحالي | لم يبدأ | مخططان واضحان يحددان كل Registry mutation وJournal transition |
 | P-03 | اعتماد عقد النتائج والمسؤوليات | مكتمل — قرار معتمد وموثق أدناه | تعريف دقيق لـNoPending/Recovered/Failed، ودلالة Attach بعد Recovery |
 | P-04 | اعتماد Recovery state machine حسب Kind + Stage | مكتمل — المصفوفة وقواعد الانتقال موثقة أدناه | كل مرحلة لها preconditions/actions/postconditions وفشل آمن |
-| P-05 | فصل التنسيق عن تنفيذ الاستعادة | متوقف — Pure Planner بُني واجتاز اختباره؛ Actions #890 فشل في اختبارين قائمين خارج Planner | Recovery تستقبل Intent الأصلي؛ لا تبدأ Journal operation جديدة ولا تبدل OperationId |
+| P-05 | فصل التنسيق عن تنفيذ الاستعادة | قيد التنفيذ — Planner وIntent الأصلي وFail-Closed Executor dispatch اجتازت Actions #894؛ Executor source extraction وRestorer extraction ومراحل recovery المتقدمة ما زالت مطلوبة | Recovery تستقبل Intent الأصلي؛ لا تبدأ Journal operation جديدة ولا تبدل OperationId؛ كل Kind/Stage ينفذ مساره الصحيح |
 | P-06 | جعل Attach وDetach يستخدمان Recovery Gate | لم يبدأ | لا عملية جديدة ولا Registry mutation قبل معالجة pending بنجاح |
 | P-07 | تحديث File Journal وواجهته عند الحاجة | لم يبدأ | الحفاظ على atomicity، التوافق المتماسك مع call sites، وعدم إسقاط pending record |
 | P-08 | تحديث جميع Fake implementations | لم يبدأ | Load/Begin/BeginRecovery/UpdateStage/Complete تمثل السلوك الفعلي |
@@ -557,6 +557,15 @@ Attach/Detach request
 
 | 2026-12-31 | تشخيص وإصلاح عقد FakeJournal وتمرير سبب فشل Recovery بدل طمسه؛ لا تغيير في Registry ownership أو assertions | P-05 بانتظار إعادة Actions |
 
+
+### P-05 / الخطوة الفرعية 4 — استخراج Recovery Executor إلى وحدة مستقلة
+
+- تحقق Actions #894 للالتزام `18bc6064a62753f2b01b631065f44ca46561941c` بنجاح كامل على Windows وPortable؛ جميع Jobs والاختبارات المسجلة انتهت بنجاح.
+- نُقل `EndpointRecoveryExecutor` من `endpoint_binding_manager.cpp` إلى `endpoint_recovery_executor.h/.cpp`، وأضيف المصدر إلى `micbridge_core`.
+- بقي `EndpointRecoveryEngine` مسؤولًا عن inventory validation وبناء RecoveryPlan، وأصبح استدعاء التنفيذ عبر الوحدة المستقلة.
+- لا تغيير في Registry operations أو Journal contract أو behavior الحالي؛ `RestoreBaseline` عند `IntentPersisted` ما زال المسار المدعوم، والمراحل الأربع الأخرى ما زالت Fail-Closed.
+- هذه خطوة فصل بنيوي فقط، ولا تعني أن تنفيذ State Machine اكتمل. الخطوة التالية داخل P-05 هي استخراج منطق `RestoreEndpointToBaseline` إلى `EndpointBaselineRestorer` مع الحفاظ على preflight/mutation/verification/finalization الحالية دون تغيير سلوكها، ثم توصيل Executor بها.
+- لا انتقال إلى P-06 أو P-07 قبل إغلاق P-05.
 
 ### P-05 / الخطوة الفرعية 3 — Recovery Executor وحدود الإجراءات المدعومة
 
