@@ -13,6 +13,8 @@ class FakeRegistry final : public IEndpointRegistry {
 public:
     bool fx_key_exists = false;
     std::map<std::wstring, RegistryValue> values;
+    std::vector<RegistryKeyTreeSnapshot> descendant_keys;
+    bool mutate_descendant_on_composite_write = false;
     bool key_removed = false;
     bool fail_remove_key = false;
     bool fail_security_capture = false;
@@ -51,6 +53,8 @@ public:
         for (const auto& entry : values)
             root.values.push_back({entry.first, entry.second});
         snapshot->fx_properties_keys.push_back(std::move(root));
+        snapshot->fx_properties_keys.insert(snapshot->fx_properties_keys.end(),
+            descendant_keys.begin(), descendant_keys.end());
         return true;
     }
     bool CaptureKeySecurity(const std::wstring&, bool fx_key,
@@ -84,6 +88,12 @@ public:
         }
         values[name] = std::move(stored);
         fx_key_exists = true;
+        if (mutate_descendant_on_composite_write &&
+            name == kCompositeFxValue && !descendant_keys.empty() &&
+            !descendant_keys.front().values.empty()) {
+            descendant_keys.front().values.front().value =
+                StringValue(L"changed-during-detach");
+        }
         return true;
     }
     bool DeleteValue(const std::wstring&, const std::wstring& name) override {
@@ -870,6 +880,41 @@ void TestDetachRetainsJournalWhenAclRestoreFailsAndRetries() {
           baselines.records[endpoint].fx_key_security.self_relative_descriptor);
 }
 
+void TestDetachVerifiesNestedUnownedRegistryValues() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    FakeEndpointValidator validator;
+    FakeOperationJournal journal;
+    registry.fx_key_exists = true;
+    registry.values[kFxAssociationValue] = StringValue(L"{ORIGINAL-ASSOCIATION}");
+    registry.values[kCompositeFxValue] = MultiValue({L"{VENDOR-A}"});
+
+    RegistryKeyTreeSnapshot nested;
+    nested.exists = true;
+    nested.relative_path = L"Vendor\\Nested";
+    nested.class_name = L"VendorNestedClass";
+    nested.values_captured = true;
+    nested.values.push_back({L"VendorData", StringValue(L"original")});
+    registry.descendant_keys.push_back(nested);
+
+    EndpointBindingManager manager(registry, baselines, validator, &journal);
+    const std::wstring endpoint = L"{DEVICE-NESTED-UNOWNED-VERIFY}";
+    CHECK(manager.Attach(endpoint) == BindingResult::Success);
+
+    // Simulate an unexpected mutation of a vendor descendant during Detach.
+    // The operation must fail closed and leave its durable Journal pending.
+    registry.mutate_descendant_on_composite_write = true;
+    CHECK(manager.Detach(endpoint) == BindingResult::RegistryFailure);
+    CHECK(journal.pending.find(endpoint) != journal.pending.end());
+    CHECK(journal.complete_calls == 1); // only the preceding Attach completed
+    CHECK(registry.descendant_keys.front().values.front().value.string_value ==
+          L"changed-during-detach");
+
+    registry.mutate_descendant_on_composite_write = false;
+    CHECK(manager.Detach(endpoint) == BindingResult::Success);
+    CHECK(journal.pending.find(endpoint) == journal.pending.end());
+}
+
 void TestDetachFailsClosedForLegacyBaselineBeforeRegistryMutation() {
     FakeRegistry registry;
     FakeBaselineStore baselines;
@@ -1003,6 +1048,7 @@ void TestAttachPrepareFailureRetainsJournalWithoutValueWrites() {
 
 int main() {
     TestDetachRetainsJournalWhenAclRestoreFailsAndRetries();
+    TestDetachVerifiesNestedUnownedRegistryValues();
     TestDetachFailsClosedForLegacyBaselineBeforeRegistryMutation();
     TestDetachFailsClosedWhenOriginalFxKeyIsMissing();
     TestAclRestoreTargetUsesOriginalFxKeyWhenItExisted();
