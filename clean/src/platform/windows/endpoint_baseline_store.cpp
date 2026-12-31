@@ -12,13 +12,11 @@ bool IsHexDigit(wchar_t value) {
            (value >= L'a' && value <= L'f') ||
            (value >= L'A' && value <= L'F');
 }
-constexpr BYTE kLegacyMagic[] = {'M','B','E','P','B','0','0','1'};
-constexpr BYTE kV2Magic[] = {'M','B','E','P','B','0','0','2'};
-constexpr BYTE kV3Magic[] = {'M','B','E','P','B','0','0','3'};
-constexpr BYTE kV4Magic[] = {'M','B','E','P','B','0','0','4'};
-constexpr BYTE kMagic[] = {'M','B','E','P','B','0','0','5'};
-constexpr DWORD kMaxBytes = 1024 * 1024;
+constexpr BYTE kMagic[] = {'M','B','E','P','B','0','0','6'};
+constexpr DWORD kMaxBytes = 16 * 1024 * 1024;
 constexpr uint32_t kMaxSecurityDescriptorBytes = 64 * 1024;
+constexpr uint32_t kMaxTreeKeys = 256;
+constexpr uint32_t kMaxTreeValues = 16384;
 void Put32(std::vector<BYTE>& b, uint32_t v) {
     for (unsigned i=0;i<4;++i) b.push_back(static_cast<BYTE>((v>>(i*8))&255));
 }
@@ -58,6 +56,28 @@ void PutValue(std::vector<BYTE>& b,const std::optional<device::RegistryValue>& v
 void PutNamedValues(std::vector<BYTE>& b,const std::vector<device::NamedRegistryValue>& values) {
     Put32(b,static_cast<uint32_t>(values.size()));
     for(const auto& item:values) { PutString(b,item.name); PutValue(b,item.value); }
+}
+bool PutTree(std::vector<BYTE>& b,
+             const device::EndpointRegistryTreeSnapshot& tree) {
+    if (!tree.captured || tree.fx_properties_keys.size() > kMaxTreeKeys)
+        return false;
+    b.push_back(1);
+    Put32(b, static_cast<uint32_t>(tree.fx_properties_keys.size()));
+    for (const auto& node : tree.fx_properties_keys) {
+        if (!node.exists || !node.values_captured ||
+            node.relative_path.size() > 32768 || node.class_name.size() > 255 ||
+            node.values.size() > kMaxTreeValues ||
+            !node.security.captured || node.security.self_relative_descriptor.empty())
+            return false;
+        PutString(b, node.relative_path);
+        b.push_back(1);
+        PutString(b, node.class_name);
+        if (!PutSecurity(b, node.security)) return false;
+        b.push_back(1);
+        PutNamedValues(b, node.values);
+        if (b.size() > kMaxBytes) return false;
+    }
+    return true;
 }
 class Reader {
 public:
@@ -99,9 +119,25 @@ public:
   *v=std::move(x);return true;
  }
  bool NamedValues(std::vector<device::NamedRegistryValue>* values) {
-  uint32_t count=0;if(!values||!U32(&count)||count>16384)return false;
+  uint32_t count=0;if(!values||!U32(&count)||count>kMaxTreeValues)return false;
   values->clear();values->reserve(count);
   for(uint32_t i=0;i<count;++i){device::NamedRegistryValue item;std::optional<device::RegistryValue> value;if(!Str(&item.name)||!Val(&value)||!value)return false;item.value=std::move(*value);values->push_back(std::move(item));}
+  return true;
+ }
+ bool Tree(device::EndpointRegistryTreeSnapshot* tree) {
+  BYTE captured=0; uint32_t count=0;
+  if(!tree||!U8(&captured)||captured!=1||!U32(&count)||count>kMaxTreeKeys)return false;
+  tree->captured=true; tree->fx_properties_keys.clear(); tree->fx_properties_keys.reserve(count);
+  for(uint32_t i=0;i<count;++i) {
+   device::RegistryKeyTreeSnapshot node; BYTE exists=0, values_captured=0;
+   if(!Str(&node.relative_path)||!U8(&exists)||exists!=1||
+      !Str(&node.class_name)||node.class_name.size()>255||
+      !Security(&node.security)||!node.security.captured||
+      node.security.self_relative_descriptor.empty()||
+      !U8(&values_captured)||values_captured!=1||!NamedValues(&node.values)) return false;
+   node.exists=true; node.values_captured=true;
+   tree->fx_properties_keys.push_back(std::move(node));
+  }
   return true;
  }
  bool End()const{return p_==b_.size();}
@@ -129,23 +165,23 @@ bool FileFor(const std::wstring& endpoint,std::wstring* path,const std::wstring&
  *path=dir+L"\\"+instance+L"_"+guid+L".mbbase";return true;
 }
 bool Decode(const std::vector<BYTE>& b,device::EndpointBaseline* out){
- if(!out||b.size()<sizeof(kMagic))return false;
- const bool has_v5 = memcmp(b.data(),kMagic,sizeof(kMagic))==0;
- const bool has_v4 = memcmp(b.data(),kV4Magic,sizeof(kV4Magic))==0;
- const bool has_v3 = memcmp(b.data(),kV3Magic,sizeof(kV3Magic))==0;
- const bool has_security = has_v5 || has_v4 || has_v3 || memcmp(b.data(),kV2Magic,sizeof(kV2Magic))==0;
- const bool has_full_values = has_v5 || has_v4 || has_v3;
- const bool is_legacy = memcmp(b.data(),kLegacyMagic,sizeof(kLegacyMagic))==0;
- if(!has_security&&!is_legacy)return false;
- std::vector<BYTE> payload(b.begin()+sizeof(kMagic),b.end());Reader r(payload,has_v5);BYTE exists=0;
- device::EndpointBaseline x;if(!r.U8(&exists)||exists>1)return false;x.fx_key_existed=exists!=0;
- if(has_security&&(!r.Security(&x.device_key_security)||!r.Security(&x.fx_key_security)))return false;
- if(!r.Val(&x.endpoint_effect)||!r.Val(&x.association)||!r.Val(&x.composite_fx))return false;
- if(has_full_values&&!r.NamedValues(&x.fx_values))return false;
- if(has_v5 || has_v4) { BYTE captured=0; if(!r.U8(&captured)||captured>1)return false; x.fx_values_captured=captured!=0; }
- else x.fx_values_captured=has_v3;
- if(!r.End())return false;
- if((x.endpoint_effect&&x.endpoint_effect->kind!=device::RegistryValueKind::String)||(x.association&&x.association->kind!=device::RegistryValueKind::String)||(x.composite_fx&&x.composite_fx->kind!=device::RegistryValueKind::MultiString))return false;
+ if(!out||b.size()<sizeof(kMagic)||b.size()>kMaxBytes||
+    memcmp(b.data(),kMagic,sizeof(kMagic))!=0)return false;
+ std::vector<BYTE> payload(b.begin()+sizeof(kMagic),b.end());
+ Reader r(payload,true); BYTE exists=0;
+ device::EndpointBaseline x;
+ if(!r.U8(&exists)||exists>1)return false;
+ x.fx_key_existed=exists!=0;
+ if(!r.Security(&x.device_key_security)||!r.Security(&x.fx_key_security)||
+    !r.Val(&x.endpoint_effect)||!r.Val(&x.association)||!r.Val(&x.composite_fx)||
+    !r.NamedValues(&x.fx_values)||!r.U8(&exists)||exists>1)return false;
+ x.fx_values_captured=exists!=0;
+ if(!r.Tree(&x.registry_tree)||!r.End())return false;
+ if(!x.fx_values_captured || x.fx_key_existed !=
+    !x.registry_tree.fx_properties_keys.empty())return false;
+ if((x.endpoint_effect&&x.endpoint_effect->kind!=device::RegistryValueKind::String)||
+    (x.association&&x.association->kind!=device::RegistryValueKind::String)||
+    (x.composite_fx&&x.composite_fx->kind!=device::RegistryValueKind::MultiString))return false;
  *out=std::move(x);return true;
 }
 }
@@ -164,7 +200,9 @@ bool FileEndpointBaselineStore::SaveIfAbsent(const std::wstring& id,const device
  std::wstring path;if(!FileFor(id,&path,state_directory_))return false;
  std::vector<BYTE>b(kMagic,kMagic+sizeof(kMagic));b.push_back(x.fx_key_existed?1:0);
  if(!PutSecurity(b,x.device_key_security)||!PutSecurity(b,x.fx_key_security))return false;
- PutValue(b,x.endpoint_effect);PutValue(b,x.association);PutValue(b,x.composite_fx);PutNamedValues(b,x.fx_values);b.push_back(x.fx_values_captured?1:0);if(b.size()>kMaxBytes)return false;
+ PutValue(b,x.endpoint_effect);PutValue(b,x.association);PutValue(b,x.composite_fx);
+ PutNamedValues(b,x.fx_values);b.push_back(x.fx_values_captured?1:0);
+ if(!PutTree(b,x.registry_tree)||b.size()>kMaxBytes)return false;
  // Write to a unique sibling file and publish it atomically. A process or
  // power interruption must not leave a truncated .mbbase file that blocks
  // future Attach attempts from reading the original endpoint baseline.
