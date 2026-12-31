@@ -78,7 +78,7 @@ bool BuildRecord(const device::EndpointOperationIntent& intent,
         intent.temporary_key_name.size() >= 64 ||
         intent.kind > device::EndpointOperationKind::Detach ||
         intent.stage < device::EndpointOperationStage::IntentPersisted ||
-        intent.stage > device::EndpointOperationStage::TemporaryKeyPublished)
+        intent.stage > device::EndpointOperationStage::BaselineKeyRestored)
         return false;
     GUID operation{};
     if (FAILED(CLSIDFromString(intent.operation_id.c_str(), &operation)))
@@ -117,7 +117,7 @@ bool ParseRecord(const JournalDiskRecord& disk,
         temporary != L"MBAPO-Txn-" + operation ||
         disk.operation_kind > static_cast<std::uint32_t>(device::EndpointOperationKind::Detach) ||
         disk.stage < static_cast<std::uint32_t>(device::EndpointOperationStage::IntentPersisted) ||
-        disk.stage > static_cast<std::uint32_t>(device::EndpointOperationStage::TemporaryKeyPublished))
+        disk.stage > static_cast<std::uint32_t>(device::EndpointOperationStage::BaselineKeyRestored))
         return false;
     GUID guid{};
     if (FAILED(CLSIDFromString(operation.c_str(), &guid))) return false;
@@ -329,7 +329,7 @@ bool FileEndpointOperationJournal::UpdateStage(
     if (!ReadJournal(path, &current) || current.endpoint_id != id ||
         current.operation_id != operation_id ||
         stage < current.stage ||
-        stage > device::EndpointOperationStage::TemporaryKeyPublished)
+        stage > device::EndpointOperationStage::BaselineKeyRestored)
         return false;
     current.stage = stage;
     // Atomic replacement publishes a fully flushed new record or leaves the

@@ -638,6 +638,16 @@ bool TestJournalOperationIdentityAndAtomicStageUpdates(const std::wstring& root_
                 records.front().operation_id == first.operation_id &&
                 records.front().temporary_key_name == first.temporary_key_name,
                 "operation identity survives journal object restart");
+    ok &= Check(restarted.UpdateStage(endpoint, first.operation_id,
+                EndpointOperationStage::BaselineKeyRestored),
+                "journal durably records baseline-key restoration after marker cleanup");
+    records.clear();
+    ok &= Check(restarted.LoadPendingRecords(&records) && records.size() == 1 &&
+                records.front().stage == EndpointOperationStage::BaselineKeyRestored,
+                "baseline-key-restored stage survives process restart");
+    ok &= Check(!restarted.UpdateStage(endpoint, first.operation_id,
+                EndpointOperationStage::TemporaryKeyPublished),
+                "journal rejects regression from baseline-key-restored stage");
     ok &= Check(restarted.Complete(endpoint), "typed journal completes after validation");
     RemoveDirectoryW(dir.c_str());
     return ok;

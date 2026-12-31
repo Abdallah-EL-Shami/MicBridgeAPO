@@ -193,7 +193,10 @@ enum class EndpointOperationStage : std::uint32_t {
     IntentPersisted = 1,
     TemporaryKeyCreated = 2,
     TemporaryKeyValidated = 3,
-    TemporaryKeyPublished = 4
+    TemporaryKeyPublished = 4,
+    // Original baseline key is fully restored and its temporary ownership
+    // marker has been removed; recovery may only verify the immutable baseline.
+    BaselineKeyRestored = 5
 };
 
 struct EndpointOperationIntent {
