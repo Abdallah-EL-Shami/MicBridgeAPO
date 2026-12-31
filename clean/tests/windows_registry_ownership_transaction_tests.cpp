@@ -576,7 +576,7 @@ std::wstring renamed_marker_path;
 void ReplaceMarkerPathAfterValidatedOpen(
     HKEY hive, const std::wstring&,
     const std::wstring& marker_path) {
-    const size_t slash = marker_path.find_last_of(L'\\\\');
+    const size_t slash = marker_path.find_last_of(L'\\');
     if (slash == std::wstring::npos) return;
     const std::wstring parent = marker_path.substr(0, slash);
     const std::wstring name = marker_path.substr(slash + 1);
@@ -584,7 +584,7 @@ void ReplaceMarkerPathAfterValidatedOpen(
     if (RegOpenKeyExW(hive, parent.c_str(), 0,
         KEY_CREATE_SUB_KEY | KEY_ENUMERATE_SUB_KEYS, &parent_key) != ERROR_SUCCESS)
         return;
-    renamed_marker_path = parent + L"\\\\Ownership-held";
+    renamed_marker_path = parent + L"\\Ownership-held";
     marker_rename_status = RegRenameKey(parent_key, name.c_str(), L"Ownership-held");
     RegCloseKey(parent_key);
     HKEY replacement = nullptr;
@@ -602,22 +602,22 @@ void ReplaceMarkerPathAfterValidatedOpen(
 
 void TestBaselineMarkerRemovalUsesValidatedMarkerHandle() {
     const std::wstring base =
-        L"Software\\\\MicBridgeAPO.OwnershipTxTest\\\\" + GuidText();
-    const std::wstring target = base + L"\\\\FxProperties";
-    const std::wstring temporary = base + L"\\\\MBAPO-Txn-" +
+        L"Software\\MicBridgeAPO.OwnershipTxTest\\" + GuidText();
+    const std::wstring target = base + L"\\FxProperties";
+    const std::wstring temporary = base + L"\\MBAPO-Txn-" +
         L"{12345678-1234-1234-1234-123456789ABC}";
-    const std::wstring marker = base + L"\\\\Ownership\\\\Endpoint";
+    const std::wstring marker = base + L"\\Ownership\\Endpoint";
     const std::wstring endpoint =
         L"{0.0.1.12345678}.{12345678-1234-1234-1234-123456789ABC}";
     const std::wstring operation = L"{12345678-1234-1234-1234-123456789ABC}";
     const std::wstring original_class = L"WindowsOriginalFxClass";
     HKEY created = nullptr;
-    CHECK(CreateRegistryKeyWithOwnershipMarkerForOperationAndClass(
+    CHECK(micbridge::platform::windows::CreateRegistryKeyWithOwnershipMarkerForOperationAndClass(
         HKEY_CURRENT_USER, temporary, marker, endpoint, operation,
         original_class, &created) == ERROR_SUCCESS);
     if (created) RegCloseKey(created);
     HKEY published = nullptr;
-    CHECK(PublishTemporaryKeyWithClassForOperation(
+    CHECK(micbridge::platform::windows::PublishTemporaryKeyWithClassForOperation(
         HKEY_CURRENT_USER, temporary, target, marker, endpoint, operation,
         original_class, &published) == ERROR_SUCCESS);
     if (published) RegCloseKey(published);
@@ -625,11 +625,11 @@ void TestBaselineMarkerRemovalUsesValidatedMarkerHandle() {
     marker_rename_status = ERROR_GEN_FAILURE;
     marker_replacement_create_status = ERROR_GEN_FAILURE;
     renamed_marker_path.clear();
-    SetBeforeBaselineMarkerRemovalHookForTesting(
+    micbridge::platform::windows::SetBeforeBaselineMarkerRemovalHookForTesting(
         ReplaceMarkerPathAfterValidatedOpen);
-    const LONG status = RemovePublishedBaselineOwnershipMarkerForOperation(
+    const LONG status = micbridge::platform::windows::RemovePublishedBaselineOwnershipMarkerForOperation(
         HKEY_CURRENT_USER, target, marker, endpoint, operation, original_class);
-    SetBeforeBaselineMarkerRemovalHookForTesting(nullptr);
+    micbridge::platform::windows::SetBeforeBaselineMarkerRemovalHookForTesting(nullptr);
 
     CHECK(marker_rename_status == ERROR_SUCCESS);
     CHECK(marker_replacement_create_status == ERROR_SUCCESS);
