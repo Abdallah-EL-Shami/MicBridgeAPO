@@ -74,32 +74,45 @@ LONG CreateRegistryKeyWithOwnershipMarker(
     const std::wstring& endpoint_id,
     std::wstring* operation_id,
     HKEY* created_target_handle) {
+    if (!operation_id) {
+        if (created_target_handle) *created_target_handle = nullptr;
+        return ERROR_INVALID_PARAMETER;
+    }
+    operation_id->clear();
+    GUID operation{};
+    const HRESULT guid_status = CoCreateGuid(&operation);
+    if (FAILED(guid_status)) return HRESULT_CODE(guid_status);
+    wchar_t operation_text[40]{};
+    if (!StringFromGUID2(operation, operation_text, 40))
+        return ERROR_INVALID_DATA;
+    const std::wstring generated_operation(operation_text);
+    const LONG status = CreateRegistryKeyWithOwnershipMarkerForOperation(
+        hive, target_key_path, marker_key_path, endpoint_id,
+        generated_operation, created_target_handle);
+    if (status == ERROR_SUCCESS) *operation_id = generated_operation;
+    return status;
+}
+
+LONG CreateRegistryKeyWithOwnershipMarkerForOperation(
+    HKEY hive,
+    const std::wstring& target_key_path,
+    const std::wstring& marker_key_path,
+    const std::wstring& endpoint_id,
+    const std::wstring& operation_text,
+    HKEY* created_target_handle) {
     if (created_target_handle) *created_target_handle = nullptr;
-    if (operation_id) operation_id->clear();
     if (!hive || target_key_path.empty() || marker_key_path.empty() ||
-        endpoint_id.empty() || !operation_id ||
-        target_key_path == marker_key_path)
+        endpoint_id.empty() || target_key_path == marker_key_path ||
+        operation_text.size() != 38)
         return ERROR_INVALID_PARAMETER;
 
     GUID operation{};
-    HRESULT guid_status = CoCreateGuid(&operation);
-    if (FAILED(guid_status)) {
-#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
-        LogCreateStage("CoCreateGuid", static_cast<LONG>(guid_status),
-                       created_target_handle != nullptr, false);
-#endif
-        return HRESULT_CODE(guid_status);
-    }
-    wchar_t operation_text[40]{};
-    if (StringFromGUID2(operation, operation_text,
-                        static_cast<int>(sizeof(operation_text) /
-                                         sizeof(operation_text[0]))) == 0) {
-#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
-        LogCreateStage("StringFromGUID2", ERROR_INVALID_DATA,
-                       created_target_handle != nullptr, false);
-#endif
+    if (FAILED(CLSIDFromString(operation_text.c_str(), &operation)))
         return ERROR_INVALID_DATA;
-    }
+    wchar_t canonical_operation[40]{};
+    if (!StringFromGUID2(operation, canonical_operation, 40) ||
+        operation_text != canonical_operation)
+        return ERROR_INVALID_DATA;
 
     wchar_t transaction_description[] = L"MicBridgeAPO endpoint ownership";
     HANDLE transaction = CreateTransaction(
@@ -282,8 +295,6 @@ LONG CreateRegistryKeyWithOwnershipMarker(
         if (committed_target) RegCloseKey(committed_target);
     }
 
-    if (status == ERROR_SUCCESS)
-        *operation_id = operation_text;
     if (target) RegCloseKey(target);
 #ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
     LogCreateStage("Return", status,
