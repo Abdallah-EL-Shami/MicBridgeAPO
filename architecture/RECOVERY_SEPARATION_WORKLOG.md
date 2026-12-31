@@ -234,9 +234,168 @@
 - Compare from `0432626` to current worklog commit showed nine commits ahead, no commits behind; code changes in this extraction window affected endpoint_binding_manager.cpp/.h, endpoint_operation_journal.h, and endpoint_binding_tests.cpp, besides this worklog.
 - The extraction is structural only so far: engine and restore executor still live in endpoint_binding_manager.cpp; CMake has no independent recovery source yet.
 
+
+## مصفوفة Recovery النهائية المقترحة — للمراجعة والاعتماد
+
+> هذه المصفوفة تصف السلوك المستهدف، وليست وصفًا لما يفعله الإنتاج الآن. لا يبدأ التنفيذ حتى يعتمد المستخدم هذه الحدود. كل الحالات تستخدم نفس OperationId والسجل الأصلي، ولا تنشئ Begin جديدًا أثناء Recovery.
+
+| العملية الأصلية | Stage المسجل | فحص ما قبل التنفيذ | الإجراء المستهدف | شرط إكمال المرحلة / Journal |
+|---|---|---|---|---|
+| Attach | IntentPersisted | إثبات سلامة السجل وBaseline وغياب سجل آخر للـendpoint | استعادة الحالة الأصلية بشكل محافظ؛ إزالة آثار Attach التي ما زالت مملوكة لـMicBridge فقط، مع صون تغييرات الأطراف الأخرى | لا Complete إلا بعد تحقق قيم Association/CompositeFX وACL وحالة FxProperties |
+| Attach | TemporaryKeyCreated | إثبات هوية المؤقت من OperationId + Class/Marker، وعدم استهداف FxProperties بديل | استكمال بناء مفتاح Baseline المؤقت أو تنظيف المؤقت المملوك ثم إعادة البناء بأمان | لا نشر قبل اكتمال القيم الخام وClass وACL والتحقق منها |
+| Attach | TemporaryKeyValidated | إعادة التحقق من المؤقت ومحتواه وملكيته، وفحص أن FxProperties الهدف غير مستبدل | نشر المفتاح ذريًا إذا كان الهدف يسمح بذلك؛ إذا ظهر مفتاح خارجي، توقف دون استبداله | بعد النشر والتحقق، سجل TemporaryKeyPublished ذريًا |
+| Attach | TemporaryKeyPublished | فتح المفتاح المنشور والتحقق من Class والقيم والـACL والهوية | استكمال استعادة بقية baseline values/security والتحقق من عدم تغيير غير المملوك | سجل BaselineKeyRestored فقط بعد تحقق الحالة كاملة |
+| Attach | BaselineKeyRestored | التحقق من أن baseline منشور، والـmarker المؤقت ما زال مرتبطًا بالعملية | إكمال Journal أولًا، ثم تنظيف marker اليتيم وحده بعد إثبات ملكيته | Complete/Finalize durable قبل marker cleanup؛ لا لمس لـFxProperties بعد Complete |
+| Detach | IntentPersisted | فحص Baseline والسجل وحالة Registry الحية | بدء استعادة Detach من baseline، مع إزالة MicBridge فقط والمحافظة على vendor chain والـassociation الخارجي | تحقق كامل قبل الانتقال |
+| Detach | TemporaryKeyCreated | إثبات المؤقت والـmarker وارتباطهما بالـOperationId | استكمال بناء مفتاح FxProperties الأصلي أو تنظيف مؤقت مملوك بأمان وإعادة بنائه | لا تكتب فوق أي مفتاح خارجي |
+| Detach | TemporaryKeyValidated | التحقق من كل القيم/الأنواع/raw bytes وClass وACL في المؤقت | نشر المؤقت إلى FxProperties ذريًا إذا ظل الهدف غير موجود وبلا منافس | سجل TemporaryKeyPublished بعد التحقق من المفتاح المنشور |
+| Detach | TemporaryKeyPublished | تحقق مستقل من المفتاح المنشور والقيم والأمان | استكمال بقية استعادة baseline والتحقق من الشجرة الحية غير المملوكة | لا انتقال قبل تحقق كل postconditions |
+| Detach | BaselineKeyRestored | Baseline منشور ومتحقق، marker المؤقت باقٍ | إكمال Journal durable أولًا، ثم إزالة marker اليتيم فقط | هذا هو ترتيب الإغلاق المعتمد سابقًا |
+| أي نوع | Journal غير قابل للقراءة/CRC غير صحيح/سجل متعدد لنفس Endpoint | لا يمكن إثبات Intent فريد | رفض Recovery دون أي Registry mutation | تبقى السجلات كما هي ويبلغ فشل |
+| أي نوع | فشل Registry/ACL/verification/Journal write | تحديد آخر سجل durable صالح | إيقاف العملية والاحتفاظ بالسجل والـmarker/المؤقت اللازم للاسترداد | إعادة المحاولة لاحقًا بنفس OperationId |
+| أي نوع | سجل MBJNL V1 بلا OperationId | لا توجد هوية عملية قابلة للتحقق | Fail closed دون Registry mutation؛ لا توليد OperationId بديل | معالجة يدوية/قرار migration منفصل، وليس تحويلًا ضمنيًا |
+
+### تفسير المراحل المقترح
+
+- `IntentPersisted`: سجل العملية الأصلي durable قبل أي Registry mutation.
+- `TemporaryKeyCreated`: تم إنشاء مفتاح الاستعادة المؤقت المرتبط بالـOperationId، ولم يثبت اكتمال محتواه بعد.
+- `TemporaryKeyValidated`: اكتملت كتابة baseline في المؤقت، وتم التحقق من class/marker والقيم الخام/ACL.
+- `TemporaryKeyPublished`: تم نشر المفتاح المؤقت إلى اسم FxProperties المستهدف والتحقق من هوية المفتاح المنشور.
+- `BaselineKeyRestored`: اكتملت استعادة baseline والتحقق من القيم وACL والحالة النهائية؛ marker المؤقت لا يزال موجودًا إلى أن يكتمل Journal.
+- التعليق الحالي في enum الذي يقول إن marker أزيل في BaselineKeyRestored غير صحيح وفق ترتيب crash-recovery المعتمد؛ يجب تصحيحه ضمن تغيير مستقل ومتناسق.
+
+### قاعدة توجيه Kind وStage
+
+- `Kind` يحدد سبب العملية الأصلية: Attach غير مكتمل يعني rollback إلى baseline؛ Detach غير مكتمل يعني استكمال restore إلى baseline.
+- `Stage` يحدد أي آثار استعادة مؤقتة قد تكون موجودة وما إذا كان يجب إنشاؤها أو التحقق منها أو نشرها أو إنهاء Journal.
+- في كلا النوعين، النتيجة النهائية هي baseline الأصلية، لكن يجب ألا يساوي ذلك تجاهل Kind/Stage: كل زوج (Kind, Stage) يحدد preconditions وفحوص الملكية وخطوة الاستكمال.
+- لا يستنتج Recovery نجاحًا من مجرد وصول Registry إلى شكل يبدو صحيحًا؛ يلزم تطابق هوية المفتاح والـOperationId وpostconditions وسجل Journal.
+
+## تصميم الفصل النهائي المقترح — بانتظار موافقة المستخدم
+
+### المسؤوليات والحدود
+
+1. **EndpointBindingManager**
+   - يبقى facade لطلبات Attach وDetach.
+   - لا يقرأ ملفات Journal ولا يفسر Stage.
+   - يطلب Recovery Gate للـendpoint قبل بدء أي عملية جديدة.
+   - بعد NoPending فقط يبدأ Attach/Detach جديدة.
+   - إذا استردت Recovery عملية Detach قائمة، يعيد Detach نتيجة نجاح؛ أما Attach فيجب أن يقرر صراحةً هل يواصل Attach جديدًا بعد استعادة Attach السابقة إلى baseline. المقترح: نعم، لكن عبر عملية Attach جديدة بعد إغلاق السجل القديم، مع baseline نفسها غير المستبدلة.
+
+2. **EndpointRecoveryService (الوحدة المستقلة الجديدة)**
+   - واجهة مقترحة: `RecoverEndpoint(endpoint_id)` و`RecoverAllPending()`.
+   - يقرأ inventory مرة واحدة، ويتحقق من سلامته وتفرّد السجل لكل endpoint.
+   - يختار مسار الاسترداد وفق Kind + Stage.
+   - لا ينشئ OperationId ولا يستبدل Intent ولا ينفذ Attach عاديًا.
+   - يعيد نتيجة واضحة: NoPending / RecoveredAttachRollback / RecoveredDetach / Failed مع سبب داخلي قابل للتشخيص.
+
+3. **EndpointRecoveryExecutor**
+   - ينفذ خطوات الاستعادة الفعلية باستخدام intent الأصلي.
+   - يطبق state machine أعلاه؛ يحدث Journal بعد كل حد durable.
+   - لا يستدعي EndpointBindingManager ولا يمر عبر Detach العام الذي ينشئ BeginRecovery ضمنيًا.
+   - يستدعي Registry primitives المحايدة فقط.
+
+4. **EndpointBaselineRestorer**
+   - يحمل baseline immutable ويتحقق من سلامتها.
+   - يطبق restore logic المشترك: values، FxProperties temporary publication، ACL، unowned tree checks، final verification.
+   - يأخذ operation intent صراحةً كي يربط temporary key وJournal transitions بالـOperationId نفسه.
+   - لا يملك قرار startup orchestration أو نوع الأمر.
+
+5. **EndpointOperationJournal**
+   - يبقى durable source of truth.
+   - API المقترحة:
+     - `LoadPendingRecords(out records)`
+     - `Begin(endpoint, kind, out intent)`
+     - `UpdateStage(endpoint, operationId, expectedStage, nextStage)`
+     - `Complete(endpoint, operationId, expectedKind, expectedStage)`
+     - `BeginRecovery` يلغى من executor بعد نقل استئناف السجل إلى API لا تنشئ intent جديدًا؛ أو يبقى كـvalidated resume operation صريح لا يغيّر أي حقل.
+   - Complete يجب أن يتحقق من OperationId وKind/Stage على نفس الملف/هوية الملف قبل الحذف، مع حماية من الاستبدال بين القراءة والحذف. لا يكفي endpoint وحده.
+   - الانتقالات تكون allowlist صريحة وليست مجرد منع الرجوع للخلف.
+   - لا حذف سجل pending عند فشل كتابة أو تحقق؛ atomic publish يحافظ على آخر سجل سليم.
+
+6. **StartupRecoveryService**
+   - يصبح orchestration رفيعًا: ينادي RecoverAllPending مرة واحدة قبل CLI action.
+   - لا يحول intent إلى endpoint IDs ثم يعيد استدعاء Detach؛ هذا يسبب تحميل inventory وتنفيذ recovery مرتين.
+   - يوقف startup عند أي Failed/invalid record.
+   - لا ينفذ Registry operations مباشرة.
+
+7. **WindowsEndpointRegistry**
+   - يبقى طبقة Registry primitives: retained handles، ownership/Class/Marker validation، create/rename/delete guarded، values/security read/write.
+   - لا يقرر Attach مقابل Detach ولا يقرأ Journal.
+   - كل mutation يستهدف handle/key identity التي تم التحقق منها، لا إعادة فتح اسم قد يشير إلى replacement.
+
+### مخطط التدفق المستهدف
+
+```text
+CLI startup
+  -> acquire EndpointOperationMutex
+  -> StartupRecoveryService.RecoverAllPending
+       -> Journal.LoadPendingRecords (complete validated inventory)
+       -> for each unique endpoint:
+            -> RecoveryService.RecoverEndpoint(intent)
+                 -> validate immutable Baseline
+                 -> select (Kind, Stage) recovery path
+                 -> RecoveryExecutor
+                      -> Registry primitives + ownership checks
+                      -> Journal.UpdateStage after each durable boundary
+                      -> verify full postconditions
+                      -> Journal.Complete(endpoint, OperationId, Kind, Stage)
+                      -> orphan marker cleanup only after durable completion
+  -> if all recovered: execute requested CLI action
+  -> otherwise: stop; preserve pending journal
+
+Attach/Detach request
+  -> EndpointBindingManager facade
+  -> Recovery Gate for endpoint
+       -> Failed: stop
+       -> Recovered:
+            Attach: begin a new Attach only after old intent is completed
+            Detach: return Success (requested end state achieved)
+       -> NoPending: execute requested operation
+  -> Begin new typed intent before first Registry mutation
+  -> operation-specific executor
+  -> verified completion
+```
+
+### قرارات API/compatibility التي يجب حسمها قبل أول commit إنتاجي
+
+- فصل recovery headers/sources في `clean/src/device/recovery/` أو `clean/src/device/endpoint_recovery_*.{h,cpp}` مع إضافة CMake source؛ الأسماء النهائية بعد فحص conventions.
+- هل يحتفظ `EndpointRecoveryEngine` بالاسم الحالي كواجهة facade مؤقتة أم يستبدل بـ`EndpointRecoveryService`.
+- تغيير `Complete(endpoint)` إلى completion keyed by OperationId؛ تحديث كل fakes/call sites في commit متماسك واحد.
+- هل يدعم MBJNL V1 recovery أم يرفضه رسميًا؛ المقترح fail-closed لأنه لا يحتوي OperationId يمكن إثباته، ولا نولد identity جديدة.
+- معنى `journal == nullptr`: المقترح لا يسمح به في أي production mutating path؛ test doubles يجب أن تقدم journal صريحًا أو تستخدم fixture غير منتجة لا تنفذ mutations.
+- لا نضيف stage transitions قبل أن يحدد executor بالضبط أي Registry primitive ينتج كل durable boundary؛ لا نسجل مرحلة قبل اكتمالها والتحقق منها.
+- إصلاح FakeJournal وFakeOperationJournal ليحاكيا typed Begin/BeginRecovery/Load/Update/Complete، مع tests خاصة بالـreplacement والـOperationId.
+- التحقيق في فشل TestFailedRecoveryKeepsJournalForRetry مستقلًا، وعدم افتراض أنه سيختفي بإصلاح FakeJournal.
+
+### ترتيب التنفيذ المقترح بعد الموافقة
+
+| ID | القسم | العمل | شرط الإغلاق |
+|---|---|---|---|
+| P-02 | مخططات التدفق والمصفوفة | اعتماد هذا القسم وتثبيت دلالات Kind/Stage | موافقة المستخدم على المصفوفة |
+| P-03 | العقود والنتائج | تعريف RecoveryResult وأسباب الفشل وواجهة journal keyed identity | مراجعة call sites وFakes قبل تعديل API |
+| P-04 | State machine | تنفيذ pure transition planner واختبار كل Kind/Stage/invalid input دون Registry mutation | اختبارات انتقال كاملة |
+| P-05 | فصل executor/restorer | نقل restore logic دون تغيير السلوك أولًا، ثم تمرير intent | build/tests خضراء مع عدم اختلاف السلوك |
+| P-06 | Recovery Gate | توحيد startup/per-endpoint orchestration وإزالة تكرار scan/detach | tests تثبت عدم بدء عملية جديدة عند pending |
+| P-07 | Journal | تحديث stage transitions وComplete identity/atomicity | crash/replacement tests |
+| P-08 | Fakes | تحديث كل test doubles إلى العقد النهائي | لا fail-closed غير مقصود ولا Fake ناقص |
+| P-09 | Integration tests | تغطية كل زوج Kind/Stage، restart/retry، corrupt/multiple, replacement | جميع الحالات مثبتة |
+| P-10 | Regression | الحفاظ على كل اختبارات registry/ACL/vendor chain | لا اختبار محذوف أو assertion مخفف |
+| P-11 | Actions | تشغيل كل workflows ومراجعة جميع jobs/logs | نجاح كامل موثق |
+| P-12 | إغلاق السجل | تحديث statuses والـcommits والأدلة | إغلاق بعد نجاح كامل فقط |
+
+## حالة المراجعة بعد هذه الجولة
+
+- I-01 إلى I-07: جرد أولي مكتمل بما يكفي لتقديم التصميم؛ بعض التفاصيل الثانوية تظل تحققًا أثناء إعداد تغييرات الأقسام.
+- P-01: مكتمل مبدئيًا — خريطة الملفات والاستدعاءات والفجوات محفوظة.
+- P-02: **مقدم للمراجعة — لم يعتمد بعد**.
+- P-03 إلى P-12: لم يبدأ التنفيذ.
+- لا توجد تغييرات في كود الإنتاج ضمن هذه الجولة.
+
 ## سجل التحديثات
 
 | التاريخ | التحديث | الحالة |
 |---|---|---|
 | 2026-12-31 | إنشاء سجل مؤقت قبل أي تعديل لفصل Recovery؛ نقطة البداية commit 324b5e7 | مفتوح |
 | 2026-12-31 | إكمال جرد أولي عميق لـAttach/Detach/Recovery/Journal/Startup وFakes والاختبارات، وتوثيق فشل Actions #889 والفجوات المؤكدة | المراجعة مستمرة؛ لا تغييرات إنتاجية |
+| 2026-12-31 | إضافة مصفوفة Recovery حسب Kind/Stage وتصميم الفصل المقترح وتدفق startup/request وترتيب التنفيذ | P-02 مقدم للمراجعة؛ لا تغييرات إنتاجية |
