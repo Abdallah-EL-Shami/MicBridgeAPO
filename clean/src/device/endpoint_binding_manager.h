@@ -230,6 +230,10 @@ public:
                                EndpointOperationIntent* intent) {
         return Begin(endpoint_id, recovery_kind, intent);
     }
+    // Enumerate durable pending operations. Recovery must fail closed if the
+    // journal cannot provide a complete, validated inventory.
+    virtual bool LoadPendingRecords(
+        std::vector<EndpointOperationIntent>* intents) const = 0;
     // Persist a monotonic stage transition for the exact pending operation.
     // Implementations must reject a different OperationId and preserve the
     // last valid record if the durable update fails.
