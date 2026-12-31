@@ -4,11 +4,13 @@
 #include <objbase.h>
 #include <cwchar>
 #include <cstdio>
+#include <limits>
 
 namespace micbridge::platform::windows {
 namespace {
 #ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
 BeforeCommittedTargetOpenHookForTesting g_before_committed_target_open_hook = nullptr;
+BeforeOwnedTemporaryRenameHookForTesting g_before_owned_temporary_rename_hook = nullptr;
 #endif
 constexpr wchar_t kOwnerValue[] = L"Owner";
 constexpr wchar_t kEndpointValue[] = L"EndpointId";
@@ -64,6 +66,10 @@ LONG ReadKeyClass(HKEY key, std::wstring* key_class) {
 void SetBeforeCommittedTargetOpenHookForTesting(
     BeforeCommittedTargetOpenHookForTesting hook) noexcept {
     g_before_committed_target_open_hook = hook;
+}
+void SetBeforeOwnedTemporaryRenameHookForTesting(
+    BeforeOwnedTemporaryRenameHookForTesting hook) noexcept {
+    g_before_owned_temporary_rename_hook = hook;
 }
 #endif
 
@@ -362,6 +368,138 @@ LONG ValidateOwnershipMarker(
     *operation_id = operation;
     return ERROR_SUCCESS;
 }
+}
+
+LONG PublishOwnedTemporaryKeyForOperation(
+    HKEY hive,
+    const std::wstring& temporary_key_path,
+    const std::wstring& published_key_path,
+    const std::wstring& marker_key_path,
+    const std::wstring& endpoint_id,
+    const std::wstring& operation_id,
+    HKEY* published_target_handle) {
+    if (published_target_handle) *published_target_handle = nullptr;
+    if (!hive || temporary_key_path.empty() || published_key_path.empty() ||
+        marker_key_path.empty() || endpoint_id.empty() ||
+        temporary_key_path == published_key_path ||
+        operation_id.size() != 38)
+        return ERROR_INVALID_PARAMETER;
+
+    GUID parsed_operation{};
+    if (FAILED(CLSIDFromString(operation_id.c_str(), &parsed_operation)))
+        return ERROR_INVALID_DATA;
+    wchar_t canonical_operation[40]{};
+    if (!StringFromGUID2(parsed_operation, canonical_operation, 40) ||
+        operation_id != canonical_operation)
+        return ERROR_INVALID_DATA;
+
+    const size_t temporary_slash = temporary_key_path.find_last_of(L'\\');
+    const size_t published_slash = published_key_path.find_last_of(L'\\');
+    if (temporary_slash == std::wstring::npos ||
+        published_slash == std::wstring::npos ||
+        temporary_slash != published_slash ||
+        CompareStringOrdinal(temporary_key_path.c_str(),
+            static_cast<int>(temporary_slash), published_key_path.c_str(),
+            static_cast<int>(published_slash), TRUE) != CSTR_EQUAL)
+        return ERROR_INVALID_PARAMETER;
+
+    const std::wstring temporary_name = temporary_key_path.substr(temporary_slash + 1);
+    const std::wstring published_name = published_key_path.substr(published_slash + 1);
+    if (temporary_name != L"MBAPO-Txn-" + operation_id ||
+        temporary_name.empty() || published_name.empty() ||
+        temporary_name.find(L'\\') != std::wstring::npos ||
+        published_name.find(L'\\') != std::wstring::npos ||
+        published_name.size() >
+            (std::numeric_limits<USHORT>::max)() / sizeof(wchar_t))
+        return ERROR_INVALID_DATA;
+
+    HKEY temporary = nullptr;
+    HKEY marker = nullptr;
+    LONG status = RegOpenKeyExW(
+        hive, temporary_key_path.c_str(), 0,
+        DELETE | KEY_QUERY_VALUE | KEY_ENUMERATE_SUB_KEYS | READ_CONTROL,
+        &temporary);
+    if (status == ERROR_SUCCESS) {
+        status = RegOpenKeyExW(
+            hive, marker_key_path.c_str(), 0,
+            KEY_QUERY_VALUE | KEY_ENUMERATE_SUB_KEYS, &marker);
+    }
+
+    std::wstring observed_class;
+    if (status == ERROR_SUCCESS)
+        status = ReadKeyClass(temporary, &observed_class);
+    if (status == ERROR_SUCCESS && observed_class != operation_id)
+        status = ERROR_ACCESS_DENIED;
+
+    std::wstring marker_operation;
+    if (status == ERROR_SUCCESS)
+        status = ValidateOwnershipMarker(marker, endpoint_id, &marker_operation);
+    if (status == ERROR_SUCCESS && marker_operation != operation_id)
+        status = ERROR_ACCESS_DENIED;
+
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+    if (status == ERROR_SUCCESS && g_before_owned_temporary_rename_hook)
+        g_before_owned_temporary_rename_hook(
+            hive, temporary_key_path, published_key_path);
+#endif
+
+    if (status == ERROR_SUCCESS) {
+        struct NativeUnicodeString {
+            USHORT Length;
+            USHORT MaximumLength;
+            PWSTR Buffer;
+        };
+        using NtRenameKeyFunction =
+            LONG (NTAPI*)(HANDLE, NativeUnicodeString*);
+        using RtlNtStatusToDosErrorFunction = ULONG (NTAPI*)(LONG);
+        HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+        auto rename_key = ntdll ? reinterpret_cast<NtRenameKeyFunction>(
+            GetProcAddress(ntdll, "NtRenameKey")) : nullptr;
+        auto status_to_error = ntdll ?
+            reinterpret_cast<RtlNtStatusToDosErrorFunction>(
+                GetProcAddress(ntdll, "RtlNtStatusToDosError")) : nullptr;
+        if (!rename_key) {
+            status = ERROR_CALL_NOT_IMPLEMENTED;
+        } else {
+            std::wstring destination_name = published_name;
+            NativeUnicodeString new_name{};
+            new_name.Length = static_cast<USHORT>(
+                destination_name.size() * sizeof(wchar_t));
+            new_name.MaximumLength = new_name.Length;
+            new_name.Buffer = destination_name.data();
+            const LONG native_status = rename_key(temporary, &new_name);
+            if (native_status < 0) {
+                status = status_to_error
+                    ? static_cast<LONG>(status_to_error(native_status))
+                    : ERROR_GEN_FAILURE;
+            }
+        }
+    }
+
+    // Keep the exact opened key and marker handles through publication
+    // verification. A path-based reopen is deliberately not used here.
+    if (status == ERROR_SUCCESS) {
+        std::wstring final_class;
+        status = ReadKeyClass(temporary, &final_class);
+        if (status == ERROR_SUCCESS && final_class != operation_id)
+            status = ERROR_ACCESS_DENIED;
+    }
+    if (status == ERROR_SUCCESS) {
+        std::wstring final_marker_operation;
+        status = ValidateOwnershipMarker(marker, endpoint_id,
+                                         &final_marker_operation);
+        if (status == ERROR_SUCCESS &&
+            final_marker_operation != operation_id)
+            status = ERROR_ACCESS_DENIED;
+    }
+
+    if (marker) RegCloseKey(marker);
+    if (status == ERROR_SUCCESS && published_target_handle) {
+        *published_target_handle = temporary;
+        temporary = nullptr;
+    }
+    if (temporary) RegCloseKey(temporary);
+    return status;
 }
 
 LONG RemoveRegistryKeyWithOwnershipMarkerIfEmpty(

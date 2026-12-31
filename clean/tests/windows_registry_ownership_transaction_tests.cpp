@@ -61,6 +61,33 @@ void DeleteTree(const std::wstring& path) {
 
 LONG replacement_delete_status = ERROR_GEN_FAILURE;
 LONG replacement_create_status = ERROR_GEN_FAILURE;
+LONG temporary_rename_status = ERROR_GEN_FAILURE;
+LONG replacement_temp_create_status = ERROR_GEN_FAILURE;
+std::wstring replacement_temp_held_path;
+
+void ReplaceTemporaryPathBeforeHandleRename(
+    HKEY hive, const std::wstring& temporary_path,
+    const std::wstring&) {
+    const size_t slash = temporary_path.find_last_of(L'\\');
+    if (slash == std::wstring::npos) return;
+    const std::wstring parent_path = temporary_path.substr(0, slash);
+    const std::wstring temporary_name = temporary_path.substr(slash + 1);
+    HKEY parent = nullptr;
+    if (RegOpenKeyExW(hive, parent_path.c_str(), 0,
+                      KEY_CREATE_SUB_KEY | KEY_ENUMERATE_SUB_KEYS,
+                      &parent) != ERROR_SUCCESS)
+        return;
+    replacement_temp_held_path = parent_path + L"\\MBAPO-Txn-held";
+    temporary_rename_status = RegRenameKey(
+        parent, temporary_name.c_str(), L"MBAPO-Txn-held");
+    RegCloseKey(parent);
+    HKEY replacement = nullptr;
+    DWORD disposition = 0;
+    replacement_temp_create_status = RegCreateKeyExW(
+        hive, temporary_path.c_str(), 0, nullptr, 0, KEY_READ | KEY_WRITE,
+        nullptr, &replacement, &disposition);
+    if (replacement) RegCloseKey(replacement);
+}
 
 void ReplaceCommittedTargetBeforeOpen(HKEY hive, const std::wstring& path) {
     replacement_delete_status = RegDeleteKeyW(hive, path.c_str());
@@ -160,6 +187,107 @@ void TestJournalOperationIdIsUsedForOwnershipClassAndMarker() {
     CHECK(!KeyExists(invalid_base + L"\\Temporary"));
     CHECK(!KeyExists(invalid_base + L"\\Ownership"));
     DeleteTree(invalid_base);
+}
+
+void TestPublishUsesValidatedTemporaryHandleWhenItsPathIsReplaced() {
+    const std::wstring base =
+        L"Software\\MicBridgeAPO.OwnershipTxTest\\" + GuidText();
+    const std::wstring operation =
+        L"{12345678-1234-1234-1234-123456789ABC}";
+    const std::wstring endpoint = L"{ENDPOINT-TEMP-REPLACEMENT}";
+    const std::wstring temporary = base + L"\\MBAPO-Txn-" + operation;
+    const std::wstring published = base + L"\\FxProperties";
+    const std::wstring marker = base + L"\\Ownership\\Endpoint";
+    HKEY created = nullptr;
+    CHECK(micbridge::platform::windows::CreateRegistryKeyWithOwnershipMarkerForOperation(
+        HKEY_CURRENT_USER, temporary, marker, endpoint, operation, &created) ==
+        ERROR_SUCCESS);
+    if (created) RegCloseKey(created);
+
+    temporary_rename_status = ERROR_GEN_FAILURE;
+    replacement_temp_create_status = ERROR_GEN_FAILURE;
+    replacement_temp_held_path.clear();
+    micbridge::platform::windows::SetBeforeOwnedTemporaryRenameHookForTesting(
+        ReplaceTemporaryPathBeforeHandleRename);
+    HKEY published_handle = nullptr;
+    const LONG status =
+        micbridge::platform::windows::PublishOwnedTemporaryKeyForOperation(
+            HKEY_CURRENT_USER, temporary, published, marker, endpoint,
+            operation, &published_handle);
+    micbridge::platform::windows::SetBeforeOwnedTemporaryRenameHookForTesting(
+        nullptr);
+
+    CHECK(temporary_rename_status == ERROR_SUCCESS);
+    CHECK(replacement_temp_create_status == ERROR_SUCCESS);
+    CHECK(status == ERROR_SUCCESS);
+    CHECK(published_handle != nullptr);
+    if (published_handle) {
+        std::wstring observed_class;
+        CHECK(ReadKeyClass(published_handle, &observed_class));
+        CHECK(observed_class == operation);
+        RegCloseKey(published_handle);
+    }
+    CHECK(KeyExists(published));
+    CHECK(KeyExists(temporary)); // foreign replacement is untouched
+    CHECK(!KeyExists(replacement_temp_held_path));
+    CHECK(KeyExists(marker));
+    HKEY replacement = nullptr;
+    CHECK(RegOpenKeyExW(HKEY_CURRENT_USER, temporary.c_str(), 0,
+                        KEY_READ, &replacement) == ERROR_SUCCESS);
+    if (replacement) {
+        std::wstring replacement_class;
+        CHECK(!ReadKeyClass(replacement, &replacement_class));
+        RegCloseKey(replacement);
+    }
+    DeleteTree(base);
+}
+
+void TestPublishNeverOverwritesAnExistingFxPropertiesKey() {
+    const std::wstring base =
+        L"Software\\MicBridgeAPO.OwnershipTxTest\\" + GuidText();
+    const std::wstring operation =
+        L"{ABCDEF12-3456-7890-ABCD-EF1234567890}";
+    const std::wstring endpoint = L"{ENDPOINT-PUBLISH-COLLISION}";
+    const std::wstring temporary = base + L"\\MBAPO-Txn-" + operation;
+    const std::wstring published = base + L"\\FxProperties";
+    const std::wstring marker = base + L"\\Ownership\\Endpoint";
+    HKEY created = nullptr;
+    CHECK(micbridge::platform::windows::CreateRegistryKeyWithOwnershipMarkerForOperation(
+        HKEY_CURRENT_USER, temporary, marker, endpoint, operation, &created) ==
+        ERROR_SUCCESS);
+    if (created) RegCloseKey(created);
+
+    HKEY foreign = nullptr;
+    DWORD disposition = 0;
+    CHECK(RegCreateKeyExW(HKEY_CURRENT_USER, published.c_str(), 0, nullptr, 0,
+        KEY_READ | KEY_WRITE, nullptr, &foreign, &disposition) == ERROR_SUCCESS);
+    if (foreign) {
+        const wchar_t value[] = L"foreign";
+        CHECK(RegSetValueExW(foreign, L"ForeignValue", 0, REG_SZ,
+            reinterpret_cast<const BYTE*>(value), sizeof(value)) == ERROR_SUCCESS);
+        RegCloseKey(foreign);
+    }
+
+    HKEY published_handle = nullptr;
+    const LONG status =
+        micbridge::platform::windows::PublishOwnedTemporaryKeyForOperation(
+            HKEY_CURRENT_USER, temporary, published, marker, endpoint,
+            operation, &published_handle);
+    CHECK(status != ERROR_SUCCESS);
+    CHECK(published_handle == nullptr);
+    CHECK(KeyExists(temporary));
+    CHECK(KeyExists(published));
+    CHECK(KeyExists(marker));
+    HKEY foreign_check = nullptr;
+    CHECK(RegOpenKeyExW(HKEY_CURRENT_USER, published.c_str(), 0,
+                        KEY_QUERY_VALUE, &foreign_check) == ERROR_SUCCESS);
+    if (foreign_check) {
+        std::wstring observed;
+        CHECK(ReadString(foreign_check, L"ForeignValue", &observed));
+        CHECK(observed == L"foreign");
+        RegCloseKey(foreign_check);
+    }
+    DeleteTree(base);
 }
 
 void TestTargetAndMarkerAreCreatedTogether() {
@@ -495,6 +623,8 @@ void TestInvalidArgumentsDoNotCreateKeys() {
 
 int wmain() {
     TestJournalOperationIdIsUsedForOwnershipClassAndMarker();
+    TestPublishUsesValidatedTemporaryHandleWhenItsPathIsReplaced();
+    TestPublishNeverOverwritesAnExistingFxPropertiesKey();
     TestTargetAndMarkerAreCreatedTogether();
     TestSameNameReplacementBeforeCommittedHandleOpenIsRejected();
     TestRecreatedTargetWithoutClassIsPreserved();

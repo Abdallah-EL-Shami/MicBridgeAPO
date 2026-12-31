@@ -13,6 +13,11 @@ using BeforeCommittedTargetOpenHookForTesting =
     void (*)(HKEY hive, const std::wstring& target_key_path);
 void SetBeforeCommittedTargetOpenHookForTesting(
     BeforeCommittedTargetOpenHookForTesting hook) noexcept;
+using BeforeOwnedTemporaryRenameHookForTesting =
+    void (*)(HKEY hive, const std::wstring& temporary_key_path,
+             const std::wstring& published_key_path);
+void SetBeforeOwnedTemporaryRenameHookForTesting(
+    BeforeOwnedTemporaryRenameHookForTesting hook) noexcept;
 #endif
 
 // Creates target_key_path and a MicBridge ownership record in marker_key_path
@@ -37,6 +42,21 @@ LONG CreateRegistryKeyWithOwnershipMarkerForOperation(
     const std::wstring& endpoint_id,
     const std::wstring& operation_id,
     HKEY* created_target_handle = nullptr);
+
+// Publishes the exact owned temporary key handle under the final name. The
+// temporary key must be MBAPO-Txn-{OperationId}; its Class and independent
+// marker must both match endpoint_id and operation_id. Rename is handle-based,
+// so replacing the temporary path after validation cannot redirect publication.
+// A pre-existing destination is never overwritten.
+// Returns the retained published handle when requested.
+LONG PublishOwnedTemporaryKeyForOperation(
+    HKEY hive,
+    const std::wstring& temporary_key_path,
+    const std::wstring& published_key_path,
+    const std::wstring& marker_key_path,
+    const std::wstring& endpoint_id,
+    const std::wstring& operation_id,
+    HKEY* published_target_handle = nullptr);
 
 // Deletes target_key_path and its marker in one transaction only when the
 // marker is structurally valid, identifies endpoint_id, and the target key is
