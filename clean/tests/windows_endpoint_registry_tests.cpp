@@ -1,4 +1,5 @@
 #include "platform/windows/windows_endpoint_registry.h"
+#include "platform/windows/registry_ownership_transaction.h"
 #include "device/endpoint_binding_manager.h"
 
 #ifndef NOMINMAX
