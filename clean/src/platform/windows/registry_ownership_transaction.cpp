@@ -541,7 +541,7 @@ LONG RemovePublishedBaselineOwnershipMarkerForOperation(
     if (!hive || published_key_path.empty() || marker_key_path.empty() ||
         endpoint_id.empty() || published_key_path == marker_key_path ||
         operation_id.size() != 38 || expected_class.size() > 255 ||
-        expected_class.find(L'\\0') != std::wstring::npos)
+        expected_class.find(L'\0') != std::wstring::npos)
         return ERROR_INVALID_PARAMETER;
 
     GUID parsed_operation{};
