@@ -259,19 +259,16 @@ bool FileEndpointOperationJournal::Begin(
         CloseHandle(existing);
         device::EndpointOperationIntent recorded;
         const bool read_ok = ReadJournal(path, &recorded) && recorded.endpoint_id == id;
-        // A legacy V1 record has no operation identity and may only be
-        // resumed for conservative Detach recovery (or the legacy API).
-        // For typed records, Detach is also the recovery action for an
-        // interrupted Attach. Return the original intent unchanged: this
-        // does not replace its operation kind, ID, temporary name or stage.
+        // Begin resumes only the same typed operation. Recovery of an
+        // interrupted Attach through Detach must use an explicit recovery
+        // path; it must not make a new Detach Begin silently adopt/convert
+        // the pending Attach intent. Legacy V1 records have no operation
+        // identity and remain readable only through conservative recovery.
         const bool compatible = read_ok &&
             (recorded.operation_id.empty()
                 ? (kind == device::EndpointOperationKind::Unspecified ||
                    kind == device::EndpointOperationKind::Detach)
-                : (recorded.kind == kind ||
-                   kind == device::EndpointOperationKind::Unspecified ||
-                   (recorded.kind == device::EndpointOperationKind::Attach &&
-                    kind == device::EndpointOperationKind::Detach)));
+                : recorded.kind == kind);
         if (compatible) {
             if (output) *output = recorded;
             diagnostics::WriteDiagnosticLog(L"Journal", L"Begin.Existing", L"RESUMED",
@@ -328,10 +325,27 @@ bool FileEndpointOperationJournal::Complete(const std::wstring& id) {
     std::wstring path;
     if (!PathFor(id, &path)) return false;
     device::EndpointOperationIntent record;
-    if (!ReadJournal(path, &record) || record.endpoint_id != id) {
-        const DWORD error = GetLastError();
+    if (!ReadJournal(path, &record)) {
+        const DWORD read_error = GetLastError();
+        const DWORD attributes = GetFileAttributesW(path.c_str());
+        const DWORD attributes_error =
+            attributes == INVALID_FILE_ATTRIBUTES ? GetLastError() : ERROR_SUCCESS;
+        if (attributes == INVALID_FILE_ATTRIBUTES &&
+            (attributes_error == ERROR_FILE_NOT_FOUND ||
+             attributes_error == ERROR_PATH_NOT_FOUND)) {
+            diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Validate",
+                L"ALREADY_ABSENT", L"endpoint=" + id + L" path=" + path);
+            return true;
+        }
         diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Validate", L"FAIL",
-            L"endpoint=" + id + L" path=" + path + L" win32=" + std::to_wstring(error));
+            L"endpoint=" + id + L" path=" + path +
+            L" read_win32=" + std::to_wstring(read_error) +
+            L" attributes_win32=" + std::to_wstring(attributes_error));
+        return false;
+    }
+    if (record.endpoint_id != id) {
+        diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Validate", L"FAIL",
+            L"endpoint=" + id + L" path=" + path + L" reason=endpoint_mismatch");
         return false;
     }
     if (DeleteFileW(path.c_str())) {
