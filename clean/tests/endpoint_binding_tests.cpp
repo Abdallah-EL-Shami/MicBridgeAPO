@@ -39,6 +39,7 @@ public:
     EndpointOperationIntent attach_intent;
     bool attach_intent_received = false;
     std::wstring fail_write_name;
+    int registry_mutation_calls = 0;
 
     bool FxKeyExists(const std::wstring&, bool* exists) override {
         if (!exists) return false;
@@ -80,6 +81,7 @@ public:
     }
     bool WriteValue(const std::wstring&, const std::wstring& name,
                     const RegistryValue& value) override {
+        ++registry_mutation_calls;
         if ((!fail_write_name.empty() && name == fail_write_name) ||
             (fail_composite_write && name == kCompositeFxValue)) return false;
         RegistryValue stored = value;
@@ -101,10 +103,12 @@ public:
         return true;
     }
     bool DeleteValue(const std::wstring&, const std::wstring& name) override {
+        ++registry_mutation_calls;
         values.erase(name);
         return true;
     }
     bool RemoveFxKeyIfEmpty(const std::wstring&) override {
+        ++registry_mutation_calls;
         if (fail_remove_key) return false;
         if (!fx_key_exists) return true;
         if (!values.empty()) return false;
@@ -114,6 +118,7 @@ public:
     }
     bool PrepareAttachSecurity(const std::wstring&,
                                const EndpointBaseline& baseline) override {
+        ++registry_mutation_calls;
         ++attach_prepare_calls;
         if (fail_attach_prepare || !baseline.device_key_security.captured ||
             !baseline.fx_key_security.captured) return false;
@@ -134,6 +139,7 @@ public:
     }
     bool RestoreAttachSecurity(const std::wstring&,
                                const EndpointBaseline&) override {
+        ++registry_mutation_calls;
         ++attach_restore_calls;
         return !fail_attach_restore;
     }
@@ -150,6 +156,7 @@ public:
     }
     bool RestoreKeySecurity(const std::wstring&, bool fx_key,
                             const RegistryKeySecuritySnapshot& snapshot) override {
+        ++registry_mutation_calls;
         ++security_restore_calls;
         last_security_restore_target_fx = fx_key;
         if (fail_security_restore || (fx_key && fail_fx_security_restore))
@@ -313,6 +320,52 @@ void TestJournalWrapsAttachAndDetachAndRetainsFailedOperation() {
     CHECK(registry.values[kFxAssociationValue].string_value == L"{ORIGINAL-ASSOCIATION}");
     const auto& chain = registry.values[kCompositeFxValue].multi_string_value;
     CHECK(chain.size() == 1 && chain[0] == L"{VENDOR-A}");
+}
+
+void TestRecoveryExecutorFailsClosedForUnsupportedStages() {
+    const std::wstring endpoint = L"{DEVICE-UNSUPPORTED-RECOVERY-STAGE}";
+    const std::wstring operation_id =
+        L"{11111111-1111-1111-1111-111111111111}";
+
+    const EndpointOperationKind kinds[] = {
+        EndpointOperationKind::Attach, EndpointOperationKind::Detach
+    };
+    const EndpointOperationStage stages[] = {
+        EndpointOperationStage::TemporaryKeyCreated,
+        EndpointOperationStage::TemporaryKeyValidated,
+        EndpointOperationStage::TemporaryKeyPublished,
+        EndpointOperationStage::BaselineKeyRestored
+    };
+
+    for (const auto kind : kinds) {
+        for (const auto stage : stages) {
+            FakeRegistry registry;
+            FakeBaselineStore baselines;
+            FakeEndpointValidator validator;
+            FakeOperationJournal journal;
+            EndpointOperationIntent pending;
+            pending.endpoint_id = endpoint;
+            pending.operation_id = operation_id;
+            pending.temporary_key_name = L"MBAPO-Txn-" + operation_id;
+            pending.kind = kind;
+            pending.stage = stage;
+            journal.pending[endpoint] = true;
+            journal.pending_records[endpoint] = pending;
+
+            EndpointBindingManager manager(registry, baselines, validator, &journal);
+            CHECK(manager.Detach(endpoint) == BindingResult::BaselineFailure);
+            CHECK(registry.registry_mutation_calls == 0);
+            CHECK(journal.begin_calls == 0);
+            CHECK(journal.begin_recovery_calls == 0);
+            CHECK(journal.complete_calls == 0);
+            CHECK(journal.pending_records.find(endpoint) !=
+                  journal.pending_records.end());
+            CHECK(journal.pending_records.at(endpoint).operation_id ==
+                  operation_id);
+            CHECK(journal.pending_records.at(endpoint).kind == kind);
+            CHECK(journal.pending_records.at(endpoint).stage == stage);
+        }
+    }
 }
 
 void TestJournalFailureBlocksRegistryMutation() {
@@ -1121,6 +1174,7 @@ int main() {
     TestAclRestoreTargetNeverInventsLegacyAclBaseline();
     TestAclRestoreTargetRejectsInconsistentSnapshots();
     TestJournalWrapsAttachAndDetachAndRetainsFailedOperation();
+    TestRecoveryExecutorFailsClosedForUnsupportedStages();
     TestDetachPreflightBlocksBeforeAnyRegistryMutation();
     TestAttachRetainsJournalWhenSecurityRestoreFails();
     TestAttachRecreatesMissingFxKeyFromImmutableBaseline();

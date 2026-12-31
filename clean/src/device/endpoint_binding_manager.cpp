@@ -244,6 +244,54 @@ BindingResult RestoreEndpointToBaseline(
     IEndpointOperationJournal* journal, const std::wstring& device_id,
     const EndpointOperationIntent* original_intent);
 
+// The coordinator owns inventory validation and plan construction. The
+// executor owns action dispatch and refuses stages whose transactional
+// recovery semantics are not implemented yet.
+class EndpointRecoveryExecutor final {
+public:
+    EndpointRecoveryExecutor(IEndpointRegistry& registry,
+                             IEndpointBaselineStore& baselines,
+                             IEndpointOperationJournal* journal,
+                             const std::wstring& endpoint_id) noexcept
+        : registry_(registry), baselines_(baselines), journal_(journal),
+          endpoint_id_(endpoint_id) {}
+
+    BindingResult Execute(const EndpointOperationIntent& intent,
+                          const RecoveryPlan& plan) {
+        if (intent.endpoint_id != endpoint_id_ ||
+            intent.kind != plan.original_kind ||
+            intent.stage != plan.durable_stage)
+            return BindingResult::BaselineFailure;
+
+        switch (plan.action) {
+        case RecoveryAction::RestoreBaseline:
+            // IntentPersisted is durable before the first Registry mutation
+            // for both Attach and Detach, so restoring the immutable baseline
+            // is the only action currently safe to execute at this stage.
+            if (plan.durable_stage != EndpointOperationStage::IntentPersisted)
+                return BindingResult::BaselineFailure;
+            return RestoreEndpointToBaseline(
+                registry_, baselines_, journal_, endpoint_id_, &intent);
+
+        case RecoveryAction::ResumeTemporaryKeyConstruction:
+        case RecoveryAction::PublishValidatedTemporaryKey:
+        case RecoveryAction::FinishPublishedBaselineRestore:
+        case RecoveryAction::FinalizeJournalThenCleanupMarker:
+        default:
+            // Do not route later transactional stages through generic restore.
+            // Their temp-key/marker-specific recovery contracts are not wired
+            // to the production Registry adapter yet.
+            return BindingResult::BaselineFailure;
+        }
+    }
+
+private:
+    IEndpointRegistry& registry_;
+    IEndpointBaselineStore& baselines_;
+    IEndpointOperationJournal* journal_;
+    std::wstring endpoint_id_;
+};
+
 EndpointRecoveryEngine::EndpointRecoveryEngine(
     IEndpointRegistry& registry, IEndpointBaselineStore& baselines,
     IEndpointOperationJournal* journal) noexcept
@@ -287,8 +335,9 @@ RecoveryResult EndpointRecoveryEngine::RecoverPendingOperation(
     if (!BuildRecoveryPlan(*match, &recovery_plan))
         return RecoveryResult::Failed;
 
-    const BindingResult restored = RestoreEndpointToBaseline(
-        registry_, baselines_, journal_, endpoint_id, match);
+    EndpointRecoveryExecutor executor(
+        registry_, baselines_, journal_, endpoint_id);
+    const BindingResult restored = executor.Execute(*match, recovery_plan);
     if (failure_reason) *failure_reason = restored;
     return restored == BindingResult::Success
         ? RecoveryResult::Recovered : RecoveryResult::Failed;

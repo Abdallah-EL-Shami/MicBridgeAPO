@@ -558,6 +558,17 @@ Attach/Detach request
 | 2026-12-31 | تشخيص وإصلاح عقد FakeJournal وتمرير سبب فشل Recovery بدل طمسه؛ لا تغيير في Registry ownership أو assertions | P-05 بانتظار إعادة Actions |
 
 
+### P-05 / الخطوة الفرعية 3 — Recovery Executor وحدود الإجراءات المدعومة
+
+- أُضيف حد تنفيذي مستقل داخل `clean/src/device/endpoint_binding_manager.cpp`: يظل `EndpointRecoveryEngine` مسؤولًا عن تحميل Inventory والتحقق من السجل وبناء الخطة، بينما يستقبل `EndpointRecoveryExecutor` الـIntent الأصلي والـRecoveryPlan ويتحقق من تطابق الهوية والنوع والمرحلة قبل dispatch.
+- أصبح `RecoveryPlan.action` مستخدمًا فعليًا في switch صريح.
+- الإجراء الوحيد المنفذ حاليًا هو `RestoreBaseline` عند `IntentPersisted`؛ هذه المرحلة تسبق أول Registry mutation في Attach وDetach، ولذلك يمكن استعادة Baseline الأصلية باستخدام OperationId الأصلي.
+- الإجراءات `ResumeTemporaryKeyConstruction` و`PublishValidatedTemporaryKey` و`FinishPublishedBaselineRestore` و`FinalizeJournalThenCleanupMarker` ترفض Fail-Closed قبل استدعاء Restorer أو أي Registry mutation. لم تُربط بعد بواجهات استعادة المفتاح المؤقت/النشر/تنظيف Marker، ولا يُدّعى أنها مدعومة.
+- أضيف اختبار يمر على Kind × المراحل الأربع غير المدعومة، ويثبت عدم تنفيذ Registry mutation، وعدم استدعاء Begin أو BeginRecovery أو Complete، وبقاء السجل الأصلي Pending بنفس OperationId وKind وStage.
+- أضيف عداد mutation إلى FakeRegistry لرصد الكتابة والحذف وتغييرات ACL/إنشاء المفتاح، دون تغيير شروط الاختبارات القائمة.
+- لم تتغير Registry ownership implementation أو دلالات Attach/Detach العادية. لم يحدث بناء محلي؛ التحقق المطلوب GitHub Actions.
+- إغلاق P-05 ما زال مشروطًا بتطبيق وتنفيذ الإجراءات الأربع المتبقية واختبار crash/restart لكل مرحلة؛ هذه الخطوة تثبت فصل المسؤوليات وFail-Closed فقط.
+
 ### P-05 / الخطوة الفرعية 2 — تمرير Intent الأصلي إلى مسار الاستعادة
 
 - تحقق GitHub Actions للالتزام `cd19e86e2414f41bb5c44a77ddd96e85c93e43aa`: run **#891** نجح بالكامل؛ كل خطوات Windows وPortable انتهت بنجاح.
