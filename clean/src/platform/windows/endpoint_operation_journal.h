@@ -21,7 +21,7 @@ public:
                      const std::wstring& operation_id,
                      device::EndpointOperationStage stage) override;
     bool LoadPendingRecords(
-        std::vector<device::EndpointOperationIntent>* intents) const;
+        std::vector<device::EndpointOperationIntent>* intents) const override;
     bool Complete(const std::wstring& endpoint_id) override;
     bool LoadPending(std::vector<std::wstring>* endpoint_ids) const;
 private:
