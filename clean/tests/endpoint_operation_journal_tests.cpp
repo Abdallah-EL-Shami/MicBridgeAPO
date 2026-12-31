@@ -624,6 +624,9 @@ bool TestJournalOperationIdentityAndAtomicStageUpdates(const std::wstring& root_
     ok &= Check(!journal.UpdateStage(endpoint, L"{00000000-0000-0000-0000-000000000000}",
                 EndpointOperationStage::TemporaryKeyValidated),
                 "stage update rejects a mismatched operation identity");
+    ok &= Check(!journal.UpdateStage(endpoint, first.operation_id,
+                EndpointOperationStage::IntentPersisted),
+                "stage update rejects a regression and keeps the last durable stage");
     std::vector<micbridge::device::EndpointOperationIntent> records;
     ok &= Check(journal.LoadPendingRecords(&records) && records.size() == 1 &&
                 records.front().operation_id == first.operation_id &&

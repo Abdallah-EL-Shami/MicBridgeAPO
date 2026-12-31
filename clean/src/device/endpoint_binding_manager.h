@@ -227,6 +227,17 @@ public:
                                EndpointOperationIntent* intent) {
         return Begin(endpoint_id, recovery_kind, intent);
     }
+    // Persist a monotonic stage transition for the exact pending operation.
+    // Implementations must reject a different OperationId and preserve the
+    // last valid record if the durable update fails.
+    virtual bool UpdateStage(const std::wstring& endpoint_id,
+                             const std::wstring& operation_id,
+                             EndpointOperationStage stage) {
+        (void)endpoint_id;
+        (void)operation_id;
+        (void)stage;
+        return false;
+    }
     virtual bool Complete(const std::wstring& endpoint_id) = 0;
 };
 
