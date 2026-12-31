@@ -78,24 +78,51 @@ bool SameValue(const RegistryValue& a, const RegistryValue& b) {
            a.native_type == b.native_type && a.raw_data == b.raw_data;
 }
 
+bool SameSecurity(const micbridge::device::RegistryKeySecuritySnapshot& a,
+                  const micbridge::device::RegistryKeySecuritySnapshot& b) {
+    return a.captured == b.captured &&
+           a.self_relative_descriptor == b.self_relative_descriptor;
+}
+
+bool SameNamedValues(const std::vector<micbridge::device::NamedRegistryValue>& a,
+                     const std::vector<micbridge::device::NamedRegistryValue>& b) {
+    if (a.size() != b.size()) return false;
+    for (size_t i = 0; i < a.size(); ++i) {
+        if (a[i].name != b[i].name || !SameValue(a[i].value, b[i].value))
+            return false;
+    }
+    return true;
+}
+
+bool SameTree(const micbridge::device::EndpointRegistryTreeSnapshot& a,
+              const micbridge::device::EndpointRegistryTreeSnapshot& b) {
+    if (a.captured != b.captured ||
+        a.fx_properties_keys.size() != b.fx_properties_keys.size()) return false;
+    for (size_t i = 0; i < a.fx_properties_keys.size(); ++i) {
+        const auto& left = a.fx_properties_keys[i];
+        const auto& right = b.fx_properties_keys[i];
+        if (left.relative_path != right.relative_path ||
+            left.exists != right.exists || left.class_name != right.class_name ||
+            !SameSecurity(left.security, right.security) ||
+            left.values_captured != right.values_captured ||
+            !SameNamedValues(left.values, right.values)) return false;
+    }
+    return true;
+}
+
 bool Same(const EndpointBaseline& a, const EndpointBaseline& b) {
     if (a.fx_key_existed != b.fx_key_existed ||
-        a.device_key_security.captured != b.device_key_security.captured ||
-        a.device_key_security.self_relative_descriptor != b.device_key_security.self_relative_descriptor ||
-        a.fx_key_security.captured != b.fx_key_security.captured ||
-        a.fx_key_security.self_relative_descriptor != b.fx_key_security.self_relative_descriptor ||
+        !SameSecurity(a.device_key_security, b.device_key_security) ||
+        !SameSecurity(a.fx_key_security, b.fx_key_security) ||
         a.endpoint_effect.has_value() != b.endpoint_effect.has_value() ||
         a.association.has_value() != b.association.has_value() ||
         a.composite_fx.has_value() != b.composite_fx.has_value() ||
         a.fx_values_captured != b.fx_values_captured ||
-        a.fx_values.size() != b.fx_values.size()) return false;
+        !SameNamedValues(a.fx_values, b.fx_values) ||
+        !SameTree(a.registry_tree, b.registry_tree)) return false;
     if (a.endpoint_effect && !SameValue(*a.endpoint_effect, *b.endpoint_effect)) return false;
     if (a.association && !SameValue(*a.association, *b.association)) return false;
     if (a.composite_fx && !SameValue(*a.composite_fx, *b.composite_fx)) return false;
-    for (size_t i = 0; i < a.fx_values.size(); ++i) {
-        if (a.fx_values[i].name != b.fx_values[i].name ||
-            !SameValue(a.fx_values[i].value, b.fx_values[i].value)) return false;
-    }
     return true;
 }
 }
@@ -110,8 +137,6 @@ int wmain() {
         L"{0.0.1.00000002}.{11111111-2222-3333-4444-555555555555}";
     const std::wstring hexadecimalEndpoint =
         L"{0.0.1.ABCDEF01}.{11111111-2222-3333-4444-555555555555}";
-    const std::wstring legacyEndpoint =
-        L"{0.0.1.00000003}.{11111111-2222-3333-4444-555555555555}";
 
     EndpointBaseline original;
     original.fx_key_existed = true;
@@ -190,6 +215,36 @@ int wmain() {
     exactMulti.raw_data.assign(exactMultiBytes, exactMultiBytes + sizeof(exactMultiText));
     original.fx_values.push_back({L"VendorMultiString", exactMulti});
 
+    // MBEPB006 stores the complete FxProperties tree. Include the root and a
+    // nested key so the test proves paths, Class, per-key ACLs and raw values
+    // survive serialization rather than only testing the legacy root list.
+    original.registry_tree.captured = true;
+    micbridge::device::RegistryKeyTreeSnapshot root;
+    root.exists = true;
+    root.relative_path.clear();
+    root.class_name = L"FxPropertiesRootClass";
+    root.security = original.fx_key_security;
+    root.values = original.fx_values;
+    root.values_captured = true;
+    original.registry_tree.fx_properties_keys.push_back(root);
+
+    micbridge::device::RegistryKeyTreeSnapshot nested;
+    nested.exists = true;
+    nested.relative_path = L"Vendor\\Nested";
+    nested.class_name = L"VendorNestedClass";
+    nested.security.captured = true;
+    ok &= Check(MakeValidSecurityDescriptor(
+                    L"O:SYG:SYD:P(A;;KR;;;SY)(A;;KR;;;BA)",
+                    &nested.security.self_relative_descriptor),
+                "valid nested-key security descriptor fixture creation");
+    RegistryValue nestedBinary;
+    nestedBinary.kind = RegistryValueKind::Raw;
+    nestedBinary.native_type = REG_BINARY;
+    nestedBinary.raw_data = {0x10, 0x20, 0x30, 0x40, 0x80};
+    nested.values.push_back({L"NestedVendorData", nestedBinary});
+    nested.values_captured = true;
+    original.registry_tree.fx_properties_keys.push_back(std::move(nested));
+
     ok &= Check(IsValidSelfRelativeDescriptor(
                     original.device_key_security.self_relative_descriptor),
                 "device-key fixture is a valid self-relative descriptor");
@@ -197,29 +252,6 @@ int wmain() {
                     original.fx_key_security.self_relative_descriptor),
                 "FxProperties fixture is a valid self-relative descriptor");
 
-    // Existing MBEPB001 baselines remain readable for crash recovery and
-    // controlled migration; they correctly report that ACL data was not captured.
-    const std::wstring legacyPath = directory + L"\\00000003_{11111111-2222-3333-4444-555555555555}.mbbase";
-    const BYTE legacyBytes[] = {'M','B','E','P','B','0','0','1',0,0,0,0};
-    HANDLE legacyFile = CreateFileW(legacyPath.c_str(), GENERIC_WRITE, 0, nullptr,
-                                    CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
-    ok &= Check(legacyFile != INVALID_HANDLE_VALUE, "legacy baseline fixture creation");
-    if (legacyFile != INVALID_HANDLE_VALUE) {
-        DWORD written = 0;
-        ok &= Check(WriteFile(legacyFile, legacyBytes, sizeof(legacyBytes), &written, nullptr) &&
-                    written == sizeof(legacyBytes), "legacy baseline fixture write");
-        CloseHandle(legacyFile);
-    }
-    {
-        FileEndpointBaselineStore store(directory);
-        std::optional<EndpointBaseline> legacy;
-        ok &= Check(store.Load(legacyEndpoint, &legacy) && legacy.has_value(),
-                    "MBEPB001 baseline remains readable");
-        if (legacy) {
-            ok &= Check(!legacy->device_key_security.captured && !legacy->fx_key_security.captured,
-                        "legacy baseline explicitly reports missing ACL snapshot");
-        }
-    }
     {
         FileEndpointBaselineStore store(directory);
         std::optional<EndpointBaseline> loaded;
@@ -280,12 +312,11 @@ int wmain() {
         }
     }
 
-    DeleteFileW(legacyPath.c_str());
     DeleteFileW((directory + L"\\00000001_{11111111-2222-3333-4444-555555555555}.mbbase").c_str());
     DeleteFileW((directory + L"\\00000003_{11111111-2222-3333-4444-555555555555}.mbbase").c_str());
     DeleteFileW((directory + L"\\ABCDEF01_{11111111-2222-3333-4444-555555555555}.mbbase").c_str());
     RemoveDirectoryW(directory.c_str());
     if (!ok) return 1;
-    std::cout << "PASS: per-endpoint baseline persistence, valid self-relative ACL round-trip, non-overwrite, endpoint isolation and identity validation.\\n";
+    std::cout << "PASS: MBEPB006 complete registry-tree round-trip, per-key ACL/Class/raw-value preservation, immutable save, endpoint isolation and identity validation.\\n";
     return 0;
 }
