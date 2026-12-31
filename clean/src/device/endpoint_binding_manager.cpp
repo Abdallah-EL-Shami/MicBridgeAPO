@@ -236,6 +236,12 @@ bool ReadLiveComposite(IEndpointRegistry& registry,
 
 } // namespace
 
+// Shared baseline restore primitive used by explicit Detach and the
+// independent recovery coordinator. Defined below the Attach implementation.
+BindingResult RestoreEndpointToBaseline(
+    IEndpointRegistry& registry, IEndpointBaselineStore& baselines,
+    IEndpointOperationJournal* journal, const std::wstring& device_id);
+
 EndpointRecoveryEngine::EndpointRecoveryEngine(
     IEndpointRegistry& registry, IEndpointBaselineStore& baselines,
     IEndpointOperationJournal* journal) noexcept
