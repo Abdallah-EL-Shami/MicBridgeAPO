@@ -579,7 +579,8 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
 
     // Persist intent before the first registry mutation. Startup recovery
     // retries this idempotent detach using the immutable pre-attach baseline.
-    if (journal_ && !journal_->Begin(device_id, EndpointOperationKind::Detach, nullptr))
+    if (journal_ && !journal_->BeginRecovery(
+            device_id, EndpointOperationKind::Detach, nullptr))
         return BindingResult::BaselineFailure;
 
     // Write CompositeFX first. If restoring the association then fails,
