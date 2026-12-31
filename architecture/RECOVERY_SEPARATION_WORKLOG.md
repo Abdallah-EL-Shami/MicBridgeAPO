@@ -2,7 +2,7 @@
 
 - الفرع: `diagnostics/apo-warning-forwarding-20261228`
 - نقطة البداية: `324b5e7d69fc5f918f45188c43443f292d721a04`
-- الحالة العامة: **الخطة معتمدة؛ تنفيذ P-03 (عقد النتائج والمسؤوليات) موثق، وبانتظار تحقق GitHub Actions قبل P-04**
+- الحالة العامة: **P-03 وP-04 موثقان ومعتمدان؛ P-04 تصميم State Machine فقط ولم يتغير كود الإنتاج**
 - الغرض: سجل عمل مرحلي ملزم لتوثيق الجرد والخطة والقرارات وحالة كل قسم. يجب تحديث هذا الملف في commit مستقل/متماسك بعد إكمال كل قسم، مع ذكر الأدلة والاختبارات ونتيجة GitHub Actions.
 - النطاق: فصل Recovery الحالية إلى مكوّن مستقل واضح المسؤوليات، مع الحفاظ على السلوك الصحيح وعدم إضعاف الاختبارات.
 
@@ -64,7 +64,7 @@
 | P-01 | إكمال جرد كل مواضع Recovery وJournal وFakes والاختبارات | قيد التنفيذ | قائمة ملفات/دوال/استدعاءات كاملة مع SHAs، لا مواضع مجهولة |
 | P-02 | إعداد مخطط تسلسل Attach/Detach/Recovery الحالي | لم يبدأ | مخططان واضحان يحددان كل Registry mutation وJournal transition |
 | P-03 | اعتماد عقد النتائج والمسؤوليات | مكتمل — قرار معتمد وموثق أدناه | تعريف دقيق لـNoPending/Recovered/Failed، ودلالة Attach بعد Recovery |
-| P-04 | اعتماد Recovery state machine حسب Kind + Stage | لم يبدأ | كل مرحلة لها preconditions/actions/postconditions وفشل آمن |
+| P-04 | اعتماد Recovery state machine حسب Kind + Stage | مكتمل — المصفوفة وقواعد الانتقال موثقة أدناه | كل مرحلة لها preconditions/actions/postconditions وفشل آمن |
 | P-05 | فصل التنسيق عن تنفيذ الاستعادة | لم يبدأ | Recovery تستقبل Intent الأصلي؛ لا تبدأ Journal operation جديدة ولا تبدل OperationId |
 | P-06 | جعل Attach وDetach يستخدمان Recovery Gate | لم يبدأ | لا عملية جديدة ولا Registry mutation قبل معالجة pending بنجاح |
 | P-07 | تحديث File Journal وواجهته عند الحاجة | لم يبدأ | الحفاظ على atomicity، التوافق المتماسك مع call sites، وعدم إسقاط pending record |
@@ -419,12 +419,79 @@ Attach/Detach request
 | P-11 | Actions | تشغيل كل workflows ومراجعة جميع jobs/logs | نجاح كامل موثق |
 | P-12 | إغلاق السجل | تحديث statuses والـcommits والأدلة | إغلاق بعد نجاح كامل فقط |
 
+
+## قرار P-04 — Recovery State Machine حسب Kind + Stage
+
+**النطاق:** اعتماد آلة حالات نقية تحدد مسار الاستعادة من الزوج `(EndpointOperationKind, EndpointOperationStage)`. هذا القسم يثبت القرار والسلوك المطلوب؛ لا ينفذ Registry mutations ولا يضيف stage transitions إلى الإنتاج. تنفيذ planner وربطه بالـexecutor يأتي ضمن P-05/P-07 حتى لا نسجل مراحل لا تقابل حدودًا durable موجودة فعليًا.
+
+### قواعد عامة
+
+1. لا يُسمح بأي Registry mutation قبل نجاح قراءة inventory كاملًا والتحقق من CRC/format ووجود سجل واحد فقط للـendpoint وصحة EndpointId وOperationId وTemporaryKeyName وKind وStage.
+2. `Unspecified` وأي قيمة enum غير معروفة وMBJNL V1 الذي لا يحمل OperationId canonical تُرفض fail-closed. لا تُنشأ هوية بديلة ولا يُعاد تفسيرها كـAttach أو Detach.
+3. كل مسار يستخدم Intent الأصلي وOperationId الأصلي؛ Recovery لا تستدعي Begin ولا BeginRecovery لإنشاء عملية جديدة.
+4. لا تتقدم Stage إلا بعد اكتمال الأثر المقابل والتحقق منه. فشل تحديث Journal يبقي آخر Stage durable صالحًا، ويوقف أي خطوة تعتمد على المرحلة الجديدة.
+5. `BaselineKeyRestored` تعني أن مفتاح Baseline منشور ومتحقق منه، وأن ownership marker المؤقت ما زال موجودًا؛ لا تعني إزالة marker. ترتيب الإغلاق: Complete/Finalize durable أولًا، ثم تنظيف marker اليتيم وحده بعد التحقق من ملكيته.
+6. إذا لم يمكن إثبات هوية المفتاح المؤقت أو المفتاح المنشور أو ظهرت replacement، تتوقف العملية دون استبدال/حذف المفتاح الخارجي، ويبقى Journal pending.
+7. لا يعاد إنشاء Vendor descendants ولا يعاد نسخ شجرة قديمة فوق تغييرات خارجية. تظل حماية الشجرة الحية وفحوص unowned values شرطًا لكل مسار.
+
+### جدول المسارات
+
+| Kind | Stage | Preconditions | Action | Postconditions / next durable stage |
+|---|---|---|---|---|
+| Attach | IntentPersisted | Baseline immutable صالح؛ inventory فريد؛ لا يوجد أثر مؤقت متعارض | Roll back آثار Attach إلى Baseline مع الحفاظ على أي تغييرات خارجية غير مملوكة | تحقق القيم وACL وحالة FxProperties؛ إذا تطلبت استعادة FxProperties المؤقتة يبدأ TemporaryKeyCreated |
+| Attach | TemporaryKeyCreated | المؤقت موجود أو غيابه قابل للتفسير من crash point؛ Class/Marker/OperationId متطابقة | استئناف بناء المؤقت أو إعادة بنائه فقط إذا ثبتت ملكيته؛ نسخ قيم Baseline الخام وClass وACL | لا نشر قبل التحقق الكامل؛ ثم TemporaryKeyValidated |
+| Attach | TemporaryKeyValidated | كل قيم Baseline وأنواعها وraw bytes وClass وACL مطابقة؛ المؤقت مملوك للعملية | فحص أن FxProperties target ما زال غير موجود/هو الهدف المتوقع، ثم Registry rename ذري للمؤقت | التحقق من المفتاح المنشور؛ ثم TemporaryKeyPublished |
+| Attach | TemporaryKeyPublished | المفتاح المنشور يطابق الهوية والمحتوى وACL؛ لا replacement | استكمال rollback لبقية آثار Attach، وفحص الشجرة غير المملوكة | Baseline كامل متحقق؛ ثم BaselineKeyRestored |
+| Attach | BaselineKeyRestored | Baseline المنشور والقيم/ACL متحققة؛ marker لا يزال يثبت العملية | Finalize سجل Attach الأصلي durable، ثم تنظيف marker اليتيم وحده | Journal غير pending؛ النتيجة Recovered، وبعدها يمكن لطلب Attach الحالي إنشاء Intent جديد |
+| Detach | IntentPersisted | Baseline immutable صالح؛ inventory فريد؛ snapshot حي صالح | تنفيذ Detach الأصلي: إزالة MicBridge فقط، استعادة القيم الأصلية، صون Vendor/association الخارجي | تحقق القيم وACL وحالة FxProperties؛ إذا احتاجت استعادة المفتاح المؤقت يبدأ TemporaryKeyCreated |
+| Detach | TemporaryKeyCreated | شروط هوية المؤقت نفسها في Attach | استئناف/إعادة بناء المؤقت من Baseline الأصلي دون لمس target خارجي | اكتمال نسخ القيم الخام وClass وACL ثم TemporaryKeyValidated |
+| Detach | TemporaryKeyValidated | تطابق محتوى المؤقت وملكيته بالكامل | نشر المؤقت ذريًا إلى FxProperties بعد التحقق من عدم وجود منافس | تحقق المفتاح المنشور ثم TemporaryKeyPublished |
+| Detach | TemporaryKeyPublished | المفتاح المنشور سليم ومملوك لمسار الاستعادة | استكمال استعادة Association/CompositeFX وACL والتحقق من الشجرة الحية غير المملوكة | كل Baseline postconditions متحققة ثم BaselineKeyRestored |
+| Detach | BaselineKeyRestored | Baseline منشور ومتحقق والـmarker باقٍ | إكمال Journal الأصلي durable ثم تنظيف marker اليتيم فقط | النتيجة Recovered؛ طلب Detach الحالي يرجع Success دون استعادة ثانية |
+| أي Kind | Stage غير معروف أو Kind غير مدعوم أو inventory غير موثوق | لا يوجد intent قابل للإثبات | رفض فوري دون Registry access/mutation | Failed؛ الاحتفاظ بكل السجلات والآثار |
+| أي Kind | أي Stage مع فشل Registry/ACL/verification/Journal | آخر durable stage معروف فقط | إيقاف التنفيذ؛ لا تخمين ولا rollback غير موثق ولا حذف journal/temp key | Failed؛ retry بنفس OperationId بعد restart |
+
+### انتقالات Stage المسموح بها
+
+- `IntentPersisted -> TemporaryKeyCreated`: فقط بعد إنشاء المؤقت وربط ownership marker/Key Class بالعملية وتثبيت intent الذي يتيح Recovery تفسيره.
+- `TemporaryKeyCreated -> TemporaryKeyValidated`: فقط بعد اكتمال القيم الخام وClass وACL والتحقق منها.
+- `TemporaryKeyValidated -> TemporaryKeyPublished`: فقط بعد rename ذري ناجح والتحقق من الهوية والمحتوى عند الاسم النهائي.
+- `TemporaryKeyPublished -> BaselineKeyRestored`: فقط بعد استكمال كل استعادة القيم والأمان والتحقق من الشجرة والحالة النهائية.
+- `BaselineKeyRestored -> Complete`: ليست Stage جديدة؛ هي إغلاق durable للسجل الأصلي، ثم orphan-marker cleanup.
+- لا يسمح بالقفز إلى الأمام أو الرجوع للخلف أو تكرار انتقال لا يطابق حالة durable؛ أي transition غير مدرج يُرفض.
+
+### دلالة Kind
+
+- Attach pending: Recovery تنفذ rollback لآثار Attach وتعيد endpoint إلى Baseline؛ لا تعتبر نجاح Attach القديمة.
+- Detach pending: Recovery تستكمل Detach الأصلية وتعيد endpoint إلى Baseline.
+- النتيجة النهائية لكليهما Baseline، لكن intent يحدد سبب العملية، وسياسة التعامل مع القيم الحية/التغييرات الخارجية، والنتيجة التي يراها caller.
+- بعد Recovered لعملية Attach قد يبدأ Attach جديد بطلب المستخدم فقط وبـOperationId جديد. بعد Recovered لعملية Detach لا تُنفذ استعادة ثانية.
+
+### اختبارات P-04 المطلوبة قبل ربط planner بالإنتاج
+
+1. اختبار كل زوج مدعوم من Kind وStage (10 حالات).
+2. رفض Unspecified وenum values غير المعروفة وV1 بلا OperationId.
+3. رفض temporary key name غير المطابق للـOperationId.
+4. إثبات أن التخطيط pure ولا يستدعي Registry أو Journal ولا يغير أي بيانات.
+5. اختبار الانتقالات الخمسة المسموحة ورفض القفز/الرجوع/الانتقال بعد BaselineKeyRestored.
+6. اختبار crash interpretation لكل Stage: لا تعتبر مرحلة أحدث من آخر سجل durable.
+7. تغطية replacement/ownership تبقى اختبارات تنفيذ في P-05/P-09 ولا يستعاض عنها باختبارات planner.
+
+### حدود الإغلاق
+
+- P-04 يثبت القرار والمصفوفة فقط؛ لا يدعي وجود planner production ولا Stage updates حاليًا.
+- لم تتغير ملفات C++ أو CMake أو الاختبارات في هذا القسم.
+- P-05 سيضيف pure planner واختباراته أولًا ثم يمرر Intent الأصلي إلى executor في تغيير منفصل متماسك.
+- P-07 سيضيف allowlist transitions وComplete keyed by OperationId بعد تثبيت call sites وFakes.
+
 ## حالة المراجعة بعد هذه الجولة
 
 - I-01 إلى I-07: جرد أولي مكتمل بما يكفي لتقديم التصميم؛ بعض التفاصيل الثانوية تظل تحققًا أثناء إعداد تغييرات الأقسام.
 - P-01: مكتمل مبدئيًا — خريطة الملفات والاستدعاءات والفجوات محفوظة.
-- P-02: **مقدم للمراجعة — لم يعتمد بعد**.
-- P-03 إلى P-12: لم يبدأ التنفيذ.
+- P-02: معتمد سابقًا.
+- P-03: مكتمل — عقد النتائج والمسؤوليات موثق.
+- P-04: مكتمل — State Machine حسب Kind + Stage موثقة؛ لا تغييرات إنتاجية.
+- P-05 إلى P-12: لم يبدأ التنفيذ.
 - لا توجد تغييرات في كود الإنتاج ضمن هذه الجولة.
 
 ## سجل التحديثات
@@ -434,3 +501,4 @@ Attach/Detach request
 | 2026-12-31 | إنشاء سجل مؤقت قبل أي تعديل لفصل Recovery؛ نقطة البداية commit 324b5e7 | مفتوح |
 | 2026-12-31 | إكمال جرد أولي عميق لـAttach/Detach/Recovery/Journal/Startup وFakes والاختبارات، وتوثيق فشل Actions #889 والفجوات المؤكدة | المراجعة مستمرة؛ لا تغييرات إنتاجية |
 | 2026-12-31 | إضافة مصفوفة Recovery حسب Kind/Stage وتصميم الفصل المقترح وتدفق startup/request وترتيب التنفيذ | P-02 مقدم للمراجعة؛ لا تغييرات إنتاجية |
+| 2026-12-31 | اعتماد عقد النتائج والمسؤوليات P-03، ثم تثبيت Recovery State Machine حسب Kind + Stage وقواعد الانتقال والاختبارات المطلوبة P-04 | P-03 وP-04 موثقان؛ لا تغييرات إنتاجية ولا ادعاء باجتياز Actions جديد |
