@@ -376,3 +376,5 @@ bool FileEndpointOperationJournal::LoadPending(std::vector<std::wstring>* ids) c
     for (const auto& intent : intents) ids->push_back(intent.endpoint_id);
     return true;
 }
+
+} // namespace micbridge::platform::windows
