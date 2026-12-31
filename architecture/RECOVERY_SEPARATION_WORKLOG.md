@@ -2,7 +2,7 @@
 
 - الفرع: `diagnostics/apo-warning-forwarding-20261228`
 - نقطة البداية: `324b5e7d69fc5f918f45188c43443f292d721a04`
-- الحالة العامة: **P-03 وP-04 موثقان ومعتمدان؛ P-04 تصميم State Machine فقط ولم يتغير كود الإنتاج**
+- الحالة العامة: **P-03 وP-04 معتمدان؛ P-05 قيد التنفيذ ومتوقف عند فشل اختبارات Recovery القائمة في Actions #890**
 - الغرض: سجل عمل مرحلي ملزم لتوثيق الجرد والخطة والقرارات وحالة كل قسم. يجب تحديث هذا الملف في commit مستقل/متماسك بعد إكمال كل قسم، مع ذكر الأدلة والاختبارات ونتيجة GitHub Actions.
 - النطاق: فصل Recovery الحالية إلى مكوّن مستقل واضح المسؤوليات، مع الحفاظ على السلوك الصحيح وعدم إضعاف الاختبارات.
 
@@ -65,7 +65,7 @@
 | P-02 | إعداد مخطط تسلسل Attach/Detach/Recovery الحالي | لم يبدأ | مخططان واضحان يحددان كل Registry mutation وJournal transition |
 | P-03 | اعتماد عقد النتائج والمسؤوليات | مكتمل — قرار معتمد وموثق أدناه | تعريف دقيق لـNoPending/Recovered/Failed، ودلالة Attach بعد Recovery |
 | P-04 | اعتماد Recovery state machine حسب Kind + Stage | مكتمل — المصفوفة وقواعد الانتقال موثقة أدناه | كل مرحلة لها preconditions/actions/postconditions وفشل آمن |
-| P-05 | فصل التنسيق عن تنفيذ الاستعادة | قيد التنفيذ — أضيف Pure Planner واختباراته؛ بانتظار Actions | Recovery تستقبل Intent الأصلي؛ لا تبدأ Journal operation جديدة ولا تبدل OperationId |
+| P-05 | فصل التنسيق عن تنفيذ الاستعادة | متوقف — Pure Planner بُني واجتاز اختباره؛ Actions #890 فشل في اختبارين قائمين خارج Planner | Recovery تستقبل Intent الأصلي؛ لا تبدأ Journal operation جديدة ولا تبدل OperationId |
 | P-06 | جعل Attach وDetach يستخدمان Recovery Gate | لم يبدأ | لا عملية جديدة ولا Registry mutation قبل معالجة pending بنجاح |
 | P-07 | تحديث File Journal وواجهته عند الحاجة | لم يبدأ | الحفاظ على atomicity، التوافق المتماسك مع call sites، وعدم إسقاط pending record |
 | P-08 | تحديث جميع Fake implementations | لم يبدأ | Load/Begin/BeginRecovery/UpdateStage/Complete تمثل السلوك الفعلي |
@@ -491,7 +491,7 @@ Attach/Detach request
 - P-02: معتمد سابقًا.
 - P-03: مكتمل — عقد النتائج والمسؤوليات موثق.
 - P-04: مكتمل — State Machine حسب Kind + Stage موثقة؛ لا تغييرات إنتاجية.
-- P-05: قيد التنفيذ — أول خطوة فرعية (Pure Planner) أضيفت؛ لم يتم ربطها بمحرك الإنتاج بعد.
+- P-05: متوقف بعد أول خطوة فرعية؛ Pure Planner بُني واجتاز اختباره في Windows وPortable، لكن Actions #890 فشل في اختبارات Registry/Journal القائمة. لا ربط بالمحرك ولا انتقال إلى Executor قبل تحليل وإصلاح أسباب الفشل.
 - P-06 إلى P-12: لم يبدأ التنفيذ.
 - لا توجد تغييرات في كود الإنتاج ضمن هذه الجولة.
 
@@ -515,3 +515,25 @@ Attach/Detach request
 - لم يتم بعد تمرير Intent إلى executor أو ربط planner بـEndpointRecoveryEngine؛ ذلك جزء لاحق من P-05 بعد نجاح هذه الخطوة.
 - لا يوجد ادعاء بنجاح بناء أو اختبارات قبل GitHub Actions.
 
+
+### P-05 / تحقق GitHub Actions — run #890
+
+- Commit المختبر: `105a6bddb860aafe688bcbedf431ad35dd3ba491`.
+- Run ID: `53030481496`; النتيجة النهائية: **failure**.
+- Job `windows-apo-release` (Job ID `164205389211`):
+  - بناء التطبيق وAPO وكل test executables نجح.
+  - `micbridge_endpoint_recovery_plan_tests`: **Passed**.
+  - `micbridge_windows_endpoint_registry_tests`: **Failed — 38 assertions**، منها رفض foreign replacement وClass/Marker/OperationId mismatch، وإبقاء Journal pending، وإعادة محاولة Fx override/ACL restoration.
+  - `micbridge_endpoint_operation_journal_tests`: **Failed — assertion واحد**: "recovery reports a temporary registry restore failure".
+  - CTest: 14/16 passed.
+- Job `portable-core` (Job ID `164205389713`):
+  - Configure/build نجحا.
+  - `micbridge_endpoint_recovery_plan_tests`: **Passed**.
+  - `micbridge_windows_endpoint_registry_tests`: **Failed — نفس مجموعة 38 assertions**.
+  - `micbridge_endpoint_operation_journal_tests`: **Failed — نفس assertion الواحد**.
+  - CTest: 13/15 passed.
+- الاستنتاج المحدود: لا توجد أخطاء compile/link في Planner، واختباره الجديد نجح في بيئتي البناء. أما فشلا Registry/Journal فهما في اختبارات قائمة ولا يثبت log أنهما سببهما Planner؛ الـPlanner غير مربوط بمحرك الإنتاج. نمط الفشل يطابق مجموعة الإخفاقات المسجلة في #889، لذا يجب التعامل معها كفجوة سابقة قائمة والتحقق من السبب قبل أي إصلاح.
+- لم تُعد الاختبارات ولم تُخفف assertions ولم يُجر أي تعديل إنتاجي لمعالجة هذه الإخفاقات.
+- قرار سير العمل: **P-05 متوقف**. لا ننتقل إلى فصل Executor أو نغيّر Fakes قبل تشخيص هذه الإخفاقات وربط كل assertion بمسار الإنتاج/Journal الصحيح. يجب إصلاح السبب الحقيقي مع الحفاظ على شروط replacement/ownership وpending-on-failure.
+
+| 2026-12-31 | فحص GitHub Actions #890 للـPure Planner؛ نجح build واختبار Planner في Windows وPortable، وفشلت اختبارات Registry (38) وJournal (1) في كلا المسارين | P-05 متوقف؛ لا انتقال إلى Executor قبل تشخيص الإخفاقات القائمة |
