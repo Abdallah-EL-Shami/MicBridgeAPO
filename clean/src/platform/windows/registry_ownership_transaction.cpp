@@ -621,6 +621,61 @@ LONG RemovePublishedBaselineOwnershipMarkerForOperation(
     return status;
 }
 
+LONG RemoveOrphanOwnershipMarkerForOperation(
+    HKEY hive, const std::wstring& marker_key_path,
+    const std::wstring& endpoint_id, const std::wstring& operation_id) {
+    if (!hive || marker_key_path.empty() || endpoint_id.empty() ||
+        operation_id.size() != 38)
+        return ERROR_INVALID_PARAMETER;
+    GUID parsed_operation{};
+    if (FAILED(CLSIDFromString(operation_id.c_str(), &parsed_operation)))
+        return ERROR_INVALID_DATA;
+    wchar_t canonical_operation[40]{};
+    if (!StringFromGUID2(parsed_operation, canonical_operation, 40) ||
+        operation_id != canonical_operation)
+        return ERROR_INVALID_DATA;
+    wchar_t description[] = L"MicBridgeAPO orphan ownership marker cleanup";
+    HANDLE transaction = CreateTransaction(nullptr, nullptr, 0, 0, 0, 0, description);
+    if (transaction == INVALID_HANDLE_VALUE) return GetLastError();
+    HKEY marker = nullptr;
+    LONG status = RegOpenKeyTransactedW(
+        hive, marker_key_path.c_str(), 0,
+        KEY_QUERY_VALUE | KEY_ENUMERATE_SUB_KEYS | DELETE,
+        &marker, transaction, nullptr);
+    std::wstring recorded_operation;
+    if (status == ERROR_SUCCESS)
+        status = ValidateOwnershipMarker(marker, endpoint_id, &recorded_operation);
+    if (status == ERROR_SUCCESS && recorded_operation != operation_id)
+        status = ERROR_ACCESS_DENIED;
+    // Delete only the marker opened and validated above. This path never
+    // opens, recreates, rewrites, or deletes the published FxProperties key.
+    if (status == ERROR_SUCCESS) {
+        using NtDeleteKeyFunction = LONG (NTAPI*)(HANDLE);
+        using RtlNtStatusToDosErrorFunction = ULONG (NTAPI*)(LONG);
+        HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+        auto delete_key = ntdll ? reinterpret_cast<NtDeleteKeyFunction>(
+            GetProcAddress(ntdll, "NtDeleteKey")) : nullptr;
+        auto status_to_error = ntdll ? reinterpret_cast<RtlNtStatusToDosErrorFunction>(
+            GetProcAddress(ntdll, "RtlNtStatusToDosError")) : nullptr;
+        if (!delete_key) status = ERROR_CALL_NOT_IMPLEMENTED;
+        else {
+            const LONG native_status = delete_key(marker);
+            if (native_status < 0)
+                status = status_to_error
+                    ? static_cast<LONG>(status_to_error(native_status))
+                    : ERROR_GEN_FAILURE;
+        }
+    }
+    if (marker) RegCloseKey(marker);
+    if (status == ERROR_SUCCESS && !CommitTransaction(transaction)) {
+        status = GetLastError();
+        if (status == ERROR_SUCCESS) status = ERROR_GEN_FAILURE;
+    }
+    if (status != ERROR_SUCCESS) RollbackTransaction(transaction);
+    CloseHandle(transaction);
+    return status;
+}
+
 LONG RemoveRegistryKeyWithOwnershipMarkerIfEmpty(
     HKEY hive,
     const std::wstring& target_key_path,

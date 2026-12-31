@@ -1,4 +1,5 @@
 #include "platform/windows/endpoint_operation_journal.h"
+#include "platform/windows/registry_ownership_transaction.h"
 #include <windows.h>
 #include <objbase.h>
 #include <cstdlib>
@@ -596,6 +597,97 @@ bool TestSimulatedAclRecoveryFailsClosedAndRetainsJournal(
 }
 
 
+bool TestBaselineFinalizeOrderSurvivesRestartBeforeOrphanMarkerCleanup(
+    const std::wstring& root_dir) {
+    bool ok = true;
+    const std::wstring dir = root_dir + L"\\BaselineFinalizeOrderCase";
+    if (!CreateDirectoryW(dir.c_str(), nullptr))
+        return Check(false, "create baseline-finalization journal directory");
+    const std::wstring base =
+        L"Software\\MicBridgeAPO.JournalFinalizeTest\\" + std::to_wstring(GetCurrentProcessId());
+    const std::wstring endpoint =
+        L"{0.0.1.0000000E}.{11111111-2222-3333-4444-555555555555}";
+    const std::wstring target = base + L"\\FxProperties";
+    const std::wstring marker = base + L"\\Ownership\\Endpoint";
+    const std::wstring original_class = L"WindowsOriginalFxClass";
+    EndpointOperationIntent intent;
+    {
+        FileEndpointOperationJournal journal(dir);
+        ok &= Check(journal.Begin(endpoint, EndpointOperationKind::Detach, &intent),
+                    "persist detach intent before registry publication");
+        const std::wstring temporary = base + L"\\MBAPO-Txn-" + intent.operation_id;
+        ok &= Check(micbridge::platform::windows::CreateRegistryKeyWithOwnershipMarkerForOperationAndClass(
+                        HKEY_CURRENT_USER, temporary, marker, endpoint,
+                        intent.operation_id, original_class, nullptr) == ERROR_SUCCESS,
+                    "create baseline-class temporary key and independent ownership marker");
+        ok &= Check(micbridge::platform::windows::PublishTemporaryKeyWithClassForOperation(
+                        HKEY_CURRENT_USER, temporary, target, marker, endpoint,
+                        intent.operation_id, original_class, nullptr) == ERROR_SUCCESS,
+                    "publish verified baseline key while marker remains present");
+        HKEY target_key = nullptr;
+        ok &= Check(RegOpenKeyExW(HKEY_CURRENT_USER, target.c_str(), 0,
+                        KEY_SET_VALUE, &target_key) == ERROR_SUCCESS,
+                    "open published baseline key for preservation sentinel");
+        const BYTE sentinel[] = {0xA1, 0xB2, 0xC3};
+        if (target_key) {
+            ok &= Check(RegSetValueExW(target_key, L"OriginalValue", 0, REG_BINARY,
+                            sentinel, sizeof(sentinel)) == ERROR_SUCCESS,
+                        "write baseline sentinel before finalization");
+            RegCloseKey(target_key);
+        }
+        ok &= Check(journal.UpdateStage(endpoint, intent.operation_id,
+                        EndpointOperationStage::BaselineKeyRestored),
+                    "persist BaselineKeyRestored while ownership marker still exists");
+        std::vector<EndpointOperationIntent> pending;
+        ok &= Check(journal.LoadPendingRecords(&pending) && pending.size() == 1 &&
+                        pending.front().stage == EndpointOperationStage::BaselineKeyRestored,
+                    "crash boundary retains pending journal and marker together");
+    }
+    {
+        FileEndpointOperationJournal restarted(dir);
+        std::vector<EndpointOperationIntent> pending;
+        ok &= Check(restarted.LoadPendingRecords(&pending) && pending.size() == 1 &&
+                        pending.front().operation_id == intent.operation_id &&
+                        pending.front().stage == EndpointOperationStage::BaselineKeyRestored,
+                    "restart recovers the exact completed-baseline stage");
+        ok &= Check(KeyExists(target) && KeyExists(marker),
+                    "restart before Journal completion leaves target and marker intact");
+        ok &= Check(restarted.Complete(endpoint),
+                    "Journal completion occurs before temporary marker removal");
+    }
+    {
+        FileEndpointOperationJournal after_complete(dir);
+        std::vector<EndpointOperationIntent> pending;
+        ok &= Check(after_complete.LoadPendingRecords(&pending) && pending.empty(),
+                    "restart after completion has no pending Journal record");
+        ok &= Check(KeyExists(target) && KeyExists(marker),
+                    "orphan marker may remain while published baseline stays untouched");
+        ok &= Check(micbridge::platform::windows::RemoveOrphanOwnershipMarkerForOperation(
+                        HKEY_CURRENT_USER, marker, endpoint, intent.operation_id) == ERROR_SUCCESS,
+                    "restart cleanup removes only the validated orphan marker");
+        ok &= Check(KeyExists(target) && !KeyExists(marker),
+                    "orphan cleanup preserves FxProperties and removes only its marker");
+        HKEY target_key = nullptr;
+        ok &= Check(RegOpenKeyExW(HKEY_CURRENT_USER, target.c_str(), 0,
+                        KEY_QUERY_VALUE, &target_key) == ERROR_SUCCESS,
+                    "reopen published baseline after orphan cleanup");
+        if (target_key) {
+            BYTE observed[3]{};
+            DWORD type = 0, bytes = sizeof(observed);
+            ok &= Check(RegQueryValueExW(target_key, L"OriginalValue", nullptr,
+                            &type, observed, &bytes) == ERROR_SUCCESS &&
+                            type == REG_BINARY && bytes == sizeof(observed) &&
+                            observed[0] == 0xA1 && observed[1] == 0xB2 &&
+                            observed[2] == 0xC3,
+                        "orphan cleanup leaves original baseline bytes unchanged");
+            RegCloseKey(target_key);
+        }
+    }
+    RegDeleteTreeW(HKEY_CURRENT_USER, base.c_str());
+    RemoveDirectoryW(dir.c_str());
+    return ok;
+}
+
 bool TestJournalOperationIdentityAndAtomicStageUpdates(const std::wstring& root_dir) {
     bool ok = true;
     const std::wstring dir = root_dir + L"\\TypedJournalCase";
@@ -640,7 +732,7 @@ bool TestJournalOperationIdentityAndAtomicStageUpdates(const std::wstring& root_
                 "operation identity survives journal object restart");
     ok &= Check(restarted.UpdateStage(endpoint, first.operation_id,
                 EndpointOperationStage::BaselineKeyRestored),
-                "journal durably records baseline-key restoration after marker cleanup");
+                "journal durably records baseline-key restoration while marker is retained");
     records.clear();
     ok &= Check(restarted.LoadPendingRecords(&records) && records.size() == 1 &&
                 records.front().stage == EndpointOperationStage::BaselineKeyRestored,
@@ -693,6 +785,7 @@ int wmain() {
     const std::wstring dir = TempDirectory();
     if (!Check(!dir.empty(), "temporary journal directory")) return 1;
     bool ok = TestJournalOperationIdentityAndAtomicStageUpdates(dir);
+    ok &= TestBaselineFinalizeOrderSurvivesRestartBeforeOrphanMarkerCleanup(dir);
     ok &= TestJournalTruncatedRecordFailsClosedAndIsRetained(dir);
     ok &= TestInterruptedAttachRecoveryPreservesVendorChain(dir);
     ok &= TestFailedRecoveryKeepsJournalForRetry(dir);
