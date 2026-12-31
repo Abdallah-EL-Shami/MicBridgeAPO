@@ -1181,6 +1181,71 @@ void TestDetachRecoveryKeepsTargetWhenOwnershipMarkerIsMissing() {
     WindowsEndpointRegistry::SetRegistryRootForTesting(nullptr);
 }
 
+void TestBaselineClassTemporaryKeyPublicationPreservesClassAndRejectsReplacement() {
+    const std::wstring endpoint =
+        L"{0.0.1.00000021}.{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}";
+    const std::wstring operation =
+        L"{33333333-3333-3333-3333-333333333333}";
+    const std::wstring original_class = L"WindowsOriginalFxClass";
+    const std::wstring parent = FxParentPath(endpoint);
+    const std::wstring temporary = parent + L"\\MBAPO-Txn-" + operation;
+    const std::wstring marker = OwnershipMarkerPath(endpoint);
+    const std::wstring published = FxPath(endpoint);
+    Check(CreateTestKey(parent),
+          "create isolated parent for baseline-class temporary publication");
+
+    HKEY created = nullptr;
+    LONG status = CreateRegistryKeyWithOwnershipMarkerForOperationAndClass(
+        HKEY_CURRENT_USER, temporary, marker, endpoint, operation,
+        original_class, &created);
+    Check(status == ERROR_SUCCESS && created != nullptr,
+          "create temporary key with baseline Class and durable OperationId marker");
+    if (created) RegCloseKey(created);
+
+    HKEY temp = nullptr;
+    std::wstring observed_class;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, temporary.c_str(), 0,
+                      KEY_QUERY_VALUE, &temp) == ERROR_SUCCESS) {
+        wchar_t buffer[256]{};
+        DWORD chars = 255;
+        status = RegQueryInfoKeyW(temp, buffer, &chars, nullptr, nullptr,
+            nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
+        if (status == ERROR_SUCCESS)
+            observed_class.assign(buffer, chars);
+        RegCloseKey(temp);
+    }
+    Check(observed_class == original_class,
+          "temporary key must preserve the exact original Registry Class");
+
+    HKEY published_handle = nullptr;
+    status = PublishTemporaryKeyWithClassForOperation(
+        HKEY_CURRENT_USER, temporary, published, marker, endpoint, operation,
+        original_class, &published_handle);
+    Check(status == ERROR_SUCCESS && published_handle != nullptr,
+          "publish baseline-class temporary key through its validated handle");
+    if (published_handle) RegCloseKey(published_handle);
+    Check(TestKeyExists(published) && !TestKeyExists(temporary),
+          "published key takes FxProperties name without retaining temporary name");
+
+    HKEY existing = nullptr;
+    Check(RegCreateKeyExW(HKEY_CURRENT_USER, temporary.c_str(), 0, nullptr,
+        REG_OPTION_NON_VOLATILE, KEY_READ | KEY_WRITE, nullptr,
+        &existing, nullptr) == ERROR_SUCCESS,
+        "create second temporary key for destination-replacement rejection test");
+    if (existing) RegCloseKey(existing);
+    Check(PublishTemporaryKeyWithClassForOperation(
+        HKEY_CURRENT_USER, temporary, published, marker, endpoint, operation,
+        original_class, nullptr) != ERROR_SUCCESS,
+        "publication must reject an already-existing FxProperties destination");
+    Check(TestKeyExists(published),
+          "failed publication must preserve the pre-existing published key");
+
+    RegDeleteKeyW(HKEY_CURRENT_USER, temporary.c_str());
+    RegDeleteKeyW(HKEY_CURRENT_USER, published.c_str());
+    RegDeleteKeyW(HKEY_CURRENT_USER, marker.c_str());
+    RegDeleteKeyW(HKEY_CURRENT_USER, parent.c_str());
+}
+
 void TestAdapterOwnedFxKeyLifecycleUsesTransactionalOwnership() {
     const std::wstring endpoint =
         L"{0.0.1.00000002}.{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}";
@@ -1416,6 +1481,7 @@ int main() {
     TestDetachRecoveryKeepsOwnedKeyWhenOperationMarkerFieldIsMissing();
     TestDetachRecoveryKeepsOwnedKeyWhenEndpointMarkerFieldIsMissing();
     TestDetachRecoveryKeepsTargetWhenOwnershipMarkerIsMissing();
+    TestBaselineClassTemporaryKeyPublicationPreservesClassAndRejectsReplacement();
     TestAdapterOwnedFxKeyLifecycleUsesTransactionalOwnership();
     TestWriteValueKeepsUsingOriginalHandleAfterSameNameReplacement();
     TestRestoreKeySecurityUsesOriginalHandleAfterSameNameReplacement();

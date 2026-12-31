@@ -53,8 +53,12 @@ LONG ReadKeyClass(HKEY key, std::wstring* key_class) {
         key, buffer, &chars, nullptr, nullptr, nullptr, nullptr,
         nullptr, nullptr, nullptr, nullptr, nullptr);
     if (status != ERROR_SUCCESS) return status;
-    if (chars == 0 || chars >= sizeof(buffer) / sizeof(buffer[0]))
+    if (chars >= sizeof(buffer) / sizeof(buffer[0]))
         return ERROR_INVALID_DATA;
+    if (chars == 0) {
+        key_class->clear();
+        return ERROR_SUCCESS;
+    }
     *key_class = std::wstring(buffer, chars);
     if (key_class->find(L'\0') != std::wstring::npos)
         return ERROR_INVALID_DATA;
@@ -100,17 +104,28 @@ LONG CreateRegistryKeyWithOwnershipMarker(
 }
 
 LONG CreateRegistryKeyWithOwnershipMarkerForOperation(
+    HKEY hive, const std::wstring& target_key_path,
+    const std::wstring& marker_key_path, const std::wstring& endpoint_id,
+    const std::wstring& operation_text, HKEY* created_target_handle) {
+    return CreateRegistryKeyWithOwnershipMarkerForOperationAndClass(
+        hive, target_key_path, marker_key_path, endpoint_id,
+        operation_text, operation_text, created_target_handle);
+}
+
+LONG CreateRegistryKeyWithOwnershipMarkerForOperationAndClass(
     HKEY hive,
     const std::wstring& target_key_path,
     const std::wstring& marker_key_path,
     const std::wstring& endpoint_id,
     const std::wstring& operation_text,
+    const std::wstring& target_class_text,
     HKEY* created_target_handle) {
     if (created_target_handle) *created_target_handle = nullptr;
     if (!hive || target_key_path.empty() || marker_key_path.empty() ||
         endpoint_id.empty() || target_key_path == marker_key_path)
         return ERROR_INVALID_PARAMETER;
-    if (operation_text.size() != 38)
+    if (operation_text.size() != 38 || target_class_text.size() > 255 ||
+        target_class_text.find(L'\0') != std::wstring::npos)
         return ERROR_INVALID_DATA;
 
     GUID operation{};
@@ -137,7 +152,7 @@ LONG CreateRegistryKeyWithOwnershipMarkerForOperation(
     HKEY marker = nullptr;
     DWORD target_disposition = 0;
     DWORD marker_disposition = 0;
-    std::wstring target_class = operation_text;
+    std::wstring target_class = target_class_text;
     LONG status = RegCreateKeyTransactedW(
         hive, target_key_path.c_str(), 0, target_class.data(), REG_OPTION_NON_VOLATILE,
         KEY_QUERY_VALUE | KEY_SET_VALUE | KEY_CREATE_SUB_KEY | DELETE,
@@ -168,7 +183,7 @@ LONG CreateRegistryKeyWithOwnershipMarkerForOperation(
     if (status == ERROR_SUCCESS) {
         std::wstring observed_class;
         status = ReadKeyClass(target, &observed_class);
-        if (status == ERROR_SUCCESS && observed_class != operation_text)
+        if (status == ERROR_SUCCESS && observed_class != target_class_text)
             status = ERROR_INVALID_DATA;
 #ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
         LogCreateStage("ReadAndVerifyTargetClass", status,
@@ -287,7 +302,7 @@ LONG CreateRegistryKeyWithOwnershipMarkerForOperation(
         if (status == ERROR_SUCCESS) {
             std::wstring committed_class;
             status = ReadKeyClass(committed_target, &committed_class);
-            if (status == ERROR_SUCCESS && committed_class != operation_text)
+            if (status == ERROR_SUCCESS && committed_class != target_class_text)
                 status = ERROR_ACCESS_DENIED;
 #ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
             LogCreateStage("VerifyCommittedTargetClass", status,
@@ -371,18 +386,30 @@ LONG ValidateOwnershipMarker(
 }
 
 LONG PublishOwnedTemporaryKeyForOperation(
+    HKEY hive, const std::wstring& temporary_key_path,
+    const std::wstring& published_key_path, const std::wstring& marker_key_path,
+    const std::wstring& endpoint_id, const std::wstring& operation_id,
+    HKEY* published_target_handle) {
+    return PublishTemporaryKeyWithClassForOperation(
+        hive, temporary_key_path, published_key_path, marker_key_path,
+        endpoint_id, operation_id, operation_id, published_target_handle);
+}
+
+LONG PublishTemporaryKeyWithClassForOperation(
     HKEY hive,
     const std::wstring& temporary_key_path,
     const std::wstring& published_key_path,
     const std::wstring& marker_key_path,
     const std::wstring& endpoint_id,
     const std::wstring& operation_id,
+    const std::wstring& expected_class,
     HKEY* published_target_handle) {
     if (published_target_handle) *published_target_handle = nullptr;
     if (!hive || temporary_key_path.empty() || published_key_path.empty() ||
         marker_key_path.empty() || endpoint_id.empty() ||
         temporary_key_path == published_key_path ||
-        operation_id.size() != 38)
+        operation_id.size() != 38 || expected_class.size() > 255 ||
+        expected_class.find(L'\0') != std::wstring::npos)
         return ERROR_INVALID_PARAMETER;
 
     GUID parsed_operation{};
@@ -428,7 +455,7 @@ LONG PublishOwnedTemporaryKeyForOperation(
     std::wstring observed_class;
     if (status == ERROR_SUCCESS)
         status = ReadKeyClass(temporary, &observed_class);
-    if (status == ERROR_SUCCESS && observed_class != operation_id)
+    if (status == ERROR_SUCCESS && observed_class != expected_class)
         status = ERROR_ACCESS_DENIED;
 
     std::wstring marker_operation;
@@ -481,7 +508,7 @@ LONG PublishOwnedTemporaryKeyForOperation(
     if (status == ERROR_SUCCESS) {
         std::wstring final_class;
         status = ReadKeyClass(temporary, &final_class);
-        if (status == ERROR_SUCCESS && final_class != operation_id)
+        if (status == ERROR_SUCCESS && final_class != expected_class)
             status = ERROR_ACCESS_DENIED;
     }
     if (status == ERROR_SUCCESS) {

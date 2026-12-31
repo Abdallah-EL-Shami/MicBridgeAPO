@@ -43,6 +43,14 @@ LONG CreateRegistryKeyWithOwnershipMarkerForOperation(
     const std::wstring& operation_id,
     HKEY* created_target_handle = nullptr);
 
+// Creates a temporary key with a caller-supplied original Class while
+// retaining the durable OperationId in its independent ownership marker.
+LONG CreateRegistryKeyWithOwnershipMarkerForOperationAndClass(
+    HKEY hive, const std::wstring& target_key_path,
+    const std::wstring& marker_key_path, const std::wstring& endpoint_id,
+    const std::wstring& operation_id, const std::wstring& original_class,
+    HKEY* created_target_handle = nullptr);
+
 // Publishes the exact owned temporary key handle under the final name. The
 // temporary key must be MBAPO-Txn-{OperationId}; its Class and independent
 // marker must both match endpoint_id and operation_id. Rename is handle-based,
@@ -56,6 +64,15 @@ LONG PublishOwnedTemporaryKeyForOperation(
     const std::wstring& marker_key_path,
     const std::wstring& endpoint_id,
     const std::wstring& operation_id,
+    HKEY* published_target_handle = nullptr);
+
+// Publishes a temporary key after validating its expected original Class;
+// the independent marker must still match endpoint_id and OperationId.
+LONG PublishTemporaryKeyWithClassForOperation(
+    HKEY hive, const std::wstring& temporary_key_path,
+    const std::wstring& published_key_path, const std::wstring& marker_key_path,
+    const std::wstring& endpoint_id, const std::wstring& operation_id,
+    const std::wstring& expected_class,
     HKEY* published_target_handle = nullptr);
 
 // Deletes target_key_path and its marker in one transaction only when the
