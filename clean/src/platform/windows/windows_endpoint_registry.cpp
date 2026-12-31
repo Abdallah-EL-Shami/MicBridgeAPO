@@ -1018,7 +1018,7 @@ bool WindowsEndpointRegistry::CaptureFxRegistryTree(
     *snapshot = {};
     std::wstring fx_path;
     if (!ResolveFxPath(endpoint_id, &fx_path)) return false;
-    const size_t slash = fx_path.find_last_of(L'\\\\');
+    const size_t slash = fx_path.find_last_of(L'\\');
     if (slash == std::wstring::npos) return false;
     const std::wstring parent_path = fx_path.substr(0, slash);
 
