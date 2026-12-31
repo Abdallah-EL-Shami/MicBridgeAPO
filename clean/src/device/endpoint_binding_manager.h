@@ -258,6 +258,26 @@ public:
     virtual bool IsActiveCaptureEndpoint(const std::wstring& endpoint_id) = 0;
 };
 
+enum class RecoveryResult {
+    NoPending,
+    Recovered,
+    Failed
+};
+
+// Independent recovery coordinator. It validates the durable pending journal
+// inventory and delegates baseline restoration without calling Attach/Detach.
+class EndpointRecoveryEngine final {
+public:
+    EndpointRecoveryEngine(IEndpointRegistry& registry,
+                           IEndpointBaselineStore& baselines,
+                           IEndpointOperationJournal* journal) noexcept;
+    RecoveryResult RecoverPendingOperation(const std::wstring& endpoint_id);
+private:
+    IEndpointRegistry& registry_;
+    IEndpointBaselineStore& baselines_;
+    IEndpointOperationJournal* journal_;
+};
+
 class EndpointBindingManager final {
 public:
     EndpointBindingManager(IEndpointRegistry& registry,
