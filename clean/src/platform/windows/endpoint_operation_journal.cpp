@@ -259,10 +259,19 @@ bool FileEndpointOperationJournal::Begin(
         CloseHandle(existing);
         device::EndpointOperationIntent recorded;
         const bool read_ok = ReadJournal(path, &recorded) && recorded.endpoint_id == id;
+        // A legacy V1 record has no operation identity and may only be
+        // resumed for conservative Detach recovery (or the legacy API).
+        // For typed records, Detach is also the recovery action for an
+        // interrupted Attach. Return the original intent unchanged: this
+        // does not replace its operation kind, ID, temporary name or stage.
         const bool compatible = read_ok &&
-            (recorded.kind == kind || kind == device::EndpointOperationKind::Unspecified) &&
-            (recorded.operation_id.empty() ||
-             kind == device::EndpointOperationKind::Unspecified);
+            (recorded.operation_id.empty()
+                ? (kind == device::EndpointOperationKind::Unspecified ||
+                   kind == device::EndpointOperationKind::Detach)
+                : (recorded.kind == kind ||
+                   kind == device::EndpointOperationKind::Unspecified ||
+                   (recorded.kind == device::EndpointOperationKind::Attach &&
+                    kind == device::EndpointOperationKind::Detach)));
         if (compatible) {
             if (output) *output = recorded;
             diagnostics::WriteDiagnosticLog(L"Journal", L"Begin.Existing", L"RESUMED",
