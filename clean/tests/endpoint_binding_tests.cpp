@@ -179,6 +179,7 @@ public:
 class FakeOperationJournal final : public IEndpointOperationJournal {
 public:
     std::map<std::wstring, bool> pending;
+    std::map<std::wstring, EndpointOperationIntent> pending_records;
     int begin_calls = 0;
     int complete_calls = 0;
     bool fail_begin = false;
@@ -187,6 +188,9 @@ public:
         ++begin_calls;
         if (fail_begin) return false;
         pending[id] = true;
+        EndpointOperationIntent record;
+        record.endpoint_id = id;
+        pending_records[id] = record;
         return true;
     }
     bool Begin(const std::wstring& id, EndpointOperationKind kind,
@@ -194,19 +198,29 @@ public:
         ++begin_calls;
         if (fail_begin) return false;
         pending[id] = true;
-        if (intent) {
-            intent->endpoint_id = id;
-            intent->operation_id = L"{11111111-1111-1111-1111-111111111111}";
-            intent->temporary_key_name = L"MBAPO-Txn-" + intent->operation_id;
-            intent->kind = kind;
-            intent->stage = EndpointOperationStage::IntentPersisted;
-        }
+        EndpointOperationIntent record;
+        record.endpoint_id = id;
+        record.operation_id = L"{11111111-1111-1111-1111-111111111111}";
+        record.temporary_key_name = L"MBAPO-Txn-" + record.operation_id;
+        record.kind = kind;
+        record.stage = EndpointOperationStage::IntentPersisted;
+        pending_records[id] = record;
+        if (intent) *intent = record;
+        return true;
+    }
+    bool LoadPendingRecords(
+        std::vector<EndpointOperationIntent>* intents) const override {
+        if (!intents) return false;
+        intents->clear();
+        for (const auto& item : pending_records)
+            intents->push_back(item.second);
         return true;
     }
     bool Complete(const std::wstring& id) override {
         ++complete_calls;
         if (fail_complete) return false;
         pending.erase(id);
+        pending_records.erase(id);
         return true;
     }
 };
