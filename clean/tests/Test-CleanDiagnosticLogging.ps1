@@ -204,7 +204,11 @@ foreach ($marker in @('Verify.CoInitializeEx','Command.CoInitializeEx','Elevatio
 $command = Read-RepoText 'clean\src\app\apo_command_service.cpp'
 $verification = Read-RepoText 'clean\src\app\apo_verification_service.cpp'
 $registration = Read-RepoText 'clean\src\platform\windows\windows_apo_registration.cpp'
-$binding = Read-RepoText 'clean\src\device\endpoint_binding_manager.cpp'
+$bindingManager = Read-RepoText 'clean\src\device\endpoint_binding_manager.cpp'
+$baselineRestorer = Read-RepoText 'clean\src\device\endpoint_baseline_restorer.cpp'
+# Detach lifecycle diagnostics now belong to EndpointBaselineRestorer; combine
+# the implementation texts so parity checks cover both sides of the boundary.
+$binding = $bindingManager + "`n" + $baselineRestorer
 $main = Read-RepoText 'clean\src\app\micbridge_clean_main.cpp'
 foreach ($pair in @(
     @{ Text=$command; Markers=@('Attach.Start','Attach.RegistrationQuery','Attach.Register','Attach.Binding','Attach.RollbackRegistration','Detach.Start','Detach.Binding','Detach.Complete') },

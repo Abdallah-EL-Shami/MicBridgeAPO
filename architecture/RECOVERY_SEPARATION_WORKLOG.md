@@ -558,6 +558,13 @@ Attach/Detach request
 | 2026-12-31 | تشخيص وإصلاح عقد FakeJournal وتمرير سبب فشل Recovery بدل طمسه؛ لا تغيير في Registry ownership أو assertions | P-05 بانتظار إعادة Actions |
 
 
+### P-05 / معالجة فشل Actions #896
+
+- فشل `windows-apo-release` بسبب MSVC C2360/C2361: متغير `EndpointBaselineRestorer restorer` داخل `case RecoveryAction::RestoreBaseline` كان يعبر حدود switch دون scope. الإصلاح يحصر case في كتلة محلية `{}` ولا يغير dispatch أو السلوك.
+- فشل `portable-core` لأن `Test-CleanDiagnosticLogging.ps1` كان يبحث عن مراحل Detach المنقولة داخل `endpoint_binding_manager.cpp` فقط. تم تعديل مصدر الفحص ليجمع نص `endpoint_binding_manager.cpp` و`endpoint_baseline_restorer.cpp` قبل تطبيق نفس قائمة markers؛ لم تُحذف أي marker ولم تُخفف شروط الاختبار.
+- بقية اختبارات UI وDetach وRegistry rollback وJournal fallback وprocess-crash recovery وintegrated executor وAPO real-time contract نجحت في #896.
+- لم تُجر أي تغييرات على Registry أو Journal أو APO runtime behavior.
+
 ### P-05 / الخطوة الفرعية 5 — استخراج EndpointBaselineRestorer
 
 - تحقق Actions #895 للالتزام `d7eef5c7212b5673b8720f1622ec8f8aa5a2d63b` بنجاح كامل؛ انتهى `windows-apo-release` و`portable-core` وجميع خطوات البناء والاختبارات المسجلة بنتيجة success.

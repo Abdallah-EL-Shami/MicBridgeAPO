@@ -18,7 +18,7 @@ BindingResult EndpointRecoveryExecutor::Execute(
         return BindingResult::BaselineFailure;
 
     switch (plan.action) {
-    case RecoveryAction::RestoreBaseline:
+    case RecoveryAction::RestoreBaseline: {
         // IntentPersisted is durable before the first Registry mutation for
         // both operation kinds. It is the only action implemented by the
         // current restorer boundary at this point.
@@ -26,6 +26,7 @@ BindingResult EndpointRecoveryExecutor::Execute(
             return BindingResult::BaselineFailure;
         EndpointBaselineRestorer restorer(registry_, baselines_, journal_);
         return restorer.Restore(endpoint_id_, &intent);
+    }
 
     case RecoveryAction::ResumeTemporaryKeyConstruction:
     case RecoveryAction::PublishValidatedTemporaryKey:
