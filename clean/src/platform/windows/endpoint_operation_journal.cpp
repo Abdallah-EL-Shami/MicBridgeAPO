@@ -244,7 +244,22 @@ bool FileEndpointOperationJournal::Begin(const std::wstring& id) {
 bool FileEndpointOperationJournal::Begin(
     const std::wstring& id, device::EndpointOperationKind kind,
     device::EndpointOperationIntent* output) {
-    diagnostics::WriteDiagnosticLog(L"Journal", L"Begin.Start", L"ENTER", L"endpoint=" + id);
+    return BeginInternal(id, kind, output, false);
+}
+
+bool FileEndpointOperationJournal::BeginRecovery(
+    const std::wstring& id, device::EndpointOperationKind recovery_kind,
+    device::EndpointOperationIntent* output) {
+    if (recovery_kind != device::EndpointOperationKind::Detach) return false;
+    return BeginInternal(id, recovery_kind, output, true);
+}
+
+bool FileEndpointOperationJournal::BeginInternal(
+    const std::wstring& id, device::EndpointOperationKind kind,
+    device::EndpointOperationIntent* output, bool recovery) {
+    diagnostics::WriteDiagnosticLog(L"Journal",
+        recovery ? L"BeginRecovery.Start" : L"Begin.Start",
+        L"ENTER", L"endpoint=" + id);
     std::wstring path;
     if (!PathFor(id, &path)) return false;
     const DWORD attrs = GetFileAttributesW(state_directory_.c_str());
@@ -268,7 +283,9 @@ bool FileEndpointOperationJournal::Begin(
             (recorded.operation_id.empty()
                 ? (kind == device::EndpointOperationKind::Unspecified ||
                    kind == device::EndpointOperationKind::Detach)
-                : recorded.kind == kind);
+                : (recorded.kind == kind ||
+                   (recovery && kind == device::EndpointOperationKind::Detach &&
+                    recorded.kind == device::EndpointOperationKind::Attach)));
         if (compatible) {
             if (output) *output = recorded;
             diagnostics::WriteDiagnosticLog(L"Journal", L"Begin.Existing", L"RESUMED",
