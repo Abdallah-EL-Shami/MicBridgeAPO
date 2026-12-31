@@ -417,7 +417,7 @@ LONG PublishOwnedTemporaryKeyForOperation(
     HKEY marker = nullptr;
     LONG status = RegOpenKeyExW(
         hive, temporary_key_path.c_str(), 0,
-        DELETE | KEY_QUERY_VALUE | KEY_ENUMERATE_SUB_KEYS | READ_CONTROL,
+        KEY_WRITE | DELETE | KEY_QUERY_VALUE | KEY_ENUMERATE_SUB_KEYS | READ_CONTROL,
         &temporary);
     if (status == ERROR_SUCCESS) {
         status = RegOpenKeyExW(
