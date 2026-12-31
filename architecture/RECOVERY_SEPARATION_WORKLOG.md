@@ -491,7 +491,7 @@ Attach/Detach request
 - P-02: معتمد سابقًا.
 - P-03: مكتمل — عقد النتائج والمسؤوليات موثق.
 - P-04: مكتمل — State Machine حسب Kind + Stage موثقة؛ لا تغييرات إنتاجية.
-- P-05: متوقف بعد أول خطوة فرعية؛ Pure Planner بُني واجتاز اختباره في Windows وPortable، لكن Actions #890 فشل في اختبارات Registry/Journal القائمة. لا ربط بالمحرك ولا انتقال إلى Executor قبل تحليل وإصلاح أسباب الفشل.
+- P-05: قيد التنفيذ؛ Pure Planner بُني واجتاز اختباره. تم تشخيص إخفاقات #890 وإضافة إصلاح محدد لعقد FakeJournal وتمرير سبب فشل Recovery. بانتظار Actions للتحقق قبل متابعة Executor.
 - P-06 إلى P-12: لم يبدأ التنفيذ.
 - لا توجد تغييرات في كود الإنتاج ضمن هذه الجولة.
 
@@ -516,6 +516,15 @@ Attach/Detach request
 - لا يوجد ادعاء بنجاح بناء أو اختبارات قبل GitHub Actions.
 
 
+### تشخيص إخفاقات #890 والإصلاح المحدد
+
+- إخفاقات Registry الـ38 ليست 38 عيبًا مستقلًا في Registry ownership. جميعها تحدث لأن `FakeJournal` في `windows_endpoint_registry_tests.cpp` لم يطبق `LoadPendingRecords`؛ التنفيذ الافتراضي fail-closed يعيد false، فيوقف Recovery Gate قبل وصول الاختبارات إلى منطق replacement/marker/ACL الذي تريد اختباره.
+- تم تحديث FakeJournal ليحاكي سجلًا typed واحدًا، ويدعم `LoadPendingRecords`، ويحافظ على Intent الأصلي عند `BeginRecovery` بدل استبدال Attach pending بـDetach جديد. `Complete` يتحقق من endpoint ويمسح السجل بعد نجاحه.
+- إخفاق Journal الواحد سببه فقدان سبب فشل الاستعادة: `EndpointRecoveryEngine` كان يختزل كل `BindingResult` إلى `RecoveryResult::Failed`، ثم كان Attach/Detach يعيدان `BaselineFailure` حتى عندما كان السبب `RegistryFailure`. أضيف مخرج اختياري `failure_reason` إلى Recovery API، وأصبح manager يعيد السبب الأصلي دون تغيير نتيجة Recovery العامة.
+- لم تتغير assertions ولم يتم تجاوز Recovery Gate أو تجاهل Journal. لم يتم تعديل Registry ownership logic.
+- ما زال السلوك الخاص بـ`journal == nullptr` في مسار الاختبارات القديمة قائمًا مؤقتًا؛ إغلاقه fail-closed يتطلب ترحيل fixtures التي تنشئ managers بلا Journal، وهو نطاق منفصل يجب عدم خلطه بإصلاح #890.
+- لا يُعلن الإصلاح ناجحًا قبل إعادة Actions.
+
 ### P-05 / تحقق GitHub Actions — run #890
 
 - Commit المختبر: `105a6bddb860aafe688bcbedf431ad35dd3ba491`.
@@ -537,3 +546,13 @@ Attach/Detach request
 - قرار سير العمل: **P-05 متوقف**. لا ننتقل إلى فصل Executor أو نغيّر Fakes قبل تشخيص هذه الإخفاقات وربط كل assertion بمسار الإنتاج/Journal الصحيح. يجب إصلاح السبب الحقيقي مع الحفاظ على شروط replacement/ownership وpending-on-failure.
 
 | 2026-12-31 | فحص GitHub Actions #890 للـPure Planner؛ نجح build واختبار Planner في Windows وPortable، وفشلت اختبارات Registry (38) وJournal (1) في كلا المسارين | P-05 متوقف؛ لا انتقال إلى Executor قبل تشخيص الإخفاقات القائمة |
+
+### P-05 / إصلاح #890
+
+- تحديث `EndpointRecoveryEngine::RecoverPendingOperation` لإرجاع سبب `BindingResult` الأصلي عبر out parameter اختياري.
+- Attach وDetach يحتفظان الآن بالتمييز بين RegistryFailure وBaselineFailure عند فشل Recovery.
+- تحديث FakeJournal في Windows Registry tests ليقدم inventory صالحًا ويحافظ على pending intent الأصلي عند BeginRecovery.
+- لا توجد تغييرات في شروط Registry ownership أو عدد assertions.
+- الحالة: بانتظار GitHub Actions؛ لا انتقال إلى Executor حتى اجتيازها.
+
+| 2026-12-31 | تشخيص وإصلاح عقد FakeJournal وتمرير سبب فشل Recovery بدل طمسه؛ لا تغيير في Registry ownership أو assertions | P-05 بانتظار إعادة Actions |

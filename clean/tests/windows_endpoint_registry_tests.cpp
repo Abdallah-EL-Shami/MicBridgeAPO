@@ -128,29 +128,76 @@ public:
 class FakeJournal final : public IEndpointOperationJournal {
 public:
     bool pending = false;
+    EndpointOperationIntent pending_intent;
     int begin_calls = 0;
     int complete_calls = 0;
-    bool Begin(const std::wstring&) override {
-        ++begin_calls;
-        pending = true;
-        return true;
+
+    bool Begin(const std::wstring& endpoint) override {
+        EndpointOperationIntent intent;
+        intent.endpoint_id = endpoint;
+        intent.kind = EndpointOperationKind::Unspecified;
+        return BeginRecord(intent, nullptr);
     }
+
     bool Begin(const std::wstring& endpoint, EndpointOperationKind kind,
                EndpointOperationIntent* intent) override {
+        EndpointOperationIntent record;
+        record.endpoint_id = endpoint;
+        record.operation_id = L"{22222222-2222-2222-2222-222222222222}";
+        record.temporary_key_name = L"MBAPO-Txn-" + record.operation_id;
+        record.kind = kind;
+        record.stage = EndpointOperationStage::IntentPersisted;
+        return BeginRecord(record, intent);
+    }
+
+    bool BeginRecovery(const std::wstring& endpoint,
+                       EndpointOperationKind recovery_kind,
+                       EndpointOperationIntent* intent) override {
         ++begin_calls;
-        pending = true;
-        if (intent) {
-            intent->endpoint_id = endpoint;
-            intent->operation_id = L"{22222222-2222-2222-2222-222222222222}";
-            intent->temporary_key_name = L"MBAPO-Txn-" + intent->operation_id;
-            intent->kind = kind;
-            intent->stage = EndpointOperationStage::IntentPersisted;
+        if (pending) {
+            if (pending_intent.endpoint_id != endpoint ||
+                (pending_intent.kind != EndpointOperationKind::Attach &&
+                 pending_intent.kind != EndpointOperationKind::Detach))
+                return false;
+            if (intent) *intent = pending_intent;
+            return true;
         }
+        EndpointOperationIntent record;
+        record.endpoint_id = endpoint;
+        record.operation_id = L"{22222222-2222-2222-2222-222222222222}";
+        record.temporary_key_name = L"MBAPO-Txn-" + record.operation_id;
+        record.kind = recovery_kind;
+        record.stage = EndpointOperationStage::IntentPersisted;
+        pending = true;
+        pending_intent = record;
+        if (intent) *intent = record;
         return true;
     }
-    bool Complete(const std::wstring&) override {
+
+    bool LoadPendingRecords(
+        std::vector<EndpointOperationIntent>* intents) const override {
+        if (!intents) return false;
+        intents->clear();
+        if (pending) intents->push_back(pending_intent);
+        return true;
+    }
+
+    bool Complete(const std::wstring& endpoint) override {
         ++complete_calls;
+        if (!pending || pending_intent.endpoint_id != endpoint) return false;
         pending = false;
+        pending_intent = {};
+        return true;
+    }
+
+private:
+    bool BeginRecord(const EndpointOperationIntent& record,
+                     EndpointOperationIntent* output) {
+        ++begin_calls;
+        if (pending) return false;
+        pending = true;
+        pending_intent = record;
+        if (output) *output = record;
         return true;
     }
 };

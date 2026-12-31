@@ -248,8 +248,16 @@ EndpointRecoveryEngine::EndpointRecoveryEngine(
     : registry_(registry), baselines_(baselines), journal_(journal) {}
 
 RecoveryResult EndpointRecoveryEngine::RecoverPendingOperation(
-    const std::wstring& endpoint_id) {
-    if (endpoint_id.empty() || !journal_) return RecoveryResult::NoPending;
+    const std::wstring& endpoint_id, BindingResult* failure_reason) {
+    if (failure_reason) *failure_reason = BindingResult::BaselineFailure;
+    if (endpoint_id.empty()) {
+        if (failure_reason) *failure_reason = BindingResult::InvalidArgument;
+        return RecoveryResult::Failed;
+    }
+    if (!journal_) {
+        if (failure_reason) *failure_reason = BindingResult::Success;
+        return RecoveryResult::NoPending;
+    }
     std::vector<EndpointOperationIntent> pending;
     if (!journal_->LoadPendingRecords(&pending))
         return RecoveryResult::Failed;
@@ -266,9 +274,14 @@ RecoveryResult EndpointRecoveryEngine::RecoverPendingOperation(
             return RecoveryResult::Failed;
         match = &intent;
     }
-    if (!match) return RecoveryResult::NoPending;
-    return RestoreEndpointToBaseline(
-        registry_, baselines_, journal_, endpoint_id) == BindingResult::Success
+    if (!match) {
+        if (failure_reason) *failure_reason = BindingResult::Success;
+        return RecoveryResult::NoPending;
+    }
+    const BindingResult restored = RestoreEndpointToBaseline(
+        registry_, baselines_, journal_, endpoint_id);
+    if (failure_reason) *failure_reason = restored;
+    return restored == BindingResult::Success
         ? RecoveryResult::Recovered : RecoveryResult::Failed;
 }
 
@@ -286,8 +299,10 @@ BindingResult EndpointBindingManager::Attach(const std::wstring& device_id) {
 #endif
     if (device_id.empty()) return BindingResult::InvalidArgument;
     EndpointRecoveryEngine recovery(registry_, baselines_, journal_);
-    if (recovery.RecoverPendingOperation(device_id) == RecoveryResult::Failed)
-        return BindingResult::BaselineFailure;
+    BindingResult recovery_failure = BindingResult::BaselineFailure;
+    if (recovery.RecoverPendingOperation(device_id, &recovery_failure) ==
+        RecoveryResult::Failed)
+        return recovery_failure;
     if (!validator_.IsActiveCaptureEndpoint(device_id)) {
 #ifdef _WIN32
         diagnostics::WriteDiagnosticLog(L"Endpoint", L"Attach.Validate", L"BLOCKED", L"Endpoint is not an active capture device: " + device_id);
@@ -821,9 +836,11 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
 #endif
     if (device_id.empty()) return BindingResult::InvalidArgument;
     EndpointRecoveryEngine recovery(registry_, baselines_, journal_);
-    const RecoveryResult recovered = recovery.RecoverPendingOperation(device_id);
+    BindingResult recovery_failure = BindingResult::BaselineFailure;
+    const RecoveryResult recovered =
+        recovery.RecoverPendingOperation(device_id, &recovery_failure);
     if (recovered == RecoveryResult::Failed)
-        return BindingResult::BaselineFailure;
+        return recovery_failure;
     if (recovered == RecoveryResult::Recovered)
         return BindingResult::Success;
     return RestoreEndpointToBaseline(registry_, baselines_, journal_, device_id);

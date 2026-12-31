@@ -271,7 +271,9 @@ public:
     EndpointRecoveryEngine(IEndpointRegistry& registry,
                            IEndpointBaselineStore& baselines,
                            IEndpointOperationJournal* journal) noexcept;
-    RecoveryResult RecoverPendingOperation(const std::wstring& endpoint_id);
+    RecoveryResult RecoverPendingOperation(
+        const std::wstring& endpoint_id,
+        BindingResult* failure_reason = nullptr);
 private:
     IEndpointRegistry& registry_;
     IEndpointBaselineStore& baselines_;
