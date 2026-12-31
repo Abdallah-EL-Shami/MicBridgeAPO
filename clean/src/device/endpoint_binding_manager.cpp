@@ -61,48 +61,103 @@ bool RegistryValuesEqual(const std::optional<RegistryValue>& left,
     return left->raw_data == right->raw_data;
 }
 
-bool CaptureFxRootValues(
-    IEndpointRegistry& registry, const std::wstring& device_id,
-    std::vector<NamedRegistryValue>* values) {
-    if (!values) return false;
-    values->clear();
-    EndpointRegistryTreeSnapshot snapshot;
-    if (!registry.CaptureFxRegistryTree(device_id, &snapshot) ||
-        !snapshot.captured) return false;
-    const auto root = std::find_if(snapshot.fx_properties_keys.begin(),
-        snapshot.fx_properties_keys.end(), [](const RegistryKeyTreeSnapshot& node) {
-            return node.relative_path.empty();
+bool IsMicBridgeOwnedRootValue(const std::wstring& name) {
+    return EqualOrdinalIgnoreCase(name, kFxAssociationValue) ||
+           EqualOrdinalIgnoreCase(name, kCompositeFxValue);
+}
+
+const RegistryKeyTreeSnapshot* FindTreeNode(
+    const EndpointRegistryTreeSnapshot& tree, const std::wstring& path) {
+    const auto found = std::find_if(tree.fx_properties_keys.begin(),
+        tree.fx_properties_keys.end(), [&](const RegistryKeyTreeSnapshot& node) {
+            return EqualOrdinalIgnoreCase(node.relative_path, path);
         });
-    if (root == snapshot.fx_properties_keys.end()) return true;
-    if (!root->exists || !root->values_captured) return false;
-    *values = root->values;
+    return found == tree.fx_properties_keys.end() ? nullptr : &*found;
+}
+
+bool SameUnownedTreeValues(const EndpointRegistryTreeSnapshot& before,
+                           const EndpointRegistryTreeSnapshot& after) {
+    if (!before.captured || !after.captured) return false;
+
+    // The root FxProperties key may legitimately disappear when it did not
+    // exist in the immutable baseline and MicBridge created it for Attach.
+    // Its two known MicBridge-owned values are excluded; every other root
+    // value and every value below the root must remain byte/type identical.
+    for (const auto& before_node : before.fx_properties_keys) {
+        const auto* after_node = FindTreeNode(after, before_node.relative_path);
+        if (!after_node) {
+            if (before_node.relative_path.empty()) {
+                const bool has_unowned_values = std::any_of(
+                    before_node.values.begin(), before_node.values.end(),
+                    [](const NamedRegistryValue& item) {
+                        return !IsMicBridgeOwnedRootValue(item.name);
+                    });
+                if (!has_unowned_values) continue;
+            }
+            return false;
+        }
+        if (!before_node.exists || !after_node->exists ||
+            !before_node.values_captured || !after_node->values_captured ||
+            before_node.class_name != after_node->class_name)
+            return false;
+
+        for (const auto& before_value : before_node.values) {
+            if (before_node.relative_path.empty() &&
+                IsMicBridgeOwnedRootValue(before_value.name))
+                continue;
+            const auto found = std::find_if(after_node->values.begin(),
+                after_node->values.end(), [&](const NamedRegistryValue& item) {
+                    return EqualOrdinalIgnoreCase(item.name, before_value.name);
+                });
+            if (found == after_node->values.end() ||
+                !RegistryValuesEqual(std::optional<RegistryValue>(found->value),
+                                     std::optional<RegistryValue>(before_value.value)))
+                return false;
+        }
+
+        const size_t before_unowned_count = static_cast<size_t>(std::count_if(
+            before_node.values.begin(), before_node.values.end(),
+            [&](const NamedRegistryValue& item) {
+                return !(before_node.relative_path.empty() &&
+                         IsMicBridgeOwnedRootValue(item.name));
+            }));
+        const size_t after_unowned_count = static_cast<size_t>(std::count_if(
+            after_node->values.begin(), after_node->values.end(),
+            [&](const NamedRegistryValue& item) {
+                return !(before_node.relative_path.empty() &&
+                         IsMicBridgeOwnedRootValue(item.name));
+            }));
+        if (before_unowned_count != after_unowned_count) return false;
+    }
+
+    for (const auto& after_node : after.fx_properties_keys) {
+        if (!FindTreeNode(before, after_node.relative_path)) {
+            // A newly-created FxProperties root is permitted only when it
+            // contains no unowned values; descendants are never app-created
+            // by the current Attach contract and therefore remain external.
+            if (!after_node.relative_path.empty()) return false;
+            if (std::any_of(after_node.values.begin(), after_node.values.end(),
+                [](const NamedRegistryValue& item) {
+                    return !IsMicBridgeOwnedRootValue(item.name);
+                })) return false;
+        }
+    }
     return true;
 }
 
-bool VerifyUnownedFxValuesUnchanged(
-    IEndpointRegistry& registry,
-    const std::wstring& device_id,
-    const std::vector<NamedRegistryValue>& before_detach) {
-    std::vector<NamedRegistryValue> after_detach;
-    if (!CaptureFxRootValues(registry, device_id, &after_detach)) return false;
+bool CaptureFxTree(
+    IEndpointRegistry& registry, const std::wstring& device_id,
+    EndpointRegistryTreeSnapshot* snapshot) {
+    return snapshot && registry.CaptureFxRegistryTree(device_id, snapshot) &&
+           snapshot->captured;
+}
 
-    // Detach owns only Association and CompositeFX. Every other value is
-    // external state: compare it with the live pre-Detach snapshot, not the
-    // first-attach baseline, so legitimate third-party updates are preserved.
-    for (const auto& before : before_detach) {
-        if (EqualOrdinalIgnoreCase(before.name, kFxAssociationValue) ||
-            EqualOrdinalIgnoreCase(before.name, kCompositeFxValue))
-            continue;
-        const auto found = std::find_if(after_detach.begin(), after_detach.end(),
-            [&](const NamedRegistryValue& item) {
-                return EqualOrdinalIgnoreCase(item.name, before.name);
-            });
-        if (found == after_detach.end() ||
-            !RegistryValuesEqual(std::optional<RegistryValue>(found->value),
-                                 std::optional<RegistryValue>(before.value)))
-            return false;
-    }
-    return true;
+bool VerifyUnownedFxValuesUnchanged(
+    IEndpointRegistry& registry, const std::wstring& device_id,
+    const EndpointRegistryTreeSnapshot& before_detach) {
+    EndpointRegistryTreeSnapshot after_detach;
+    return CaptureFxTree(registry, device_id, &after_detach) &&
+           SameUnownedTreeValues(before_detach, after_detach);
 }
 
 bool ReadBaseline(IEndpointRegistry& registry,
@@ -454,8 +509,8 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
     // Capture the current non-MicBridge values immediately before Detach.
     // Comparing against this live snapshot preserves legitimate changes made
     // by Windows or other APO vendors since the original Attach.
-    std::vector<NamedRegistryValue> unowned_values_before_detach;
-    if (!CaptureFxRootValues(registry_, device_id, &unowned_values_before_detach))
+    EndpointRegistryTreeSnapshot unowned_tree_before_detach;
+    if (!CaptureFxTree(registry_, device_id, &unowned_tree_before_detach))
         return BindingResult::RegistryFailure;
 
     const std::wstring installed_association =
@@ -669,7 +724,7 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
 #endif
 
     if (!VerifyUnownedFxValuesUnchanged(
-            registry_, device_id, unowned_values_before_detach)) {
+            registry_, device_id, unowned_tree_before_detach)) {
 #ifdef _WIN32
         diagnostics::WriteDiagnosticLog(
             L"Endpoint", L"Detach.UnownedFxValues.Verify", L"INCOMPLETE",
