@@ -27,6 +27,17 @@ LONG CreateRegistryKeyWithOwnershipMarker(
     std::wstring* operation_id,
     HKEY* created_target_handle = nullptr);
 
+// Creates a target using an OperationId already durably assigned by the
+// endpoint journal. The same GUID is written to the target Key Class and the
+// independent ownership marker; this function never generates a replacement ID.
+LONG CreateRegistryKeyWithOwnershipMarkerForOperation(
+    HKEY hive,
+    const std::wstring& target_key_path,
+    const std::wstring& marker_key_path,
+    const std::wstring& endpoint_id,
+    const std::wstring& operation_id,
+    HKEY* created_target_handle = nullptr);
+
 // Deletes target_key_path and its marker in one transaction only when the
 // marker is structurally valid, identifies endpoint_id, and the target key is
 // completely empty. A missing target is already clean; its marker is preserved.
