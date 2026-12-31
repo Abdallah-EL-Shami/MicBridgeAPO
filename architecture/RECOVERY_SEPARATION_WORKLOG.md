@@ -620,3 +620,32 @@ Attach/Detach request
 - الإصلاح لا يحذف assertions ولا يخفف شروط Registry/ACL/Journal؛ بل يحدّث عدد الاستدعاءات المتوقع ويضيف تحققًا صريحًا من عدم استدعاء `BeginRecovery` ومن اكتمال OperationId الأصلي.
 - لا تغيير في كود الإنتاج ضمن إصلاح #892 هذا.
 - الحالة: بانتظار GitHub Actions على commit الإصلاح؛ لا يُعلن P-05 ناجحًا قبل نجاح كل Jobs.
+
+
+### P-05 / تحقق GitHub Actions #897 ومراجعة Registry primitives
+
+- تحقق run **#897** (Run ID: `53057279949`) للالتزام `04a39a4ebe3b44938620430d9f63dbdbd43a5284` بنجاح كامل؛ انتهى كل من `windows-apo-release` و`portable-core` بنتيجة success.
+- شمل النجاح بناء التطبيق وAPO ورفع DLL وحزمة التحديث، واختبارات COM/Core وUI وDetach وRecovery وRegistry rollback وJournal recovery وprocess-crash recovery وintegrated executor، وفحص diagnostic logging parity.
+- أصلح commit `04a39a4` نطاق متغير switch في Executor، كما وسّع اختبار diagnostic logging ليقرأ الملفين اللذين انتقل بينهما التنفيذ؛ لم تتغير شروط الاختبارات أو Registry behavior.
+
+#### نتائج تدقيق التنفيذ بعد #897
+
+- `EndpointRecoveryExecutor` ما زال ينفذ `RestoreBaseline` فقط عند `IntentPersisted`، ويرفض المراحل الأربع الأخرى Fail-Closed.
+- واجهة `IEndpointRegistry` الحالية لا تقدم عمليات lifecycle للمفتاح المؤقت (إنشاء/ملء/تحقق/نشر/تنظيف Marker)؛ الموجود فيها هو واجهات القراءة والكتابة المعتادة، التقاط شجرة FxProperties، وفحوص/استعادة ACL.
+- توجد بالفعل primitives منخفضة المستوى في `registry_ownership_transaction`:
+  - إنشاء مفتاح مع Marker مستقل داخل Registry Transaction، مع Class يحدده المستدعي وOperationId من Journal.
+  - نشر المفتاح المؤقت باستخدام Handle المفتاح المفتوح نفسه، بعد التحقق من Class وMarker وOperationId، مع رفض استبدال وجهة موجودة.
+  - إزالة Marker المنشور بعد تحقق Class والهوية، أو إزالة Marker يتيم بعد اكتمال Journal دون فتح FxProperties.
+- اختبارات الوحدة الحالية تغطي استبدال اسم المفتاح المؤقت قبل rename، ورفض النشر فوق FxProperties موجود، وصون المفتاح البديل. لكنها لا تثبت بعد نسخ شجرة Baseline كاملة إلى المؤقت (القيم raw bytes والـClass وOwner/Group/DACL)، ولا تغطي المراحل المتقدمة كمسار Recovery متكامل مع crash/restart.
+- تدفق `EndpointBindingManager::Attach` الحالي و`EndpointBaselineRestorer` لا يستدعيان `UpdateStage`; لذلك لا توجد حتى الآن كتابة إنتاجية للانتقالات المتقدمة بعد `IntentPersisted`. لا يكفي إضافة dispatch للمراحل من دون ربط كل انتقال بحد Registry durable والتحقق من postconditions.
+- لا يجوز استخدام هذه primitives مباشرة من Executor؛ يجب تقديم واجهة محايدة عبر `IEndpointRegistry` واختبارات Fake/Windows تثبت نفس شروط الملكية والـhandles.
+
+#### الخطوة الفرعية التالية داخل P-05
+
+- بناء واجهة وطبقة Windows لتهيئة مفتاح الاستعادة المؤقت من `EndpointBaseline::registry_tree` عند الحاجة لإعادة إنشاء FxProperties كان موجودًا في Baseline ثم أصبح مفقودًا.
+- يجب أن تحفظ التهيئة Class الأصلي والقيم بجميع أنواعها وraw bytes وOwner/Group/DACL لكل عقدة لازمة، وأن تربط المفتاح والـMarker بالـOperationId الأصلي.
+- لا تنشئ هذه الخطوة مفتاحًا بديلًا إذا كان FxProperties موجودًا؛ وجود هدف أو replacement غير متوقع يظل Fail-Closed ولا يسمح بالكتابة فوقه.
+- لا يتم توصيل dispatch المتقدم قبل نجاح اختبارات إنشاء/ملء/تحقق المؤقت، بما فيها الفشل الجزئي وإعادة المحاولة بنفس OperationId. لا تغيير في مسار Attach/Detach العادي في هذه الخطوة.
+- لا تزال P-05 قيد التنفيذ؛ لا انتقال إلى P-06 أو P-07.
+
+| 2027-01-01 | تحقق #897 بنجاح وتدقيق Registry primitives وواجهات Journal/Registry؛ تحديد فجوة إنشاء/ملء Baseline temporary key وغياب Stage updates في التدفق الحالي | P-05 مستمر؛ لا تغييرات إنتاجية |
