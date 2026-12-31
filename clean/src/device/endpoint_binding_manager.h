@@ -211,6 +211,14 @@ public:
         if (intent) *intent = {};
         return Begin(endpoint_id);
     }
+    // Explicit recovery may consume an interrupted Attach intent while
+    // performing Detach restoration. It must preserve the original record;
+    // ordinary Begin remains strict and rejects operation-kind changes.
+    virtual bool BeginRecovery(const std::wstring& endpoint_id,
+                               EndpointOperationKind recovery_kind,
+                               EndpointOperationIntent* intent) {
+        return Begin(endpoint_id, recovery_kind, intent);
+    }
     virtual bool Complete(const std::wstring& endpoint_id) = 0;
 };
 
