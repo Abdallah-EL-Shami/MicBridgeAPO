@@ -2,7 +2,7 @@
 
 - الفرع: `diagnostics/apo-warning-forwarding-20261228`
 - نقطة البداية: `324b5e7d69fc5f918f45188c43443f292d721a04`
-- الحالة العامة: **قيد المراجعة — لم يبدأ تنفيذ الفصل**
+- الحالة العامة: **الخطة معتمدة؛ تنفيذ P-03 (عقد النتائج والمسؤوليات) موثق، وبانتظار تحقق GitHub Actions قبل P-04**
 - الغرض: سجل عمل مرحلي ملزم لتوثيق الجرد والخطة والقرارات وحالة كل قسم. يجب تحديث هذا الملف في commit مستقل/متماسك بعد إكمال كل قسم، مع ذكر الأدلة والاختبارات ونتيجة GitHub Actions.
 - النطاق: فصل Recovery الحالية إلى مكوّن مستقل واضح المسؤوليات، مع الحفاظ على السلوك الصحيح وعدم إضعاف الاختبارات.
 
@@ -63,7 +63,7 @@
 |---|---|---|---|
 | P-01 | إكمال جرد كل مواضع Recovery وJournal وFakes والاختبارات | قيد التنفيذ | قائمة ملفات/دوال/استدعاءات كاملة مع SHAs، لا مواضع مجهولة |
 | P-02 | إعداد مخطط تسلسل Attach/Detach/Recovery الحالي | لم يبدأ | مخططان واضحان يحددان كل Registry mutation وJournal transition |
-| P-03 | اعتماد عقد النتائج والمسؤوليات | لم يبدأ | تعريف دقيق لـNoPending/Recovered/Failed، ودلالة Attach بعد Recovery |
+| P-03 | اعتماد عقد النتائج والمسؤوليات | مكتمل — قرار معتمد وموثق أدناه | تعريف دقيق لـNoPending/Recovered/Failed، ودلالة Attach بعد Recovery |
 | P-04 | اعتماد Recovery state machine حسب Kind + Stage | لم يبدأ | كل مرحلة لها preconditions/actions/postconditions وفشل آمن |
 | P-05 | فصل التنسيق عن تنفيذ الاستعادة | لم يبدأ | Recovery تستقبل Intent الأصلي؛ لا تبدأ Journal operation جديدة ولا تبدل OperationId |
 | P-06 | جعل Attach وDetach يستخدمان Recovery Gate | لم يبدأ | لا عملية جديدة ولا Registry mutation قبل معالجة pending بنجاح |
@@ -84,6 +84,41 @@
 - **Journal:** مصدر durable للحقيقة عن العملية ومرحلتها؛ لا يتم Complete إلا بعد تحقق postconditions.
 
 هذه مسؤوليات مقترحة وليست API نهائية؛ يجب تعديلها إذا كشف الجرد عن عقود قائمة يجب الحفاظ عليها.
+
+## قرار P-03 المعتمد — عقد النتائج والمسؤوليات
+
+هذا القسم يحسم معنى النتائج وحدود المسؤوليات قبل تغيير الـState Machine أو نقل أي كود. وهو لا يدّعي أن التنفيذ الحالي يحقق هذه الدلالات بعد؛ التنفيذ سيجري في الأقسام اللاحقة.
+
+### عقد `RecoveryResult`
+
+- `NoPending`: لا يُعاد إلا بعد نجاح `LoadPendingRecords` والتحقق من اكتمال وصحة الـinventory، وعدم وجود أي سجل للـendpoint المطلوب. لا تعني فشل التحميل أو غياب Journal.
+- `Recovered`: يوجد سجل Pending واحد صالح للـendpoint، ونُفذ مسار الاستعادة الخاص بالـIntent الأصلي، وتحققت كل postconditions المطلوبة، وأُغلق السجل الأصلي durable. لا تعني مجرد نجاح استدعاء Restore عام.
+- `Failed`: تشمل endpoint غير صالح، أو Journal pointer غير متاح في مسار إنتاج يتطلب Journal، أو فشل/نقص inventory، أو سجل تالف/مكرر/غير مدعوم، أو فشل أي precondition/mutation/verification/finalization. يجب ألا يتبعها أي Registry mutation جديد من Attach/Detach.
+
+### دلالة النتائج على Attach وDetach
+
+| المستدعي | NoPending | Recovered | Failed |
+|---|---|---|---|
+| Attach | يسمح ببدء Attach جديدة بعد تحقق بقية الشروط | تعني أن العملية القديمة أُعيدت إلى Baseline وأُغلقت؛ بعدها فقط يسمح ببدء Attach جديدة بسجل وOperationId جديدين | يوقف Attach قبل أي Registry mutation أو إنشاء Journal جديد |
+| Detach | ينفذ Detach عادية واحدة بإنشاء Intent جديد | يعيد Success لأن الاستعادة المعلقة حققت طلب Detach الحالي؛ لا ينفذ Restore ثانية | يعيد الفشل ويحتفظ بالسجل الأصلي |
+| Startup recovery | لا يوجد عمل لهذا endpoint | يعتبر endpoint مستعادًا؛ لا يستدعي Detach ثانية بعد استلام النتيجة | يوقف startup gate ويمنع أوامر mutation |
+
+### قواعد حدود المسؤوليات
+
+1. `StartupRecoveryService` مسؤول عن gate عند بدء التشغيل، ولا يحول Intent إلى endpoint IDs ثم يعيد تنفيذ Detach بصورة عمياء. يجب أن يتعامل مع Recovery service بعقد واحد يعيد النتيجة لكل سجل أصلي.
+2. `EndpointBindingManager` مسؤول عن طلب Attach/Detach وعن منع العملية الجديدة حتى تنجح Recovery Gate؛ لا يقرر كيف تُستعاد مرحلة داخلية.
+3. `EndpointRecoveryEngine` مسؤول عن تحميل inventory والتحقق من uniqueness وIntegrity وIntent وStage، ثم اختيار مسار recovery. لا يملك Registry mutation logic.
+4. `EndpointRecoveryExecutor`/Restorer مسؤول عن تنفيذ مسار المرحلة باستخدام `EndpointOperationIntent` الأصلي و`OperationId` نفسه؛ لا يستدعي `Begin` لإنشاء عملية جديدة أثناء Recovery.
+5. `IEndpointOperationJournal` مسؤول عن durable identity/stage/completion. الإكمال يجب أن يكون مرتبطًا بهوية السجل الذي تم استرداده، وليس endpoint وحده؛ إصلاح عقد `Complete` يظل ضمن P-07 بعد تصميم P-04/P-05.
+6. Registry adapter ينفذ primitives محايدة، ويظل fail-closed عند تعذر إثبات هوية المفتاح/الملكية أو وجود replacement.
+7. لا يُسمح لـ`journal_ == nullptr` أن يُفسر على أنه `NoPending` في مسار production mutation. يجب أن يثبت P-06/P-07 كيف يتم فرض ذلك مع الحفاظ على test seams الضرورية.
+
+### حدود P-03 وما لم يتغير بعد
+
+- هذا القرار يحسم semantics والمسؤوليات فقط؛ لم يتغير C++ production code أو public API في P-03.
+- لا تزال مصفوفة `Kind + Stage` التفصيلية موضوع P-04، بما فيها المراحل غير المتسقة حاليًا مع تنفيذ production وعدم وجود `UpdateStage` production calls.
+- تمرير Intent الأصلي إلى executor، منع `BeginRecovery` من إخفاء العملية الأصلية، وربط `Complete` بـOperationId ستنفذ في P-05/P-07 بعد اعتماد state machine.
+- تحديث Fakes والاختبارات مؤجل إلى P-08/P-09؛ لا يجوز اعتبار نتائج Actions القديمة نجاحًا.
 
 ## شروط القبول النهائية
 
