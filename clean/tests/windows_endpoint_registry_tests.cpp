@@ -1502,7 +1502,7 @@ void TestFxOverrideFailuresKeepJournalPendingUntilRecovery() {
         Check(state.fx_factory_index == 3 && state.fx_restore_calls == 1 &&
                   state.received_fx_descriptor == state.expected_fx_descriptor,
               "Detach recovery must apply the original Fx descriptor exactly once");
-        Check(!journal.pending && journal.begin_calls == 2 &&
+        Check(!journal.pending && journal.begin_calls == 1 &&
                   journal.complete_calls == 1,
               "Journal may complete only after manager recovery verification");
         Check(state.parent_factory_calls == 1 && state.parent_restore_calls == 1,

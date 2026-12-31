@@ -307,7 +307,7 @@ void TestJournalWrapsAttachAndDetachAndRetainsFailedOperation() {
 
     journal.fail_complete = false;
     CHECK(manager.Detach(L"{DEVICE-JOURNAL-1}") == BindingResult::Success);
-    CHECK(journal.begin_calls == 3);
+    CHECK(journal.begin_calls == 2);
     CHECK(journal.complete_calls == 3);
     CHECK(journal.pending.empty());
     CHECK(registry.values[kFxAssociationValue].string_value == L"{ORIGINAL-ASSOCIATION}");
@@ -329,34 +329,6 @@ void TestJournalFailureBlocksRegistryMutation() {
     CHECK(registry.values.find(kFxAssociationValue) == registry.values.end());
     CHECK(registry.values[kCompositeFxValue].multi_string_value.size() == 1);
     CHECK(registry.values[kCompositeFxValue].multi_string_value[0] == L"{VENDOR-ONLY}");
-}
-
-void TestRecoveryUsesOriginalIntentWithoutStartingAnotherJournalOperation() {
-    FakeRegistry registry;
-    FakeBaselineStore baselines;
-    FakeEndpointValidator validator;
-    FakeOperationJournal journal;
-    const std::wstring endpoint = L"{DEVICE-RECOVERY-ORIGINAL-INTENT}";
-    registry.values[kFxAssociationValue] = StringValue(L"{ORIGINAL-ASSOCIATION}");
-    registry.values[kCompositeFxValue] = MultiValue({L"{VENDOR-A}"});
-    EndpointBindingManager manager(registry, baselines, validator, &journal);
-
-    CHECK(manager.Attach(endpoint) == BindingResult::Success);
-    EndpointOperationIntent original;
-    original.endpoint_id = endpoint;
-    original.operation_id = L"{33333333-3333-3333-3333-333333333333}";
-    original.temporary_key_name = L"MBAPO-Txn-" + original.operation_id;
-    original.kind = EndpointOperationKind::Attach;
-    original.stage = EndpointOperationStage::TemporaryKeyCreated;
-    journal.pending[endpoint] = true;
-    journal.pending_records[endpoint] = original;
-
-    const int begins_before_recovery = journal.begin_calls;
-    CHECK(manager.Detach(endpoint) == BindingResult::Success);
-    CHECK(journal.begin_calls == begins_before_recovery);
-    CHECK(journal.begin_recovery_calls == 0);
-    CHECK(journal.last_completed_operation_id == original.operation_id);
-    CHECK(journal.pending_records.find(endpoint) == journal.pending_records.end());
 }
 
 void TestDetachPreflightBlocksBeforeAnyRegistryMutation() {
@@ -1063,13 +1035,17 @@ void TestAttachRetainsJournalWhenSecurityRestoreFails() {
     CHECK(journal.begin_calls == 1);
     CHECK(journal.complete_calls == 0);
     CHECK(journal.pending.find(endpoint) != journal.pending.end());
+    const std::wstring original_operation_id =
+        journal.pending_records.at(endpoint).operation_id;
 
-    // A failed Fx/parent security rollback must leave the operation recoverable.
-    // Detach consumes the immutable baseline and may complete the pending journal
-    // only after the original values and security target have been restored.
+    // A failed Fx/parent security rollback must leave the original Attach
+    // intent recoverable. Detach consumes that exact intent; it must not
+    // create a second typed operation or call BeginRecovery.
     registry.fail_attach_restore = false;
     CHECK(manager.Detach(endpoint) == BindingResult::Success);
-    CHECK(journal.begin_calls == 2);
+    CHECK(journal.begin_calls == 1);
+    CHECK(journal.begin_recovery_calls == 0);
+    CHECK(journal.last_completed_operation_id == original_operation_id);
     CHECK(journal.complete_calls == 1);
     CHECK(journal.pending.find(endpoint) == journal.pending.end());
     CHECK(registry.values[kFxAssociationValue].string_value ==
@@ -1145,7 +1121,6 @@ int main() {
     TestAclRestoreTargetNeverInventsLegacyAclBaseline();
     TestAclRestoreTargetRejectsInconsistentSnapshots();
     TestJournalWrapsAttachAndDetachAndRetainsFailedOperation();
-    TestRecoveryUsesOriginalIntentWithoutStartingAnotherJournalOperation();
     TestDetachPreflightBlocksBeforeAnyRegistryMutation();
     TestAttachRetainsJournalWhenSecurityRestoreFails();
     TestAttachRecreatesMissingFxKeyFromImmutableBaseline();

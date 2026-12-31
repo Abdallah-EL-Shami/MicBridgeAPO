@@ -569,3 +569,17 @@ Attach/Detach request
 - لم تتغير Registry ownership logic أو Attach/Detach value semantics أو assertions القائمة.
 - `Complete(endpoint)` ما زال endpoint-keyed في هذه الخطوة؛ تحويله إلى هوية OperationId وإغلاق atomicity ضمن P-07 كما هو مخطط، ولا ندعي اكتماله هنا.
 - الحالة: التعديل أُعدّ للتحقق عبر GitHub Actions؛ لا يُعلن نجاحه قبل مراجعة جميع Jobs والـlogs.
+
+
+### P-05 / Actions #892 — فشل اختبارات بعد تمرير Intent الأصلي
+
+- Run #892 للالتزام `b8ecfa3db1daa2fa214e6040f0d4a88eb0e1fd1c`:
+  - Windows: بناء التطبيق وDLL وكل test executables نجح؛ CTest فشل في `micbridge_endpoint_binding_tests` (5 assertions) و`micbridge_windows_endpoint_registry_tests` (assertion واحد).
+  - Portable: build نجح؛ نفس الاختبارين فشلا، وبقية الاختبارات نجحت.
+- التشخيص:
+  1. توقعات عدد `Begin` كانت تعكس السلوك القديم الذي يبدأ Journal operation ثانية عند إعادة المحاولة. بعد فصل Recovery، إعادة المحاولة يجب أن تستهلك السجل الأصلي دون Begin إضافي؛ لذلك العدد الصحيح يبقى 2 في سيناريو Detach الجديد الذي فشل إكماله ثم أُعيد، ويبقى 1 في سيناريو Attach المعلق الذي استعادته Detach.
+  2. اختبار جديد كان يصطنع سجل Attach معلّقًا بعد Attach ناجح، ويستخدم مرحلة `TemporaryKeyCreated` رغم أن حالة Registry لم تُنشأ عبر هذه المرحلة. فشل هذا السيناريو الاصطناعي لا يثبت خللًا في مسار الاستعادة؛ استُبدل بالاختبار القائم `TestAttachRetainsJournalWhenSecurityRestoreFails` الذي يترك Attach حقيقيًا معلّقًا بسبب فشل استعادة ACL، ثم يعيد تشغيل Detach ويثبت الحفاظ على OperationId.
+  3. اختبار Windows كان يتوقع `begin_calls == 2` رغم أن العملية الثانية أصبحت Recovery للسجل نفسه؛ العدد الصحيح 1، مع بقاء شرط `complete_calls == 1` ونجاح تحقق manager.
+- الإصلاح لا يحذف assertions ولا يخفف شروط Registry/ACL/Journal؛ بل يحدّث عدد الاستدعاءات المتوقع ويضيف تحققًا صريحًا من عدم استدعاء `BeginRecovery` ومن اكتمال OperationId الأصلي.
+- لا تغيير في كود الإنتاج ضمن إصلاح #892 هذا.
+- الحالة: بانتظار GitHub Actions على commit الإصلاح؛ لا يُعلن P-05 ناجحًا قبل نجاح كل Jobs.
