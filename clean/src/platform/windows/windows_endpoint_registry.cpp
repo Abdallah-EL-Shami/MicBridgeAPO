@@ -291,7 +291,128 @@ bool ReadRegistryValueFromHandle(
         result.native_type = type;
         result.raw_data.assign(buffer.begin(), buffer.begin() + bytes);
     }
+
     *value = std::move(result);
+    return true;
+}
+
+struct RegistryTreeCaptureBudget {
+    size_t keys = 0;
+    size_t values = 0;
+    size_t bytes = 0;
+};
+
+bool CaptureRegistryTreeNode(
+    HKEY key, const std::wstring& relative_path,
+    const std::wstring& endpoint_id,
+    device::EndpointRegistryTreeSnapshot* snapshot,
+    RegistryTreeCaptureBudget* budget, size_t depth) {
+    constexpr DWORD kMaxDepth = 32;
+    constexpr size_t kMaxKeys = 256;
+    constexpr size_t kMaxValues = 16384;
+    constexpr size_t kMaxBytes = 16 * 1024 * 1024;
+    constexpr DWORD kMaxValueBytes = 1024 * 1024;
+    constexpr DWORD kMaxClassChars = 255;
+    constexpr DWORD kMaxNameChars = 32767;
+    constexpr DWORD kMaxSecurityBytes = 64 * 1024;
+    if (!key || !snapshot || !budget || depth > kMaxDepth ||
+        ++budget->keys > kMaxKeys) return false;
+
+    FILETIME before{}, after{};
+    DWORD subkeys = 0, max_subkey_name = 0, values = 0;
+    DWORD max_value_name = 0, max_value_data = 0, class_chars = kMaxClassChars + 1;
+    std::vector<wchar_t> class_name(static_cast<size_t>(class_chars) + 1, L'\0');
+    LONG status = RegQueryInfoKeyW(
+        key, class_name.data(), &class_chars, nullptr, &subkeys,
+        &max_subkey_name, nullptr, &values, &max_value_name,
+        &max_value_data, nullptr, &before);
+    if (status != ERROR_SUCCESS || class_chars > kMaxClassChars ||
+        max_subkey_name > kMaxNameChars || max_value_name > kMaxNameChars ||
+        max_value_data > kMaxValueBytes || values > kMaxValues - budget->values)
+        return false;
+
+    device::RegistryKeyTreeSnapshot node;
+    node.relative_path = relative_path;
+    node.exists = true;
+    node.class_name.assign(class_name.data(), class_chars);
+
+    DWORD security_bytes = 0;
+    constexpr SECURITY_INFORMATION requested = OWNER_SECURITY_INFORMATION |
+        GROUP_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION;
+    status = RegGetKeySecurity(key, requested, nullptr, &security_bytes);
+    if (status != ERROR_INSUFFICIENT_BUFFER || security_bytes == 0 ||
+        security_bytes > kMaxSecurityBytes) return false;
+    node.security.self_relative_descriptor.resize(security_bytes);
+    status = RegGetKeySecurity(
+        key, requested,
+        reinterpret_cast<PSECURITY_DESCRIPTOR>(
+            node.security.self_relative_descriptor.data()),
+        &security_bytes);
+    if (status != ERROR_SUCCESS) return false;
+    node.security.self_relative_descriptor.resize(security_bytes);
+    if (!ValidateCapturedSecurityDescriptor(
+            node.security.self_relative_descriptor)) return false;
+    node.security.captured = true;
+    budget->bytes += security_bytes;
+    if (budget->bytes > kMaxBytes) return false;
+
+    std::vector<wchar_t> value_name(static_cast<size_t>(max_value_name) + 2);
+    std::vector<BYTE> value_data(static_cast<size_t>(max_value_data) + 2);
+    node.values.reserve(values);
+    for (DWORD i = 0; i < values; ++i) {
+        DWORD name_chars = static_cast<DWORD>(value_name.size());
+        DWORD data_bytes = static_cast<DWORD>(value_data.size());
+        DWORD type = 0;
+        status = RegEnumValueW(key, i, value_name.data(), &name_chars,
+                               nullptr, &type, value_data.data(), &data_bytes);
+        if (status != ERROR_SUCCESS || data_bytes > kMaxValueBytes ||
+            name_chars > kMaxNameChars) return false;
+        budget->bytes += static_cast<size_t>(name_chars) * sizeof(wchar_t) +
+                         data_bytes;
+        if (++budget->values > kMaxValues || budget->bytes > kMaxBytes)
+            return false;
+        device::NamedRegistryValue item;
+        item.name.assign(value_name.data(), name_chars);
+        item.value.kind = device::RegistryValueKind::Raw;
+        item.value.native_type = type;
+        item.value.raw_data.assign(value_data.begin(),
+                                   value_data.begin() + data_bytes);
+        node.values.push_back(std::move(item));
+    }
+    node.values_captured = true;
+    snapshot->fx_properties_keys.push_back(std::move(node));
+
+    std::vector<wchar_t> child_name(
+        static_cast<size_t>(max_subkey_name) + 2, L'\0');
+    for (DWORD i = 0; i < subkeys; ++i) {
+        DWORD child_chars = static_cast<DWORD>(child_name.size());
+        FILETIME child_time{};
+        status = RegEnumKeyExW(key, i, child_name.data(), &child_chars,
+                               nullptr, nullptr, nullptr, &child_time);
+        if (status != ERROR_SUCCESS || child_chars > kMaxNameChars)
+            return false;
+        HKEY child = nullptr;
+        status = RegOpenKeyExW(key, child_name.data(), 0,
+                               KEY_QUERY_VALUE | KEY_ENUMERATE_SUB_KEYS |
+                                   READ_CONTROL, &child);
+        if (status != ERROR_SUCCESS) return false;
+        const std::wstring child_path = relative_path.empty()
+            ? std::wstring(child_name.data(), child_chars)
+            : relative_path + L"\\" +
+                  std::wstring(child_name.data(), child_chars);
+        const bool captured = CaptureRegistryTreeNode(
+            child, child_path, endpoint_id, snapshot, budget, depth + 1);
+        RegCloseKey(child);
+        if (!captured) return false;
+    }
+
+    DWORD after_subkeys = 0, after_values = 0;
+    status = RegQueryInfoKeyW(key, nullptr, nullptr, nullptr, &after_subkeys,
+                              nullptr, nullptr, &after_values, nullptr,
+                              nullptr, nullptr, &after);
+    if (status != ERROR_SUCCESS || after_subkeys != subkeys ||
+        after_values != values ||
+        CompareFileTime(&before, &after) != 0) return false;
     return true;
 }
 
@@ -873,6 +994,58 @@ bool WindowsEndpointRegistry::RestoreKeySecurity(
                            static_cast<LONG>(security_override.error()));
         return false;
     }
+    return true;
+}
+
+bool WindowsEndpointRegistry::CaptureFxRegistryTree(
+    const std::wstring& endpoint_id,
+    device::EndpointRegistryTreeSnapshot* snapshot) {
+    if (!snapshot) return false;
+    *snapshot = {};
+    std::wstring fx_path;
+    if (!ResolveFxPath(endpoint_id, &fx_path)) return false;
+    const size_t slash = fx_path.find_last_of(L'\\\\');
+    if (slash == std::wstring::npos) return false;
+    const std::wstring parent_path = fx_path.substr(0, slash);
+
+    // Keep the endpoint-parent handle alive while opening and traversing the
+    // FxProperties child. Every descendant is then opened relative to its
+    // retained parent handle, never by rebuilding an HKLM absolute path.
+    HKEY parent = nullptr;
+    LONG status = RegOpenKeyExW(RegistryRoot(), parent_path.c_str(), 0,
+        KEY_ENUMERATE_SUB_KEYS | READ_CONTROL, &parent);
+    if (status != ERROR_SUCCESS) {
+        LogRegistryFailure(L"CaptureRegistryTree.OpenParent", endpoint_id,
+                           L"", status);
+        return false;
+    }
+    HKEY fx = nullptr;
+    status = RegOpenKeyExW(parent, kFxSubkey, 0,
+        KEY_QUERY_VALUE | KEY_ENUMERATE_SUB_KEYS | READ_CONTROL, &fx);
+    if (status == ERROR_FILE_NOT_FOUND || status == ERROR_PATH_NOT_FOUND) {
+        RegCloseKey(parent);
+        snapshot->captured = true;
+        return true;
+    }
+    if (status != ERROR_SUCCESS) {
+        RegCloseKey(parent);
+        LogRegistryFailure(L"CaptureRegistryTree.OpenFx", endpoint_id,
+                           L"", status);
+        return false;
+    }
+
+    RegistryTreeCaptureBudget budget;
+    const bool captured = CaptureRegistryTreeNode(
+        fx, L"", endpoint_id, snapshot, &budget, 0);
+    RegCloseKey(fx);
+    RegCloseKey(parent);
+    if (!captured) {
+        *snapshot = {};
+        LogRegistryFailure(L"CaptureRegistryTree.Capture", endpoint_id,
+                           L"", ERROR_INVALID_DATA);
+        return false;
+    }
+    snapshot->captured = true;
     return true;
 }
 
