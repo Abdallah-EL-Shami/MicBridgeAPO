@@ -595,10 +595,93 @@ bool TestSimulatedAclRecoveryFailsClosedAndRetainsJournal(
     return ok;
 }
 
+
+bool TestJournalOperationIdentityAndAtomicStageUpdates(const std::wstring& root_dir) {
+    bool ok = true;
+    const std::wstring dir = root_dir + L"\\TypedJournalCase";
+    if (!CreateDirectoryW(dir.c_str(), nullptr)) return Check(false, "create typed journal directory");
+    const std::wstring endpoint =
+        L"{0.0.1.0000000C}.{11111111-2222-3333-4444-555555555555}";
+    FileEndpointOperationJournal journal(dir);
+    micbridge::device::EndpointOperationIntent first;
+    ok &= Check(journal.Begin(endpoint, EndpointOperationKind::Attach, &first),
+                "typed attach intent is durably created");
+    ok &= Check(first.endpoint_id == endpoint && !first.operation_id.empty() &&
+                first.temporary_key_name == L"MBAPO-Txn-" + first.operation_id &&
+                first.kind == EndpointOperationKind::Attach &&
+                first.stage == EndpointOperationStage::IntentPersisted,
+                "intent persists operation identity, kind, stage and deterministic temporary key name");
+    micbridge::device::EndpointOperationIntent resumed;
+    ok &= Check(journal.Begin(endpoint, EndpointOperationKind::Attach, &resumed) &&
+                resumed.operation_id == first.operation_id &&
+                resumed.temporary_key_name == first.temporary_key_name,
+                "repeated Begin resumes the exact persisted operation identity");
+    ok &= Check(!journal.Begin(endpoint, EndpointOperationKind::Detach, nullptr),
+                "different operation kind cannot replace an existing pending intent");
+    ok &= Check(journal.UpdateStage(endpoint, first.operation_id,
+                EndpointOperationStage::TemporaryKeyCreated),
+                "journal stage update atomically publishes the next stage");
+    ok &= Check(!journal.UpdateStage(endpoint, L"{00000000-0000-0000-0000-000000000000}",
+                EndpointOperationStage::TemporaryKeyValidated),
+                "stage update rejects a mismatched operation identity");
+    std::vector<micbridge::device::EndpointOperationIntent> records;
+    ok &= Check(journal.LoadPendingRecords(&records) && records.size() == 1 &&
+                records.front().operation_id == first.operation_id &&
+                records.front().stage == EndpointOperationStage::TemporaryKeyCreated,
+                "reloaded record retains identity and last successfully published stage");
+    FileEndpointOperationJournal restarted(dir);
+    records.clear();
+    ok &= Check(restarted.LoadPendingRecords(&records) && records.size() == 1 &&
+                records.front().operation_id == first.operation_id &&
+                records.front().temporary_key_name == first.temporary_key_name,
+                "operation identity survives journal object restart");
+    ok &= Check(restarted.Complete(endpoint), "typed journal completes after validation");
+    RemoveDirectoryW(dir.c_str());
+    return ok;
+}
+
+bool TestJournalTruncatedRecordFailsClosedAndIsRetained(const std::wstring& root_dir) {
+    bool ok = true;
+    const std::wstring dir = root_dir + L"\\TruncatedJournalCase";
+    if (!CreateDirectoryW(dir.c_str(), nullptr)) return Check(false, "create truncated journal directory");
+    const std::wstring endpoint =
+        L"{0.0.1.0000000D}.{11111111-2222-3333-4444-555555555555}";
+    FileEndpointOperationJournal journal(dir);
+    ok &= Check(journal.Begin(endpoint, EndpointOperationKind::Attach, nullptr),
+                "create valid record before truncation fixture");
+    const std::wstring path =
+        dir + L"\\0000000D_{11111111-2222-3333-4444-555555555555}.mbtxn";
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
+                           FILE_ATTRIBUTE_NORMAL, nullptr);
+    ok &= Check(h != INVALID_HANDLE_VALUE, "open journal to create truncated fixture");
+    if (h != INVALID_HANDLE_VALUE) {
+        const char partial[] = "MBJNL002";
+        DWORD written = 0;
+        ok &= Check(WriteFile(h, partial, sizeof(partial), &written, nullptr) &&
+                    written == sizeof(partial), "write truncated journal fixture");
+        SetEndOfFile(h);
+        FlushFileBuffers(h);
+        CloseHandle(h);
+    }
+    std::vector<std::wstring> pending;
+    ok &= Check(!journal.LoadPending(&pending),
+                "truncated journal blocks recovery instead of being skipped");
+    ok &= Check(!journal.Complete(endpoint),
+                "completion refuses to delete an invalid or truncated journal");
+    const DWORD attributes = GetFileAttributesW(path.c_str());
+    ok &= Check(attributes != INVALID_FILE_ATTRIBUTES,
+                "invalid pending journal is retained for diagnosis and safe recovery");
+    DeleteFileW(path.c_str());
+    RemoveDirectoryW(dir.c_str());
+    return ok;
+}
+
 int wmain() {
     const std::wstring dir = TempDirectory();
     if (!Check(!dir.empty(), "temporary journal directory")) return 1;
-    bool ok = TestInterruptedAttachRecoveryPreservesVendorChain(dir);
+    bool ok = TestJournalOperationIdentityAndAtomicStageUpdates(dir);
+    ok &= TestJournalTruncatedRecordFailsClosedAndIsRetained(dir);
+    ok &= TestInterruptedAttachRecoveryPreservesVendorChain(dir);
     ok &= TestFailedRecoveryKeepsJournalForRetry(dir);
     ok &= TestDetachRollbackAndRetryAfterSecondRegistryWrite(dir);
     ok &= TestInterruptedDetachRecoveryAfterCompositeWrite(dir);

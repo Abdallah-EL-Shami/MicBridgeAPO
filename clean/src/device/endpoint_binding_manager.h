@@ -175,12 +175,42 @@ enum class BindingResult {
     UnexpectedRegistryType
 };
 
+enum class EndpointOperationKind : std::uint32_t {
+    Unspecified = 0,
+    Attach = 1,
+    Detach = 2
+};
+
+enum class EndpointOperationStage : std::uint32_t {
+    IntentPersisted = 1,
+    TemporaryKeyCreated = 2,
+    TemporaryKeyValidated = 3,
+    TemporaryKeyPublished = 4
+};
+
+struct EndpointOperationIntent {
+    std::wstring endpoint_id;
+    std::wstring operation_id;
+    std::wstring temporary_key_name;
+    EndpointOperationKind kind = EndpointOperationKind::Unspecified;
+    EndpointOperationStage stage = EndpointOperationStage::IntentPersisted;
+};
+
 class IEndpointOperationJournal {
 public:
     virtual ~IEndpointOperationJournal() = default;
     // Persist intent before the first registry mutation. A pending record is
     // recovered conservatively by restoring the endpoint baseline.
     virtual bool Begin(const std::wstring& endpoint_id) = 0;
+    // Typed intent is durable before any Registry key creation. Existing
+    // test adapters may keep implementing the legacy overload until migrated.
+    virtual bool Begin(const std::wstring& endpoint_id,
+                       EndpointOperationKind kind,
+                       EndpointOperationIntent* intent) {
+        (void)kind;
+        if (intent) *intent = {};
+        return Begin(endpoint_id);
+    }
     virtual bool Complete(const std::wstring& endpoint_id) = 0;
 };
 

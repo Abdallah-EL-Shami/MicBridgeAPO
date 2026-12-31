@@ -11,6 +11,14 @@ class FileEndpointOperationJournal final : public device::IEndpointOperationJour
 public:
     explicit FileEndpointOperationJournal(std::wstring state_directory);
     bool Begin(const std::wstring& endpoint_id) override;
+    bool Begin(const std::wstring& endpoint_id,
+               device::EndpointOperationKind kind,
+               device::EndpointOperationIntent* intent) override;
+    bool UpdateStage(const std::wstring& endpoint_id,
+                     const std::wstring& operation_id,
+                     device::EndpointOperationStage stage);
+    bool LoadPendingRecords(
+        std::vector<device::EndpointOperationIntent>* intents) const;
     bool Complete(const std::wstring& endpoint_id) override;
     bool LoadPending(std::vector<std::wstring>* endpoint_ids) const;
 private:
