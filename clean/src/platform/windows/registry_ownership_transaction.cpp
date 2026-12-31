@@ -102,9 +102,10 @@ LONG CreateRegistryKeyWithOwnershipMarkerForOperation(
     HKEY* created_target_handle) {
     if (created_target_handle) *created_target_handle = nullptr;
     if (!hive || target_key_path.empty() || marker_key_path.empty() ||
-        endpoint_id.empty() || target_key_path == marker_key_path ||
-        operation_text.size() != 38)
+        endpoint_id.empty() || target_key_path == marker_key_path)
         return ERROR_INVALID_PARAMETER;
+    if (operation_text.size() != 38)
+        return ERROR_INVALID_DATA;
 
     GUID operation{};
     if (FAILED(CLSIDFromString(operation_text.c_str(), &operation)))
