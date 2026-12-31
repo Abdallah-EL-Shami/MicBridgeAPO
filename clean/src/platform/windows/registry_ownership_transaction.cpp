@@ -11,6 +11,7 @@ namespace {
 #ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
 BeforeCommittedTargetOpenHookForTesting g_before_committed_target_open_hook = nullptr;
 BeforeOwnedTemporaryRenameHookForTesting g_before_owned_temporary_rename_hook = nullptr;
+BeforeBaselineMarkerRemovalHookForTesting g_before_baseline_marker_removal_hook = nullptr;
 #endif
 constexpr wchar_t kOwnerValue[] = L"Owner";
 constexpr wchar_t kEndpointValue[] = L"EndpointId";
@@ -74,6 +75,10 @@ void SetBeforeCommittedTargetOpenHookForTesting(
 void SetBeforeOwnedTemporaryRenameHookForTesting(
     BeforeOwnedTemporaryRenameHookForTesting hook) noexcept {
     g_before_owned_temporary_rename_hook = hook;
+}
+void SetBeforeBaselineMarkerRemovalHookForTesting(
+    BeforeBaselineMarkerRemovalHookForTesting hook) noexcept {
+    g_before_baseline_marker_removal_hook = hook;
 }
 #endif
 
@@ -526,6 +531,93 @@ LONG PublishTemporaryKeyWithClassForOperation(
         temporary = nullptr;
     }
     if (temporary) RegCloseKey(temporary);
+    return status;
+}
+
+LONG RemovePublishedBaselineOwnershipMarkerForOperation(
+    HKEY hive, const std::wstring& published_key_path,
+    const std::wstring& marker_key_path, const std::wstring& endpoint_id,
+    const std::wstring& operation_id, const std::wstring& expected_class) {
+    if (!hive || published_key_path.empty() || marker_key_path.empty() ||
+        endpoint_id.empty() || published_key_path == marker_key_path ||
+        operation_id.size() != 38 || expected_class.size() > 255 ||
+        expected_class.find(L'\\0') != std::wstring::npos)
+        return ERROR_INVALID_PARAMETER;
+
+    GUID parsed_operation{};
+    if (FAILED(CLSIDFromString(operation_id.c_str(), &parsed_operation)))
+        return ERROR_INVALID_DATA;
+    wchar_t canonical_operation[40]{};
+    if (!StringFromGUID2(parsed_operation, canonical_operation, 40) ||
+        operation_id != canonical_operation)
+        return ERROR_INVALID_DATA;
+
+    wchar_t description[] = L"MicBridgeAPO baseline marker finalization";
+    HANDLE transaction = CreateTransaction(
+        nullptr, nullptr, 0, 0, 0, 0, description);
+    if (transaction == INVALID_HANDLE_VALUE) return GetLastError();
+
+    HKEY target = nullptr;
+    HKEY marker = nullptr;
+    LONG status = RegOpenKeyTransactedW(
+        hive, published_key_path.c_str(), 0,
+        KEY_QUERY_VALUE | KEY_ENUMERATE_SUB_KEYS,
+        &target, transaction, nullptr);
+    if (status == ERROR_SUCCESS) {
+        status = RegOpenKeyTransactedW(
+            hive, marker_key_path.c_str(), 0,
+            KEY_QUERY_VALUE | KEY_ENUMERATE_SUB_KEYS | DELETE,
+            &marker, transaction, nullptr);
+    }
+
+    if (status == ERROR_SUCCESS) {
+        std::wstring observed_class;
+        status = ReadKeyClass(target, &observed_class);
+        if (status == ERROR_SUCCESS && observed_class != expected_class)
+            status = ERROR_ACCESS_DENIED;
+    }
+    std::wstring recorded_operation;
+    if (status == ERROR_SUCCESS)
+        status = ValidateOwnershipMarker(marker, endpoint_id, &recorded_operation);
+    if (status == ERROR_SUCCESS && recorded_operation != operation_id)
+        status = ERROR_ACCESS_DENIED;
+
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+    if (status == ERROR_SUCCESS && g_before_baseline_marker_removal_hook)
+        g_before_baseline_marker_removal_hook(
+            hive, published_key_path, marker_key_path);
+#endif
+
+    if (status == ERROR_SUCCESS) {
+        using NtDeleteKeyFunction = LONG (NTAPI*)(HANDLE);
+        using RtlNtStatusToDosErrorFunction = ULONG (NTAPI*)(LONG);
+        HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+        auto delete_key = ntdll ? reinterpret_cast<NtDeleteKeyFunction>(
+            GetProcAddress(ntdll, "NtDeleteKey")) : nullptr;
+        auto status_to_error = ntdll ? reinterpret_cast<RtlNtStatusToDosErrorFunction>(
+            GetProcAddress(ntdll, "RtlNtStatusToDosError")) : nullptr;
+        if (!delete_key) {
+            status = ERROR_CALL_NOT_IMPLEMENTED;
+        } else {
+            const LONG native_status = delete_key(marker);
+            if (native_status < 0) {
+                status = status_to_error
+                    ? static_cast<LONG>(status_to_error(native_status))
+                    : ERROR_GEN_FAILURE;
+            }
+        }
+    }
+
+    if (target) RegCloseKey(target);
+    if (marker) RegCloseKey(marker);
+    if (status == ERROR_SUCCESS) {
+        if (!CommitTransaction(transaction)) {
+            status = GetLastError();
+            if (status == ERROR_SUCCESS) status = ERROR_GEN_FAILURE;
+        }
+    }
+    if (status != ERROR_SUCCESS) RollbackTransaction(transaction);
+    CloseHandle(transaction);
     return status;
 }
 

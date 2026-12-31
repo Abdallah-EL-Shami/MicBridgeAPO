@@ -18,6 +18,11 @@ using BeforeOwnedTemporaryRenameHookForTesting =
              const std::wstring& published_key_path);
 void SetBeforeOwnedTemporaryRenameHookForTesting(
     BeforeOwnedTemporaryRenameHookForTesting hook) noexcept;
+using BeforeBaselineMarkerRemovalHookForTesting =
+    void (*)(HKEY hive, const std::wstring& target_key_path,
+             const std::wstring& marker_key_path);
+void SetBeforeBaselineMarkerRemovalHookForTesting(
+    BeforeBaselineMarkerRemovalHookForTesting hook) noexcept;
 #endif
 
 // Creates target_key_path and a MicBridge ownership record in marker_key_path
@@ -74,6 +79,15 @@ LONG PublishTemporaryKeyWithClassForOperation(
     const std::wstring& endpoint_id, const std::wstring& operation_id,
     const std::wstring& expected_class,
     HKEY* published_target_handle = nullptr);
+
+// Removes only the temporary ownership marker after the published target has
+// been verified to retain its original baseline Class. Both keys are opened
+// transactionally; deletion is performed through the validated marker handle.
+// The caller must durably record BaselineKeyRestored before invoking this API.
+LONG RemovePublishedBaselineOwnershipMarkerForOperation(
+    HKEY hive, const std::wstring& published_key_path,
+    const std::wstring& marker_key_path, const std::wstring& endpoint_id,
+    const std::wstring& operation_id, const std::wstring& expected_class);
 
 // Deletes target_key_path and its marker in one transaction only when the
 // marker is structurally valid, identifies endpoint_id, and the target key is
