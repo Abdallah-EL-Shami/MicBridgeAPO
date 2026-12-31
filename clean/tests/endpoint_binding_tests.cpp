@@ -9,6 +9,8 @@
 using namespace micbridge::device;
 
 namespace {
+RegistryValue StringValue(const std::wstring& value);
+
 class FakeRegistry final : public IEndpointRegistry {
 public:
     bool fx_key_exists = false;
