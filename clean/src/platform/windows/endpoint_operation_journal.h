@@ -14,6 +14,9 @@ public:
     bool Begin(const std::wstring& endpoint_id,
                device::EndpointOperationKind kind,
                device::EndpointOperationIntent* intent) override;
+    bool BeginRecovery(const std::wstring& endpoint_id,
+                       device::EndpointOperationKind recovery_kind,
+                       device::EndpointOperationIntent* intent) override;
     bool UpdateStage(const std::wstring& endpoint_id,
                      const std::wstring& operation_id,
                      device::EndpointOperationStage stage);
@@ -22,6 +25,10 @@ public:
     bool Complete(const std::wstring& endpoint_id) override;
     bool LoadPending(std::vector<std::wstring>* endpoint_ids) const;
 private:
+    bool BeginInternal(const std::wstring& endpoint_id,
+                       device::EndpointOperationKind kind,
+                       device::EndpointOperationIntent* intent,
+                       bool recovery);
     bool PathFor(const std::wstring& endpoint_id, std::wstring* path) const;
     std::wstring state_directory_;
 };
