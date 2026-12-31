@@ -127,6 +127,8 @@ public:
     virtual bool CaptureKeySecurity(const std::wstring& device_id, bool fx_key,
                                     RegistryKeySecuritySnapshot* snapshot) = 0;
     virtual bool CaptureFxValues(const std::wstring&, std::vector<NamedRegistryValue>*) { return false; }
+    // Captures FxProperties and every descendant from retained parent handles.
+    virtual bool CaptureFxRegistryTree(const std::wstring&, EndpointRegistryTreeSnapshot*) { return false; }
     virtual bool ReadValue(const std::wstring& device_id,
                            const std::wstring& value_name,
                            std::optional<RegistryValue>* value) = 0;
