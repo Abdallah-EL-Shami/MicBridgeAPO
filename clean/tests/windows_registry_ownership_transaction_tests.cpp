@@ -114,6 +114,54 @@ void TestSameNameReplacementBeforeCommittedHandleOpenIsRejected() {
     DeleteTree(base);
 }
 
+void TestJournalOperationIdIsUsedForOwnershipClassAndMarker() {
+    const std::wstring base =
+        L"Software\\MicBridgeAPO.OwnershipTxTest\\" + GuidText();
+    const std::wstring target = base + L"\\MBAPO-Txn-" +
+        L"{12345678-1234-1234-1234-123456789ABC}";
+    const std::wstring marker = base + L"\\Ownership\\Endpoint";
+    const std::wstring endpoint =
+        L"{0.0.1.12345678}.{12345678-1234-1234-1234-123456789ABC}";
+    const std::wstring operation =
+        L"{12345678-1234-1234-1234-123456789ABC}";
+    HKEY created = nullptr;
+    const LONG status =
+        micbridge::platform::windows::CreateRegistryKeyWithOwnershipMarkerForOperation(
+            HKEY_CURRENT_USER, target, marker, endpoint, operation, &created);
+    CHECK(status == ERROR_SUCCESS);
+    CHECK(created != nullptr);
+    if (created) {
+        std::wstring observed_class;
+        CHECK(ReadKeyClass(created, &observed_class));
+        CHECK(observed_class == operation);
+        RegCloseKey(created);
+    }
+    HKEY marker_key = nullptr;
+    CHECK(RegOpenKeyExW(HKEY_CURRENT_USER, marker.c_str(), 0,
+                        KEY_QUERY_VALUE, &marker_key) == ERROR_SUCCESS);
+    if (marker_key) {
+        std::wstring recorded_operation;
+        CHECK(ReadString(marker_key, L"OperationId", &recorded_operation));
+        CHECK(recorded_operation == operation);
+        RegCloseKey(marker_key);
+    }
+    CHECK(KeyExists(target));
+    CHECK(KeyExists(marker));
+    DeleteTree(base);
+
+    const std::wstring invalid_base =
+        L"Software\\MicBridgeAPO.OwnershipTxTest\\" + GuidText();
+    const LONG invalid_status =
+        micbridge::platform::windows::CreateRegistryKeyWithOwnershipMarkerForOperation(
+            HKEY_CURRENT_USER, invalid_base + L"\\Temporary",
+            invalid_base + L"\\Ownership\\Endpoint", endpoint,
+            L"{NOT-A-GUID}", nullptr);
+    CHECK(invalid_status == ERROR_INVALID_DATA);
+    CHECK(!KeyExists(invalid_base + L"\\Temporary"));
+    CHECK(!KeyExists(invalid_base + L"\\Ownership"));
+    DeleteTree(invalid_base);
+}
+
 void TestTargetAndMarkerAreCreatedTogether() {
     const std::wstring base = L"Software\\MicBridgeAPO.OwnershipTxTest\\" + GuidText();
     const std::wstring target = base + L"\\FxProperties";
@@ -446,6 +494,7 @@ void TestInvalidArgumentsDoNotCreateKeys() {
 }
 
 int wmain() {
+    TestJournalOperationIdIsUsedForOwnershipClassAndMarker();
     TestTargetAndMarkerAreCreatedTogether();
     TestSameNameReplacementBeforeCommittedHandleOpenIsRejected();
     TestRecreatedTargetWithoutClassIsPreserved();
