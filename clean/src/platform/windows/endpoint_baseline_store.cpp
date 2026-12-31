@@ -198,6 +198,23 @@ bool FileEndpointBaselineStore::SaveIfAbsent(const std::wstring& id,const device
  if(!CreateDirectoryW(state_directory_.c_str(),nullptr)&&GetLastError()!=ERROR_ALREADY_EXISTS)return false;
  DWORD attr=GetFileAttributesW(state_directory_.c_str());if(attr==INVALID_FILE_ATTRIBUTES||(attr&FILE_ATTRIBUTE_DIRECTORY)==0)return false;
  std::wstring path;if(!FileFor(id,&path,state_directory_))return false;
+ // SaveIfAbsent is intentionally idempotent: once an endpoint has a baseline,
+ // later callers must not validate or serialize a replacement candidate at all.
+ // This preserves the first pre-Attach image even if a later caller supplies an
+ // incomplete snapshot. The final no-replace publish below still handles races.
+ const auto existing_baseline = [&]() -> int {
+  const DWORD attributes = GetFileAttributesW(path.c_str());
+  if (attributes == INVALID_FILE_ATTRIBUTES) {
+   const DWORD error = GetLastError();
+   return (error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND) ? 0 : -1;
+  }
+  if ((attributes & FILE_ATTRIBUTE_DIRECTORY) != 0 ||
+      (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0) return -1;
+  return 1;
+ };
+ const int existing = existing_baseline();
+ if (existing > 0) return true;
+ if (existing < 0) return false;
  std::vector<BYTE>b(kMagic,kMagic+sizeof(kMagic));b.push_back(x.fx_key_existed?1:0);
  if(!PutSecurity(b,x.device_key_security)||!PutSecurity(b,x.fx_key_security))return false;
  PutValue(b,x.endpoint_effect);PutValue(b,x.association);PutValue(b,x.composite_fx);
@@ -231,7 +248,12 @@ bool FileEndpointBaselineStore::SaveIfAbsent(const std::wstring& id,const device
                   MOVEFILE_WRITE_THROUGH)) {
      const DWORD error = GetLastError();
      DeleteFileW(temporary_path.c_str());
-     return error == ERROR_FILE_EXISTS || error == ERROR_ALREADY_EXISTS;
+     if (error == ERROR_FILE_EXISTS || error == ERROR_ALREADY_EXISTS)
+         return true;
+     // A concurrent publisher may win between the initial existence check
+     // and MoveFileEx. Confirm that the destination is now a regular file
+     // before treating this as the expected first-writer-wins outcome.
+     return error == ERROR_ACCESS_DENIED && existing_baseline() > 0;
  }
  return true;
 }
