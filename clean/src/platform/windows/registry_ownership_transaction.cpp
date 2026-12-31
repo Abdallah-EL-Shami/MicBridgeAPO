@@ -130,8 +130,9 @@ LONG CreateRegistryKeyWithOwnershipMarkerForOperation(
     HKEY marker = nullptr;
     DWORD target_disposition = 0;
     DWORD marker_disposition = 0;
+    std::wstring target_class = operation_text;
     LONG status = RegCreateKeyTransactedW(
-        hive, target_key_path.c_str(), 0, operation_text, REG_OPTION_NON_VOLATILE,
+        hive, target_key_path.c_str(), 0, target_class.data(), REG_OPTION_NON_VOLATILE,
         KEY_QUERY_VALUE | KEY_SET_VALUE | KEY_CREATE_SUB_KEY | DELETE,
         nullptr, &target, &target_disposition, transaction, nullptr);
 #ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
