@@ -42,6 +42,26 @@ struct RegistryKeySecuritySnapshot {
     std::vector<std::uint8_t> self_relative_descriptor;
 };
 
+// One node in the immutable FxProperties registry-tree baseline. The root
+// node uses an empty relative_path; descendants use backslash-separated
+// relative paths. Values retain their native Registry type and exact bytes.
+struct RegistryKeyTreeSnapshot {
+    std::wstring relative_path;
+    bool exists = false;
+    std::wstring class_name;
+    RegistryKeySecuritySnapshot security;
+    std::vector<NamedRegistryValue> values;
+    bool values_captured = false;
+};
+
+// Captures the complete FxProperties subtree. The endpoint-parent security
+// descriptor remains in EndpointBaseline::device_key_security because Attach
+// changes that key's ACL as a separate, explicit operation.
+struct EndpointRegistryTreeSnapshot {
+    bool captured = false;
+    std::vector<RegistryKeyTreeSnapshot> fx_properties_keys;
+};
+
 // Pure decision contract for restoring the ACL captured in an immutable baseline.
 // It deliberately does not touch the Registry; Windows integration is a later step.
 enum class AclRestoreTarget {
@@ -64,6 +84,9 @@ struct EndpointBaseline {
     // MicBridge. The first-capture baseline remains immutable.
     std::vector<NamedRegistryValue> fx_values;
     bool fx_values_captured = false;
+    // Full pre-Attach FxProperties subtree image. Kept separately from the
+    // legacy direct-value inventory while MBEPB006 is introduced fail-closed.
+    EndpointRegistryTreeSnapshot registry_tree;
 };
 
 inline AclRestoreTarget DetermineAclRestoreTarget(
