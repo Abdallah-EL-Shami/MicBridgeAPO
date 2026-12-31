@@ -194,8 +194,8 @@ enum class EndpointOperationStage : std::uint32_t {
     TemporaryKeyCreated = 2,
     TemporaryKeyValidated = 3,
     TemporaryKeyPublished = 4,
-    // Original baseline key is fully restored and its temporary ownership
-    // marker has been removed; recovery may only verify the immutable baseline.
+    // Original baseline key is fully restored and verified. The temporary
+    // ownership marker remains until durable Journal finalization.
     BaselineKeyRestored = 5
 };
 

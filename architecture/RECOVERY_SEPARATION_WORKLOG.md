@@ -65,7 +65,7 @@
 | P-02 | إعداد مخطط تسلسل Attach/Detach/Recovery الحالي | لم يبدأ | مخططان واضحان يحددان كل Registry mutation وJournal transition |
 | P-03 | اعتماد عقد النتائج والمسؤوليات | مكتمل — قرار معتمد وموثق أدناه | تعريف دقيق لـNoPending/Recovered/Failed، ودلالة Attach بعد Recovery |
 | P-04 | اعتماد Recovery state machine حسب Kind + Stage | مكتمل — المصفوفة وقواعد الانتقال موثقة أدناه | كل مرحلة لها preconditions/actions/postconditions وفشل آمن |
-| P-05 | فصل التنسيق عن تنفيذ الاستعادة | لم يبدأ | Recovery تستقبل Intent الأصلي؛ لا تبدأ Journal operation جديدة ولا تبدل OperationId |
+| P-05 | فصل التنسيق عن تنفيذ الاستعادة | قيد التنفيذ — أضيف Pure Planner واختباراته؛ بانتظار Actions | Recovery تستقبل Intent الأصلي؛ لا تبدأ Journal operation جديدة ولا تبدل OperationId |
 | P-06 | جعل Attach وDetach يستخدمان Recovery Gate | لم يبدأ | لا عملية جديدة ولا Registry mutation قبل معالجة pending بنجاح |
 | P-07 | تحديث File Journal وواجهته عند الحاجة | لم يبدأ | الحفاظ على atomicity، التوافق المتماسك مع call sites، وعدم إسقاط pending record |
 | P-08 | تحديث جميع Fake implementations | لم يبدأ | Load/Begin/BeginRecovery/UpdateStage/Complete تمثل السلوك الفعلي |
@@ -491,7 +491,8 @@ Attach/Detach request
 - P-02: معتمد سابقًا.
 - P-03: مكتمل — عقد النتائج والمسؤوليات موثق.
 - P-04: مكتمل — State Machine حسب Kind + Stage موثقة؛ لا تغييرات إنتاجية.
-- P-05 إلى P-12: لم يبدأ التنفيذ.
+- P-05: قيد التنفيذ — أول خطوة فرعية (Pure Planner) أضيفت؛ لم يتم ربطها بمحرك الإنتاج بعد.
+- P-06 إلى P-12: لم يبدأ التنفيذ.
 - لا توجد تغييرات في كود الإنتاج ضمن هذه الجولة.
 
 ## سجل التحديثات
@@ -502,3 +503,15 @@ Attach/Detach request
 | 2026-12-31 | إكمال جرد أولي عميق لـAttach/Detach/Recovery/Journal/Startup وFakes والاختبارات، وتوثيق فشل Actions #889 والفجوات المؤكدة | المراجعة مستمرة؛ لا تغييرات إنتاجية |
 | 2026-12-31 | إضافة مصفوفة Recovery حسب Kind/Stage وتصميم الفصل المقترح وتدفق startup/request وترتيب التنفيذ | P-02 مقدم للمراجعة؛ لا تغييرات إنتاجية |
 | 2026-12-31 | اعتماد عقد النتائج والمسؤوليات P-03، ثم تثبيت Recovery State Machine حسب Kind + Stage وقواعد الانتقال والاختبارات المطلوبة P-04 | P-03 وP-04 موثقان؛ لا تغييرات إنتاجية ولا ادعاء باجتياز Actions جديد |
+
+
+### P-05 / الخطوة الفرعية 1 — Pure Recovery Planner
+
+- أضيف `device/endpoint_recovery_plan.h/.cpp` كطبقة قرار نقية لا تستدعي Registry أو Journal ولا تنفذ I/O.
+- الخطة تتحقق من EndpointId غير الفارغ، OperationId بصيغة GUID canonical، تطابق اسم المفتاح المؤقت مع OperationId، وKind/Stage المدعومين.
+- تربط كل Stage بإجراء Recovery واضح، وتحفظ Kind الأصلي لتمييز Attach rollback عن Detach completion.
+- أضيف `endpoint_recovery_plan_tests` لتغطية الأزواج العشرة (Kind × Stage) ورفض المدخلات غير الصالحة والتحقق من عدم تغيير output عند الفشل.
+- صحح تعليق `BaselineKeyRestored`: يبقى Ownership Marker إلى ما بعد Journal finalization.
+- لم يتم بعد تمرير Intent إلى executor أو ربط planner بـEndpointRecoveryEngine؛ ذلك جزء لاحق من P-05 بعد نجاح هذه الخطوة.
+- لا يوجد ادعاء بنجاح بناء أو اختبارات قبل GitHub Actions.
+
