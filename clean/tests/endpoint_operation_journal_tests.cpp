@@ -119,6 +119,14 @@ RegistryValue MultiValue(std::vector<std::wstring> values) {
     v.multi_string_value = std::move(values); return v;
 }
 
+bool RegistryKeyExists(const std::wstring& path) {
+    HKEY key = nullptr;
+    const LONG status = RegOpenKeyExW(
+        HKEY_CURRENT_USER, path.c_str(), 0, KEY_QUERY_VALUE, &key);
+    if (key) RegCloseKey(key);
+    return status == ERROR_SUCCESS;
+}
+
 bool Check(bool value, const char* message) {
     if (!value) std::cerr << "FAIL: " << message << "\n";
     return value;
@@ -650,7 +658,7 @@ bool TestBaselineFinalizeOrderSurvivesRestartBeforeOrphanMarkerCleanup(
                         pending.front().operation_id == intent.operation_id &&
                         pending.front().stage == EndpointOperationStage::BaselineKeyRestored,
                     "restart recovers the exact completed-baseline stage");
-        ok &= Check(KeyExists(target) && KeyExists(marker),
+        ok &= Check(RegistryKeyExists(target) && RegistryKeyExists(marker),
                     "restart before Journal completion leaves target and marker intact");
         ok &= Check(restarted.Complete(endpoint),
                     "Journal completion occurs before temporary marker removal");
@@ -660,12 +668,12 @@ bool TestBaselineFinalizeOrderSurvivesRestartBeforeOrphanMarkerCleanup(
         std::vector<EndpointOperationIntent> pending;
         ok &= Check(after_complete.LoadPendingRecords(&pending) && pending.empty(),
                     "restart after completion has no pending Journal record");
-        ok &= Check(KeyExists(target) && KeyExists(marker),
+        ok &= Check(RegistryKeyExists(target) && RegistryKeyExists(marker),
                     "orphan marker may remain while published baseline stays untouched");
         ok &= Check(micbridge::platform::windows::RemoveOrphanOwnershipMarkerForOperation(
                         HKEY_CURRENT_USER, marker, endpoint, intent.operation_id) == ERROR_SUCCESS,
                     "restart cleanup removes only the validated orphan marker");
-        ok &= Check(KeyExists(target) && !KeyExists(marker),
+        ok &= Check(RegistryKeyExists(target) && !RegistryKeyExists(marker),
                     "orphan cleanup preserves FxProperties and removes only its marker");
         HKEY target_key = nullptr;
         ok &= Check(RegOpenKeyExW(HKEY_CURRENT_USER, target.c_str(), 0,
