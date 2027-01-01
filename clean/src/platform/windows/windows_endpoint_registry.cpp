@@ -1182,7 +1182,7 @@ bool WindowsEndpointRegistry::OpenValidatedBaselineTemporaryKey(
     }
 
     lease->reset(new WindowsEndpointTemporaryKeyLease(
-        temporary_handle, marker_handle));
+        temporary_handle, marker_handle, endpoint_id));
     return true;
 }
 
