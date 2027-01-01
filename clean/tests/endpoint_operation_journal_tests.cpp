@@ -255,10 +255,10 @@ class RecoveryIntegrationRegistry final : public IEndpointRegistry {
             const EndpointRegistryTreeSnapshot& baseline) override {
             const auto found = owner_.temporary_.find(endpoint_);
             if (found != owner_.temporary_.end() && found->second.published)
-                return owner_.PublishedMatches(endpoint_, EndpointBaseline{
-                    .fx_key_existed = true,
-                    .registry_tree = baseline
-                });
+                EndpointBaseline published_baseline;
+                published_baseline.fx_key_existed = true;
+                published_baseline.registry_tree = baseline;
+                return owner_.PublishedMatches(endpoint_, published_baseline);
             return owner_.Populate(endpoint_, operation_id_, baseline);
         }
         bool PublishToBaselineKey() override {
