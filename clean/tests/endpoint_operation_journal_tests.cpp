@@ -647,15 +647,19 @@ bool TestBaselineFinalizeOrderSurvivesRestartBeforeOrphanMarkerCleanup(
             RegCloseKey(target_key);
         }
         ok &= Check(journal.UpdateStage(endpoint, intent.operation_id,
+                        EndpointOperationStage::IntentPersisted,
                         EndpointOperationStage::TemporaryKeyCreated),
                     "persist temporary-key-created stage before publication");
         ok &= Check(journal.UpdateStage(endpoint, intent.operation_id,
+                        EndpointOperationStage::TemporaryKeyCreated,
                         EndpointOperationStage::TemporaryKeyValidated),
                     "persist validated temporary-key stage before publication");
         ok &= Check(journal.UpdateStage(endpoint, intent.operation_id,
+                        EndpointOperationStage::TemporaryKeyValidated,
                         EndpointOperationStage::TemporaryKeyPublished),
                     "persist published baseline stage before final restoration");
         ok &= Check(journal.UpdateStage(endpoint, intent.operation_id,
+                        EndpointOperationStage::TemporaryKeyPublished,
                         EndpointOperationStage::BaselineKeyRestored),
                     "persist BaselineKeyRestored while ownership marker still exists");
         std::vector<EndpointOperationIntent> pending;
@@ -732,12 +736,15 @@ bool TestJournalOperationIdentityAndAtomicStageUpdates(const std::wstring& root_
     ok &= Check(!journal.Begin(endpoint, EndpointOperationKind::Detach, nullptr),
                 "different operation kind cannot replace an existing pending intent");
     ok &= Check(journal.UpdateStage(endpoint, first.operation_id,
+                EndpointOperationStage::IntentPersisted,
                 EndpointOperationStage::TemporaryKeyCreated),
                 "journal stage update atomically publishes the next stage");
     ok &= Check(!journal.UpdateStage(endpoint, L"{00000000-0000-0000-0000-000000000000}",
+                EndpointOperationStage::TemporaryKeyCreated,
                 EndpointOperationStage::TemporaryKeyValidated),
                 "stage update rejects a mismatched operation identity");
     ok &= Check(!journal.UpdateStage(endpoint, first.operation_id,
+                EndpointOperationStage::TemporaryKeyCreated,
                 EndpointOperationStage::IntentPersisted),
                 "stage update rejects a regression and keeps the last durable stage");
     std::vector<micbridge::device::EndpointOperationIntent> records;
@@ -752,12 +759,15 @@ bool TestJournalOperationIdentityAndAtomicStageUpdates(const std::wstring& root_
                 records.front().temporary_key_name == first.temporary_key_name,
                 "operation identity survives journal object restart");
     ok &= Check(restarted.UpdateStage(endpoint, first.operation_id,
+                EndpointOperationStage::TemporaryKeyCreated,
                 EndpointOperationStage::TemporaryKeyValidated),
                 "journal durably records validated temporary baseline");
     ok &= Check(restarted.UpdateStage(endpoint, first.operation_id,
+                EndpointOperationStage::TemporaryKeyValidated,
                 EndpointOperationStage::TemporaryKeyPublished),
                 "journal durably records atomic publication");
     ok &= Check(restarted.UpdateStage(endpoint, first.operation_id,
+                EndpointOperationStage::TemporaryKeyPublished,
                 EndpointOperationStage::BaselineKeyRestored),
                 "journal durably records baseline-key restoration while marker is retained");
     records.clear();
@@ -765,6 +775,11 @@ bool TestJournalOperationIdentityAndAtomicStageUpdates(const std::wstring& root_
                 records.front().stage == EndpointOperationStage::BaselineKeyRestored,
                 "baseline-key-restored stage survives process restart");
     ok &= Check(!restarted.UpdateStage(endpoint, first.operation_id,
+                EndpointOperationStage::TemporaryKeyCreated,
+                EndpointOperationStage::TemporaryKeyPublished),
+                "journal rejects a stale expected stage after another transition");
+    ok &= Check(!restarted.UpdateStage(endpoint, first.operation_id,
+                EndpointOperationStage::BaselineKeyRestored,
                 EndpointOperationStage::TemporaryKeyPublished),
                 "journal rejects regression from baseline-key-restored stage");
     ok &= Check(!restarted.Complete(endpoint),

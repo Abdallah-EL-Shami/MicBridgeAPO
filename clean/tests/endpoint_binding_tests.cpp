@@ -236,6 +236,21 @@ public:
             intents->push_back(item.second);
         return true;
     }
+    bool UpdateStage(const std::wstring& id, const std::wstring& operation_id,
+                     EndpointOperationStage expected_stage,
+                     EndpointOperationStage next_stage) override {
+        const auto found = pending_records.find(id);
+        if (found == pending_records.end() ||
+            found->second.operation_id != operation_id ||
+            found->second.stage != expected_stage ||
+            next_stage < expected_stage ||
+            (next_stage != expected_stage &&
+             static_cast<std::uint32_t>(next_stage) !=
+                 static_cast<std::uint32_t>(expected_stage) + 1u))
+            return false;
+        found->second.stage = next_stage;
+        return true;
+    }
     bool Complete(const std::wstring& id) override {
         ++complete_calls;
         if (fail_complete) return false;

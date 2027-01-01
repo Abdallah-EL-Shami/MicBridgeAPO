@@ -19,7 +19,8 @@ public:
                        device::EndpointOperationIntent* intent) override;
     bool UpdateStage(const std::wstring& endpoint_id,
                      const std::wstring& operation_id,
-                     device::EndpointOperationStage stage) override;
+                     device::EndpointOperationStage expected_stage,
+                     device::EndpointOperationStage next_stage) override;
     bool LoadPendingRecords(
         std::vector<device::EndpointOperationIntent>* intents) const override;
     bool Complete(const std::wstring& endpoint_id) override;

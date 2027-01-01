@@ -228,6 +228,20 @@ public:
         return true;
     }
 
+    bool UpdateStage(const std::wstring& endpoint, const std::wstring& operation_id,
+                     EndpointOperationStage expected_stage,
+                     EndpointOperationStage next_stage) override {
+        if (!pending || pending_intent.endpoint_id != endpoint ||
+            pending_intent.operation_id != operation_id ||
+            pending_intent.stage != expected_stage ||
+            next_stage < expected_stage ||
+            (next_stage != expected_stage &&
+             static_cast<std::uint32_t>(next_stage) !=
+                 static_cast<std::uint32_t>(expected_stage) + 1u))
+            return false;
+        pending_intent.stage = next_stage;
+        return true;
+    }
     bool Complete(const std::wstring& endpoint) override {
         ++complete_calls;
         if (!pending || pending_intent.endpoint_id != endpoint ||

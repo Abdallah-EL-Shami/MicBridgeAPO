@@ -171,6 +171,33 @@ bool ReadJournal(const std::wstring& path,
     return ok;
 }
 
+class JournalUpdateLock {
+public:
+    explicit JournalUpdateLock(const std::wstring& endpoint_id) {
+        const std::wstring name = L"Local\\MicBridgeAPO.JournalUpdate." + endpoint_id;
+        handle_ = CreateMutexW(nullptr, FALSE, name.c_str());
+        if (!handle_) return;
+        const DWORD wait = WaitForSingleObject(handle_, INFINITE);
+        acquired_ = wait == WAIT_OBJECT_0 || wait == WAIT_ABANDONED;
+        if (!acquired_) {
+            CloseHandle(handle_);
+            handle_ = nullptr;
+        }
+    }
+    ~JournalUpdateLock() {
+        if (handle_) {
+            if (acquired_) ReleaseMutex(handle_);
+            CloseHandle(handle_);
+        }
+    }
+    bool acquired() const { return acquired_; }
+    JournalUpdateLock(const JournalUpdateLock&) = delete;
+    JournalUpdateLock& operator=(const JournalUpdateLock&) = delete;
+private:
+    HANDLE handle_ = nullptr;
+    bool acquired_ = false;
+};
+
 bool FlushParentDirectory(const std::wstring& path);
 
 bool RetireJournalHandle(HANDLE h, const std::wstring& path,
@@ -356,21 +383,32 @@ bool FileEndpointOperationJournal::BeginInternal(
 
 bool FileEndpointOperationJournal::UpdateStage(
     const std::wstring& id, const std::wstring& operation_id,
-    device::EndpointOperationStage stage) {
+    device::EndpointOperationStage expected_stage,
+    device::EndpointOperationStage next_stage) {
     std::wstring path;
     if (!PathFor(id, &path) || operation_id.size() != 38) return false;
+
+    // Serialize stage writers and completion for this endpoint across
+    // processes. A stale caller must never publish over a newer stage.
+    JournalUpdateLock update_lock(id);
+    if (!update_lock.acquired()) return false;
+
     device::EndpointOperationIntent current;
     if (!ReadJournal(path, &current) || current.endpoint_id != id ||
         current.operation_id != operation_id ||
-        stage < current.stage ||
-        stage > device::EndpointOperationStage::BaselineKeyRestored ||
-        (stage != current.stage &&
-         static_cast<std::uint32_t>(stage) !=
-             static_cast<std::uint32_t>(current.stage) + 1u))
+        current.stage != expected_stage ||
+        expected_stage < device::EndpointOperationStage::IntentPersisted ||
+        expected_stage > device::EndpointOperationStage::BaselineKeyRestored ||
+        next_stage < expected_stage ||
+        next_stage > device::EndpointOperationStage::BaselineKeyRestored ||
+        (next_stage != expected_stage &&
+         static_cast<std::uint32_t>(next_stage) !=
+             static_cast<std::uint32_t>(expected_stage) + 1u))
         return false;
-    current.stage = stage;
-    // Atomic replacement publishes a fully flushed new record or leaves the
-    // last valid pending record in place.
+
+    current.stage = next_stage;
+    // The endpoint mutex covers compare + atomic replacement. Concurrent
+    // compliant writers therefore cannot both advance from one expected stage.
     return WriteRecordAtomic(path, current, true);
 }
 
@@ -418,6 +456,8 @@ bool FileEndpointOperationJournal::Complete(
     const std::wstring& id, const std::wstring& operation_id,
     device::EndpointOperationKind kind,
     device::EndpointOperationStage stage) {
+    JournalUpdateLock update_lock(id);
+    if (!update_lock.acquired()) return false;
     if (operation_id.size() != 38 ||
         kind > device::EndpointOperationKind::Detach ||
         stage < device::EndpointOperationStage::IntentPersisted ||

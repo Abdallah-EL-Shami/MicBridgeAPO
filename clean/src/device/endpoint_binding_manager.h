@@ -272,10 +272,12 @@ public:
     // last valid record if the durable update fails.
     virtual bool UpdateStage(const std::wstring& endpoint_id,
                              const std::wstring& operation_id,
-                             EndpointOperationStage stage) {
+                             EndpointOperationStage expected_stage,
+                             EndpointOperationStage next_stage) {
         (void)endpoint_id;
         (void)operation_id;
-        (void)stage;
+        (void)expected_stage;
+        (void)next_stage;
         return false;
     }
     // Endpoint-only completion is retained for source compatibility but must
