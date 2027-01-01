@@ -972,3 +972,17 @@ Attach/Detach request
 - اختبارات جديدة تغطي multi-record single scan، malformed/duplicate inventory fail-closed، missing Journal في production، recovered Attach/Detach semantics، orphan marker cleanup/retry، وعدم إعادة المسح. لم تُحذف أو تُخفف assertions.
 - **P-06 مكتملة.** نقطة العمل التالية وفق السجل هي P-09 (اختبارات تكامل الإنتاج لكل Kind/Stage، load failure، invalid/multiple records، restart/retry وsame OperationId)، مع الحفاظ على P-10/P-11/P-12 للإغلاق النهائي.
 - لم تُعدّل APO/DLL أو APOProcess أو مسار الصوت أو UI.
+
+
+### P-09 — اختبارات تكامل Recovery للإنتاج عبر Kind/Stage وJournal دائم
+
+- code commit: `9ca04a3605322eb4dee8eaa3a306dcbb36a91272`.
+- Actions #975 (`53172890270`): `portable-core` SUCCESS (15/15 CTest)، `windows-apo-release` SUCCESS (16/16 CTest). شُغّل الاختبار الجديد `micbridge_endpoint_operation_journal_tests` في كلا المسارين ونجح.
+- أضيف Integration fixture في `endpoint_operation_journal_tests.cpp` يشغّل `EndpointRecoveryEngine` و`EndpointRecoveryExecutor` و`FileEndpointOperationJournal` الفعلية مع Registry/Baseline adapters حتمية للاختبار؛ لا يستبدل Executor أو Journal بـFake.
+- مصفوفة تغطي Attach وDetach لكل المراحل الخمس: `IntentPersisted`, `TemporaryKeyCreated`, `TemporaryKeyValidated`, `TemporaryKeyPublished`, `BaselineKeyRestored`. في كل حالة يتم إعداد الحالة الدائمة، إعادة إنشاء Journal/Recovery objects كما بعد process restart، ثم التحقق من الانتقالات حتى typed Complete.
+- تغطي المصفوفة فشل Publish عابرًا بعد `TemporaryKeyValidated`: يبقى السجل pending بنفس OperationId/Kind/Stage، ثم تنجح إعادة المحاولة بعد إنشاء كائنات جديدة، من دون Begin أو OperationId بديل.
+- أضيفت تغطية inventory متعددة السجلات باستخدام Attach وDetach مستقلين، والتحقق من إتمامهما عبر RecoverAllPending. كما أضيف سجل ثانٍ تالف إلى جانب سجل صحيح؛ يجب رفض الجرد كله قبل أي Registry value mutation مع الاحتفاظ بملف الدليل التالف.
+- اختبار truncated record الموجود توسع ليشغّل Recovery Engine نفسه ويثبت رفض الجرد قبل Registry mutation. وتظل اختبارات Journal الحالية تغطي load failure وstale stage/CAS وsame OperationId والـrestart ورفض Complete بهوية مختلفة.
+- تحقق الاستعادة النهائية يقارن أسماء القيم والأنواع الأصلية والـraw bytes، ويتحقق من نشر Baseline، إزالة Marker فقط، وعدم وجود pending Journal.
+- لا تغييرات على production code أو APO/DLL أو APOProcess أو مسار الصوت أو UI في هذه المرحلة؛ التغيير في الاختبارات والتوثيق فقط.
+- **P-09 مكتملة وفق نطاقها المسجل.** المرحلة التالية هي P-10؛ لا تبدأ P-10 إلا بخطوة مستقلة بعد مراجعة شروطها في هذا السجل.
