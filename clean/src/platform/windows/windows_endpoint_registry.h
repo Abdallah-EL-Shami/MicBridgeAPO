@@ -84,6 +84,11 @@ public:
         const std::wstring& endpoint_id,
         const device::EndpointBaseline& baseline,
         const device::EndpointOperationIntent& intent) override;
+    bool OpenValidatedBaselineTemporaryKey(
+        const std::wstring& endpoint_id,
+        const device::EndpointBaseline& baseline,
+        const device::EndpointOperationIntent& intent,
+        std::unique_ptr<device::IEndpointTemporaryKeyLease>* lease) override;
     bool CaptureKeySecurity(const std::wstring& endpoint_id, bool fx_key,
                             device::RegistryKeySecuritySnapshot* snapshot) override;
     bool ValidateSecurityDescriptor(
