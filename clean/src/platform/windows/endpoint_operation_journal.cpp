@@ -129,6 +129,32 @@ bool ParseRecord(const JournalDiskRecord& disk,
     return true;
 }
 
+bool ReadJournalHandle(HANDLE h,
+                       device::EndpointOperationIntent* intent) {
+    if (h == INVALID_HANDLE_VALUE || !intent) return false;
+    LARGE_INTEGER size{};
+    if (!GetFileSizeEx(h, &size)) return false;
+    if (size.QuadPart == static_cast<LONGLONG>(kLegacyRecordBytes)) {
+        std::vector<wchar_t> data(55);
+        DWORD read = 0;
+        const bool ok = ReadFile(h, data.data(),
+            static_cast<DWORD>(kLegacyRecordBytes), &read, nullptr) &&
+            read == kLegacyRecordBytes;
+        if (!ok) return false;
+        const std::wstring endpoint(data.begin(), data.end());
+        if (!ValidEndpoint(endpoint)) return false;
+        *intent = {};
+        intent->endpoint_id = endpoint;
+        return true;
+    }
+    if (size.QuadPart != static_cast<LONGLONG>(sizeof(JournalDiskRecord)))
+        return false;
+    JournalDiskRecord disk{};
+    DWORD read = 0;
+    return ReadFile(h, &disk, sizeof(disk), &read, nullptr) &&
+           read == sizeof(disk) && ParseRecord(disk, intent);
+}
+
 bool ReadJournal(const std::wstring& path,
                  device::EndpointOperationIntent* intent) {
     if (!intent) return false;
@@ -140,31 +166,9 @@ bool ReadJournal(const std::wstring& path,
             L"path=" + path + L" win32=" + std::to_wstring(error));
         return false;
     }
-    LARGE_INTEGER size{};
-    if (!GetFileSizeEx(h, &size)) { CloseHandle(h); return false; }
-    if (size.QuadPart == static_cast<LONGLONG>(kLegacyRecordBytes)) {
-        std::vector<wchar_t> data(55);
-        DWORD read = 0;
-        const bool ok = ReadFile(h, data.data(), static_cast<DWORD>(kLegacyRecordBytes),
-                                 &read, nullptr) && read == kLegacyRecordBytes;
-        CloseHandle(h);
-        if (!ok) return false;
-        const std::wstring endpoint(data.begin(), data.end());
-        if (!ValidEndpoint(endpoint)) return false;
-        *intent = {};
-        intent->endpoint_id = endpoint;
-        return true; // Legacy V1 is readable for conservative Detach recovery only.
-    }
-    if (size.QuadPart != static_cast<LONGLONG>(sizeof(JournalDiskRecord))) {
-        CloseHandle(h);
-        return false;
-    }
-    JournalDiskRecord disk{};
-    DWORD read = 0;
-    const bool ok = ReadFile(h, &disk, sizeof(disk), &read, nullptr) &&
-                    read == sizeof(disk);
+    const bool ok = ReadJournalHandle(h, intent);
     CloseHandle(h);
-    return ok && ParseRecord(disk, intent);
+    return ok;
 }
 
 bool FlushParentDirectory(const std::wstring& path) {
@@ -338,45 +342,44 @@ bool FileEndpointOperationJournal::UpdateStage(
 }
 
 bool FileEndpointOperationJournal::Complete(const std::wstring& id) {
-    diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Start", L"ENTER", L"endpoint=" + id);
+    diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Start", L"ENTER",
+        L"endpoint=" + id + L" mode=legacy_only");
     std::wstring path;
     if (!PathFor(id, &path)) return false;
-    device::EndpointOperationIntent record;
-    if (!ReadJournal(path, &record)) {
-        const DWORD read_error = GetLastError();
-        const DWORD attributes = GetFileAttributesW(path.c_str());
-        const DWORD attributes_error =
-            attributes == INVALID_FILE_ATTRIBUTES ? GetLastError() : ERROR_SUCCESS;
-        if (attributes == INVALID_FILE_ATTRIBUTES &&
-            (attributes_error == ERROR_FILE_NOT_FOUND ||
-             attributes_error == ERROR_PATH_NOT_FOUND)) {
-            diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Validate",
-                L"ALREADY_ABSENT", L"endpoint=" + id + L" path=" + path);
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ | DELETE, FILE_SHARE_READ,
+        nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) {
+        const DWORD error = GetLastError();
+        if (error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND)
             return true;
-        }
-        diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Validate", L"FAIL",
-            L"endpoint=" + id + L" path=" + path +
-            L" read_win32=" + std::to_wstring(read_error) +
-            L" attributes_win32=" + std::to_wstring(attributes_error));
+        diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Open", L"FAIL",
+            L"endpoint=" + id + L" win32=" + std::to_wstring(error));
         return false;
     }
-    if (record.endpoint_id != id) {
+    device::EndpointOperationIntent record;
+    if (!ReadJournalHandle(h, &record) || record.endpoint_id != id ||
+        !record.operation_id.empty()) {
         diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Validate", L"FAIL",
-            L"endpoint=" + id + L" path=" + path + L" reason=endpoint_mismatch");
+            L"endpoint=" + id +
+            L" reason=invalid_or_typed_record_requires_operation_identity");
+        CloseHandle(h);
         return false;
     }
-    if (DeleteFileW(path.c_str())) {
-        FlushParentDirectory(path);
-        diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Delete", L"SUCCESS",
-            L"endpoint=" + id + L" path=" + path);
-        return true;
+    FILE_DISPOSITION_INFO disposition{};
+    disposition.DeleteFile = TRUE;
+    if (!SetFileInformationByHandle(h, FileDispositionInfo, &disposition,
+                                    sizeof(disposition))) {
+        const DWORD error = GetLastError();
+        diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Delete", L"FAIL",
+            L"endpoint=" + id + L" win32=" + std::to_wstring(error));
+        CloseHandle(h);
+        return false;
     }
-    const DWORD error = GetLastError();
-    const bool absent = error == ERROR_FILE_NOT_FOUND;
-    diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Delete",
-        absent ? L"ALREADY_ABSENT" : L"FAIL",
-        L"endpoint=" + id + L" path=" + path + L" win32=" + std::to_wstring(error));
-    return absent;
+    CloseHandle(h);
+    FlushParentDirectory(path);
+    diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Delete", L"SUCCESS",
+        L"endpoint=" + id + L" mode=legacy_only");
+    return true;
 }
 
 bool FileEndpointOperationJournal::Complete(
@@ -387,41 +390,39 @@ bool FileEndpointOperationJournal::Complete(
     std::wstring path;
     if (!PathFor(id, &path)) return false;
 
-    device::EndpointOperationIntent record;
-    if (!ReadJournal(path, &record)) {
-        // An absent record is idempotent only when the caller cannot be
-        // confusing it with a different live operation. Since no record is
-        // available to prove identity, fail closed here.
-        diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Validate", L"FAIL",
-            L"endpoint=" + id + L" reason=record_missing_or_invalid");
-        return false;
-    }
-    if (record.endpoint_id != id || record.operation_id.empty() ||
-        record.operation_id != operation_id) {
-        diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Validate", L"FAIL",
-            L"endpoint=" + id + L" operation=" + operation_id +
-            L" reason=operation_identity_mismatch");
-        return false;
-    }
-    // Re-read immediately before deletion so a stale initial read cannot
-    // authorize completion of a replacement operation.
-    device::EndpointOperationIntent confirmed;
-    if (!ReadJournal(path, &confirmed) ||
-        confirmed.endpoint_id != id ||
-        confirmed.operation_id != operation_id ||
-        confirmed.kind != record.kind ||
-        confirmed.stage != record.stage) {
-        diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Revalidate", L"FAIL",
-            L"endpoint=" + id + L" operation=" + operation_id);
-        return false;
-    }
-    if (!DeleteFileW(path.c_str())) {
+    // Open the exact journal object with DELETE access and without
+    // FILE_SHARE_DELETE/FILE_SHARE_WRITE. The held handle prevents a same-path
+    // replacement between identity validation and disposition.
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ | DELETE, FILE_SHARE_READ,
+        nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) {
         const DWORD error = GetLastError();
-        diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Delete", L"FAIL",
+        diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Open", L"FAIL",
             L"endpoint=" + id + L" operation=" + operation_id +
             L" win32=" + std::to_wstring(error));
         return false;
     }
+    device::EndpointOperationIntent record;
+    if (!ReadJournalHandle(h, &record) || record.endpoint_id != id ||
+        record.operation_id.empty() || record.operation_id != operation_id) {
+        diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Validate", L"FAIL",
+            L"endpoint=" + id + L" operation=" + operation_id +
+            L" reason=operation_identity_mismatch_or_invalid_record");
+        CloseHandle(h);
+        return false;
+    }
+    FILE_DISPOSITION_INFO disposition{};
+    disposition.DeleteFile = TRUE;
+    if (!SetFileInformationByHandle(h, FileDispositionInfo, &disposition,
+                                    sizeof(disposition))) {
+        const DWORD error = GetLastError();
+        diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Delete", L"FAIL",
+            L"endpoint=" + id + L" operation=" + operation_id +
+            L" win32=" + std::to_wstring(error));
+        CloseHandle(h);
+        return false;
+    }
+    CloseHandle(h);
     FlushParentDirectory(path);
     diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Delete", L"SUCCESS",
         L"endpoint=" + id + L" operation=" + operation_id);
