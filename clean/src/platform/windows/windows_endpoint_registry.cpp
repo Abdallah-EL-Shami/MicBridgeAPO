@@ -1636,6 +1636,16 @@ bool WindowsEndpointRegistry::OpenValidatedBaselineTemporaryKey(
     return true;
 }
 
+bool WindowsEndpointRegistry::OpenValidatedBaselineTemporaryKey(
+    const std::wstring& endpoint_id,
+    const device::EndpointBaselineRestoreImage& image,
+    const device::EndpointOperationIntent& intent,
+    std::unique_ptr<device::IEndpointTemporaryKeyLease>* lease) {
+    device::EndpointBaseline minimal;
+    return device::BuildMinimalEndpointBaseline(image, &minimal) &&
+        OpenValidatedBaselineTemporaryKey(endpoint_id, minimal, intent, lease);
+}
+
 bool WindowsEndpointRegistry::RemovePublishedBaselineOwnershipMarker(
     const std::wstring& endpoint_id,
     const device::EndpointBaseline& baseline,
@@ -1674,6 +1684,15 @@ bool WindowsEndpointRegistry::RemovePublishedBaselineOwnershipMarker(
         return false;
     }
     return true;
+}
+
+bool WindowsEndpointRegistry::RemovePublishedBaselineOwnershipMarker(
+    const std::wstring& endpoint_id,
+    const device::EndpointBaselineRestoreImage& image,
+    const device::EndpointOperationIntent& intent) {
+    device::EndpointBaseline minimal;
+    return device::BuildMinimalEndpointBaseline(image, &minimal) &&
+        RemovePublishedBaselineOwnershipMarker(endpoint_id, minimal, intent);
 }
 
 bool WindowsEndpointRegistry::CleanupOrphanedBaselineOwnershipMarker(
@@ -1735,6 +1754,18 @@ bool WindowsEndpointRegistry::CleanupOrphanedBaselineOwnershipMarker(
     }
     *removed = true;
     return true;
+}
+
+bool WindowsEndpointRegistry::CleanupOrphanedBaselineOwnershipMarker(
+    const std::wstring& endpoint_id,
+    const device::EndpointBaselineRestoreImage& image,
+    bool* removed) {
+    device::EndpointBaseline minimal;
+    if (!device::BuildMinimalEndpointBaseline(image, &minimal)) {
+        if (removed) *removed = false;
+        return false;
+    }
+    return CleanupOrphanedBaselineOwnershipMarker(endpoint_id, minimal, removed);
 }
 
 bool WindowsEndpointRegistry::CreateBaselineTemporaryKey(
@@ -1837,6 +1868,15 @@ bool WindowsEndpointRegistry::CreateBaselineTemporaryKey(
         return false;
     }
     return true;
+}
+
+bool WindowsEndpointRegistry::CreateBaselineTemporaryKey(
+    const std::wstring& endpoint_id,
+    const device::EndpointBaselineRestoreImage& image,
+    const device::EndpointOperationIntent& intent) {
+    device::EndpointBaseline minimal;
+    return device::BuildMinimalEndpointBaseline(image, &minimal) &&
+        CreateBaselineTemporaryKey(endpoint_id, minimal, intent);
 }
 
 bool WindowsEndpointRegistry::ReadValue(const std::wstring& endpoint_id,
