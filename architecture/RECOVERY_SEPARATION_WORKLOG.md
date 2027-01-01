@@ -830,3 +830,18 @@ Attach/Detach request
 6. اختبار انقطاع بعد إنشاء المؤقت وقبل Stage update ثم Recovery retry بنفس OperationId؛ واختبار concurrent/stale Journal transition، ورفض أي temporary/marker أجنبي.
 
 لا يجوز اعتبار مجرد إنشاء المؤقت أو نجاح Population إكمالًا للاستعادة؛ لا يزال النشر والتحقق النهائي وBaselineKeyRestored وJournal completion/marker cleanup خطوات لاحقة مستقلة.
+
+
+### P-05.7 — توصيل إنشاء/استئناف المؤقت وPopulation إلى Recovery Executor (Actions #951)
+
+- commit: `c9f73ee1d7a8010a50edbd45f50d4948ec8da37d`
+- workflow run: #951 (`53153373494`) — `windows-apo-release` SUCCESS و`portable-core` SUCCESS.
+- عند `IntentPersisted`، يحمّل Executor الـBaseline immutable. إذا كان `fx_key_existed=false)، أو كان المفتاح الأصلي ما زال حاضرًا، يبقى المسار الحالي عبر `EndpointBaselineRestorer`. لا يُنشأ FxProperties مصطنع.
+- إذا كان المفتاح الأصلي موجودًا في Baseline لكنه مفقودًا حاليًا، ينشئ Executor المؤقت أو يعيد فتح الزوج المملوك بنفس OperationId، ثم ينفذ CAS من `IntentPersisted` إلى `TemporaryKeyCreated`.
+- يفتح Lease موثوقًا ويستدعي Population/validation على الشجرة الكاملة؛ ولا يسجل `TemporaryKeyValidated` إلا بعد نجاح التحقق. فشل CAS/فتح Lease/Population يبقي Journal pending ولا يتابع.
+- اختبار Recovery Engine يغطي انقطاعًا بعد إنشاء المؤقت وقبل تحديث المرحلة، ثم فشل فتح Lease، ثم retry بعد استقرار Journal، ثم إكمال Population والانتقال إلى `TemporaryKeyValidated` مع الحفاظ على OperationId/Kind.
+- الحالة: **P-05.7 مكتملة في Executor مع اختبار retry/failure boundaries.** لم يتم بعد نشر FxProperties النهائي أو استكمال `TemporaryKeyPublished` وما بعده؛ تبقى هذه المراحل Fail-Closed.
+
+### P-05.8 — نشر المفتاح المؤقت والتحقق من crash boundary
+
+الخطوة التالية: توصيل `TemporaryKeyValidated` إلى `PublishToBaselineKey` ثم CAS إلى `TemporaryKeyPublished`. يجب دعم restart بعد rename وقبل تحديث Journal: إعادة الفتح والتحقق من المفتاح المنشور مع Marker/OperationId/Class والشجرة الكاملة يجب أن تكون read-only، وألا يُعامل مفتاح خارجي على أنه منشور. لا يُسمح بالانتقال إلى `BaselineKeyRestored` أو Complete/marker cleanup في هذه الخطوة.
