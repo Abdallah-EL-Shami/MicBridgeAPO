@@ -515,7 +515,7 @@ BindingResult EndpointBaselineRestorer::Restore(
         L"Endpoint", L"Detach.FinalState.Verify", L"VERIFIED", device_id);
     diagnostics::WriteDiagnosticLog(L"Endpoint", L"Detach.RegistryRestore", L"SUCCESS", device_id);
 #endif
-    if (journal && !journal->Complete(device_id))
+    if (journal && !journal->Complete(device_id, operation_intent.operation_id))
         return BindingResult::BaselineFailure;
     return BindingResult::Success;
 }
