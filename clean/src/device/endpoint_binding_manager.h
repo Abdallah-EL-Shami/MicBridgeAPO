@@ -126,6 +126,12 @@ struct EndpointOperationIntent;
 class IEndpointTemporaryKeyLease {
 public:
     virtual ~IEndpointTemporaryKeyLease() = default;
+    // Populates the already-validated temporary key from the immutable full
+    // Registry tree snapshot and verifies the copied values, classes and ACLs.
+    // Implementations must be idempotent for retry after a partial population.
+    virtual bool PopulateAndValidate(const EndpointRegistryTreeSnapshot&) {
+        return false;
+    }
 };
 
 class IEndpointRegistry {
