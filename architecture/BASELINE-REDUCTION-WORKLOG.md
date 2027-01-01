@@ -283,3 +283,57 @@ No implementation step may combine schema deletion, Recovery stage changes, and 
 - Added the additive `EndpointBaselineRestoreImage` type in `clean/src/device/endpoint_binding_manager.h` at commit `b2e18e5cf078bc9247379804a15359bd4d2bf57e`.
 - This type is not serialized or consumed by production code yet. MBEPB006 remains the active format and Recovery still consumes the existing full-tree Baseline.
 - Next narrow step: add a pure, tested projection/validation contract from the current captured Baseline to the minimal restore image. This proves that the intended reduced payload can be derived without mutating the original Baseline or Recovery. Keep EndpointEffect only as a read-only candidate seed pending the explicit fallback test.
+
+
+## User-approved Baseline minimization invariants (2027-01-01)
+
+The following constraints are mandatory acceptance criteria for every remaining PBR phase:
+
+1. Recovery must consume only the original-state data it actually needs. If a Baseline field is not read by any production Attach/Detach/rollback/Recovery path, nor required to validate a retained safety invariant, it is not justified merely because it was present in the old snapshot.
+2. Before removing any field, audit every production reader and writer, including exceptional recovery branches, retry/restart paths, temporary-key construction, Attach reconciliation, and Detach conflict protection. Record the exact call site and why the field is or is not required.
+3. Removing redundant or unused Baseline data must not alter Recovery's externally observable guarantees: original MicBridge-managed values and required ACLs are restored and verified; third-party values/subkeys are never overwritten or deleted; ambiguous states fail closed; pending Journal/temporary transaction state is retained after failure; restart and retry resume the original OperationId and Kind.
+4. A fresh live Registry inventory used only to detect/protect third-party changes is ephemeral protection input. It must not be confused with immutable historical Baseline data or replayed as the original state.
+5. Keep exact native Registry type and raw bytes for values whose exact original representation is part of the restore contract. Preserve conflict-aware semantics for CompositeFX; do not blindly replay stale MULTI_SZ bytes after editing entries.
+6. Do not change a Recovery stage, identity check, marker, lease, or atomic publication guarantee simply to make Baseline smaller. Conversely, do not retain historical data or a whole-tree replacement mechanism solely because an old implementation consumed it: first prove whether the behavior is still required, then preserve the guarantee with the narrowest safe implementation and crash/restart tests.
+7. Every deletion is gated by proof that all Recovery paths remain functional with the reduced data. No serializer-only deletion, no weakened assertions, and no Windows practical test before all PBR phases and Actions pass.
+
+## Second Recovery dependency audit (2027-01-01)
+
+This audit re-read the current branch implementations of `EndpointRecoveryExecutor`, `EndpointBaselineRestorer`, `EndpointBindingManager`, `FileEndpointOperationJournal`, `ReadBaseline`, and the current Journal tests. It is an implementation-level audit, not yet a code change.
+
+### Confirmed Baseline consumers
+
+- `device_key_security`: required. Attach changes parent security; Detach/Recovery validates, preflights, restores, and verifies it.
+- `fx_key_security`: required only when the original FxProperties key existed. It is independently restored after the parent ACL.
+- `fx_key_existed`: required to choose between restoring an originally-present key and removing only an empty MicBridge-created key when it was originally absent.
+- `association`: required exact original presence/value for conflict-aware restore of the Association root value.
+- `composite_fx`: required original value/presence and decoded entries for conflict-aware removal/restoration of MicBridge's CLSID while preserving vendor entries. Exact serialized raw bytes can be reused only when the list is unchanged; edited MULTI_SZ must be re-encoded.
+- `endpoint_effect`: read-only fallback seed used by Attach's CompositeFX construction when CompositeFX is absent. It is not a value Detach restores. Its necessity in the reduced format must be limited to the exceptional path where the original FxProperties key is missing and Attach/Recovery needs a seed; do not classify it as a managed value.
+- `registry_tree`: current code consumes it in temporary-key population/validation for the exceptional case where the original FxProperties key existed but is now absent. Current executor validates the complete tree at TemporaryKeyCreated/Validated/Published/BaselineKeyRestored. Current Restorer also captures a fresh live tree immediately before Detach and compares unowned values after Detach; that live snapshot is ephemeral and is not the immutable Baseline.
+- `fx_values` / `fx_values_captured`: the current Restorer checks the captured flag, and Attach reconciliation currently replays the entire saved root-value inventory when it recreates an originally-existing FxProperties key. The full inventory is not part of the desired managed-value restore contract. This is a legacy coupling that must be removed by replacing replay with a narrow reconstruction of only the required managed values and original child ACL, with a justified minimal seed if needed. Do not remove the fields until that reader/replay path has been safely rewritten and tested.
+
+### Confirmed behavior that must remain
+
+- If the original FxProperties key is present, ordinary Detach/Recovery restores Association and CompositeFX in place with conflict-aware rules; it does not need to reconstruct vendor descendants from Baseline.
+- If the original FxProperties key was absent, Detach removes the key only when empty and verifies absence. Any external value/subkey prevents deletion and leaves the operation incomplete.
+- Detach takes a fresh live tree snapshot to detect changes to unowned values. This protects current third-party data; it is not a reason to store a full historical tree in Baseline.
+- If the original FxProperties key existed but is now absent, the current exceptional path reconstructs and publishes a whole historical tree. That is the principal reason the current Recovery executor still requires `registry_tree`. This path is not equivalent to ordinary in-place restoration and must be redesigned/tested before the recursive tree can be removed.
+- The temporary-key protocol currently has meaningful crash boundaries and ownership/atomic-publication protections, but its whole-tree payload is coupled to the old broad Baseline. Preserve the safety guarantees while proving whether the same stages and lease are still needed for a minimal managed-state reconstruction. Do not remove them by assumption.
+
+### Current PBR design consequence
+
+The minimal Baseline cannot be achieved by deleting `registry_tree` and `fx_values` from serialization alone. First isolate the exceptional missing-key reconstruction contract. The likely minimal payload is original key existence, parent ACL, original child ACL when applicable, Association, CompositeFX, and a narrowly justified EndpointEffect seed only if the exceptional recovery path demonstrably needs it. No unrelated root values or vendor descendants should be restored from historical Baseline.
+
+The next code task is to inspect and resolve the #986 Journal test failure before changing the Baseline consumers. The audit does not authorize changing Journal semantics or relaxing its tests.
+
+## #986 Actions checkpoint and investigation hold
+
+- Run: `53180891113`; branch head at the time of review: `601e60bd1bb05cf144cb7f8d4bb36a9dee3ddf30`.
+- `windows-apo-release` passed; `portable-core` failed, including on the targeted rerun.
+- The reported final Journal assertions concern typed completion of a persisted Detach intent after recreating the Journal object, pending-record removal, and fail-closed completion after the record is gone.
+- Source review confirms the typed `Complete(endpoint, OperationId, Kind, Stage)` implementation checks the persisted composite identity and then retires the exact opened journal file object without replacement. It currently accepts valid persisted stages including `IntentPersisted`; therefore the test's expectation is not disproven by the implementation contract alone.
+- The precise failure cause is still unconfirmed. Do not change the test or implementation until the #986 rerun log identifies whether failure occurs during record validation, mutex acquisition, retirement-path collision/rename, or pending enumeration. Keep PBR-02 production changes paused until this is resolved.
+
+## Updated progress note
+
+The second Recovery audit is complete and recorded above. No production code or tests were changed during this audit. The new user-approved minimization invariants apply to PBR-02 through PBR-07. Current next action: obtain the exact #986 rerun diagnostic and resolve that Journal failure with a narrow regression test; then proceed with the exceptional missing-FxProperties Recovery redesign before deleting any broad Baseline field.
