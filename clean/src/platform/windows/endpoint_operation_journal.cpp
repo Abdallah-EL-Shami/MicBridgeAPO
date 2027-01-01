@@ -171,6 +171,34 @@ bool ReadJournal(const std::wstring& path,
     return ok;
 }
 
+bool RetireJournalHandle(HANDLE h, const std::wstring& path,
+                         const std::wstring& identity) {
+    if (h == INVALID_HANDLE_VALUE || identity.empty()) return false;
+    const std::wstring retired_path = path + L"." + identity + L".completed";
+    const DWORD attributes = GetFileAttributesW(retired_path.c_str());
+    if (attributes != INVALID_FILE_ATTRIBUTES ||
+        GetLastError() != ERROR_FILE_NOT_FOUND) return false;
+
+    const std::size_t name_bytes = retired_path.size() * sizeof(wchar_t);
+    const std::size_t info_bytes = offsetof(FILE_RENAME_INFO, FileName) + name_bytes;
+    std::vector<std::uint8_t> storage(info_bytes, 0);
+    auto* rename = reinterpret_cast<FILE_RENAME_INFO*>(storage.data());
+    rename->ReplaceIfExists = FALSE;
+    rename->RootDirectory = nullptr;
+    rename->FileNameLength = static_cast<DWORD>(name_bytes);
+    std::memcpy(rename->FileName, retired_path.data(), name_bytes);
+    if (!SetFileInformationByHandle(h, FileRenameInfo, rename,
+                                    static_cast<DWORD>(info_bytes)))
+        return false;
+
+    // The exact validated file object has now been atomically moved out of
+    // the pending *.mbtxn namespace. Cleanup is best-effort; a leftover
+    // completed tombstone is never rediscovered as a pending operation.
+    if (DeleteFileW(retired_path.c_str()))
+        FlushParentDirectory(path);
+    return true;
+}
+
 bool FlushParentDirectory(const std::wstring& path) {
     const auto slash = path.find_last_of(L"\\/");
     if (slash == std::wstring::npos) return false;
@@ -333,7 +361,10 @@ bool FileEndpointOperationJournal::UpdateStage(
     if (!ReadJournal(path, &current) || current.endpoint_id != id ||
         current.operation_id != operation_id ||
         stage < current.stage ||
-        stage > device::EndpointOperationStage::BaselineKeyRestored)
+        stage > device::EndpointOperationStage::BaselineKeyRestored ||
+        (stage != current.stage &&
+         static_cast<std::uint32_t>(stage) !=
+             static_cast<std::uint32_t>(current.stage) + 1u))
         return false;
     current.stage = stage;
     // Atomic replacement publishes a fully flushed new record or leaves the
@@ -366,19 +397,17 @@ bool FileEndpointOperationJournal::Complete(const std::wstring& id) {
         CloseHandle(h);
         return false;
     }
-    FILE_DISPOSITION_INFO disposition{};
-    disposition.DeleteFile = TRUE;
-    if (!SetFileInformationByHandle(h, FileDispositionInfo, &disposition,
-                                    sizeof(disposition))) {
+    std::wstring retirement_id;
+    if (!GuidText(&retirement_id) ||
+        !RetireJournalHandle(h, path, retirement_id)) {
         const DWORD error = GetLastError();
-        diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Delete", L"FAIL",
+        diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Rename", L"FAIL",
             L"endpoint=" + id + L" win32=" + std::to_wstring(error));
         CloseHandle(h);
         return false;
     }
     CloseHandle(h);
-    FlushParentDirectory(path);
-    diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Delete", L"SUCCESS",
+    diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Rename", L"SUCCESS",
         L"endpoint=" + id + L" mode=legacy_only");
     return true;
 }
@@ -413,20 +442,16 @@ bool FileEndpointOperationJournal::Complete(
         CloseHandle(h);
         return false;
     }
-    FILE_DISPOSITION_INFO disposition{};
-    disposition.DeleteFile = TRUE;
-    if (!SetFileInformationByHandle(h, FileDispositionInfo, &disposition,
-                                    sizeof(disposition))) {
+    if (!RetireJournalHandle(h, path, operation_id)) {
         const DWORD error = GetLastError();
-        diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Delete", L"FAIL",
+        diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Rename", L"FAIL",
             L"endpoint=" + id + L" operation=" + operation_id +
             L" win32=" + std::to_wstring(error));
         CloseHandle(h);
         return false;
     }
     CloseHandle(h);
-    FlushParentDirectory(path);
-    diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Delete", L"SUCCESS",
+    diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Rename", L"SUCCESS",
         L"endpoint=" + id + L" operation=" + operation_id);
     return true;
 }
