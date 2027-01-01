@@ -171,6 +171,8 @@ bool ReadJournal(const std::wstring& path,
     return ok;
 }
 
+bool FlushParentDirectory(const std::wstring& path);
+
 bool RetireJournalHandle(HANDLE h, const std::wstring& path,
                          const std::wstring& identity) {
     if (h == INVALID_HANDLE_VALUE || identity.empty()) return false;
