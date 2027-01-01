@@ -240,8 +240,20 @@ public:
         ++complete_calls;
         if (fail_complete) return false;
         const auto found = pending_records.find(id);
-        if (found != pending_records.end())
-            last_completed_operation_id = found->second.operation_id;
+        if (found != pending_records.end() && !found->second.operation_id.empty())
+            return false;
+        pending.erase(id);
+        pending_records.erase(id);
+        return true;
+    }
+    bool Complete(const std::wstring& id,
+                  const std::wstring& operation_id) override {
+        ++complete_calls;
+        if (fail_complete) return false;
+        const auto found = pending_records.find(id);
+        if (found == pending_records.end() ||
+            found->second.operation_id != operation_id) return false;
+        last_completed_operation_id = found->second.operation_id;
         pending.erase(id);
         pending_records.erase(id);
         return true;
