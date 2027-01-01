@@ -571,7 +571,7 @@ bool ValidateTemporarySnapshot(
                 expected_child_names.push_back(slash == std::wstring::npos
                     ? candidate.relative_path : candidate.relative_path.substr(slash + 1));
         }
-        std::vector<wchar_t> child_name(static_cast<size_t>(max_subkey) + 2, L'\\0');
+        std::vector<wchar_t> child_name(static_cast<size_t>(max_subkey) + 2, L'\0');
         for (DWORD i = 0; i < subkeys; ++i) {
             DWORD chars = static_cast<DWORD>(child_name.size());
             status = RegEnumKeyExW(key, i, child_name.data(), &chars, nullptr,
@@ -1471,7 +1471,7 @@ bool WindowsEndpointRegistry::OpenValidatedBaselineTemporaryKey(
         &temporary_handle, &marker_handle);
     if (status != ERROR_SUCCESS) {
         LogRegistryFailure(L"Recovery.OpenValidatedBaselineTemporaryKey",
-                           endpoint_id, temporary_path, status);
+                           endpoint_id, target_path, status);
         return false;
     }
 
