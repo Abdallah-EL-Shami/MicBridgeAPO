@@ -337,3 +337,13 @@ The next code task is to inspect and resolve the #986 Journal test failure befor
 ## Updated progress note
 
 The second Recovery audit is complete and recorded above. No production code or tests were changed during this audit. The new user-approved minimization invariants apply to PBR-02 through PBR-07. Current next action: obtain the exact #986 rerun diagnostic and resolve that Journal failure with a narrow regression test; then proceed with the exceptional missing-FxProperties Recovery redesign before deleting any broad Baseline field.
+
+
+## #986 failure-log refinement and diagnostic-only commit
+
+The two attempts of run `53180891113` both failed the same Journal test, but at different points in the test executable:
+- Attempt 1 exposed a separate earlier Attach/Detach-retry fixture failure (initial Attach returned RegistryFailure, leaving a pending record); this cascaded into ACL retry assertions.
+- Attempt 2 passed all earlier cases and failed only the final typed-completion fixture. The three assertions are all consequences of `Complete(endpoint, OperationId, Kind, Stage)` returning false: the pending record remains, and the follow-up identity-only completion correctly cannot prove the retired operation.
+- The implementation validates endpoint, OperationId, Kind and exact persisted Stage, then retires the exact opened journal file using a no-replace rename. The test starts from a freshly-created typed Detach intent at IntentPersisted. The implementation currently allows this valid stage, so neither changing the expected stage nor weakening the test is justified by current evidence.
+- Existing logs do not reveal whether the false return occurs at mutex acquisition, argument validation, path resolution, file open, persisted identity comparison, or tombstone retirement. A narrow diagnostic-only change was committed as `2836bc07e4faef59cd51b1a336fc96535fe52813` to emit the failing boundary and Win32 error for the typed Complete early-return paths. No completion semantics were changed.
+- Next: inspect the Actions result for that commit. Use the new boundary diagnostic to fix only the proven cause. The earlier attempt-1 Attach fixture remains a separate intermittent failure and must be retained in the investigation if it recurs.
