@@ -912,3 +912,14 @@ Attach/Detach request
 
 - تشخيص #961: سجل الاختبار أثبت أن اختبار RecoverAllPending الجديد ينتهي كاملًا، ثم تفشل اختبارات Attach القديمة لأن الـtest fixtures تنشئ EndpointBindingManager دون Journal. كان جعل null Journal فشلًا مطلقًا داخل Engine قد ألغى test seam القديم وأوقف هذه fixtures قبل سلوكها المقصود. لا يُسمح بهذا في الإنتاج، لكن fixtures غير الإنتاجية تحتاج seam صريحًا.
 - الإصلاح: إعادة NoPending فقط في EndpointRecoveryEngine عندما يكون Journal null (لـlegacy test seam)، وإضافة خيار `require_journal` إلى EndpointBindingManager؛ WindowsBindingAdapter يمرر true، وبذلك يرفض Attach/Detach قبل أي mutation إذا غاب Journal. أضيف اختبار مباشر لهذا الشرط. أزيلت طباعات التشخيص المؤقتة.
+
+
+### P-06.1/P-06.2 — توحيد Startup Gate وإلزام Journal في Production (Actions #964)
+
+- code commit: `eece228a716b793fd61fb62a2f8024abb915db97`.
+- workflow run #964 (`53161849838`): `portable-core` SUCCESS (15/15 CTest)، `windows-apo-release` SUCCESS (16/16 CTest).
+- StartupRecoveryService أصبح ينفذ aggregate recovery مرة واحدة؛ لا يقرأ endpoint IDs ولا يستدعي Detach لإعادة المسح. كل Intent يُرسل مباشرة إلى Executor مع OperationId/Kind/Stage الأصلية.
+- `RecoverAllPending` يتحقق من inventory كاملًا قبل أول mutation ويرفض السجل المكرر أو غير الصالح أو Stage/Kind غير المدعوم، كما يوقف التنفيذ عند فشل LoadPendingRecords.
+- WindowsBindingAdapter يفرض `require_journal=true`. إذا غاب Journal في production، يرفض Attach وDetach قبل Registry mutation. أبقينا default test seam للـfixtures غير الإنتاجية، وأضفنا اختبارًا صريحًا يثبت رفض الإنتاج عند غياب Journal.
+- حُدّث اختبار Journal قديم كان يستخدم Begin/Complete legacy مع سجل typed؛ أصبح ينشئ ويكمل Intent typed باستخدام الهوية المركبة الكاملة. لم تُحذف assertions.
+- **P-06.1 وP-06.2 مكتملتان بالاختبارات.** لم يغلق P-06 كله بعد: يلزم تدقيق نتائج Attach بعد Recovered، تغطية Gate في Detach/Uninstall والتأكد من عدم تكرار تنفيذ عملية مطلوبة، ثم Actions نهائية وتسجيل الإغلاق.
