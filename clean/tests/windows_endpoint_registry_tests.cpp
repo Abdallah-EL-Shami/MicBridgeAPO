@@ -1415,6 +1415,20 @@ void TestAdapterCreatesBaselineTemporaryKeyWithOriginalClassAndOperationIdentity
     Check(TestKeyExists(marker_path),
           "adapter creates independent ownership marker for original OperationId");
 
+    intent.stage = EndpointOperationStage::TemporaryKeyCreated;
+    std::unique_ptr<IEndpointTemporaryKeyLease> lease;
+    Check(adapter.OpenValidatedBaselineTemporaryKey(endpoint, baseline, intent, &lease) &&
+              lease != nullptr,
+          "adapter opens and retains validated temporary and marker handles in RAII lease");
+    lease.reset();
+
+    EndpointOperationIntent mismatched_operation = intent;
+    mismatched_operation.operation_id = L"{55555555-5555-5555-5555-555555555555}";
+    mismatched_operation.temporary_key_name = L"MBAPO-Txn-" + mismatched_operation.operation_id;
+    Check(!adapter.OpenValidatedBaselineTemporaryKey(
+              endpoint, baseline, mismatched_operation, &lease) && !lease,
+          "adapter rejects OperationId mismatch without returning a lease");
+
     // Existing FxProperties is a foreign target and must block temp creation.
     const std::wstring blocked_endpoint =
         L"{0.0.1.00000023}.{B4F7D2E3-8C95-4F20-AD66-3E9F2A1C7B58}";
