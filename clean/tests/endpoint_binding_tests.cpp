@@ -590,6 +590,7 @@ void TestRecoveryBuildsBaselineTemporaryKeyAndResumesEveryDurableBoundary() {
 }
 
 void TestRecoverAllPendingUsesOneInventoryAndOriginalIntents() {
+    std::puts("P06 aggregate test: begin"); std::fflush(stdout);
     FakeRegistry registry;
     FakeBaselineStore baselines;
     FakeOperationJournal journal;
@@ -626,13 +627,16 @@ void TestRecoverAllPendingUsesOneInventoryAndOriginalIntents() {
 
     EndpointRecoveryEngine engine(registry, baselines, &journal);
     BindingResult failure = BindingResult::BaselineFailure;
+    std::puts("P06 aggregate test: before recover"); std::fflush(stdout);
     CHECK(engine.RecoverAllPending(&failure));
+    std::puts("P06 aggregate test: after recover"); std::fflush(stdout);
     CHECK(failure == BindingResult::Success);
     CHECK(journal.load_pending_records_calls == 1);
     CHECK(journal.pending_records.empty());
     CHECK(journal.complete_calls == 2);
     CHECK(!registry.fx_key_exists);
     CHECK(registry.values.empty());
+    std::puts("P06 aggregate test: end"); std::fflush(stdout);
 }
 
 void TestRecoverAllPendingValidatesWholeInventoryBeforeMutation() {
