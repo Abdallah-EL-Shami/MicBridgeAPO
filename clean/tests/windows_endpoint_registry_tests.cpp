@@ -1482,6 +1482,100 @@ void TestAdapterCreatesBaselineTemporaryKeyWithOriginalClassAndOperationIdentity
     WindowsEndpointRegistry::SetRegistryRootForTesting(nullptr);
 }
 
+
+size_t temporary_population_failure_index = static_cast<size_t>(-1);
+bool FailTemporaryPopulationAt(size_t index) {
+    return index != temporary_population_failure_index;
+}
+void RunTemporaryPopulationRetryTest(const std::wstring& endpoint, size_t failure_index) {
+    const std::wstring operation = failure_index == 0
+        ? L"{66666666-6666-6666-6666-666666666660}"
+        : L"{66666666-6666-6666-6666-666666666661}";
+    const std::wstring temp_name = L"MBAPO-Txn-" + operation;
+    const std::wstring temp_path = FxParentPath(endpoint) + L"\\" + temp_name;
+    Check(CreateTestKey(FxParentPath(endpoint)),
+          "create isolated parent for temporary population retry");
+    EndpointBaseline baseline;
+    baseline.fx_key_existed = true;
+    baseline.registry_tree.captured = true;
+    const auto descriptor = MakeDescriptor();
+    RegistryKeyTreeSnapshot root;
+    root.relative_path = L"";
+    root.exists = true;
+    root.class_name = L"WindowsOriginalFxClass";
+    root.security.captured = true;
+    root.security.self_relative_descriptor = descriptor;
+    root.values_captured = true;
+    NamedRegistryValue empty;
+    empty.name = L"EmptyBinary";
+    empty.value.kind = RegistryValueKind::Raw;
+    empty.value.native_type = REG_BINARY;
+    root.values.push_back(empty);
+    NamedRegistryValue binary;
+    binary.name = L"RawBinary";
+    binary.value.kind = RegistryValueKind::Raw;
+    binary.value.native_type = REG_BINARY;
+    binary.value.raw_data = {0x00, 0x7f, 0x80, 0xff};
+    root.values.push_back(binary);
+    RegistryKeyTreeSnapshot child;
+    child.relative_path = L"Nested";
+    child.exists = true;
+    child.class_name = L"WindowsNestedFxClass";
+    child.security.captured = true;
+    child.security.self_relative_descriptor = descriptor;
+    child.values_captured = true;
+    NamedRegistryValue multi;
+    multi.name = L"MultiRaw";
+    multi.value.kind = RegistryValueKind::Raw;
+    multi.value.native_type = REG_MULTI_SZ;
+    multi.value.raw_data = {0x61, 0, 0x62, 0, 0, 0};
+    child.values.push_back(multi);
+    baseline.registry_tree.fx_properties_keys = {root, child};
+    EndpointOperationIntent intent;
+    intent.endpoint_id = endpoint;
+    intent.operation_id = operation;
+    intent.temporary_key_name = temp_name;
+    intent.kind = EndpointOperationKind::Detach;
+    intent.stage = EndpointOperationStage::IntentPersisted;
+    WindowsEndpointRegistry::SetRegistryRootForTesting(HKEY_CURRENT_USER);
+    WindowsEndpointRegistry adapter;
+    Check(adapter.CreateBaselineTemporaryKey(endpoint, baseline, intent),
+          "create owned temporary root before population");
+    intent.stage = EndpointOperationStage::TemporaryKeyCreated;
+    temporary_population_failure_index = failure_index;
+    WindowsEndpointRegistry::SetBeforeTemporaryValueWriteHookForTesting(
+        FailTemporaryPopulationAt);
+    {
+        std::unique_ptr<IEndpointTemporaryKeyLease> lease;
+        Check(adapter.OpenValidatedBaselineTemporaryKey(endpoint, baseline, intent, &lease) &&
+                  lease != nullptr, "open lease for injected partial population");
+        if (lease) Check(!lease->PopulateAndValidate(baseline.registry_tree),
+                         "injected first or middle value failure remains incomplete");
+    }
+    WindowsEndpointRegistry::SetBeforeTemporaryValueWriteHookForTesting(nullptr);
+    Check(!TestKeyExists(FxPath(endpoint)),
+          "failed population never creates final FxProperties");
+    {
+        std::unique_ptr<IEndpointTemporaryKeyLease> retry;
+        Check(adapter.OpenValidatedBaselineTemporaryKey(endpoint, baseline, intent, &retry) &&
+                  retry != nullptr, "reopen same owned temporary key after restart");
+        if (retry) Check(retry->PopulateAndValidate(baseline.registry_tree),
+                         "retry resumes matching partial values and verifies full tree");
+    }
+    Check(!TestKeyExists(FxPath(endpoint)),
+          "population never publishes final FxProperties");
+    RegDeleteTreeW(HKEY_CURRENT_USER, temp_path.c_str());
+    RegDeleteTreeW(HKEY_CURRENT_USER, OwnershipMarkerPath(endpoint).c_str());
+    RegDeleteTreeW(HKEY_CURRENT_USER, FxParentPath(endpoint).c_str());
+    WindowsEndpointRegistry::SetRegistryRootForTesting(nullptr);
+}
+void TestTemporaryBaselinePopulationIsIdempotentAndFailClosed() {
+    RunTemporaryPopulationRetryTest(
+        L"{0.0.1.00000031}.{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}", 0);
+    RunTemporaryPopulationRetryTest(
+        L"{0.0.1.00000032}.{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}", 1);
+}
+
 void TestAdapterOwnedFxKeyLifecycleUsesTransactionalOwnership() {
     const std::wstring endpoint =
         L"{0.0.1.00000002}.{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}";
@@ -1719,6 +1813,7 @@ int main() {
     TestDetachRecoveryKeepsTargetWhenOwnershipMarkerIsMissing();
     TestBaselineClassTemporaryKeyPublicationPreservesClassAndRejectsReplacement();
     TestAdapterCreatesBaselineTemporaryKeyWithOriginalClassAndOperationIdentity();
+    TestTemporaryBaselinePopulationIsIdempotentAndFailClosed();
     TestAdapterOwnedFxKeyLifecycleUsesTransactionalOwnership();
     TestWriteValueKeepsUsingOriginalHandleAfterSameNameReplacement();
     TestRestoreKeySecurityUsesOriginalHandleAfterSameNameReplacement();
