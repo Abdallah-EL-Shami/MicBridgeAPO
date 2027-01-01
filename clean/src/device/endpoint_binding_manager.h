@@ -98,6 +98,8 @@ struct EndpointBaseline {
     bool fx_key_existed = false;
     RegistryKeySecuritySnapshot device_key_security;
     RegistryKeySecuritySnapshot fx_key_security;
+    // Explicit root Class capture; no longer inferred from recursive tree data.
+    std::wstring fx_key_class;
     std::optional<RegistryValue> endpoint_effect;
     std::optional<RegistryValue> association;
     std::optional<RegistryValue> composite_fx;
@@ -120,23 +122,14 @@ inline bool BuildEndpointBaselineRestoreImage(
         baseline.device_key_security.self_relative_descriptor.empty() ||
         !baseline.fx_key_security.captured ||
         baseline.fx_key_security.self_relative_descriptor.empty() ||
-        !baseline.registry_tree.captured)
+        baseline.fx_key_class.empty())
         return false;
-
-    const RegistryKeyTreeSnapshot* root = nullptr;
-    for (const auto& node : baseline.registry_tree.fx_properties_keys) {
-        if (node.relative_path.empty()) {
-            if (root || !node.exists || node.class_name.empty()) return false;
-            root = &node;
-        }
-    }
-    if (!root) return false;
 
     EndpointBaselineRestoreImage candidate;
     candidate.fx_key_existed = true;
     candidate.device_key_security = baseline.device_key_security;
     candidate.fx_key_security = baseline.fx_key_security;
-    candidate.fx_key_class = root->class_name;
+    candidate.fx_key_class = baseline.fx_key_class;
     candidate.association = baseline.association;
     candidate.composite_fx = baseline.composite_fx;
     candidate.endpoint_effect_seed = baseline.endpoint_effect;
@@ -158,6 +151,7 @@ inline bool BuildMinimalEndpointBaseline(
     candidate.fx_key_existed = true;
     candidate.device_key_security = image.device_key_security;
     candidate.fx_key_security = image.fx_key_security;
+    candidate.fx_key_class = image.fx_key_class;
     candidate.endpoint_effect = image.endpoint_effect_seed;
     candidate.association = image.association;
     candidate.composite_fx = image.composite_fx;
