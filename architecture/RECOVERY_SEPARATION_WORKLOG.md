@@ -667,3 +667,12 @@ Attach/Detach request
 - الفتح يتم مرة واحدة لكل مسار، ثم التحقق من الهوية باستخدام المقابض المفتوحة نفسها؛ لا يعاد فتح المسارات بعد التحقق في هذه الدالة.
 - هذه primitive منخفضة المستوى فقط: لم تُضف بعد إلى عقد `IEndpointRegistry` ولم تُوصل بـExecutor أو Attach/Detach، ولم تنفذ population أو Journal stage update أو publication.
 - **حالة التحقق:** لم تجر بعد اختبارات Windows المخصصة لهذه الواجهة ولا GitHub Actions run مرتبط مؤكد. لذلك لا تعتبر الخطوة مكتملة ولا يجوز الانتقال إلى نسخ Baseline حتى إضافة اختبارات النجاح وClass/Marker mismatch وreplacement/final-key preservation وتشغيل جميع Jobs.
+
+
+### P-05 — عقد RAII لفتح المفتاح المؤقت والتحقق من ملكيته
+
+- أضيف عقد محايد `IEndpointTemporaryKeyLease` وواجهة `IEndpointRegistry::OpenValidatedBaselineTemporaryKey`. يحتفظ الـlease بمقبضي الجذر المؤقت والـMarker حتى تدميره، وتغلقهما طبقة Windows تلقائيًا.
+- أضيف تنفيذ Windows يتحقق من EndpointId وOperationId واسم `MBAPO-Txn-{OperationId}` وKind/Stage ووجود Baseline tree snapshot، ويستخرج Registry Class من جذر Baseline. يرفض وجود FxProperties النهائي، ثم يفتح المفتاح المؤقت والـMarker ويتحقق من Class وMarker identity عبر المقابض التي يعيدها.
+- أضيفت اختبارات Windows للنجاح، وClass mismatch، وEndpointId/OperationId mismatch على primitive، ورفض OperationId مختلف عبر العقد المحايد، واستبدال اسم المفتاح بعد فتحه لإثبات أن الـlease يحتفظ بمقبض الأصل ولا يتحول إلى replacement.
+- لم يتم توصيل العقد بـExecutor أو Attach/Detach، ولم يحدث population أو Journal stage update أو publication أو حذف للمؤقت/Marker عند الفشل.
+- لا تزال هناك فجوة اختبارية: لا يوجد حتى الآن hook يحقن الاستبدال بين فتح المسار والتحقق داخل primitive نفسها، ولا إثبات ربط ذري بين هوية Marker ومقبض المفتاح عبر object identity مستقل. الاختبارات الحالية تثبت الرفض عند mismatch وتثبت ثبات المقبض بعد إرجاعه، لكنها لا تغطي كل interleavings الممكنة. لا نعتبر هذه الجزئية مكتملة قبل معالجة هذا الحد والتحقق من Windows tests.
