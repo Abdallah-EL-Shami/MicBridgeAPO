@@ -87,18 +87,35 @@ public:
         const std::wstring& endpoint_id,
         const device::EndpointBaseline& baseline,
         const device::EndpointOperationIntent& intent) override;
+    bool CreateBaselineTemporaryKey(
+        const std::wstring& endpoint_id,
+        const device::EndpointBaselineRestoreImage& image,
+        const device::EndpointOperationIntent& intent) override;
     bool OpenValidatedBaselineTemporaryKey(
         const std::wstring& endpoint_id,
         const device::EndpointBaseline& baseline,
+        const device::EndpointOperationIntent& intent,
+        std::unique_ptr<device::IEndpointTemporaryKeyLease>* lease) override;
+    bool OpenValidatedBaselineTemporaryKey(
+        const std::wstring& endpoint_id,
+        const device::EndpointBaselineRestoreImage& image,
         const device::EndpointOperationIntent& intent,
         std::unique_ptr<device::IEndpointTemporaryKeyLease>* lease) override;
     bool RemovePublishedBaselineOwnershipMarker(
         const std::wstring& endpoint_id,
         const device::EndpointBaseline& baseline,
         const device::EndpointOperationIntent& intent) override;
+    bool RemovePublishedBaselineOwnershipMarker(
+        const std::wstring& endpoint_id,
+        const device::EndpointBaselineRestoreImage& image,
+        const device::EndpointOperationIntent& intent) override;
     bool CleanupOrphanedBaselineOwnershipMarker(
         const std::wstring& endpoint_id,
         const device::EndpointBaseline& baseline,
+        bool* removed) override;
+    bool CleanupOrphanedBaselineOwnershipMarker(
+        const std::wstring& endpoint_id,
+        const device::EndpointBaselineRestoreImage& image,
         bool* removed) override;
     bool CaptureKeySecurity(const std::wstring& endpoint_id, bool fx_key,
                             device::RegistryKeySecuritySnapshot* snapshot) override;
