@@ -658,3 +658,12 @@ Attach/Detach request
 - التنفيذ يتحقق أن FxProperties النهائي غير موجود، ويستخرج Class الأصلي من عقدة الجذر في Baseline، ثم ينشئ فقط `MBAPO-Txn-{OperationId}` مع Ownership Marker مستقل عبر Registry ownership transaction القائمة.
 - لا ينشئ OperationId جديدًا، ولا يكتب فوق مفتاح موجود، ولا يلمس FxProperties النهائي، ولا ينسخ القيم أو ACL، ولا ينشر المؤقت، ولا يغيّر Journal Stage.
 - هذه واجهة/primitive أولية معزولة؛ لم يتم توصيلها بالـExecutor أو مسار Attach/Detach. لا تعتبر المراحل المتقدمة مدعومة بعد. يجب أن تغطي الاختبارات إنشاء الجذر والـClass/Marker والرفض عند وجود FxProperties أو temp/marker سابق قبل إضافة population.
+
+
+### P-05 — primitive فتح والتحقق من هوية المفتاح المؤقت والـMarker (غير موصول)
+
+- أضيفت إلى `registry_ownership_transaction` واجهة `OpenValidatedOwnedTemporaryKeyForOperation` لفتح المفتاح المؤقت والـMarker والاحتفاظ بالمقبضين بعد التحقق من Registry Class وEndpointId وOperationId.
+- تهيئة المخرجات إلى null، وإغلاق كلا المقبضين عند أي فشل، وتسليم المقبضين للمستدعي فقط بعد نجاح جميع الفحوص. ملكية المقابض تنتقل إلى المستدعي ويجب إغلاقهما بواسطة `RegCloseKey`.
+- الفتح يتم مرة واحدة لكل مسار، ثم التحقق من الهوية باستخدام المقابض المفتوحة نفسها؛ لا يعاد فتح المسارات بعد التحقق في هذه الدالة.
+- هذه primitive منخفضة المستوى فقط: لم تُضف بعد إلى عقد `IEndpointRegistry` ولم تُوصل بـExecutor أو Attach/Detach، ولم تنفذ population أو Journal stage update أو publication.
+- **حالة التحقق:** لم تجر بعد اختبارات Windows المخصصة لهذه الواجهة ولا GitHub Actions run مرتبط مؤكد. لذلك لا تعتبر الخطوة مكتملة ولا يجوز الانتقال إلى نسخ Baseline حتى إضافة اختبارات النجاح وClass/Marker mismatch وreplacement/final-key preservation وتشغيل جميع Jobs.
