@@ -181,6 +181,15 @@ bool Decode(const std::vector<BYTE>& b,device::EndpointBaseline* out){
  if(!r.Tree(&x.registry_tree)||!r.End())return false;
  if(!x.fx_values_captured || x.fx_key_existed !=
     !x.registry_tree.fx_properties_keys.empty())return false;
+ const device::RegistryKeyTreeSnapshot* root=nullptr;
+ for(const auto& node:x.registry_tree.fx_properties_keys) {
+  if(node.relative_path.empty()) {
+   if(root) return false;
+   root=&node;
+  }
+ }
+ if(x.fx_key_existed != (root != nullptr) ||
+    (root && (!root->exists || root->class_name != x.fx_key_class))) return false;
  if((x.endpoint_effect&&x.endpoint_effect->kind!=device::RegistryValueKind::String)||
     (x.association&&x.association->kind!=device::RegistryValueKind::String)||
     (x.composite_fx&&x.composite_fx->kind!=device::RegistryValueKind::MultiString))return false;
@@ -217,7 +226,18 @@ bool FileEndpointBaselineStore::SaveIfAbsent(const std::wstring& id,const device
  const int existing = existing_baseline();
  if (existing > 0) return true;
  if (existing < 0) return false;
- if(x.fx_key_existed != !x.fx_key_class.empty() || x.fx_key_class.size()>255) return false;
+ if(x.fx_key_existed != !x.fx_key_class.empty() || x.fx_key_class.size()>255 ||
+    !x.registry_tree.captured || x.fx_key_existed !=
+    !x.registry_tree.fx_properties_keys.empty()) return false;
+ const device::RegistryKeyTreeSnapshot* root=nullptr;
+ for(const auto& node:x.registry_tree.fx_properties_keys) {
+  if(node.relative_path.empty()) {
+   if(root) return false;
+   root=&node;
+  }
+ }
+ if(x.fx_key_existed != (root != nullptr) ||
+    (root && (!root->exists || root->class_name != x.fx_key_class))) return false;
  std::vector<BYTE>b(kMagic,kMagic+sizeof(kMagic));b.push_back(x.fx_key_existed?1:0);
  PutString(b,x.fx_key_class);
  if(!PutSecurity(b,x.device_key_security)||!PutSecurity(b,x.fx_key_security))return false;
