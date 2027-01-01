@@ -923,3 +923,12 @@ Attach/Detach request
 - WindowsBindingAdapter يفرض `require_journal=true`. إذا غاب Journal في production، يرفض Attach وDetach قبل Registry mutation. أبقينا default test seam للـfixtures غير الإنتاجية، وأضفنا اختبارًا صريحًا يثبت رفض الإنتاج عند غياب Journal.
 - حُدّث اختبار Journal قديم كان يستخدم Begin/Complete legacy مع سجل typed؛ أصبح ينشئ ويكمل Intent typed باستخدام الهوية المركبة الكاملة. لم تُحذف assertions.
 - **P-06.1 وP-06.2 مكتملتان بالاختبارات.** لم يغلق P-06 كله بعد: يلزم تدقيق نتائج Attach بعد Recovered، تغطية Gate في Detach/Uninstall والتأكد من عدم تكرار تنفيذ عملية مطلوبة، ثم Actions نهائية وتسجيل الإغلاق.
+
+
+### P-06.3 — منع إعادة مسح Journal بعد اجتياز Recovery Gate
+
+- احتفظ `EndpointBindingManager` بحالة Gate داخل مثيل manager: لا تُعاد قراءة inventory لكل Attach/Detach بعد نجاح startup-wide recovery أو بعد اكتمال عملية endpoint بنجاح.
+- فشل Recovery يبقي Gate غير مجتاز. عند بدء Intent جديد تُمسح الحالة؛ لا تعود مجتازة إلا بعد Complete/Restore ناجح. لذلك إذا فشلت عملية بعد Begin، فالطلب التالي يعيد تحميل inventory ويسترد السجل قبل أي عملية جديدة.
+- Startup `RecoverPendingOperations` يضبط الحالة فقط بعد نجاح RecoverAllPending للجرد كله. هذا يمنع startup scan ثم scan إضافي في أول Attach/Detach، ويمنع Uninstall من إعادة تحميل كامل journal لكل endpoint بعد نجاح startup gate.
+- أضيف اختبار يثبت أن Attach الأول يقرأ inventory مرة واحدة، وAttach الثاني بعد Complete لا يعيد المسح، مع بقاء Begin/Complete لكل عملية جديدة.
+- **الحالة: أضيفت التغييرات والاختبار؛ بانتظار Actions.**

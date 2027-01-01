@@ -366,6 +366,9 @@ private:
     IEndpointValidator& validator_;
     IEndpointOperationJournal* journal_;
     bool require_journal_;
+    // Set only after a complete validated recovery gate or a fully completed
+    // endpoint operation; cleared as soon as a new durable intent is begun.
+    bool recovery_gate_satisfied_ = false;
 };
 
 } // namespace micbridge::device

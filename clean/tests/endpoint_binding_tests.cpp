@@ -688,6 +688,24 @@ void TestProductionBindingGateRejectsMissingJournalBeforeMutation() {
     CHECK(registry.registry_mutation_calls == 0);
 }
 
+void TestEndpointRecoveryGateIsReusedAfterSuccessfulCompletion() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    FakeEndpointValidator validator;
+    FakeOperationJournal journal;
+    registry.fx_key_exists = true;
+    registry.values[kFxAssociationValue] = StringValue(L"{ORIGINAL-ASSOCIATION}");
+    registry.values[kCompositeFxValue] = MultiValue({L"{VENDOR-A}"});
+    EndpointBindingManager manager(registry, baselines, validator, &journal);
+
+    CHECK(manager.Attach(L"{DEVICE-GATE-CACHE}") == BindingResult::Success);
+    CHECK(journal.load_pending_records_calls == 1);
+    CHECK(manager.Attach(L"{DEVICE-GATE-CACHE}") == BindingResult::Success);
+    CHECK(journal.load_pending_records_calls == 1);
+    CHECK(journal.begin_calls == 2);
+    CHECK(journal.complete_calls == 2);
+}
+
 void TestRecoveryExecutorFailsClosedForUnsupportedStages() {
     const std::wstring endpoint = L"{DEVICE-UNSUPPORTED-RECOVERY-STAGE}";
     const std::wstring operation_id =
@@ -1541,6 +1559,7 @@ int main() {
     TestAclRestoreTargetRejectsInconsistentSnapshots();
     TestJournalWrapsAttachAndDetachAndRetainsFailedOperation();
     TestProductionBindingGateRejectsMissingJournalBeforeMutation();
+    TestEndpointRecoveryGateIsReusedAfterSuccessfulCompletion();
     TestRecoveryExecutorFailsClosedForUnsupportedStages();
     TestRecoverAllPendingUsesOneInventoryAndOriginalIntents();
     TestRecoverAllPendingValidatesWholeInventoryBeforeMutation();
