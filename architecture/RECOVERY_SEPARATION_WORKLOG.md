@@ -1001,3 +1001,11 @@ Attach/Detach request
 - `endpoint_baseline_store_tests`, `registry_security_override_tests`, و`windows_registry_ownership_transaction_tests` لم تتغير؛ بقية مجموعات الاختبارات القديمة لم تفقد test function. لا توجد إزالة أو تخفيف لـRegistry/ACL/vendor-chain assertions.
 - تمت مراجعة سجل Actions #975 كتحقق سابق من CTest بعد P-09: `portable-core` 15/15 و`windows-apo-release` 16/16. هذا الدليل يسند P-09 ولا يحل محل P-11؛ P-11 سيعيد تشغيل workflow بعد إغلاق تدقيق P-10 ويراجع جميع Jobs/logs.
 - **P-10 مكتملة.** لا تغييرات كود أو assertions مطلوبة بعد التدقيق؛ لم نضف اختبارات مكررة لمجرد رفع العدد. المرحلة التالية P-11: تشغيل GitHub Actions والتحقق النهائي وتسجيل run IDs ونتائج كل Job.
+
+
+### P-11 — التحقق النهائي عبر GitHub Actions
+
+- أضيف مسار `architecture/**` إلى path filters في `.github/workflows/clean-architecture-build.yml` حتى يؤدي تحديث سجل خطة Recovery إلى تشغيل التحقق النهائي؛ لم تتغير أوامر البناء أو الاختبارات أو شروطها.
+- workflow commit: `2fc4d3ec0be845838a65e8672b7b5a76248171b6` على الفرع نفسه.
+- تحديث سجل P-11 أدناه سيطلق `clean-architecture-build` عبر حدث push؛ لا يُعد P-11 مغلقًا حتى مراجعة جميع Jobs ونتائج CTest وسجلات الفشل إن وجدت.
+- **الحالة: التحقق قيد التنفيذ.**
