@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -341,7 +342,9 @@ public:
         BindingResult* failure_reason = nullptr);
     // Load and validate the complete pending inventory once, then recover
     // each original intent directly without routing through Detach().
-    bool RecoverAllPending(BindingResult* failure_reason = nullptr);
+    bool RecoverAllPending(
+        BindingResult* failure_reason = nullptr,
+        std::vector<std::wstring>* recovered_endpoint_ids = nullptr);
 private:
     IEndpointRegistry& registry_;
     IEndpointBaselineStore& baselines_;
@@ -369,6 +372,9 @@ private:
     // Set only after a complete validated recovery gate or a fully completed
     // endpoint operation; cleared as soon as a new durable intent is begun.
     bool recovery_gate_satisfied_ = false;
+    // Endpoints recovered during the startup-wide pass reached the original
+    // baseline. Detach is already satisfied; Attach may start a new operation.
+    std::set<std::wstring> startup_recovered_endpoints_;
 };
 
 } // namespace micbridge::device

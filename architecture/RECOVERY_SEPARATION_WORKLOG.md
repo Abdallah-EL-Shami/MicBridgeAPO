@@ -932,3 +932,12 @@ Attach/Detach request
 - Startup `RecoverPendingOperations` يضبط الحالة فقط بعد نجاح RecoverAllPending للجرد كله. هذا يمنع startup scan ثم scan إضافي في أول Attach/Detach، ويمنع Uninstall من إعادة تحميل كامل journal لكل endpoint بعد نجاح startup gate. أما الاستخدام المباشر دون startup-wide gate فيظل يفحص endpoint قبل كل عملية، وهو الخيار الآمن.
 - الاختبار المباشر لتخزين نتيجة Endpoint كحالة عامة غير مناسب وأزيل؛ لا يُستعاض عنه بتخفيف تغطية. التحقق من إعادة استخدام startup-wide gate يتم عبر مسار RecoverPendingOperations المخصص.
 - **الحالة: تصحيح نطاق الحالة بعد فشل #965؛ بانتظار Actions جديدة.**
+
+
+### P-06.4 — حفظ نتيجة الاسترداد لكل Endpoint عند Startup
+
+- `RecoverAllPending` يعيد قائمة Endpoints التي استُعيدت بنجاح من intents الأصلية خلال inventory pass.
+- `EndpointBindingManager` يحتفظ بهذه القائمة بعد نجاح startup-wide gate فقط. إذا وصل طلب Detach لاحقًا لنفس endpoint، يعيد Success لأن العملية الأصلية وصلت بالفعل إلى Baseline؛ لا ينشئ Detach ثانية ولا يقرأ Journal مرة أخرى.
+- إذا وصل Attach لنفس endpoint بعد استعادة Attach معلقة، يسمح بإنشاء Attach جديدة بعد إغلاق السجل السابق، وبـOperationId جديد، مع الاحتفاظ بالـBaseline الأصلية وعدم إعادة مسح inventory.
+- أضيف اختباران: منع تكرار Detach بعد startup recovery، والسماح بطلب Attach جديد بعد rollback لعملية Attach معلقة. يتحقق الاختباران من عدم وجود Load/Begin/Complete زائد.
+- **الحالة: أضيف التنفيذ والاختبارات؛ بانتظار Actions.**

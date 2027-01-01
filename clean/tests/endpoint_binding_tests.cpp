@@ -635,6 +635,65 @@ void TestRecoverAllPendingUsesOneInventoryAndOriginalIntents() {
     CHECK(registry.values.empty());
 }
 
+void TestStartupRecoveredDetachDoesNotRunDetachTwice() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    FakeEndpointValidator validator;
+    FakeOperationJournal journal;
+    const std::wstring endpoint = L"{DEVICE-STARTUP-DETACH-CONSUMED}";
+    EndpointBaseline baseline;
+    baseline.fx_key_existed = false;
+    baseline.device_key_security = {true, {0x10, 0x20}};
+    baseline.fx_key_security = {true, {}};
+    baseline.fx_values_captured = true;
+    baselines.records.emplace(endpoint, baseline);
+    EndpointOperationIntent intent;
+    intent.endpoint_id = endpoint;
+    intent.operation_id = L"{11111111-1111-1111-1111-111111111111}";
+    intent.temporary_key_name = L"MBAPO-Txn-" + intent.operation_id;
+    intent.kind = EndpointOperationKind::Detach;
+    journal.pending[endpoint] = true;
+    journal.pending_records[endpoint] = intent;
+    EndpointBindingManager manager(registry, baselines, validator, &journal);
+    CHECK(manager.RecoverPendingOperations());
+    CHECK(journal.load_pending_records_calls == 1);
+    CHECK(journal.pending_records.empty());
+    CHECK(journal.complete_calls == 1);
+    CHECK(manager.Detach(endpoint) == BindingResult::Success);
+    CHECK(journal.load_pending_records_calls == 1);
+    CHECK(journal.begin_calls == 0);
+    CHECK(journal.complete_calls == 1);
+}
+
+void TestStartupRecoveredAttachCanStartRequestedAttachAgain() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    FakeEndpointValidator validator;
+    FakeOperationJournal journal;
+    const std::wstring endpoint = L"{DEVICE-STARTUP-ATTACH-RETRY}";
+    EndpointBaseline baseline;
+    baseline.fx_key_existed = false;
+    baseline.device_key_security = {true, {0x10, 0x20}};
+    baseline.fx_key_security = {true, {}};
+    baseline.fx_values_captured = true;
+    baselines.records.emplace(endpoint, baseline);
+    EndpointOperationIntent intent;
+    intent.endpoint_id = endpoint;
+    intent.operation_id = L"{11111111-1111-1111-1111-111111111111}";
+    intent.temporary_key_name = L"MBAPO-Txn-" + intent.operation_id;
+    intent.kind = EndpointOperationKind::Attach;
+    journal.pending[endpoint] = true;
+    journal.pending_records[endpoint] = intent;
+    EndpointBindingManager manager(registry, baselines, validator, &journal);
+    CHECK(manager.RecoverPendingOperations());
+    CHECK(journal.load_pending_records_calls == 1);
+    CHECK(journal.complete_calls == 1);
+    CHECK(manager.Attach(endpoint) == BindingResult::Success);
+    CHECK(journal.load_pending_records_calls == 1);
+    CHECK(journal.begin_calls == 2);
+    CHECK(journal.complete_calls == 2);
+}
+
 void TestRecoverAllPendingValidatesWholeInventoryBeforeMutation() {
     FakeRegistry registry;
     FakeBaselineStore baselines;
@@ -1562,6 +1621,8 @@ int main() {
     TestEndpointRecoveryGateRechecksAfterDirectEndpointOperation();
     TestRecoveryExecutorFailsClosedForUnsupportedStages();
     TestRecoverAllPendingUsesOneInventoryAndOriginalIntents();
+    TestStartupRecoveredDetachDoesNotRunDetachTwice();
+    TestStartupRecoveredAttachCanStartRequestedAttachAgain();
     TestRecoverAllPendingValidatesWholeInventoryBeforeMutation();
     TestRecoverAllPendingFailsClosedWhenJournalCannotLoad();
     TestRecoveryBuildsBaselineTemporaryKeyAndResumesEveryDurableBoundary();

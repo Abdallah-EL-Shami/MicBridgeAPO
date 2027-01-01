@@ -316,7 +316,9 @@ RecoveryResult EndpointRecoveryEngine::RecoverPendingOperation(
         ? RecoveryResult::Recovered : RecoveryResult::Failed;
 }
 
-bool EndpointRecoveryEngine::RecoverAllPending(BindingResult* failure_reason) {
+bool EndpointRecoveryEngine::RecoverAllPending(
+    BindingResult* failure_reason,
+    std::vector<std::wstring>* recovered_endpoint_ids) {
     if (failure_reason) *failure_reason = BindingResult::BaselineFailure;
     if (!journal_) return false;
 
@@ -325,6 +327,7 @@ bool EndpointRecoveryEngine::RecoverAllPending(BindingResult* failure_reason) {
         !ValidatePendingInventory(pending))
         return false;
 
+    std::vector<std::wstring> recovered_endpoints;
     for (const auto& intent : pending) {
         RecoveryPlan plan;
         if (!BuildRecoveryPlan(intent, &plan)) return false;
@@ -335,8 +338,11 @@ bool EndpointRecoveryEngine::RecoverAllPending(BindingResult* failure_reason) {
             if (failure_reason) *failure_reason = result;
             return false;
         }
+        recovered_endpoints.push_back(intent.endpoint_id);
     }
 
+    if (recovered_endpoint_ids)
+        *recovered_endpoint_ids = std::move(recovered_endpoints);
     if (failure_reason) *failure_reason = BindingResult::Success;
     return true;
 }
@@ -353,7 +359,14 @@ bool EndpointBindingManager::RecoverPendingOperations(
     BindingResult* failure_reason) {
     EndpointRecoveryEngine recovery(registry_, baselines_, journal_);
     recovery_gate_satisfied_ = false;
-    const bool recovered = recovery.RecoverAllPending(failure_reason);
+    startup_recovered_endpoints_.clear();
+    std::vector<std::wstring> recovered_endpoints;
+    const bool recovered = recovery.RecoverAllPending(
+        failure_reason, &recovered_endpoints);
+    if (recovered) {
+        startup_recovered_endpoints_.insert(
+            recovered_endpoints.begin(), recovered_endpoints.end());
+    }
     recovery_gate_satisfied_ = recovered;
     return recovered;
 }
@@ -364,6 +377,7 @@ BindingResult EndpointBindingManager::Attach(const std::wstring& device_id) {
 #endif
     if (device_id.empty()) return BindingResult::InvalidArgument;
     if (require_journal_ && !journal_) return BindingResult::BaselineFailure;
+    startup_recovered_endpoints_.erase(device_id);
     if (!recovery_gate_satisfied_) {
         EndpointRecoveryEngine recovery(registry_, baselines_, journal_);
         BindingResult recovery_failure = BindingResult::BaselineFailure;
@@ -577,6 +591,8 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
 #endif
     if (device_id.empty()) return BindingResult::InvalidArgument;
     if (require_journal_ && !journal_) return BindingResult::BaselineFailure;
+    if (startup_recovered_endpoints_.erase(device_id) != 0)
+        return BindingResult::Success;
     if (!recovery_gate_satisfied_) {
         EndpointRecoveryEngine recovery(registry_, baselines_, journal_);
         BindingResult recovery_failure = BindingResult::BaselineFailure;
