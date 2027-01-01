@@ -1745,6 +1745,117 @@ void TestTemporaryPopulationPreservesForeignData() {
         L"{0.0.1.00000034}.{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}", false);
 }
 
+void RunLeasePublicationTest(const std::wstring& endpoint, bool foreign_target) {
+    const std::wstring operation = foreign_target
+        ? L"{66666666-6666-6666-6666-666666666665}"
+        : L"{66666666-6666-6666-6666-666666666666}";
+    const std::wstring temp_name = L"MBAPO-Txn-" + operation;
+    Check(CreateTestKey(FxParentPath(endpoint)),
+          "create isolated parent for lease publication");
+    EndpointBaseline baseline;
+    baseline.fx_key_existed = true;
+    baseline.registry_tree.captured = true;
+    RegistryKeyTreeSnapshot root;
+    root.relative_path = L"";
+    root.exists = true;
+    root.class_name = L"WindowsOriginalFxClass";
+    root.security.captured = true;
+    root.security.self_relative_descriptor = MakeCurrentUserDescriptor();
+    root.values_captured = true;
+    NamedRegistryValue expected;
+    expected.name = L"PublishedRaw";
+    expected.value.kind = RegistryValueKind::Raw;
+    expected.value.native_type = REG_BINARY;
+    expected.value.raw_data = {0x00, 0x42, 0x00, 0xff};
+    root.values.push_back(expected);
+    baseline.registry_tree.fx_properties_keys.push_back(root);
+
+    EndpointOperationIntent intent;
+    intent.endpoint_id = endpoint;
+    intent.operation_id = operation;
+    intent.temporary_key_name = temp_name;
+    intent.kind = EndpointOperationKind::Detach;
+    intent.stage = EndpointOperationStage::IntentPersisted;
+    WindowsEndpointRegistry::SetRegistryRootForTesting(HKEY_CURRENT_USER);
+    WindowsEndpointRegistry adapter;
+    Check(adapter.CreateBaselineTemporaryKey(endpoint, baseline, intent),
+          "create owned temporary key before publication");
+    intent.stage = EndpointOperationStage::TemporaryKeyCreated;
+    std::unique_ptr<IEndpointTemporaryKeyLease> lease;
+    Check(adapter.OpenValidatedBaselineTemporaryKey(endpoint, baseline, intent, &lease) &&
+              lease != nullptr, "open retained temporary and marker handles");
+    if (lease) {
+        Check(!lease->PublishToBaselineKey(),
+              "reject publication before population validation");
+        Check(lease->PopulateAndValidate(baseline.registry_tree),
+              "populate and validate temporary key before publication");
+        if (foreign_target) {
+            Check(CreateTestKey(FxPath(endpoint), L"ForeignOriginalClass"),
+                  "create external final key after lease validation");
+            HKEY external = nullptr;
+            LONG status = RegOpenKeyExW(HKEY_CURRENT_USER, FxPath(endpoint).c_str(), 0,
+                                        KEY_SET_VALUE, &external);
+            const BYTE foreign_bytes[] = {0xde, 0xad, 0xbe, 0xef};
+            if (status == ERROR_SUCCESS) {
+                status = RegSetValueExW(external, L"ForeignKeep", 0, REG_BINARY,
+                                        foreign_bytes, sizeof(foreign_bytes));
+                RegCloseKey(external);
+            }
+            Check(status == ERROR_SUCCESS, "seed external destination data");
+            Check(!lease->PublishToBaselineKey(),
+                  "refuse publication when external FxProperties appeared");
+            HKEY verify = nullptr;
+            status = RegOpenKeyExW(HKEY_CURRENT_USER, FxPath(endpoint).c_str(), 0,
+                                   KEY_QUERY_VALUE, &verify);
+            BYTE observed[4]{};
+            DWORD bytes = sizeof(observed), type = 0;
+            if (status == ERROR_SUCCESS) {
+                status = RegQueryValueExW(verify, L"ForeignKeep", nullptr,
+                                          &type, observed, &bytes);
+                RegCloseKey(verify);
+            }
+            Check(status == ERROR_SUCCESS && type == REG_BINARY && bytes == 4 &&
+                      observed[0] == 0xde && observed[1] == 0xad &&
+                      observed[2] == 0xbe && observed[3] == 0xef,
+                  "external destination and raw bytes remain unchanged");
+        } else {
+            Check(lease->PublishToBaselineKey(),
+                  "publish validated temporary key through retained handle");
+            Check(lease->PublishToBaselineKey(),
+                  "repeat publication idempotently on same lease");
+            Check(TestKeyExists(FxPath(endpoint)),
+                  "published key is visible at FxProperties");
+            HKEY verify = nullptr;
+            LONG status = RegOpenKeyExW(HKEY_CURRENT_USER, FxPath(endpoint).c_str(), 0,
+                                        KEY_QUERY_VALUE, &verify);
+            BYTE observed[4]{};
+            DWORD bytes = sizeof(observed), type = 0;
+            if (status == ERROR_SUCCESS) {
+                status = RegQueryValueExW(verify, L"PublishedRaw", nullptr,
+                                          &type, observed, &bytes);
+                RegCloseKey(verify);
+            }
+            Check(status == ERROR_SUCCESS && type == REG_BINARY && bytes == 4 &&
+                      observed[0] == 0x00 && observed[1] == 0x42 &&
+                      observed[2] == 0x00 && observed[3] == 0xff,
+                  "published baseline raw bytes and native type are exact");
+        }
+    }
+    lease.reset();
+    RegDeleteTreeW(HKEY_CURRENT_USER, FxPath(endpoint).c_str());
+    RegDeleteTreeW(HKEY_CURRENT_USER,
+                   (FxParentPath(endpoint) + L"\\" + temp_name).c_str());
+    RegDeleteTreeW(HKEY_CURRENT_USER, OwnershipMarkerPath(endpoint).c_str());
+    RegDeleteTreeW(HKEY_CURRENT_USER, FxParentPath(endpoint).c_str());
+    WindowsEndpointRegistry::SetRegistryRootForTesting(nullptr);
+}
+void TestLeasePublicationIsHandleBasedAndNeverReplacesExternalTarget() {
+    RunLeasePublicationTest(
+        L"{0.0.1.00000035}.{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}", false);
+    RunLeasePublicationTest(
+        L"{0.0.1.00000036}.{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}", true);
+}
+
 void TestAdapterOwnedFxKeyLifecycleUsesTransactionalOwnership() {
     const std::wstring endpoint =
         L"{0.0.1.00000002}.{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}";
@@ -1984,6 +2095,7 @@ int main() {
     TestAdapterCreatesBaselineTemporaryKeyWithOriginalClassAndOperationIdentity();
     TestTemporaryBaselinePopulationIsIdempotentAndFailClosed();
     TestTemporaryPopulationPreservesForeignData();
+    TestLeasePublicationIsHandleBasedAndNeverReplacesExternalTarget();
     TestAdapterOwnedFxKeyLifecycleUsesTransactionalOwnership();
     TestWriteValueKeepsUsingOriginalHandleAfterSameNameReplacement();
     TestRestoreKeySecurityUsesOriginalHandleAfterSameNameReplacement();
