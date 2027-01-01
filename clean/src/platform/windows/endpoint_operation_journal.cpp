@@ -346,8 +346,9 @@ bool FileEndpointOperationJournal::Complete(const std::wstring& id) {
         L"endpoint=" + id + L" mode=legacy_only");
     std::wstring path;
     if (!PathFor(id, &path)) return false;
-    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ | DELETE, FILE_SHARE_READ,
-        nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ | DELETE,
+        FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+        FILE_ATTRIBUTE_NORMAL, nullptr);
     if (h == INVALID_HANDLE_VALUE) {
         const DWORD error = GetLastError();
         if (error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND)
@@ -393,8 +394,9 @@ bool FileEndpointOperationJournal::Complete(
     // Open the exact journal object with DELETE access and without
     // FILE_SHARE_DELETE/FILE_SHARE_WRITE. The held handle prevents a same-path
     // replacement between identity validation and disposition.
-    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ | DELETE, FILE_SHARE_READ,
-        nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ | DELETE,
+        FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+        FILE_ATTRIBUTE_NORMAL, nullptr);
     if (h == INVALID_HANDLE_VALUE) {
         const DWORD error = GetLastError();
         diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Open", L"FAIL",
