@@ -859,8 +859,8 @@ int wmain() {
                     "completed transaction removes its journal using persisted identity");
         ok &= Check(restarted.LoadPending(&pending) && pending.empty(),
                     "completed transaction is no longer pending");
-        ok &= Check(restarted.Complete(endpoint, pending_records.front().operation_id),
-                    "completion is idempotent when record is already absent");
+        ok &= Check(!restarted.Complete(endpoint, pending_records.front().operation_id),
+                    "completion fails closed when no record remains to prove OperationId identity");
     }
 
     // A corrupt record must fail closed: startup must not silently skip it
