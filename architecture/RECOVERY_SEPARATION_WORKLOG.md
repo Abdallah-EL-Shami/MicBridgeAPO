@@ -736,3 +736,12 @@ Attach/Detach request
 - النشر يستخدم مقابض temporary وmarker المحتفظ بها، ويتحقق من Class وEndpointId وOperationId، ويجري rename ذريًا بالمقبض. لا يعيد فتح مسار المؤقت ولا ينفذ حذفًا أو overwrite.
 - **الحالة: مكتملة كقدرة Registry معزولة ومختبرة.** Population والنشر لا يزالان غير موصولين بـAttach/Detach أو Recovery Executor، ولا يحدث أي Journal stage update أو Journal Complete أو marker cleanup ضمن هذه الخطوة.
 - أي ملاحظات أقدم في هذا السجل تقول إن Population أو النشر غير منفذين أصبحت superseded بهذه الأقسام الأحدث؛ لا تعتبر وصفًا للحالة الحالية.
+
+
+### P-07 — إكمال Journal بالهوية المركبة (بعد #944)
+
+- أضيف overload صريح `Complete(endpoint, operationId, kind, stage)` إلى عقد Journal.
+- تنفيذ Windows يقرأ السجل من المقبض المفتوح نفسه، ويتحقق من EndpointId وOperationId وKind وStage قبل نقل ملف السجل إلى tombstone المرتبط بالعملية؛ أي اختلاف يترك السجل دون تغيير.
+- استدعاءا Attach وEndpointBaselineRestorer يستخدمان الآن الهوية المركبة. تم تحديث Fake Journals واختبارات مسارات الإكمال.
+- اختبارات Journal ترفض Kind وStage غير المطابقين، ثم تتحقق من نجاح الإكمال فقط مع تطابق الحقول الأربعة.
+- لم تُشغّل Actions على هذا التغيير بعد. ما زال UpdateStage بحاجة إلى expected-stage لمنع التحديث بناءً على قراءة قديمة؛ لذلك P-07 وP-05 غير مغلقين بعد.

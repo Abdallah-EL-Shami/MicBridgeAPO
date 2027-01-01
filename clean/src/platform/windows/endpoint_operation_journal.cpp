@@ -415,6 +415,49 @@ bool FileEndpointOperationJournal::Complete(const std::wstring& id) {
 }
 
 bool FileEndpointOperationJournal::Complete(
+    const std::wstring& id, const std::wstring& operation_id,
+    device::EndpointOperationKind kind,
+    device::EndpointOperationStage stage) {
+    if (operation_id.size() != 38 ||
+        (kind != device::EndpointOperationKind::Attach &&
+         kind != device::EndpointOperationKind::Detach) ||
+        stage < device::EndpointOperationStage::IntentPersisted ||
+        stage > device::EndpointOperationStage::BaselineKeyRestored)
+        return false;
+
+    std::wstring path;
+    if (!PathFor(id, &path)) return false;
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ | DELETE,
+        FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+        FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+
+    device::EndpointOperationIntent record;
+    if (!ReadJournalHandle(h, &record) || record.endpoint_id != id ||
+        record.operation_id != operation_id || record.kind != kind ||
+        record.stage != stage) {
+        diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Typed.Validate", L"FAIL",
+            L"endpoint=" + id + L" operation=" + operation_id +
+            L" reason=identity_kind_or_stage_mismatch");
+        CloseHandle(h);
+        return false;
+    }
+
+    if (!RetireJournalHandle(h, path, operation_id)) {
+        const DWORD error = GetLastError();
+        diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Typed.Rename", L"FAIL",
+            L"endpoint=" + id + L" operation=" + operation_id +
+            L" win32=" + std::to_wstring(error));
+        CloseHandle(h);
+        return false;
+    }
+    CloseHandle(h);
+    diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Typed.Rename", L"SUCCESS",
+        L"endpoint=" + id + L" operation=" + operation_id);
+    return true;
+}
+
+bool FileEndpointOperationJournal::Complete(
     const std::wstring& id, const std::wstring& operation_id) {
     diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Start", L"ENTER",
         L"endpoint=" + id + L" operation=" + operation_id);

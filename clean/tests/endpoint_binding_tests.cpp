@@ -258,6 +258,13 @@ public:
         pending_records.erase(id);
         return true;
     }
+    bool Complete(const std::wstring& id, const std::wstring& operation_id,
+                  EndpointOperationKind kind, EndpointOperationStage stage) override {
+        const auto found = pending_records.find(id);
+        if (found == pending_records.end() || found->second.kind != kind ||
+            found->second.stage != stage) return false;
+        return Complete(id, operation_id);
+    }
 };
 
 class FakeBaselineStore final : public IEndpointBaselineStore {

@@ -246,6 +246,12 @@ public:
         pending_intent = {};
         return true;
     }
+    bool Complete(const std::wstring& endpoint, const std::wstring& operation_id,
+                  EndpointOperationKind kind, EndpointOperationStage stage) override {
+        if (!pending || pending_intent.kind != kind ||
+            pending_intent.stage != stage) return false;
+        return Complete(endpoint, operation_id);
+    }
 
 private:
     bool BeginRecord(const EndpointOperationIntent& record,

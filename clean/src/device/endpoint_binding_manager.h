@@ -288,6 +288,17 @@ public:
         (void)operation_id;
         return false;
     }
+    // Complete only the exact durable operation state observed by the caller.
+    virtual bool Complete(const std::wstring& endpoint_id,
+                          const std::wstring& operation_id,
+                          EndpointOperationKind kind,
+                          EndpointOperationStage stage) {
+        (void)endpoint_id;
+        (void)operation_id;
+        (void)kind;
+        (void)stage;
+        return false;
+    }
 };
 
 class IEndpointValidator {

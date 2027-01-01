@@ -426,7 +426,8 @@ bool SimulateAclRecovery(FileEndpointOperationJournal& journal,
 
     if (!acl_store.ApplyComplete(*descriptor)) return false;
     if (!acl_store.Matches(*descriptor)) return false;
-    return journal.Complete(endpoint, operation_id);
+    return journal.Complete(endpoint, operation_id,
+                            pending.front().kind, pending.front().stage);
 }
 
 bool TestSimulatedAclRecoveryRetriesAfterOwnerInterruption(
@@ -671,7 +672,8 @@ bool TestBaselineFinalizeOrderSurvivesRestartBeforeOrphanMarkerCleanup(
                     "restart recovers the exact completed-baseline stage");
         ok &= Check(RegistryKeyExists(target) && RegistryKeyExists(marker),
                     "restart before Journal completion leaves target and marker intact");
-        ok &= Check(restarted.Complete(endpoint, intent.operation_id),
+        ok &= Check(restarted.Complete(endpoint, intent.operation_id,
+                                       intent.kind, intent.stage),
                     "Journal completion occurs before temporary marker removal");
     }
     {
@@ -767,8 +769,15 @@ bool TestJournalOperationIdentityAndAtomicStageUpdates(const std::wstring& root_
                 "journal rejects regression from baseline-key-restored stage");
     ok &= Check(!restarted.Complete(endpoint),
                 "endpoint-only completion cannot delete a typed journal");
-    ok &= Check(restarted.Complete(endpoint, first.operation_id),
-                "typed journal completes only with its persisted OperationId");
+    ok &= Check(!restarted.Complete(endpoint, first.operation_id,
+                                    EndpointOperationKind::Detach, records.front().stage),
+                "typed completion rejects a different operation kind and retains the record");
+    ok &= Check(!restarted.Complete(endpoint, first.operation_id,
+                                    records.front().kind, EndpointOperationStage::IntentPersisted),
+                "typed completion rejects a different stage and retains the record");
+    ok &= Check(restarted.Complete(endpoint, first.operation_id,
+                                   records.front().kind, records.front().stage),
+                "typed completion requires matching endpoint, operation id, kind and stage");
     RemoveDirectoryW(dir.c_str());
     return ok;
 }
