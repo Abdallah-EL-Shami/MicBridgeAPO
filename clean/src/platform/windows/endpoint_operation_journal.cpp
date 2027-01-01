@@ -329,7 +329,10 @@ bool FileEndpointOperationJournal::UpdateStage(
     if (!ReadJournal(path, &current) || current.endpoint_id != id ||
         current.operation_id != operation_id ||
         stage < current.stage ||
-        stage > device::EndpointOperationStage::BaselineKeyRestored)
+        stage > device::EndpointOperationStage::BaselineKeyRestored ||
+        (stage != current.stage &&
+         static_cast<std::uint32_t>(stage) !=
+             static_cast<std::uint32_t>(current.stage) + 1u))
         return false;
     current.stage = stage;
     // Atomic replacement publishes a fully flushed new record or leaves the
@@ -377,6 +380,55 @@ bool FileEndpointOperationJournal::Complete(const std::wstring& id) {
         absent ? L"ALREADY_ABSENT" : L"FAIL",
         L"endpoint=" + id + L" path=" + path + L" win32=" + std::to_wstring(error));
     return absent;
+}
+
+bool FileEndpointOperationJournal::Complete(
+    const std::wstring& id, const std::wstring& operation_id) {
+    diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Start", L"ENTER",
+        L"endpoint=" + id + L" operation=" + operation_id);
+    if (operation_id.size() != 38) return false;
+    std::wstring path;
+    if (!PathFor(id, &path)) return false;
+
+    device::EndpointOperationIntent record;
+    if (!ReadJournal(path, &record)) {
+        // An absent record is idempotent only when the caller cannot be
+        // confusing it with a different live operation. Since no record is
+        // available to prove identity, fail closed here.
+        diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Validate", L"FAIL",
+            L"endpoint=" + id + L" reason=record_missing_or_invalid");
+        return false;
+    }
+    if (record.endpoint_id != id || record.operation_id.empty() ||
+        record.operation_id != operation_id) {
+        diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Validate", L"FAIL",
+            L"endpoint=" + id + L" operation=" + operation_id +
+            L" reason=operation_identity_mismatch");
+        return false;
+    }
+    // Re-read immediately before deletion so a stale initial read cannot
+    // authorize completion of a replacement operation.
+    device::EndpointOperationIntent confirmed;
+    if (!ReadJournal(path, &confirmed) ||
+        confirmed.endpoint_id != id ||
+        confirmed.operation_id != operation_id ||
+        confirmed.kind != record.kind ||
+        confirmed.stage != record.stage) {
+        diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Revalidate", L"FAIL",
+            L"endpoint=" + id + L" operation=" + operation_id);
+        return false;
+    }
+    if (!DeleteFileW(path.c_str())) {
+        const DWORD error = GetLastError();
+        diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Delete", L"FAIL",
+            L"endpoint=" + id + L" operation=" + operation_id +
+            L" win32=" + std::to_wstring(error));
+        return false;
+    }
+    FlushParentDirectory(path);
+    diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Delete", L"SUCCESS",
+        L"endpoint=" + id + L" operation=" + operation_id);
+    return true;
 }
 
 bool FileEndpointOperationJournal::LoadPendingRecords(
