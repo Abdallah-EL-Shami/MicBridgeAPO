@@ -66,6 +66,13 @@ public:
             ++*population_calls_;
             return snapshot.captured && !*fail_population_;
         }
+        bool PopulateAndValidate(const EndpointBaselineRestoreImage& image) override {
+            ++*population_calls_;
+            return image.fx_key_existed && !image.fx_key_class.empty() &&
+                image.fx_key_security.captured &&
+                !image.fx_key_security.self_relative_descriptor.empty() &&
+                !*fail_population_;
+        }
         bool PublishToBaselineKey() override {
             ++*publish_calls_;
             if (*fail_publish_) return false;
@@ -94,6 +101,13 @@ public:
         ownership_marker_exists = true;
         return true;
     }
+    bool CreateBaselineTemporaryKey(
+        const std::wstring& endpoint, const EndpointBaselineRestoreImage& image,
+        const EndpointOperationIntent& intent) override {
+        EndpointBaseline minimal;
+        return BuildMinimalEndpointBaseline(image, &minimal) &&
+            CreateBaselineTemporaryKey(endpoint, minimal, intent);
+    }
     bool OpenValidatedBaselineTemporaryKey(
         const std::wstring& endpoint, const EndpointBaseline& baseline,
         const EndpointOperationIntent& intent,
@@ -121,6 +135,14 @@ public:
             &temporary_published, &fx_key_exists));
         return true;
     }
+    bool OpenValidatedBaselineTemporaryKey(
+        const std::wstring& endpoint, const EndpointBaselineRestoreImage& image,
+        const EndpointOperationIntent& intent,
+        std::unique_ptr<IEndpointTemporaryKeyLease>* lease) override {
+        EndpointBaseline minimal;
+        return BuildMinimalEndpointBaseline(image, &minimal) &&
+            OpenValidatedBaselineTemporaryKey(endpoint, minimal, intent, lease);
+    }
 
     bool RemovePublishedBaselineOwnershipMarker(
         const std::wstring& endpoint, const EndpointBaseline& baseline,
@@ -133,6 +155,13 @@ public:
             return false;
         ownership_marker_exists = false;
         return true;
+    }
+    bool RemovePublishedBaselineOwnershipMarker(
+        const std::wstring& endpoint, const EndpointBaselineRestoreImage& image,
+        const EndpointOperationIntent& intent) override {
+        EndpointBaseline minimal;
+        return BuildMinimalEndpointBaseline(image, &minimal) &&
+            RemovePublishedBaselineOwnershipMarker(endpoint, minimal, intent);
     }
     bool CleanupOrphanedBaselineOwnershipMarker(
         const std::wstring& endpoint, const EndpointBaseline& baseline,
@@ -148,6 +177,16 @@ public:
         *removed = true;
         return true;
     }
+    bool CleanupOrphanedBaselineOwnershipMarker(
+        const std::wstring& endpoint, const EndpointBaselineRestoreImage& image,
+        bool* removed) override {
+        EndpointBaseline minimal;
+        if (!BuildMinimalEndpointBaseline(image, &minimal)) {
+            if (removed) *removed = false;
+            return false;
+        }
+        return CleanupOrphanedBaselineOwnershipMarker(endpoint, minimal, removed);
+    }
 
     bool FxKeyExists(const std::wstring&, bool* exists) override {
         if (!exists) return false;
@@ -162,6 +201,9 @@ public:
         if (!fx_key_exists) return true;
         RegistryKeyTreeSnapshot root;
         root.exists = true;
+        root.class_name = L"FakeOriginalFxClass";
+        root.security.captured = true;
+        root.security.self_relative_descriptor = fx_security;
         root.values_captured = true;
         for (const auto& entry : values)
             root.values.push_back({entry.first, entry.second});
