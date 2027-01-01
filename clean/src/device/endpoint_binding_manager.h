@@ -152,6 +152,14 @@ public:
     virtual bool PopulateAndValidate(const EndpointRegistryTreeSnapshot&) {
         return false;
     }
+    // Minimal reconstruction contract for an originally-existing FxProperties
+    // key that disappeared. It contains only the original root Class, required
+    // root ACL, and the two MicBridge-managed values. It deliberately carries
+    // no historical vendor descendants or unrelated root values. Adapters
+    // must fail closed until they implement and verify this exact image.
+    virtual bool PopulateAndValidate(const EndpointBaselineRestoreImage&) {
+        return false;
+    }
     // Publishes only a fully populated and validated temporary key.
     virtual bool PublishToBaselineKey() { return false; }
 };
