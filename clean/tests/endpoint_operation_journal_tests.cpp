@@ -501,6 +501,25 @@ public:
                               const EndpointBaseline& baseline) const {
         return PublishedMatches(endpoint, baseline);
     }
+    bool HasPublishedBaseline(const std::wstring& endpoint,
+                              const EndpointBaselineRestoreImage& image) const {
+        const auto found = live_values_.find(endpoint);
+        if (found == live_values_.end() || !fx_exists_.count(endpoint) ||
+            !fx_exists_.at(endpoint) || image.fx_key_class != L"OriginalFxClass")
+            return false;
+        std::map<std::wstring, RegistryValue> expected;
+        if (image.association)
+            expected.emplace(kFxAssociationValue, *image.association);
+        if (image.composite_fx)
+            expected.emplace(kCompositeFxValue, *image.composite_fx);
+        if (found->second.size() != expected.size()) return false;
+        for (const auto& item : expected) {
+            const auto value = found->second.find(item.first);
+            if (value == found->second.end() || !SameValue(value->second, item.second))
+                return false;
+        }
+        return true;
+    }
 
 private:
     std::map<std::wstring, TemporaryState> temporary_;
@@ -535,6 +554,16 @@ EndpointBaseline MakeRecoveryIntegrationBaseline(bool fx_exists) {
     baseline.registry_tree.captured = true;
     if (fx_exists) {
         baseline.fx_key_security.self_relative_descriptor = {0x33, 0x44};
+        RegistryValue association;
+        association.kind = RegistryValueKind::Raw;
+        association.native_type = REG_BINARY;
+        association.raw_data = {0x11, 0x22};
+        baseline.association = association;
+        RegistryValue composite;
+        composite.kind = RegistryValueKind::Raw;
+        composite.native_type = REG_BINARY;
+        composite.raw_data = {0x33, 0x44, 0x55};
+        baseline.composite_fx = composite;
         RegistryKeyTreeSnapshot root;
         root.exists = true;
         root.values_captured = true;
@@ -686,8 +715,12 @@ bool TestProductionRecoveryExecutorKindStageIntegrationMatrix(
             ok &= Check(completed, "production recovery matrix reaches durable completion");
             ok &= Check(!registry.HasOwnershipMarker(endpoint),
                         "completed recovery removes only its operation marker");
-            ok &= Check(registry.HasPublishedBaseline(endpoint, baseline),
-                        "completed recovery restores the exact original Registry tree");
+            EndpointBaselineRestoreImage expected_image;
+            const bool image_ready =
+                BuildEndpointBaselineRestoreImage(baseline, &expected_image);
+            ok &= Check(image_ready &&
+                        registry.HasPublishedBaseline(endpoint, expected_image),
+                        "completed recovery restores only managed raw values and root identity, without replaying vendor values");
             FileEndpointOperationJournal final_journal(dir);
             std::vector<EndpointOperationIntent> remaining;
             ok &= Check(final_journal.LoadPendingRecords(&remaining) && remaining.empty(),
