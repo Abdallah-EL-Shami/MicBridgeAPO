@@ -462,7 +462,9 @@ bool TestSimulatedAclRecoveryRetriesAfterOwnerInterruption(
     FaultInjectedAclStore acl_store;
     {
         FileEndpointOperationJournal journal(dir);
-        ok &= Check(journal.Begin(endpoint), "persist intent before simulated ACL recovery");
+        EndpointOperationIntent intent;
+        ok &= Check(journal.Begin(endpoint, EndpointOperationKind::Detach, &intent),
+                    "persist typed intent before simulated ACL recovery");
         acl_store.failure_once = FaultInjectedAclStore::FailurePoint::AfterOwner;
         ok &= Check(!SimulateAclRecovery(journal, endpoint, baseline, true, acl_store),
                     "owner-stage interruption stops simulated ACL recovery");
@@ -499,7 +501,9 @@ bool TestSimulatedAclRecoveryRetriesAfterDaclInterruption(
     FaultInjectedAclStore acl_store;
     {
         FileEndpointOperationJournal journal(dir);
-        ok &= Check(journal.Begin(endpoint), "persist intent before simulated FxProperties ACL recovery");
+        EndpointOperationIntent intent;
+        ok &= Check(journal.Begin(endpoint, EndpointOperationKind::Detach, &intent),
+                    "persist typed intent before simulated FxProperties ACL recovery");
         acl_store.failure_once = FaultInjectedAclStore::FailurePoint::AfterDacl;
         ok &= Check(!SimulateAclRecovery(journal, endpoint, baseline, true, acl_store),
                     "DACL-stage interruption leaves recovery pending");
@@ -536,8 +540,9 @@ bool TestSimulatedAclRecoveryAfterAclAppliedBeforeJournalCompletion(
     FaultInjectedAclStore acl_store;
     {
         FileEndpointOperationJournal journal(dir);
-        ok &= Check(journal.Begin(endpoint),
-                    "persist intent before ACL-applied interruption");
+        EndpointOperationIntent intent;
+        ok &= Check(journal.Begin(endpoint, EndpointOperationKind::Detach, &intent),
+                    "persist typed intent before ACL-applied interruption");
         acl_store.failure_once =
             FaultInjectedAclStore::FailurePoint::AfterDescriptorApplied;
         ok &= Check(!SimulateAclRecovery(journal, endpoint, baseline, true, acl_store),
