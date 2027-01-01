@@ -1474,6 +1474,7 @@ void TestDetachRestoresCompositeWhenAssociationRestoreFails() {
 void TestAclRestoreTargetUsesOriginalFxKeyWhenItExisted() {
     EndpointBaseline baseline;
     baseline.fx_key_existed = true;
+    baseline.fx_key_class = L"OriginalFxClass";
     baseline.device_key_security = {true, {0x10, 0x20}};
     baseline.fx_key_security = {true, {0x30, 0x40}};
     CHECK(DetermineAclRestoreTarget(baseline, true) ==
@@ -1622,6 +1623,7 @@ void TestDetachFailsClosedWhenOriginalFxKeyIsMissing() {
     registry.fx_key_exists = true;
     EndpointBaseline baseline;
     baseline.fx_key_existed = true;
+    baseline.fx_key_class = L"OriginalFxClass";
     baseline.device_key_security = {true, {0x10, 0x20}};
     baseline.fx_key_security = {true, {0x30, 0x40}};
     baselines.records.emplace(endpoint, baseline);
@@ -1678,6 +1680,7 @@ void TestAttachRecreatesMissingFxKeyFromImmutableBaseline() {
 
     EndpointBaseline original;
     original.fx_key_existed = true;
+    original.fx_key_class = L"OriginalFxClass";
     original.fx_values_captured = true;
     original.device_key_security = {true, registry.device_security};
     original.fx_key_security = {true, registry.fx_security};
