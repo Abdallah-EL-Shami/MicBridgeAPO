@@ -457,19 +457,39 @@ bool FileEndpointOperationJournal::Complete(
     device::EndpointOperationKind kind,
     device::EndpointOperationStage stage) {
     JournalUpdateLock update_lock(id);
-    if (!update_lock.acquired()) return false;
+    if (!update_lock.acquired()) {
+        diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Typed.Lock", L"FAIL",
+            L"endpoint=" + id + L" win32=" + std::to_wstring(GetLastError()));
+        return false;
+    }
     if (operation_id.size() != 38 ||
         kind > device::EndpointOperationKind::Detach ||
         stage < device::EndpointOperationStage::IntentPersisted ||
-        stage > device::EndpointOperationStage::BaselineKeyRestored)
+        stage > device::EndpointOperationStage::BaselineKeyRestored) {
+        diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Typed.Arguments", L"FAIL",
+            L"endpoint=" + id + L" operation_length=" +
+            std::to_wstring(operation_id.size()) + L" kind=" +
+            std::to_wstring(static_cast<unsigned>(kind)) + L" stage=" +
+            std::to_wstring(static_cast<unsigned>(stage)));
         return false;
+    }
 
     std::wstring path;
-    if (!PathFor(id, &path)) return false;
+    if (!PathFor(id, &path)) {
+        diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Typed.Path", L"FAIL",
+            L"endpoint=" + id);
+        return false;
+    }
     HANDLE h = CreateFileW(path.c_str(), GENERIC_READ | DELETE,
         FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
         FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return false;
+    if (h == INVALID_HANDLE_VALUE) {
+        const DWORD error = GetLastError();
+        diagnostics::WriteDiagnosticLog(L"Journal", L"Complete.Typed.Open", L"FAIL",
+            L"endpoint=" + id + L" operation=" + operation_id +
+            L" win32=" + std::to_wstring(error) + L" path=" + path);
+        return false;
+    }
 
     device::EndpointOperationIntent record;
     if (!ReadJournalHandle(h, &record) || record.endpoint_id != id ||
