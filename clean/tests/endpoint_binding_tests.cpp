@@ -533,6 +533,7 @@ void TestRecoveryBuildsBaselineTemporaryKeyAndResumesEveryDurableBoundary() {
     root.exists = true;
     root.values_captured = true;
     root.class_name = L"OriginalFxClass";
+    baseline.fx_key_class = root.class_name;
     root.security.captured = true;
     root.security.self_relative_descriptor = {0x10, 0x20};
     baseline.registry_tree.fx_properties_keys.push_back(root);
@@ -762,6 +763,7 @@ void TestStartupGateRetriesOrphanMarkerCleanupWithoutJournalRescan() {
     root.exists = true;
     root.values_captured = true;
     root.class_name = L"OriginalFxClass";
+    baseline.fx_key_class = root.class_name;
     root.security.captured = true;
     root.security.self_relative_descriptor = {0x30, 0x40};
     baseline.registry_tree.fx_properties_keys.push_back(root);
@@ -796,6 +798,7 @@ void TestDetachConsumesVerifiedOrphanMarkerWithoutNewOperation() {
     root.exists = true;
     root.values_captured = true;
     root.class_name = L"OriginalFxClass";
+    baseline.fx_key_class = root.class_name;
     root.security.captured = true;
     root.security.self_relative_descriptor = {0x30, 0x40};
     baseline.registry_tree.fx_properties_keys.push_back(root);
