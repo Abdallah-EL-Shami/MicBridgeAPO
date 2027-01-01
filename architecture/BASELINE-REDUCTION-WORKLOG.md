@@ -347,3 +347,21 @@ The two attempts of run `53180891113` both failed the same Journal test, but at 
 - The implementation validates endpoint, OperationId, Kind and exact persisted Stage, then retires the exact opened journal file using a no-replace rename. The test starts from a freshly-created typed Detach intent at IntentPersisted. The implementation currently allows this valid stage, so neither changing the expected stage nor weakening the test is justified by current evidence.
 - Existing logs do not reveal whether the false return occurs at mutex acquisition, argument validation, path resolution, file open, persisted identity comparison, or tombstone retirement. A narrow diagnostic-only change was committed as `2836bc07e4faef59cd51b1a336fc96535fe52813` to emit the failing boundary and Win32 error for the typed Complete early-return paths. No completion semantics were changed.
 - Next: inspect the Actions result for that commit. Use the new boundary diagnostic to fix only the proven cause. The earlier attempt-1 Attach fixture remains a separate intermittent failure and must be retained in the investigation if it recurs.
+
+
+## Actions recovery checkpoint after #987 (2027-01-01)
+
+- #987 (`53182874281`, commit `cb0ba2177d88f2d7171fc6b1aa073c8d3ca59fc8`) failed only on `windows-apo-release`; `portable-core` passed. The Windows Journal suite failed at the detach-retry fixture's initial Attach (`result=3`, pending journal present, Baseline present, CompositeFX inventory count=2). This is an intermittent setup/registry transaction failure; it does not establish a Baseline-minimization regression.
+- #988 (`53183131978`) succeeded on rerun attempt 2; both `portable-core` and `windows-apo-release` passed. Attempt 1 had failed the Windows Journal suite on the same detach-retry setup path, while portable-core passed.
+- #989 (`53183361068`, commit `6579ab099a254481b791d712f620b643ca024e9b`) passed both jobs on the first attempt. Windows CTest reported 16/16 passing; portable-core passed. This is the second consecutive successful full workflow result after #987 (counting #988's successful rerun and #989's clean run).
+- The #987/#988 first-attempt failures and #986 history remain documented as intermittent Windows Journal/registry fixture failures. They are not to be deleted from the record or treated as proof of a fixed root cause.
+- The diagnostic-only typed Journal completion instrumentation remains in place. No Journal completion semantics or Recovery guarantees were changed. With #989 clean, the PBR work may proceed in small, isolated steps, but the first implementation change must still be gated by the exact Recovery dependency map above and its own full Actions run.
+
+## PBR-02 continuation gate
+
+Before changing serialization or deleting broad Baseline fields:
+1. Specify the exceptional original-key-existed / current-FxProperties-missing recovery path as an explicit state transition and data contract.
+2. Replace the broad historical-tree replay design with a minimal, deterministic reconstruction contract that restores only MicBridge-managed root values and required original ACLs; preserve unrelated live descendants/values by refusing destructive replacement where they exist.
+3. Keep temporary-key ownership, lease, identity validation, atomic no-replace publication, Journal intent persistence, and retry/restart semantics unchanged unless tests prove a narrower implementation is equally safe.
+4. Add tests for empty destination, externally-created destination, vendor child/value preservation, interrupted population, invalid/incomplete baseline, publish collision, and retry with the same OperationId.
+5. Only after the new recovery path is proven may `registry_tree` / `fx_values` be removed from the new Baseline format. Legacy MBEPB006 remains readable until a separately tested migration/clean-start decision is approved.
