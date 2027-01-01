@@ -217,7 +217,7 @@ int wmain() {
     exactMulti.raw_data.assign(exactMultiBytes, exactMultiBytes + sizeof(exactMultiText));
     original.fx_values.push_back({L"VendorMultiString", exactMulti});
 
-    // MBEPB006 stores the complete FxProperties tree. Include the root and a
+    // MBEPB007 stores an explicit root Class alongside the existing tree. Include the root and a
     // nested key so the test proves paths, Class, per-key ACLs and raw values
     // survive serialization rather than only testing the legacy root list.
     original.registry_tree.captured = true;
@@ -319,6 +319,6 @@ int wmain() {
     DeleteFileW((directory + L"\\ABCDEF01_{11111111-2222-3333-4444-555555555555}.mbbase").c_str());
     RemoveDirectoryW(directory.c_str());
     if (!ok) return 1;
-    std::cout << "PASS: MBEPB006 complete registry-tree round-trip, per-key ACL/Class/raw-value preservation, immutable save, endpoint isolation and identity validation.\\n";
+    std::cout << "PASS: MBEPB007 explicit root Class and registry-tree round-trip, per-key ACL/Class/raw-value preservation, immutable save, endpoint isolation and identity validation.\\n";
     return 0;
 }
