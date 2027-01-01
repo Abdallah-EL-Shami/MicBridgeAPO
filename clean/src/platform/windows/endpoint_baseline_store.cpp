@@ -12,7 +12,7 @@ bool IsHexDigit(wchar_t value) {
            (value >= L'a' && value <= L'f') ||
            (value >= L'A' && value <= L'F');
 }
-constexpr BYTE kMagic[] = {'M','B','E','P','B','0','0','6'};
+constexpr BYTE kMagic[] = {'M','B','E','P','B','0','0','7'};
 constexpr DWORD kMaxBytes = 16 * 1024 * 1024;
 constexpr uint32_t kMaxSecurityDescriptorBytes = 64 * 1024;
 constexpr uint32_t kMaxTreeKeys = 256;
@@ -172,6 +172,8 @@ bool Decode(const std::vector<BYTE>& b,device::EndpointBaseline* out){
  device::EndpointBaseline x;
  if(!r.U8(&exists)||exists>1)return false;
  x.fx_key_existed=exists!=0;
+ if(!r.Str(&x.fx_key_class)||x.fx_key_class.size()>255 ||
+    (x.fx_key_existed != !x.fx_key_class.empty())) return false;
  if(!r.Security(&x.device_key_security)||!r.Security(&x.fx_key_security)||
     !r.Val(&x.endpoint_effect)||!r.Val(&x.association)||!r.Val(&x.composite_fx)||
     !r.NamedValues(&x.fx_values)||!r.U8(&exists)||exists>1)return false;
@@ -215,7 +217,9 @@ bool FileEndpointBaselineStore::SaveIfAbsent(const std::wstring& id,const device
  const int existing = existing_baseline();
  if (existing > 0) return true;
  if (existing < 0) return false;
+ if(x.fx_key_existed != !x.fx_key_class.empty() || x.fx_key_class.size()>255) return false;
  std::vector<BYTE>b(kMagic,kMagic+sizeof(kMagic));b.push_back(x.fx_key_existed?1:0);
+ PutString(b,x.fx_key_class);
  if(!PutSecurity(b,x.device_key_security)||!PutSecurity(b,x.fx_key_security))return false;
  PutValue(b,x.endpoint_effect);PutValue(b,x.association);PutValue(b,x.composite_fx);
  PutNamedValues(b,x.fx_values);b.push_back(x.fx_values_captured?1:0);
