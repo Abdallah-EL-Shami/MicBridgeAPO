@@ -1105,6 +1105,65 @@ bool WindowsEndpointRegistry::CaptureFxRegistryTree(
     return true;
 }
 
+bool WindowsEndpointRegistry::OpenValidatedBaselineTemporaryKey(
+    const std::wstring& endpoint_id,
+    const device::EndpointBaseline& baseline,
+    const device::EndpointOperationIntent& intent,
+    std::unique_ptr<device::IEndpointTemporaryKeyLease>* lease) {
+    if (lease) lease->reset();
+    if (!lease || endpoint_id.empty() || intent.endpoint_id != endpoint_id ||
+        intent.operation_id.size() != 38 ||
+        intent.temporary_key_name != L"MBAPO-Txn-" + intent.operation_id ||
+        (intent.kind != device::EndpointOperationKind::Attach &&
+         intent.kind != device::EndpointOperationKind::Detach) ||
+        (intent.stage != device::EndpointOperationStage::TemporaryKeyCreated &&
+         intent.stage != device::EndpointOperationStage::TemporaryKeyValidated) ||
+        !baseline.fx_key_existed || !baseline.registry_tree.captured)
+        return false;
+
+    const device::RegistryKeyTreeSnapshot* root_snapshot = nullptr;
+    for (const auto& node : baseline.registry_tree.fx_properties_keys) {
+        if (!node.exists || !node.values_captured || !node.security.captured ||
+            node.security.self_relative_descriptor.empty())
+            return false;
+        if (node.relative_path.empty()) {
+            if (root_snapshot) return false;
+            root_snapshot = &node;
+        }
+    }
+    if (!root_snapshot) return false;
+
+    bool live_fx_exists = false;
+    if (!FxKeyExists(endpoint_id, &live_fx_exists) || live_fx_exists)
+        return false;
+
+    std::wstring fx_path;
+    std::wstring marker_path;
+    if (!ResolveFxPath(endpoint_id, &fx_path) ||
+        !ResolveFxOwnershipMarkerPath(endpoint_id, &marker_path))
+        return false;
+    const size_t slash = fx_path.find_last_of(L'\\\\');
+    if (slash == std::wstring::npos) return false;
+    const std::wstring temporary_path =
+        fx_path.substr(0, slash + 1) + intent.temporary_key_name;
+
+    HKEY temporary_handle = nullptr;
+    HKEY marker_handle = nullptr;
+    const LONG status = OpenValidatedOwnedTemporaryKeyForOperation(
+        RegistryRoot(), temporary_path, marker_path, endpoint_id,
+        intent.operation_id, root_snapshot->class_name,
+        &temporary_handle, &marker_handle);
+    if (status != ERROR_SUCCESS) {
+        LogRegistryFailure(L"Recovery.OpenValidatedBaselineTemporaryKey",
+                           endpoint_id, temporary_path, status);
+        return false;
+    }
+
+    lease->reset(new WindowsEndpointTemporaryKeyLease(
+        temporary_handle, marker_handle));
+    return true;
+}
+
 bool WindowsEndpointRegistry::CreateBaselineTemporaryKey(
     const std::wstring& endpoint_id,
     const device::EndpointBaseline& baseline,
