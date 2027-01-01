@@ -26,15 +26,20 @@ class WindowsEndpointTemporaryKeyLease final
     : public device::IEndpointTemporaryKeyLease {
 public:
     WindowsEndpointTemporaryKeyLease(HKEY temporary, HKEY marker,
-                                     std::wstring endpoint_id) noexcept
+                                     std::wstring endpoint_id,
+                                     std::wstring operation_id,
+                                     std::wstring expected_class) noexcept
         : temporary_(temporary), marker_(marker),
-          endpoint_id_(std::move(endpoint_id)) {}
+          endpoint_id_(std::move(endpoint_id)),
+          operation_id_(std::move(operation_id)),
+          expected_class_(std::move(expected_class)) {}
     ~WindowsEndpointTemporaryKeyLease() override {
         if (marker_) RegCloseKey(marker_);
         if (temporary_) RegCloseKey(temporary_);
     }
     bool PopulateAndValidate(
         const device::EndpointRegistryTreeSnapshot& snapshot) override;
+    bool PublishToBaselineKey() override;
     WindowsEndpointTemporaryKeyLease(const WindowsEndpointTemporaryKeyLease&) = delete;
     WindowsEndpointTemporaryKeyLease& operator=(
         const WindowsEndpointTemporaryKeyLease&) = delete;
@@ -42,6 +47,10 @@ private:
     HKEY temporary_ = nullptr;
     HKEY marker_ = nullptr;
     std::wstring endpoint_id_;
+    std::wstring operation_id_;
+    std::wstring expected_class_;
+    bool population_validated_ = false;
+    bool published_ = false;
 };
 #ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
 WindowsEndpointRegistry::OverrideFactoryForTesting g_override_factory_for_testing = nullptr;
@@ -1377,9 +1386,26 @@ bool WindowsEndpointTemporaryKeyLease::PopulateAndValidate(
         }
     }
     const bool valid = ValidateTemporarySnapshot(handles, snapshot);
+    population_validated_ = valid;
     for (const auto& item : handles)
         if (!item.first.empty()) RegCloseKey(item.second);
     return valid;
+}
+
+bool WindowsEndpointTemporaryKeyLease::PublishToBaselineKey() {
+    if (published_) return true;
+    if (!temporary_ || !marker_ || !population_validated_ ||
+        endpoint_id_.empty() || operation_id_.empty() || expected_class_.empty())
+        return false;
+    const LONG status = PublishValidatedTemporaryKeyHandleForOperation(
+        temporary_, marker_, endpoint_id_, operation_id_, expected_class_, L"FxProperties");
+    if (status != ERROR_SUCCESS) {
+        LogRegistryFailure(L"Recovery.PublishValidatedBaselineTemporaryKey",
+                           endpoint_id_, L"FxProperties", status);
+        return false;
+    }
+    published_ = true;
+    return true;
 }
 
 bool WindowsEndpointRegistry::OpenValidatedBaselineTemporaryKey(
@@ -1437,7 +1463,8 @@ bool WindowsEndpointRegistry::OpenValidatedBaselineTemporaryKey(
     }
 
     lease->reset(new WindowsEndpointTemporaryKeyLease(
-        temporary_handle, marker_handle, endpoint_id));
+        temporary_handle, marker_handle, endpoint_id, intent.operation_id,
+        root_snapshot->class_name));
     return true;
 }
 
