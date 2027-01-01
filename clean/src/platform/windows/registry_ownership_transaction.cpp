@@ -400,7 +400,7 @@ LONG OpenValidatedOwnedTemporaryKeyForOperation(
     if (!hive || temporary_key_path.empty() || marker_key_path.empty() ||
         endpoint_id.empty() || operation_id.size() != 38 ||
         expected_class.size() > 255 ||
-        expected_class.find(L'\\0') != std::wstring::npos ||
+        expected_class.find(L'\0') != std::wstring::npos ||
         !temporary_handle || !marker_handle)
         return ERROR_INVALID_PARAMETER;
 
