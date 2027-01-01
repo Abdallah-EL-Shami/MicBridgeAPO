@@ -345,6 +345,9 @@ public:
     bool RecoverAllPending(
         BindingResult* failure_reason = nullptr,
         std::vector<std::wstring>* recovered_endpoint_ids = nullptr);
+    // Retry only the post-Complete orphan marker cleanup for this endpoint;
+    // this path never reads or creates a Journal record.
+    bool CleanupOrphanedBaselineMarker(const std::wstring& endpoint_id);
 private:
     IEndpointRegistry& registry_;
     IEndpointBaselineStore& baselines_;

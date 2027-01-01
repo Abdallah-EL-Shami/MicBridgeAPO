@@ -694,6 +694,43 @@ void TestStartupRecoveredAttachCanStartRequestedAttachAgain() {
     CHECK(journal.complete_calls == 2);
 }
 
+void TestStartupGateRetriesOrphanMarkerCleanupWithoutJournalRescan() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    FakeEndpointValidator validator;
+    FakeOperationJournal journal;
+    const std::wstring endpoint = L"{DEVICE-ORPHAN-MARKER-AFTER-STARTUP}";
+    registry.fx_key_exists = true;
+    registry.values[kFxAssociationValue] = StringValue(L"{ORIGINAL-ASSOCIATION}");
+    registry.values[kCompositeFxValue] = MultiValue({L"{VENDOR-A}"});
+    registry.ownership_marker_exists = true;
+    registry.temporary_published = true;
+
+    EndpointBaseline baseline;
+    baseline.fx_key_existed = true;
+    baseline.device_key_security = {true, {0x10, 0x20}};
+    baseline.fx_key_security = {true, {0x30, 0x40}};
+    baseline.fx_values_captured = true;
+    baseline.registry_tree.captured = true;
+    RegistryKeyTreeSnapshot root;
+    root.exists = true;
+    root.values_captured = true;
+    root.class_name = L"OriginalFxClass";
+    root.security.captured = true;
+    root.security.self_relative_descriptor = {0x30, 0x40};
+    baseline.registry_tree.fx_properties_keys.push_back(root);
+    baselines.records.emplace(endpoint, baseline);
+
+    EndpointBindingManager manager(registry, baselines, validator, &journal);
+    CHECK(manager.RecoverPendingOperations());
+    CHECK(journal.load_pending_records_calls == 1);
+    CHECK(registry.ownership_marker_exists);
+    CHECK(manager.Attach(endpoint) == BindingResult::Success);
+    CHECK(!registry.ownership_marker_exists);
+    CHECK(registry.marker_cleanup_calls == 1);
+    CHECK(journal.load_pending_records_calls == 1);
+}
+
 void TestRecoverAllPendingValidatesWholeInventoryBeforeMutation() {
     FakeRegistry registry;
     FakeBaselineStore baselines;
@@ -1623,6 +1660,7 @@ int main() {
     TestRecoverAllPendingUsesOneInventoryAndOriginalIntents();
     TestStartupRecoveredDetachDoesNotRunDetachTwice();
     TestStartupRecoveredAttachCanStartRequestedAttachAgain();
+    TestStartupGateRetriesOrphanMarkerCleanupWithoutJournalRescan();
     TestRecoverAllPendingValidatesWholeInventoryBeforeMutation();
     TestRecoverAllPendingFailsClosedWhenJournalCannotLoad();
     TestRecoveryBuildsBaselineTemporaryKeyAndResumesEveryDurableBoundary();

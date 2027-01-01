@@ -347,6 +347,19 @@ bool EndpointRecoveryEngine::RecoverAllPending(
     return true;
 }
 
+bool EndpointRecoveryEngine::CleanupOrphanedBaselineMarker(
+    const std::wstring& endpoint_id) {
+    if (endpoint_id.empty()) return false;
+    std::optional<EndpointBaseline> baseline;
+    if (!baselines_.Load(endpoint_id, &baseline)) return false;
+    if (!baseline || !baseline->fx_key_existed ||
+        !baseline->registry_tree.captured)
+        return true;
+    bool removed = false;
+    return registry_.CleanupOrphanedBaselineOwnershipMarker(
+        endpoint_id, *baseline, &removed);
+}
+
 EndpointBindingManager::EndpointBindingManager(
     IEndpointRegistry& registry,
     IEndpointBaselineStore& baselines,
@@ -378,6 +391,11 @@ BindingResult EndpointBindingManager::Attach(const std::wstring& device_id) {
     if (device_id.empty()) return BindingResult::InvalidArgument;
     if (require_journal_ && !journal_) return BindingResult::BaselineFailure;
     startup_recovered_endpoints_.erase(device_id);
+    if (recovery_gate_satisfied_) {
+        EndpointRecoveryEngine recovery(registry_, baselines_, journal_);
+        if (!recovery.CleanupOrphanedBaselineMarker(device_id))
+            return BindingResult::RegistryFailure;
+    }
     if (!recovery_gate_satisfied_) {
         EndpointRecoveryEngine recovery(registry_, baselines_, journal_);
         BindingResult recovery_failure = BindingResult::BaselineFailure;
@@ -593,6 +611,11 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
     if (require_journal_ && !journal_) return BindingResult::BaselineFailure;
     if (startup_recovered_endpoints_.erase(device_id) != 0)
         return BindingResult::Success;
+    if (recovery_gate_satisfied_) {
+        EndpointRecoveryEngine recovery(registry_, baselines_, journal_);
+        if (!recovery.CleanupOrphanedBaselineMarker(device_id))
+            return BindingResult::RegistryFailure;
+    }
     if (!recovery_gate_satisfied_) {
         EndpointRecoveryEngine recovery(registry_, baselines_, journal_);
         BindingResult recovery_failure = BindingResult::BaselineFailure;

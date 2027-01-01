@@ -941,3 +941,11 @@ Attach/Detach request
 - إذا وصل Attach لنفس endpoint بعد استعادة Attach معلقة، يسمح بإنشاء Attach جديدة بعد إغلاق السجل السابق، وبـOperationId جديد، مع الاحتفاظ بالـBaseline الأصلية وعدم إعادة مسح inventory.
 - أضيف اختباران: منع تكرار Detach بعد startup recovery، والسماح بطلب Attach جديد بعد rollback لعملية Attach معلقة. يتحقق الاختباران من عدم وجود Load/Begin/Complete زائد.
 - **الحالة: أضيف التنفيذ والاختبارات؛ بانتظار Actions.**
+
+
+### P-06.5 — تنظيف Marker اليتيم بعد Startup Gate دون إعادة مسح Journal
+
+- Startup inventory لا يستطيع اكتشاف Marker يتيم بعد Complete لأن السجل durable أزيل بالفعل. لذلك أضيف `CleanupOrphanedBaselineMarker(endpoint)` كعملية مستقلة: تحمل Baseline immutable، ولا تعمل إلا عند وجود Registry tree أصلية، ثم تطلب من Registry adapter التحقق من FxProperties وMarker/EndpointId/OperationId والشجرة كاملة وإزالة Marker وحده.
+- بعد نجاح startup-wide gate، يستدعي Attach/Detach هذه العملية للـendpoint المطلوب قبل أي mutation عادي، دون إعادة قراءة Journal. إذا كان endpoint ضمن عمليات startup التي استُعيدت، يستهلك Detach نتيجتها مباشرة؛ وAttach يواصل بعملية جديدة بعد التأكد من عدم وجود Marker يتيم.
+- أضيف اختبار يحاكي انقطاعًا بعد Complete وقبل marker cleanup، ثم Startup Gate فارغ، ثم Attach: يجب إزالة Marker بعد التحقق دون زيادة عدد قراءات Journal.
+- **الحالة: أضيف التنفيذ والاختبار؛ بانتظار Actions.**
