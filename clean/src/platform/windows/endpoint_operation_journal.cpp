@@ -419,8 +419,7 @@ bool FileEndpointOperationJournal::Complete(
     device::EndpointOperationKind kind,
     device::EndpointOperationStage stage) {
     if (operation_id.size() != 38 ||
-        (kind != device::EndpointOperationKind::Attach &&
-         kind != device::EndpointOperationKind::Detach) ||
+        kind > device::EndpointOperationKind::Detach ||
         stage < device::EndpointOperationStage::IntentPersisted ||
         stage > device::EndpointOperationStage::BaselineKeyRestored)
         return false;
