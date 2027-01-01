@@ -190,7 +190,8 @@ bool ReadBaseline(IEndpointRegistry& registry,
     if (baseline->fx_key_existed !=
         (root != baseline->registry_tree.fx_properties_keys.end())) return false;
     if (root != baseline->registry_tree.fx_properties_keys.end()) {
-        if (!root->exists || !root->values_captured) return false;
+        if (!root->exists || !root->values_captured || root->class_name.empty()) return false;
+        baseline->fx_key_class = root->class_name;
         baseline->fx_values = root->values;
     }
     baseline->fx_values_captured = true;
