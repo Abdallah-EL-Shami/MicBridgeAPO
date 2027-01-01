@@ -365,3 +365,14 @@ Before changing serialization or deleting broad Baseline fields:
 3. Keep temporary-key ownership, lease, identity validation, atomic no-replace publication, Journal intent persistence, and retry/restart semantics unchanged unless tests prove a narrower implementation is equally safe.
 4. Add tests for empty destination, externally-created destination, vendor child/value preservation, interrupted population, invalid/incomplete baseline, publish collision, and retry with the same OperationId.
 5. Only after the new recovery path is proven may `registry_tree` / `fx_values` be removed from the new Baseline format. Legacy MBEPB006 remains readable until a separately tested migration/clean-start decision is approved.
+
+
+## PBR-02 implementation checkpoint — minimal reconstruction contract (2027-01-01)
+
+- Confirmed latest full workflow #990 (`53183836357`) completed successfully on branch head `3f2aee84826f510d29dee9bf0cb7c096ca1995de`; both jobs passed.
+- Re-read the current Recovery executor and Windows temporary-key adapter. The existing advanced path passes `baseline.registry_tree` through every construction, validation, publication, post-publication verification, finalization, and orphan-marker cleanup boundary. The Windows lease populates every historical descendant and every root/subkey value. Therefore the full tree remains a hard dependency until each of those call sites is migrated together.
+- The immutable minimal restore image already introduced in PBR-02 contains: original FxProperties existence, parent security, original FxProperties security, original root Class, Association, CompositeFX, and optional read-only EndpointEffect seed. This is the candidate contract; no production path consumes it yet.
+- Added an additive overload to `IEndpointTemporaryKeyLease::PopulateAndValidate(const EndpointBaselineRestoreImage&)`. The default implementation fails closed. Existing full-tree overload and all current Recovery behavior remain unchanged. Commit: `b616ccd44f46d18953d289ab5e1dc1c6cf8bfbd2`.
+- This is an interface-only checkpoint, not completion of PBR-02 and not permission to remove `registry_tree` or `fx_values`. The next step is to implement the image-aware Windows lease population/verification with stable handles, while preserving marker identity, same OperationId, monotonic Journal stages, no-replace atomic publication, restart idempotence, and all conflict/fail-closed behavior.
+- Required focused tests before migrating the executor: minimal image missing/invalid required ACL; root Class preservation; exact native type/raw bytes for Association and CompositeFX; no unrelated root values or descendants copied; external destination collision untouched; interrupted partial population retry; published image read-only verification; marker cleanup after typed Journal completion only.
+- No Baseline fields have been deleted and no Journal/Recovery stage semantics have changed.
