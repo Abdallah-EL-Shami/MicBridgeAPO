@@ -454,26 +454,89 @@ bool ReadKeyClass(HKEY key, std::wstring* value) {
     if (status != ERROR_SUCCESS || chars > 255) return false;
     value->assign(buffer, chars); return true;
 }
-bool ValidateTemporarySnapshot(HKEY root,
+bool ValidateTemporarySnapshot(
+    const std::map<std::wstring, HKEY>& handles,
     const device::EndpointRegistryTreeSnapshot& expected) {
-    device::EndpointRegistryTreeSnapshot actual; RegistryTreeCaptureBudget budget;
-    if (!CaptureRegistryTreeNode(root, L"", L"temporary", &actual, &budget, 0) ||
-        actual.fx_properties_keys.size() != expected.fx_properties_keys.size()) return false;
+    if (handles.size() != expected.fx_properties_keys.size()) return false;
     for (const auto& wanted : expected.fx_properties_keys) {
-        const auto found = std::find_if(actual.fx_properties_keys.begin(),
-            actual.fx_properties_keys.end(), [&](const auto& node) {
-                return SameRegistryName(node.relative_path, wanted.relative_path);
-            });
-        if (found == actual.fx_properties_keys.end() ||
-            found->class_name != wanted.class_name ||
-            found->security.self_relative_descriptor != wanted.security.self_relative_descriptor ||
-            found->values.size() != wanted.values.size()) return false;
-        for (const auto& value : wanted.values) {
-            const auto got = std::find_if(found->values.begin(), found->values.end(),
-                [&](const auto& item) { return SameRegistryName(item.name, value.name); });
-            if (got == found->values.end() ||
-                got->value.native_type != value.value.native_type ||
-                got->value.raw_data != value.value.raw_data) return false;
+        const auto opened = handles.find(wanted.relative_path);
+        if (opened == handles.end() || !opened->second) return false;
+        HKEY key = opened->second;
+        std::wstring actual_class;
+        if (!ReadKeyClass(key, &actual_class) || actual_class != wanted.class_name)
+            return false;
+
+        DWORD security_bytes = 0;
+        constexpr SECURITY_INFORMATION requested = OWNER_SECURITY_INFORMATION |
+            GROUP_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION;
+        LONG status = RegGetKeySecurity(key, requested, nullptr, &security_bytes);
+        if (status != ERROR_INSUFFICIENT_BUFFER || security_bytes == 0 ||
+            security_bytes > 64 * 1024) return false;
+        std::vector<std::uint8_t> descriptor(security_bytes);
+        status = RegGetKeySecurity(key, requested,
+            reinterpret_cast<PSECURITY_DESCRIPTOR>(descriptor.data()), &security_bytes);
+        if (status != ERROR_SUCCESS) return false;
+        descriptor.resize(security_bytes);
+        if (descriptor != wanted.security.self_relative_descriptor) return false;
+
+        DWORD subkeys = 0, values = 0, max_subkey = 0, max_value = 0, max_data = 0;
+        status = RegQueryInfoKeyW(key, nullptr, nullptr, nullptr, &subkeys,
+            &max_subkey, nullptr, &values, &max_value, &max_data, nullptr, nullptr);
+        if (status != ERROR_SUCCESS || values != wanted.values.size()) return false;
+        size_t expected_children = 0;
+        for (const auto& candidate : expected.fx_properties_keys) {
+            const size_t slash = candidate.relative_path.find_last_of(L'\\');
+            const std::wstring parent = slash == std::wstring::npos ? L"" :
+                candidate.relative_path.substr(0, slash);
+            if (!candidate.relative_path.empty() && parent == wanted.relative_path)
+                ++expected_children;
+        }
+        if (subkeys != expected_children) return false;
+
+        std::vector<bool> seen(wanted.values.size(), false);
+        std::vector<wchar_t> name(static_cast<size_t>(max_value) + 2);
+        std::vector<BYTE> data(static_cast<size_t>(max_data) + 2);
+        for (DWORD i = 0; i < values; ++i) {
+            DWORD name_chars = static_cast<DWORD>(name.size());
+            DWORD data_bytes = static_cast<DWORD>(data.size());
+            DWORD type = 0;
+            status = RegEnumValueW(key, i, name.data(), &name_chars, nullptr,
+                                   &type, data.data(), &data_bytes);
+            if (status != ERROR_SUCCESS) return false;
+            size_t match = wanted.values.size();
+            for (size_t n = 0; n < wanted.values.size(); ++n)
+                if (SameRegistryName(name.data(), wanted.values[n].name)) {
+                    match = n; break;
+                }
+            if (match == wanted.values.size() || seen[match]) return false;
+            const auto& source = wanted.values[match];
+            if (type != source.value.native_type ||
+                data_bytes != source.value.raw_data.size() ||
+                !std::equal(source.value.raw_data.begin(), source.value.raw_data.end(),
+                            data.begin())) return false;
+            seen[match] = true;
+        }
+        if (std::find(seen.begin(), seen.end(), false) != seen.end()) return false;
+
+        std::vector<std::wstring> expected_child_names;
+        for (const auto& candidate : expected.fx_properties_keys) {
+            const size_t slash = candidate.relative_path.find_last_of(L'\\');
+            const std::wstring parent = slash == std::wstring::npos ? L"" :
+                candidate.relative_path.substr(0, slash);
+            if (!candidate.relative_path.empty() && parent == wanted.relative_path)
+                expected_child_names.push_back(slash == std::wstring::npos
+                    ? candidate.relative_path : candidate.relative_path.substr(slash + 1));
+        }
+        std::vector<wchar_t> child_name(static_cast<size_t>(max_subkey) + 2, L'\\0');
+        for (DWORD i = 0; i < subkeys; ++i) {
+            DWORD chars = static_cast<DWORD>(child_name.size());
+            status = RegEnumKeyExW(key, i, child_name.data(), &chars, nullptr,
+                                   nullptr, nullptr, nullptr);
+            if (status != ERROR_SUCCESS) return false;
+            const std::wstring observed(child_name.data(), chars);
+            if (std::none_of(expected_child_names.begin(), expected_child_names.end(),
+                [&](const auto& item) { return SameRegistryName(item, observed); }))
+                return false;
         }
     }
     return true;
@@ -1280,7 +1343,7 @@ bool WindowsEndpointTemporaryKeyLease::PopulateAndValidate(
             return false;
         }
     }
-    const bool valid = ValidateTemporarySnapshot(temporary_, snapshot);
+    const bool valid = ValidateTemporarySnapshot(handles, snapshot);
     for (const auto& item : handles)
         if (!item.first.empty()) RegCloseKey(item.second);
     return valid;
