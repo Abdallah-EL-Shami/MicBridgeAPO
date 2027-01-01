@@ -429,6 +429,11 @@ public:
                               const EndpointBaseline& baseline) const {
         return PublishedMatches(endpoint, baseline);
     }
+
+private:
+    std::map<std::wstring, TemporaryState> temporary_;
+    std::map<std::wstring, bool> fx_exists_;
+    std::map<std::wstring, std::map<std::wstring, RegistryValue>> live_values_;
 };
 
 class RecoveryIntegrationBaselineStore final : public IEndpointBaselineStore {
