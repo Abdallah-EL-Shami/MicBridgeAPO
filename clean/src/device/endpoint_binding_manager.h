@@ -171,7 +171,7 @@ public:
     virtual bool CleanupOrphanedBaselineOwnershipMarker(
         const std::wstring&, const EndpointBaseline&, bool* removed) {
         if (removed) *removed = false;
-        return false;
+        return true;
     }
     virtual bool ReadValue(const std::wstring& device_id,
                            const std::wstring& value_name,

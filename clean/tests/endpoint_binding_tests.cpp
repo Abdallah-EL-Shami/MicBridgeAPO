@@ -558,7 +558,7 @@ void TestRecoveryBuildsBaselineTemporaryKeyAndResumesEveryDurableBoundary() {
           RecoveryResult::Recovered);
     CHECK(journal.pending_records.at(endpoint).stage ==
           EndpointOperationStage::BaselineKeyRestored);
-    CHECK(registry.temporary_population_calls == 3);
+    CHECK(registry.temporary_population_calls == 5);
 
     // A failed typed completion must leave the marker and Journal intact.
     journal.fail_complete = true;

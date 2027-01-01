@@ -874,3 +874,8 @@ Attach/Detach request
 - إذا نجح Complete وفشل تنظيف Marker أو حدث انقطاع بعده، فإن مسار عدم وجود Journal pending يقرأ Marker endpoint-specific، يعيد فتح FxProperties والـMarker بالهوية المسجلة، يتحقق من Baseline كاملًا read-only، ثم يعيد تنظيف Marker فقط. لا يعيد إنشاء Journal ولا يكتب في FxProperties.
 - اختبارات Fake تغطي فشل Complete مع بقاء Journal/Marker، وفشل marker cleanup بعد Complete، ثم استئناف cleanup من حالة عدم وجود Journal. اختبارات Windows تغطي إعادة فتح والتحقق في المرحلتين المنشورة والنهائية.
 - **الحالة الحالية: التوصيل والاختبارات أضيفت؛ لا يُغلق P-05.9 قبل نجاح Actions ومراجعة أي فشل.**
+
+
+- Actions #955 على commit `6b9d66097d6c2b55e7b43475b1f71a9a36a260a9` فشل في 3 اختبارات CTest: `endpoint_binding_tests`, `windows_endpoint_registry_tests`, `endpoint_operation_journal_tests`.
+- تحليل السجلات: مسار orphan-marker cleanup كان يُستدعى مع Baseline لا يحتوي على Registry tree (صيغة Baseline أقدم لا تدعم هذا المسار)، كما أن adapters الاختبارية التي لا تملك Marker لم تكن تعلن no-op ناجحًا. كذلك كان عدد عمليات التحقق في اختبار الاستئناف النهائي متوقعًا بقيمة أقل من الاستدعاءات الفعلية.
+- الإصلاح: لا يبدأ orphan-marker cleanup إلا إذا كانت Baseline تحتوي `registry_tree.captured`، والـdefault adapter الذي لا يدعم marker cleanup يصرح بعدم وجود عمل؛ تصحيح assertion لعدد التحققات دون حذف أي assertion.

@@ -269,7 +269,8 @@ RecoveryResult EndpointRecoveryEngine::RecoverPendingOperation(
         std::optional<EndpointBaseline> baseline;
         if (!baselines_.Load(endpoint_id, &baseline))
             return RecoveryResult::Failed;
-        if (!baseline || !baseline->fx_key_existed) {
+        if (!baseline || !baseline->fx_key_existed ||
+            !baseline->registry_tree.captured) {
             if (failure_reason) *failure_reason = BindingResult::Success;
             return RecoveryResult::NoPending;
         }
