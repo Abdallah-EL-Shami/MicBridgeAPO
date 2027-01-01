@@ -348,7 +348,8 @@ bool EndpointRecoveryEngine::RecoverAllPending(
 }
 
 bool EndpointRecoveryEngine::CleanupOrphanedBaselineMarker(
-    const std::wstring& endpoint_id) {
+    const std::wstring& endpoint_id, bool* marker_removed) {
+    if (marker_removed) *marker_removed = false;
     if (endpoint_id.empty()) return false;
     std::optional<EndpointBaseline> baseline;
     if (!baselines_.Load(endpoint_id, &baseline)) return false;
@@ -356,8 +357,10 @@ bool EndpointRecoveryEngine::CleanupOrphanedBaselineMarker(
         !baseline->registry_tree.captured)
         return true;
     bool removed = false;
-    return registry_.CleanupOrphanedBaselineOwnershipMarker(
+    const bool cleaned = registry_.CleanupOrphanedBaselineOwnershipMarker(
         endpoint_id, *baseline, &removed);
+    if (marker_removed) *marker_removed = removed;
+    return cleaned;
 }
 
 EndpointBindingManager::EndpointBindingManager(
@@ -613,8 +616,12 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
         return BindingResult::Success;
     if (recovery_gate_satisfied_) {
         EndpointRecoveryEngine recovery(registry_, baselines_, journal_);
-        if (!recovery.CleanupOrphanedBaselineMarker(device_id))
+        bool marker_removed = false;
+        if (!recovery.CleanupOrphanedBaselineMarker(device_id, &marker_removed))
             return BindingResult::RegistryFailure;
+        // A verified orphan marker proves a previous recovery reached and
+        // completed the original baseline; this Detach request is satisfied.
+        if (marker_removed) return BindingResult::Success;
     }
     if (!recovery_gate_satisfied_) {
         EndpointRecoveryEngine recovery(registry_, baselines_, journal_);

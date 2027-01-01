@@ -347,7 +347,8 @@ public:
         std::vector<std::wstring>* recovered_endpoint_ids = nullptr);
     // Retry only the post-Complete orphan marker cleanup for this endpoint;
     // this path never reads or creates a Journal record.
-    bool CleanupOrphanedBaselineMarker(const std::wstring& endpoint_id);
+    bool CleanupOrphanedBaselineMarker(
+        const std::wstring& endpoint_id, bool* marker_removed = nullptr);
 private:
     IEndpointRegistry& registry_;
     IEndpointBaselineStore& baselines_;

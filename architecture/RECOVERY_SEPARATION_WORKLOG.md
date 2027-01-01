@@ -949,3 +949,11 @@ Attach/Detach request
 - بعد نجاح startup-wide gate، يستدعي Attach/Detach هذه العملية للـendpoint المطلوب قبل أي mutation عادي، دون إعادة قراءة Journal. إذا كان endpoint ضمن عمليات startup التي استُعيدت، يستهلك Detach نتيجتها مباشرة؛ وAttach يواصل بعملية جديدة بعد التأكد من عدم وجود Marker يتيم.
 - أضيف اختبار يحاكي انقطاعًا بعد Complete وقبل marker cleanup، ثم Startup Gate فارغ، ثم Attach: يجب إزالة Marker بعد التحقق دون زيادة عدد قراءات Journal.
 - **الحالة: أضيف التنفيذ والاختبار؛ بانتظار Actions.**
+
+
+### P-06.6 — Detach يستهلك إثبات استعادة Baseline من Marker يتيم
+
+- جعل `CleanupOrphanedBaselineMarker` يعيد هل أزيل Marker فعلًا بعد التحقق الكامل، وليس مجرد نجاح/no-op.
+- إذا كان طلب Detach بعد Startup Gate يزيل Marker يتيمًا موثقًا، يعيد Success مباشرة؛ لأن وجود هذا الـMarker مع تطابق Baseline يثبت أن الاستعادة السابقة وصلت إلى Baseline وأن ما تبقى كان تنظيفًا بعد Complete. لا يبدأ Journal operation ثانية ولا يعيد كتابة Registry values.
+- أضيف اختبار يثبت إزالة Marker والتحقق منه مع بقاء `Begin` صفرًا وقراءة Journal واحدة فقط (Startup Gate).
+- **الحالة: أضيف التنفيذ والاختبار؛ بانتظار Actions.**

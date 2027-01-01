@@ -731,6 +731,39 @@ void TestStartupGateRetriesOrphanMarkerCleanupWithoutJournalRescan() {
     CHECK(journal.load_pending_records_calls == 1);
 }
 
+void TestDetachConsumesVerifiedOrphanMarkerWithoutNewOperation() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    FakeEndpointValidator validator;
+    FakeOperationJournal journal;
+    const std::wstring endpoint = L"{DEVICE-ORPHAN-MARKER-DETACH}";
+    registry.fx_key_exists = true;
+    registry.ownership_marker_exists = true;
+    registry.temporary_published = true;
+    EndpointBaseline baseline;
+    baseline.fx_key_existed = true;
+    baseline.device_key_security = {true, {0x10, 0x20}};
+    baseline.fx_key_security = {true, {0x30, 0x40}};
+    baseline.fx_values_captured = true;
+    baseline.registry_tree.captured = true;
+    RegistryKeyTreeSnapshot root;
+    root.exists = true;
+    root.values_captured = true;
+    root.class_name = L"OriginalFxClass";
+    root.security.captured = true;
+    root.security.self_relative_descriptor = {0x30, 0x40};
+    baseline.registry_tree.fx_properties_keys.push_back(root);
+    baselines.records.emplace(endpoint, baseline);
+
+    EndpointBindingManager manager(registry, baselines, validator, &journal);
+    CHECK(manager.RecoverPendingOperations());
+    CHECK(manager.Detach(endpoint) == BindingResult::Success);
+    CHECK(!registry.ownership_marker_exists);
+    CHECK(registry.marker_cleanup_calls == 1);
+    CHECK(journal.load_pending_records_calls == 1);
+    CHECK(journal.begin_calls == 0);
+}
+
 void TestRecoverAllPendingValidatesWholeInventoryBeforeMutation() {
     FakeRegistry registry;
     FakeBaselineStore baselines;
@@ -1661,6 +1694,7 @@ int main() {
     TestStartupRecoveredDetachDoesNotRunDetachTwice();
     TestStartupRecoveredAttachCanStartRequestedAttachAgain();
     TestStartupGateRetriesOrphanMarkerCleanupWithoutJournalRescan();
+    TestDetachConsumesVerifiedOrphanMarkerWithoutNewOperation();
     TestRecoverAllPendingValidatesWholeInventoryBeforeMutation();
     TestRecoverAllPendingFailsClosedWhenJournalCannotLoad();
     TestRecoveryBuildsBaselineTemporaryKeyAndResumesEveryDurableBoundary();
