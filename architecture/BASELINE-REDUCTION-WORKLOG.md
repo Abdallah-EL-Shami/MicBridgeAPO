@@ -548,3 +548,12 @@ The nine runs #1017–#1025 failed while introducing and propagating the explici
 - PBR-02B and later items: BLOCKED until both required Actions jobs pass on the corrected commit.
 - Windows installation testing: NOT AUTHORIZED; do not proceed before PBR-07 closes successfully.
 - Next action: run the full `clean-architecture-build` workflow on the corrected branch head; inspect both `portable-core` and `windows-apo-release` logs. If either fails, diagnose the exact first failing assertion/compile diagnostic before making another narrowly scoped change.
+## PBR-02A — Actions #1028 failure diagnosis
+
+- Run #1028 (`53210148756`) was not a full success: `windows-apo-release` passed, while `portable-core` failed one test in `micbridge_endpoint_operation_journal_tests`.
+- Exact failing case: `TestDetachRollbackAndRetryAfterSecondRegistryWrite`; first assertion `attach endpoint before detach rollback scenario`.
+- Diagnostic emitted by the test: `initial attach result=3`, `pending_read=1`, `pending_count=1`, `baseline_count=1`, `composite_count=2`. `BindingResult` value 3 is `BaselineFailure`. This confirms that Baseline capture and durable intent creation had occurred; it does not yet identify which post-write completion/verification step returned the failure.
+- All other 14 portable-core tests passed, including `endpoint_binding_tests` and `endpoint_baseline_store_tests`. Windows job passed all its registered tests and packaging steps.
+- The failing portable-core job alone was re-run (attempt 2, job `164803755077`); at the time of this log update it remained in progress. The Windows job was not re-run.
+- No source or test changes were made in response to #1028. Do not infer a root cause from the numeric result alone. Next step is to inspect the rerun result and, if reproducible, add narrow diagnostics around Attach's post-write security restore and typed Journal Complete path, then fix the actual failing contract without relaxing the assertion.
+- PBR-02A remains IN PROGRESS. PBR-02B remains blocked; Windows installation testing remains prohibited until PBR-07 closes.
