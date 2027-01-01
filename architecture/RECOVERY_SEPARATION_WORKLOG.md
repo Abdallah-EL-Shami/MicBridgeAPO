@@ -1009,3 +1009,31 @@ Attach/Detach request
 - workflow commit: `2fc4d3ec0be845838a65e8672b7b5a76248171b6` على الفرع نفسه.
 - تحديث سجل P-11 أدناه سيطلق `clean-architecture-build` عبر حدث push؛ لا يُعد P-11 مغلقًا حتى مراجعة جميع Jobs ونتائج CTest وسجلات الفشل إن وجدت.
 - **الحالة: التحقق قيد التنفيذ.**
+
+
+### P-09 — إعادة تحقق وإغلاق دليل الاختبارات (Actions #978)
+
+- بعد فشل التشغيلين #976 و#977 في اختبار `micbridge_endpoint_operation_journal_tests`، أضيفت رسائل تشخيصية إلى حالات الفشل فقط في اختبار التكامل: scenario/Kind/Stage/failure، حالة pending record وOperationId، Marker وحالة نشر Baseline، وWin32 error عند فشل typed Complete. لم تتغير شروط النجاح أو assertions أو منطق الإنتاج.
+- Commit التشخيص والاختبار: `3c480ffe623a5bdb1fd0c9705990e222ad4163dd`.
+- Actions #978، Run ID `53174633743`، على commit أعلاه: **SUCCESS**.
+  - `portable-core`, Job ID `164664319453`: البناء نجح؛ CTest **15/15** (100%)، و`micbridge_endpoint_operation_journal_tests` Passed.
+  - `windows-apo-release`, Job ID `164664319167`: بناء Windows APO وجميع test executables نجح؛ CTest **16/16** (100%)، و`micbridge_endpoint_operation_journal_tests` Passed.
+- فشل #976/#977 لم يتطلب تعديل production Recovery؛ أظهرت إعادة التشغيل بعد إضافة تشخيص الاختبار أن الاختبار يمر في كلا المسارين. لا ندعي تحديد عيب إنتاجي لم تثبته النتائج.
+- **P-09 مؤكدة الإغلاق** مع نجاح اختبار التكامل في كلا المسارين بعد إعادة التحقق. لا تغيير في APO/DLL أو APOProcess أو مسار الصوت أو UI.
+
+
+### P-11 — نتيجة التحقق النهائي عبر GitHub Actions
+
+- workflow commit الذي أضاف `architecture/**` إلى path filters: `2fc4d3ec0be845838a65e8672b7b5a76248171b6`.
+- commit الذي خضع للتحقق النهائي: `3c480ffe623a5bdb1fd0c9705990e222ad4163dd`.
+- Actions #978، Run ID `53174633743`: **SUCCESS**؛ جميع Jobs المكتشفة انتهت بنجاح:
+  - `windows-apo-release` (Job ID `164664319167`): **16/16 CTest passed**، بما فيها Windows APO COM smoke وRecovery Journal.
+  - `portable-core` (Job ID `164664319453`): **15/15 CTest passed**، بما فيها Recovery Journal.
+- تمت مراجعة job conclusions وخطوات CTest وسجلات التشغيل؛ لا توجد خطوات فاشلة. اكتمل بناء حزمة WebView2 ورفع artifact بنجاح ضمن Windows job.
+- **P-11 مكتملة.** لا تُعلن أي مرحلة لاحقة مكتملة اعتمادًا على هذا التشغيل إلا إذا كانت ضمن الـcommit الذي اختبره.
+
+
+### الحالة التالية — P-12 إغلاق السجل المؤقت
+
+- P-12 هي الخطوة التالية الوحيدة المسماة في خطة الإغلاق: توحيد statuses والأدلة والقرارات وتوثيق commit النهائي. لم يبدأ تنفيذها بعد.
+- لا يُحذف هذا السجل المؤقت دون موافقة صريحة؛ إغلاق P-12 يعني توثيق اكتمال الخطة ومراجعها، لا حذف السجل تلقائيًا.
