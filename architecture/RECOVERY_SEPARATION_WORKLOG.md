@@ -676,3 +676,11 @@ Attach/Detach request
 - أضيفت اختبارات Windows للنجاح، وClass mismatch، وEndpointId/OperationId mismatch على primitive، ورفض OperationId مختلف عبر العقد المحايد، واستبدال اسم المفتاح بعد فتحه لإثبات أن الـlease يحتفظ بمقبض الأصل ولا يتحول إلى replacement.
 - لم يتم توصيل العقد بـExecutor أو Attach/Detach، ولم يحدث population أو Journal stage update أو publication أو حذف للمؤقت/Marker عند الفشل.
 - لا تزال هناك فجوة اختبارية: لا يوجد حتى الآن hook يحقن الاستبدال بين فتح المسار والتحقق داخل primitive نفسها، ولا إثبات ربط ذري بين هوية Marker ومقبض المفتاح عبر object identity مستقل. الاختبارات الحالية تثبت الرفض عند mismatch وتثبت ثبات المقبض بعد إرجاعه، لكنها لا تغطي كل interleavings الممكنة. لا نعتبر هذه الجزئية مكتملة قبل معالجة هذا الحد والتحقق من Windows tests.
+
+
+### P-05 / إصلاح #916 — إبقاء Population Fail-Closed حتى تنفيذها واختبارها
+
+- فشل #916 بسبب إعلان `WindowsEndpointTemporaryKeyLease::PopulateAndValidate` كـoverride دون تعريف؛ ظهر تحذير MSVC C5046 ثم LNK2001 عند ربط التطبيق واختبارات Registry.
+- أزيل الإعلان غير المنفذ من Windows lease، ليستخدم العقد الافتراضي في `IEndpointTemporaryKeyLease` الذي يعيد `false` صراحةً. هذا يحافظ على Fail-Closed ولا يوهم بأن نسخ Baseline أو التحقق منه أصبح مدعومًا.
+- لا تغيير في إنشاء المفتاح المؤقت أو فتحه أو التحقق من Class/Marker/OperationId، ولا Registry mutation أو Journal stage update أو publication.
+- لا تزال خطوة Population منفصلة وغير منفذة؛ تتطلب تنفيذ النسخ idempotently والتحقق من raw bytes/native types/classes/Owner/Group/DACL واختبارات الفشل الجزئي وإعادة المحاولة قبل أي توصيل إنتاجي.

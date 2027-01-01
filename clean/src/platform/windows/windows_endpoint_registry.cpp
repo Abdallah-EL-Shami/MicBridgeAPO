@@ -31,8 +31,9 @@ public:
         if (marker_) RegCloseKey(marker_);
         if (temporary_) RegCloseKey(temporary_);
     }
-    bool PopulateAndValidate(
-        const device::EndpointRegistryTreeSnapshot& snapshot) override;
+    // Population remains deliberately unsupported in this step. The base
+    // lease contract fails closed until the dedicated copy/verification
+    // implementation and its Windows tests are introduced.
     WindowsEndpointTemporaryKeyLease(const WindowsEndpointTemporaryKeyLease&) = delete;
     WindowsEndpointTemporaryKeyLease& operator=(
         const WindowsEndpointTemporaryKeyLease&) = delete;
