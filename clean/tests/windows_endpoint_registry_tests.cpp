@@ -1353,7 +1353,7 @@ void TestAdapterCreatesBaselineTemporaryKeyWithOriginalClassAndOperationIdentity
 
     // Existing FxProperties is a foreign target and must block temp creation.
     const std::wstring blocked_endpoint =
-        L"{0.0.1.00000023}.{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}";
+        L"{0.0.1.00000023}.{B4F7D2E3-8C95-4F20-AD66-3E9F2A1C7B58}";
     Check(CreateTestKey(FxParentPath(blocked_endpoint)),
           "create second isolated endpoint parent for foreign-target rejection");
     Check(CreateTestKey(FxPath(blocked_endpoint)),
