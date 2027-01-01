@@ -230,7 +230,18 @@ public:
 
     bool Complete(const std::wstring& endpoint) override {
         ++complete_calls;
-        if (!pending || pending_intent.endpoint_id != endpoint) return false;
+        if (!pending || pending_intent.endpoint_id != endpoint ||
+            !pending_intent.operation_id.empty()) return false;
+        pending = false;
+        pending_intent = {};
+        return true;
+    }
+
+    bool Complete(const std::wstring& endpoint,
+                  const std::wstring& operation_id) override {
+        ++complete_calls;
+        if (!pending || pending_intent.endpoint_id != endpoint ||
+            pending_intent.operation_id != operation_id) return false;
         pending = false;
         pending_intent = {};
         return true;
