@@ -446,6 +446,66 @@ LONG OpenValidatedOwnedTemporaryKeyForOperation(
     return ERROR_SUCCESS;
 }
 
+LONG PublishValidatedTemporaryKeyHandleForOperation(
+    HKEY temporary_handle, HKEY marker_handle, const std::wstring& endpoint_id,
+    const std::wstring& operation_id, const std::wstring& expected_class,
+    const std::wstring& published_name) {
+    if (!temporary_handle || !marker_handle || endpoint_id.empty() ||
+        operation_id.size() != 38 || expected_class.empty() ||
+        published_name.empty() || published_name.find(L'\\') != std::wstring::npos ||
+        published_name.find(L'\0') != std::wstring::npos ||
+        published_name.size() > (std::numeric_limits<USHORT>::max)() / sizeof(wchar_t))
+        return ERROR_INVALID_PARAMETER;
+    GUID parsed{};
+    if (FAILED(CLSIDFromString(operation_id.c_str(), &parsed)))
+        return ERROR_INVALID_DATA;
+    wchar_t canonical[40]{};
+    if (!StringFromGUID2(parsed, canonical, 40) || operation_id != canonical)
+        return ERROR_INVALID_DATA;
+
+    std::wstring observed_class;
+    LONG status = ReadKeyClass(temporary_handle, &observed_class);
+    if (status == ERROR_SUCCESS && observed_class != expected_class)
+        status = ERROR_ACCESS_DENIED;
+    std::wstring marker_operation;
+    if (status == ERROR_SUCCESS)
+        status = ValidateOwnershipMarker(marker_handle, endpoint_id, &marker_operation);
+    if (status == ERROR_SUCCESS && marker_operation != operation_id)
+        status = ERROR_ACCESS_DENIED;
+    if (status != ERROR_SUCCESS) return status;
+
+    struct NativeUnicodeString { USHORT Length; USHORT MaximumLength; PWSTR Buffer; };
+    using NtRenameKeyFunction = LONG (NTAPI*)(HANDLE, NativeUnicodeString*);
+    using RtlNtStatusToDosErrorFunction = ULONG (NTAPI*)(LONG);
+    HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+    auto rename_key = ntdll ? reinterpret_cast<NtRenameKeyFunction>(
+        GetProcAddress(ntdll, "NtRenameKey")) : nullptr;
+    auto status_to_error = ntdll ? reinterpret_cast<RtlNtStatusToDosErrorFunction>(
+        GetProcAddress(ntdll, "RtlNtStatusToDosError")) : nullptr;
+    if (!rename_key) return ERROR_CALL_NOT_IMPLEMENTED;
+
+    std::wstring destination_name = published_name;
+    NativeUnicodeString new_name{};
+    new_name.Length = static_cast<USHORT>(destination_name.size() * sizeof(wchar_t));
+    new_name.MaximumLength = new_name.Length;
+    new_name.Buffer = destination_name.data();
+    const LONG native_status = rename_key(temporary_handle, &new_name);
+    if (native_status < 0)
+        return status_to_error ? static_cast<LONG>(status_to_error(native_status))
+                               : ERROR_GEN_FAILURE;
+
+    status = ReadKeyClass(temporary_handle, &observed_class);
+    if (status == ERROR_SUCCESS && observed_class != expected_class)
+        status = ERROR_ACCESS_DENIED;
+    if (status == ERROR_SUCCESS) {
+        marker_operation.clear();
+        status = ValidateOwnershipMarker(marker_handle, endpoint_id, &marker_operation);
+        if (status == ERROR_SUCCESS && marker_operation != operation_id)
+            status = ERROR_ACCESS_DENIED;
+    }
+    return status;
+}
+
 LONG PublishOwnedTemporaryKeyForOperation(
     HKEY hive, const std::wstring& temporary_key_path,
     const std::wstring& published_key_path, const std::wstring& marker_key_path,
