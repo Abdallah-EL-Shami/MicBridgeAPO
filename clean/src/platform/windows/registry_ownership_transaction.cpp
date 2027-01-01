@@ -390,6 +390,62 @@ LONG ValidateOwnershipMarker(
 }
 }
 
+LONG OpenValidatedOwnedTemporaryKeyForOperation(
+    HKEY hive, const std::wstring& temporary_key_path,
+    const std::wstring& marker_key_path, const std::wstring& endpoint_id,
+    const std::wstring& operation_id, const std::wstring& expected_class,
+    HKEY* temporary_handle, HKEY* marker_handle) {
+    if (temporary_handle) *temporary_handle = nullptr;
+    if (marker_handle) *marker_handle = nullptr;
+    if (!hive || temporary_key_path.empty() || marker_key_path.empty() ||
+        endpoint_id.empty() || operation_id.size() != 38 ||
+        expected_class.size() > 255 ||
+        expected_class.find(L'\\0') != std::wstring::npos ||
+        !temporary_handle || !marker_handle)
+        return ERROR_INVALID_PARAMETER;
+
+    GUID parsed_operation{};
+    if (FAILED(CLSIDFromString(operation_id.c_str(), &parsed_operation)))
+        return ERROR_INVALID_DATA;
+    wchar_t canonical_operation[40]{};
+    if (!StringFromGUID2(parsed_operation, canonical_operation, 40) ||
+        operation_id != canonical_operation)
+        return ERROR_INVALID_DATA;
+
+    HKEY temporary = nullptr;
+    HKEY marker = nullptr;
+    LONG status = RegOpenKeyExW(
+        hive, temporary_key_path.c_str(), 0,
+        KEY_QUERY_VALUE | KEY_SET_VALUE | KEY_CREATE_SUB_KEY | KEY_ENUMERATE_SUB_KEYS |
+            DELETE | READ_CONTROL | WRITE_DAC | WRITE_OWNER,
+        &temporary);
+    if (status == ERROR_SUCCESS) {
+        status = RegOpenKeyExW(hive, marker_key_path.c_str(), 0,
+            KEY_QUERY_VALUE | KEY_ENUMERATE_SUB_KEYS, &marker);
+    }
+
+    std::wstring observed_class;
+    if (status == ERROR_SUCCESS)
+        status = ReadKeyClass(temporary, &observed_class);
+    if (status == ERROR_SUCCESS && observed_class != expected_class)
+        status = ERROR_ACCESS_DENIED;
+
+    std::wstring marker_operation;
+    if (status == ERROR_SUCCESS)
+        status = ValidateOwnershipMarker(marker, endpoint_id, &marker_operation);
+    if (status == ERROR_SUCCESS && marker_operation != operation_id)
+        status = ERROR_ACCESS_DENIED;
+
+    if (status != ERROR_SUCCESS) {
+        if (marker) RegCloseKey(marker);
+        if (temporary) RegCloseKey(temporary);
+        return status;
+    }
+    *temporary_handle = temporary;
+    *marker_handle = marker;
+    return ERROR_SUCCESS;
+}
+
 LONG PublishOwnedTemporaryKeyForOperation(
     HKEY hive, const std::wstring& temporary_key_path,
     const std::wstring& published_key_path, const std::wstring& marker_key_path,
