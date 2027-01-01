@@ -269,3 +269,17 @@ No implementation step may combine schema deletion, Recovery stage changes, and 
 
 - clean-architecture-build #982 completed successfully on the plan commit b8ad5420908ba28424616165107d5d410d4d6760.
 - This is the pre-implementation baseline. The subsequent worklog-only commit does not alter production code or tests.
+
+
+## Actions checkpoint: #983–#985
+
+- #983 (run `53179710334`, commit `4cd778260d6d26b9e89b7d1a2a1156d1bf1af4c2`) failed in both `portable-core` and `windows-apo-release`. Both failures were the existing `micbridge_endpoint_operation_journal_tests` case: `startup recovery detaches interrupted attach` and the dependent `successful recovery clears durable journal`. All preceding tests in those jobs passed. This failure occurred on a worklog-only commit, before the additive restore-image code.
+- #984 (run `53180060770`, commit `a62dd12c4f79dec023f216ccbc0e7f21bcff255a`) succeeded.
+- #985 (run `53180343223`, commit `b2e18e5cf078bc9247379804a15359bd4d2bf57e`) succeeded after the additive type declaration. Jobs: `windows-apo-release` `164682399324`; `portable-core` `164682399591`.
+- Because #983 failed before any production change and the next two consecutive runs passed the same Journal test, this is recorded as an intermittent existing Recovery test failure, not as evidence to change Recovery. No test assertion was weakened and no Recovery code was changed to make the later runs pass.
+
+## PBR-02 progress
+
+- Added the additive `EndpointBaselineRestoreImage` type in `clean/src/device/endpoint_binding_manager.h` at commit `b2e18e5cf078bc9247379804a15359bd4d2bf57e`.
+- This type is not serialized or consumed by production code yet. MBEPB006 remains the active format and Recovery still consumes the existing full-tree Baseline.
+- Next narrow step: add a pure, tested projection/validation contract from the current captured Baseline to the minimal restore image. This proves that the intended reduced payload can be derived without mutating the original Baseline or Recovery. Keep EndpointEffect only as a read-only candidate seed pending the explicit fallback test.
