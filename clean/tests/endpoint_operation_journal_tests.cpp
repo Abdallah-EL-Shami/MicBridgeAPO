@@ -408,9 +408,11 @@ bool SimulateAclRecovery(FileEndpointOperationJournal& journal,
                          const EndpointBaseline& baseline,
                          bool live_fx_key_exists,
                          FaultInjectedAclStore& acl_store) {
-    std::vector<std::wstring> pending;
-    if (!journal.LoadPending(&pending) || pending.size() != 1 ||
-        pending.front() != endpoint) return false;
+    std::vector<EndpointOperationIntent> pending;
+    if (!journal.LoadPendingRecords(&pending) || pending.size() != 1 ||
+        pending.front().endpoint_id != endpoint ||
+        pending.front().operation_id.empty()) return false;
+    const std::wstring operation_id = pending.front().operation_id;
 
     const auto target = DetermineAclRestoreTarget(baseline, live_fx_key_exists);
     const std::vector<std::uint8_t>* descriptor = nullptr;
@@ -424,7 +426,7 @@ bool SimulateAclRecovery(FileEndpointOperationJournal& journal,
 
     if (!acl_store.ApplyComplete(*descriptor)) return false;
     if (!acl_store.Matches(*descriptor)) return false;
-    return journal.Complete(endpoint);
+    return journal.Complete(endpoint, operation_id);
 }
 
 bool TestSimulatedAclRecoveryRetriesAfterOwnerInterruption(
@@ -660,7 +662,7 @@ bool TestBaselineFinalizeOrderSurvivesRestartBeforeOrphanMarkerCleanup(
                     "restart recovers the exact completed-baseline stage");
         ok &= Check(RegistryKeyExists(target) && RegistryKeyExists(marker),
                     "restart before Journal completion leaves target and marker intact");
-        ok &= Check(restarted.Complete(endpoint),
+        ok &= Check(restarted.Complete(endpoint, intent.operation_id),
                     "Journal completion occurs before temporary marker removal");
     }
     {
@@ -739,6 +741,12 @@ bool TestJournalOperationIdentityAndAtomicStageUpdates(const std::wstring& root_
                 records.front().temporary_key_name == first.temporary_key_name,
                 "operation identity survives journal object restart");
     ok &= Check(restarted.UpdateStage(endpoint, first.operation_id,
+                EndpointOperationStage::TemporaryKeyValidated),
+                "journal durably records validated temporary baseline");
+    ok &= Check(restarted.UpdateStage(endpoint, first.operation_id,
+                EndpointOperationStage::TemporaryKeyPublished),
+                "journal durably records atomic publication");
+    ok &= Check(restarted.UpdateStage(endpoint, first.operation_id,
                 EndpointOperationStage::BaselineKeyRestored),
                 "journal durably records baseline-key restoration while marker is retained");
     records.clear();
@@ -748,7 +756,10 @@ bool TestJournalOperationIdentityAndAtomicStageUpdates(const std::wstring& root_
     ok &= Check(!restarted.UpdateStage(endpoint, first.operation_id,
                 EndpointOperationStage::TemporaryKeyPublished),
                 "journal rejects regression from baseline-key-restored stage");
-    ok &= Check(restarted.Complete(endpoint), "typed journal completes after validation");
+    ok &= Check(!restarted.Complete(endpoint),
+                "endpoint-only completion cannot delete a typed journal");
+    ok &= Check(restarted.Complete(endpoint, first.operation_id),
+                "typed journal completes only with its persisted OperationId");
     RemoveDirectoryW(dir.c_str());
     return ok;
 }
@@ -831,11 +842,15 @@ int wmain() {
         ok &= Check(restarted.LoadPending(&pending) && pending.size() == 1 &&
                     pending.front() == endpoint,
                     "pending intent survives journal object/process restart");
-        ok &= Check(restarted.Complete(endpoint),
-                    "completed transaction removes its journal");
+        std::vector<EndpointOperationIntent> pending_records;
+        ok &= Check(restarted.LoadPendingRecords(&pending_records) &&
+                    pending_records.size() == 1,
+                    "typed transaction identity remains available after restart");
+        ok &= Check(restarted.Complete(endpoint, pending_records.front().operation_id),
+                    "completed transaction removes its journal using persisted identity");
         ok &= Check(restarted.LoadPending(&pending) && pending.empty(),
                     "completed transaction is no longer pending");
-        ok &= Check(restarted.Complete(endpoint),
+        ok &= Check(restarted.Complete(endpoint, pending_records.front().operation_id),
                     "completion is idempotent when record is already absent");
     }
 
