@@ -41,6 +41,52 @@ std::vector<std::uint8_t> MakeDescriptor() {
     return bytes;
 }
 
+
+std::vector<std::uint8_t> MakeCurrentUserDescriptor() {
+    HANDLE token = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return {};
+    DWORD user_bytes = 0, group_bytes = 0;
+    GetTokenInformation(token, TokenUser, nullptr, 0, &user_bytes);
+    GetTokenInformation(token, TokenPrimaryGroup, nullptr, 0, &group_bytes);
+    if (user_bytes == 0 || group_bytes == 0) {
+        CloseHandle(token);
+        return {};
+    }
+    std::vector<std::uint8_t> user_buffer(user_bytes);
+    std::vector<std::uint8_t> group_buffer(group_bytes);
+    const bool read_user = GetTokenInformation(
+        token, TokenUser, user_buffer.data(), user_bytes, &user_bytes) != FALSE;
+    const bool read_group = GetTokenInformation(
+        token, TokenPrimaryGroup, group_buffer.data(), group_bytes, &group_bytes) != FALSE;
+    CloseHandle(token);
+    if (!read_user || !read_group) return {};
+    LPWSTR user_sid = nullptr;
+    LPWSTR group_sid = nullptr;
+    const auto* user = reinterpret_cast<const TOKEN_USER*>(user_buffer.data());
+    const auto* group = reinterpret_cast<const TOKEN_PRIMARY_GROUP*>(group_buffer.data());
+    if (!ConvertSidToStringSidW(user->User.Sid, &user_sid) ||
+        !ConvertSidToStringSidW(group->PrimaryGroup, &group_sid)) {
+        if (user_sid) LocalFree(user_sid);
+        if (group_sid) LocalFree(group_sid);
+        return {};
+    }
+    const std::wstring sddl = L"O:" + std::wstring(user_sid) +
+        L"G:" + std::wstring(group_sid) +
+        L"D:(A;;KA;;;" + std::wstring(user_sid) + L")";
+    LocalFree(user_sid);
+    LocalFree(group_sid);
+    PSECURITY_DESCRIPTOR descriptor = nullptr;
+    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            sddl.c_str(), SDDL_REVISION_1, &descriptor, nullptr))
+        return {};
+    const DWORD length = GetSecurityDescriptorLength(descriptor);
+    std::vector<std::uint8_t> bytes(
+        reinterpret_cast<std::uint8_t*>(descriptor),
+        reinterpret_cast<std::uint8_t*>(descriptor) + length);
+    LocalFree(descriptor);
+    return bytes;
+}
+
 struct FakeState {
     std::vector<int> fx_factory_results;
     size_t fx_factory_index = 0;
@@ -1498,7 +1544,8 @@ void RunTemporaryPopulationRetryTest(const std::wstring& endpoint, size_t failur
     EndpointBaseline baseline;
     baseline.fx_key_existed = true;
     baseline.registry_tree.captured = true;
-    const auto descriptor = MakeDescriptor();
+    const auto descriptor = MakeCurrentUserDescriptor();
+    Check(!descriptor.empty(), "build caller-owned security descriptor for temporary population");
     RegistryKeyTreeSnapshot root;
     root.relative_path = L"";
     root.exists = true;
