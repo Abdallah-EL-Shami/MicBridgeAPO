@@ -278,7 +278,16 @@ public:
         (void)stage;
         return false;
     }
+    // Endpoint-only completion is retained for source compatibility but must
+    // not complete a typed durable operation. Production callers supply both
+    // endpoint and the original OperationId.
     virtual bool Complete(const std::wstring& endpoint_id) = 0;
+    virtual bool Complete(const std::wstring& endpoint_id,
+                          const std::wstring& operation_id) {
+        (void)endpoint_id;
+        (void)operation_id;
+        return false;
+    }
 };
 
 class IEndpointValidator {
