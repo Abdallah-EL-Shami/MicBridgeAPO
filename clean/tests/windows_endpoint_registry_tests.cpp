@@ -1306,7 +1306,7 @@ void TestBaselineClassTemporaryKeyPublicationPreservesClassAndRejectsReplacement
     Check(SetTestRegistryStringValue(marker, L"EndpointId", endpoint),
           "restore original marker EndpointId after mismatch test");
 
-    const std::wstring displaced_temporary = temporary + L".displaced";
+    const std::wstring displaced_temporary = parent + L"\\MBAPO-Txn-displaced";
     Check(RegRenameKey(HKEY_CURRENT_USER, temporary.c_str(), L"MBAPO-Txn-displaced") ==
               ERROR_SUCCESS,
           "displace original temporary key before replacement-open test");
