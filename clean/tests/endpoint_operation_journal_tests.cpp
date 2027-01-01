@@ -344,7 +344,6 @@ public:
             root.exists = true;
             root.values_captured = true;
             root.class_name = L"OriginalFxClass";
-    baseline.fx_key_class = root.class_name;
             root.security.captured = true;
             root.security.self_relative_descriptor = {0x33, 0x44};
             const auto found = live_values_.find(endpoint);
