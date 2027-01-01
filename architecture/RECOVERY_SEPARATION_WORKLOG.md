@@ -845,3 +845,22 @@ Attach/Detach request
 ### P-05.8 — نشر المفتاح المؤقت والتحقق من crash boundary
 
 الخطوة التالية: توصيل `TemporaryKeyValidated` إلى `PublishToBaselineKey` ثم CAS إلى `TemporaryKeyPublished`. يجب دعم restart بعد rename وقبل تحديث Journal: إعادة الفتح والتحقق من المفتاح المنشور مع Marker/OperationId/Class والشجرة الكاملة يجب أن تكون read-only، وألا يُعامل مفتاح خارجي على أنه منشور. لا يُسمح بالانتقال إلى `BaselineKeyRestored` أو Complete/marker cleanup في هذه الخطوة.
+
+
+### إغلاق P-05.8 — نشر Baseline key واستئناف crash بعد rename (Actions #953)
+
+- commit المختبر: `e1bc1758a903cc0a08ffd50e2acc62880c93413b` ثم تشخيص إضافي في `e97a5fccf3d6a8ce9f544d3cf01f86d9df6094fc`.
+- Actions #952 فشل أولًا: خطأ ترجمة `temporary_path` غير معرّف في سجل الفشل، مع تحذير حرف wide-character متعدد. تم تصحيح مسار التشخيص والحرف في commit التشخيص.
+- Actions #953 على `e97a5fccf3d6a8ce9f544d3cf01f86d9df6094fc`: `windows-apo-release` SUCCESS و`portable-core` SUCCESS؛ CTest اجتاز 15/15، بما فيها `endpoint_operation_journal_tests` و`windows_endpoint_registry_tests`.
+- Executor ينفذ الآن مرحلة `TemporaryKeyValidated`: يعيد فتح المفتاح المؤقت أو المنشور مع Marker/OperationId/Class، يتحقق من كامل الشجرة، ينشر بالـhandle عند بقاء الاسم المؤقت، ثم يسجل CAS إلى `TemporaryKeyPublished`.
+- إذا انقطع التنفيذ بعد rename وقبل CAS، يسمح Windows adapter بإعادة فتح الاسم النهائي فقط عند `TemporaryKeyValidated`، ويتحقق من Marker وClass والشجرة المنشورة read-only؛ لا يعيد إنشاء القيم أو ACL ولا يقبل وجهة خارجية.
+- اختبار Windows يحاكي إعادة التشغيل بعد النشر وقبل تحديث Journal، واختبار Executor يغطي نجاح النشر مع فشل CAS ثم retry وتقدم المرحلة.
+- الحالة: **P-05.8 مكتملة كمسار نشر واستئناف واختبارات crash boundary.** لم يتم بعد تنفيذ `TemporaryKeyPublished -> BaselineKeyRestored`، ولا إكمال Journal ثم إزالة Marker.
+
+### P-05.9 — إتمام BaselineKeyRestored ثم Journal/Marker cleanup
+
+- استئناف المرحلة المنشورة يجب أن يتحقق من الحالة النهائية الحية، بما في ذلك تطابق كامل قيم وأنواع/bytes وClass وOwner/Group/DACL مع Baseline.
+- يجب عدم تطبيق بيانات Baseline فوق FxProperties إذا تبدلت هويته أو أصبحت خارجية؛ التحقق على المقبض نفسه حيثما أمكن.
+- بعد التحقق فقط، يسجل Executor انتقالًا مشروطًا من `TemporaryKeyPublished` إلى `BaselineKeyRestored`.
+- بعد ذلك، يجب تنفيذ `Complete(endpoint, operationId, kind, BaselineKeyRestored)` أولًا، ثم إزالة Marker اليتيم بنفس OperationId؛ إذا فشل Complete لا يُحذف Marker، وإذا فشل cleanup بعد Complete فيجب أن يكون cleanup قابلًا لإعادة المحاولة ولا يعيد إنشاء Journal.
+- يجب اختبار الانقطاع بين كل حدّين، بما فيه crash بعد Complete وقبل Marker cleanup، ورفض Marker/Target replacement، وإثبات عدم حذف/تعديل أي مفتاح خارجي.
