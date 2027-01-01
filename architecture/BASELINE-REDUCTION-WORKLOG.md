@@ -445,3 +445,76 @@ Before changing serialization or deleting broad Baseline fields:
 - The CTest console output contains no Complete diagnostic reason, so the exact false-return point remains unproven. A rerun of only the failed Windows job was started for run 53192425870 (rerun job ID 164722497220); its result is pending at this log update.
 - Do not alter Journal locking, identity validation, rename/disposition, or test expectations until the rerun and a focused reproduction establish the failure point. Next: obtain rerun result; then make the ACL retry fixture model a valid completed Recovery state (including durable stage progression to BaselineKeyRestored if required by the contract), and add a direct test proving Complete rejects premature completion while still succeeding after the final verified stage. Preserve pending Journal and marker on every failure.
 - PBR-02 remains paused. No Baseline fields have been deleted and no Recovery stages or external-data protections have been relaxed.
+
+---
+
+## 2027-01-01 — Simplification decision and direct Baseline consumer audit
+
+This addendum supersedes any earlier wording in PBR-02/PBR-03 that implies Recovery must be redesigned merely to reduce the Baseline. The objective is data minimization, not a new Recovery architecture.
+
+### Binding operating rule (user-approved)
+
+1. **Do not redesign Recovery to reduce Baseline.** Preserve its planner, executor, restorer, durable stages, operation identity, temporary-key lease/publication protocol, marker lifecycle, and fail-closed behavior.
+2. Audit every production read and write of each Baseline field before classifying it.
+3. Remove only fields proven to have no production consumer, or remove a duplicate representation after its remaining consumer has been redirected to the authoritative representation.
+4. Keep storage/schema/serialization changes separate from Recovery behavior changes. A storage cleanup must preserve the same observable recovery and restore behavior.
+5. Make one small field/group change at a time. Do not remove tests or weaken assertions to make a schema change pass.
+6. Keep the current format readable until the replacement format and all production consumers are ready; do not silently reinterpret existing bytes. Any clean-start format switch remains explicit and atomic.
+7. If the audit shows a field is still required by a production path, retain it for now and document the exact consumer rather than forcing its removal.
+
+### Direct source audit — findings
+
+The following production files were fetched from this branch and inspected for field accesses:
+
+- `clean/src/device/endpoint_binding_manager.h` — SHA `60ba24fd9e8a3e77a783122f058c0c8f554a9beb`
+- `clean/src/device/endpoint_binding_manager.cpp` — SHA `54dcf3cf8ee44c29e2d78779309dbfbe76e33ae0`
+- `clean/src/device/endpoint_baseline_restorer.cpp` — SHA `14fb343708173f7d131f57c1cf53705ab53cb2d5`
+- `clean/src/platform/windows/endpoint_baseline_store.cpp` — SHA `438b3c3c0ff97a50fd8a59f4552821b3bd1277d8`
+- `clean/src/platform/windows/windows_endpoint_registry.cpp` — SHA `3df276a50c9c0fc8b7021b8de4515411a7d55bd1`
+- `clean/src/device/endpoint_recovery_executor.cpp` — SHA `cddcf83623d9a49bc1a01ebd9181b72fa2d9ae4a`
+
+| Baseline field | Production consumer evidence | Audit classification |
+|---|---|---|
+| `fx_key_existed` | Capture validation, Restorer branch selection, Windows Registry restore/recreate checks, and Restore Image construction | REQUIRED |
+| `device_key_security` | Restorer validation and restore; Windows adapter applies/restores parent security | REQUIRED |
+| `fx_key_security` | Restorer validation and restore; Windows temporary-key lease applies and verifies the child security descriptor | REQUIRED |
+| `association` | Attach writes/readback; Restorer conflict-checks and restores the original Association; temporary Restore Image includes it | REQUIRED |
+| `composite_fx` | Attach derives/writes it; Restorer performs conflict-aware CLSID restoration; temporary Restore Image includes it | REQUIRED |
+| `endpoint_effect` | Read as a fallback seed when CompositeFX is absent; no write/delete found in the audited Attach/Detach path | READ-ONLY SEED; retain only while the missing-key reconstruction path consumes it; never restore it as a managed value |
+| `fx_values` / `fx_values_captured` | Captured from the recursive tree root, serialized separately, and consumed by Windows `PrepareAttachSecurity` to recreate an originally existing key and verify its root values | LIVE CONSUMER, BUT DUPLICATED DATA; not safe to delete until that consumer reads the authoritative root-value representation instead |
+| `registry_tree` | Used by Windows temporary-key lease population/validation and several Registry adapter recovery/reconstruction paths; the root node also currently supplies Class | LIVE CONSUMER; cannot be removed as an unused field |
+| Restore Image `fx_key_class` | Temporary-key lease validates the temporary key Class; currently extracted from the root node of `registry_tree` | REQUIRED RECOVERY METADATA; split from the recursive tree as a narrowly scoped field before considering removal of tree data |
+| Restore Image `endpoint_effect_seed` | Carries the read-only fallback seed into the temporary-key reconstruction image | CONDITIONAL READ-ONLY SEED; must not be treated as a managed value or written over an external value |
+
+### Concrete simplification opportunities (no Recovery redesign)
+
+- `fx_values` is not unused. It duplicates the root node's values in `registry_tree`. The safe simplification is to choose one authoritative root-value representation and redirect the `PrepareAttachSecurity` reader before removing the duplicate serialized copy.
+- Root Class is currently embedded in the tree but Recovery only needs this narrowly scoped identity metadata for the temporary key. Make it an explicit captured Baseline field (or an equivalent explicit Restore Image source) and stop requiring a full recursive tree solely to obtain root Class.
+- The recursive tree itself still has production consumers in the Windows temporary-key lease and Registry adapter. It must not be deleted until those exact consumers are proven to need less data and are redirected without changing their Recovery contract.
+- `endpoint_effect` is not a managed restore value. Preserve its read-only seed semantics only where the exceptional missing-key reconstruction path requires it.
+- The two ACL snapshots, original key-existence bit, Association, and CompositeFX all have active production consumers and are not candidates for deletion in this pass.
+
+### Journal #1014 rerun result
+
+Workflow run `53192425870`, attempt 2, commit `ef296be53b6465c8d2753295d12343b9621cc4f4`:
+
+- `portable-core`, job `164722499050`: SUCCESS.
+- `windows-apo-release`, job `164722497220`: SUCCESS.
+- The two ACL retry/completion assertions that failed in the prior attempt passed on rerun. No production Journal or Recovery change is justified by that transient failure at this point. Keep the assertions intact and investigate only if reproducible.
+
+### Revised execution sequence
+
+The next work is deliberately narrower than the original PBR-03 proposal:
+
+1. **PBR-02A — explicit root Class capture:** introduce an explicit field for the root Class currently read from the recursive tree; preserve all current consumers and round-trip validation.
+2. **PBR-02B — remove the duplicate root values representation:** redirect the exact `PrepareAttachSecurity` consumer to the chosen authoritative root-values source; then remove `fx_values`/`fx_values_captured` only after tests prove identical values, native types, and raw bytes.
+3. **PBR-02C — reduce recursive tree contents only where a consumer audit proves they are unnecessary:** keep the temporary-key lease and recovery stages intact; do not remove nested data that a current production consumer still reads until that consumer is safely narrowed.
+4. **PBR-02D — serialization cleanup:** update the format and validation only after the in-memory consumers are settled; retain explicit format/version checks and fail-closed parsing.
+5. Re-run focused Baseline/Registry/Recovery tests after each small change, then the full Actions matrix. Do not begin the practical Windows test until the documented PBR closure gate is green.
+
+### Current status after this audit
+
+- Direct field-consumer audit: COMPLETE for the six production files listed above.
+- Recovery redesign: NOT REQUIRED for the data-minimization objective; no Recovery production code changed by this audit.
+- Production changes in this audit: NONE.
+- Next implementation item: PBR-02A, after reviewing all construction, serialization, and test call sites for the explicit root Class field.
