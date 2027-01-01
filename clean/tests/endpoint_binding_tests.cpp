@@ -688,7 +688,7 @@ void TestProductionBindingGateRejectsMissingJournalBeforeMutation() {
     CHECK(registry.registry_mutation_calls == 0);
 }
 
-void TestEndpointRecoveryGateIsReusedAfterSuccessfulCompletion() {
+void TestEndpointRecoveryGateRechecksAfterDirectEndpointOperation() {
     FakeRegistry registry;
     FakeBaselineStore baselines;
     FakeEndpointValidator validator;
@@ -701,7 +701,7 @@ void TestEndpointRecoveryGateIsReusedAfterSuccessfulCompletion() {
     CHECK(manager.Attach(L"{DEVICE-GATE-CACHE}") == BindingResult::Success);
     CHECK(journal.load_pending_records_calls == 1);
     CHECK(manager.Attach(L"{DEVICE-GATE-CACHE}") == BindingResult::Success);
-    CHECK(journal.load_pending_records_calls == 1);
+    CHECK(journal.load_pending_records_calls == 2);
     CHECK(journal.begin_calls == 2);
     CHECK(journal.complete_calls == 2);
 }
@@ -1559,7 +1559,7 @@ int main() {
     TestAclRestoreTargetRejectsInconsistentSnapshots();
     TestJournalWrapsAttachAndDetachAndRetainsFailedOperation();
     TestProductionBindingGateRejectsMissingJournalBeforeMutation();
-    TestEndpointRecoveryGateIsReusedAfterSuccessfulCompletion();
+    TestEndpointRecoveryGateRechecksAfterDirectEndpointOperation();
     TestRecoveryExecutorFailsClosedForUnsupportedStages();
     TestRecoverAllPendingUsesOneInventoryAndOriginalIntents();
     TestRecoverAllPendingValidatesWholeInventoryBeforeMutation();
