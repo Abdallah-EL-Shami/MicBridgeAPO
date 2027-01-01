@@ -110,6 +110,40 @@ struct EndpointBaseline {
     EndpointRegistryTreeSnapshot registry_tree;
 };
 
+// Transitional projection while the existing Baseline codec still stores the
+// full tree. Only the root Class is read from that tree; no descendant,
+// unrelated root value, or vendor ACL is copied into the restore image.
+inline bool BuildEndpointBaselineRestoreImage(
+    const EndpointBaseline& baseline, EndpointBaselineRestoreImage* image) {
+    if (!image || !baseline.fx_key_existed ||
+        !baseline.device_key_security.captured ||
+        baseline.device_key_security.self_relative_descriptor.empty() ||
+        !baseline.fx_key_security.captured ||
+        baseline.fx_key_security.self_relative_descriptor.empty() ||
+        !baseline.registry_tree.captured)
+        return false;
+
+    const RegistryKeyTreeSnapshot* root = nullptr;
+    for (const auto& node : baseline.registry_tree.fx_properties_keys) {
+        if (node.relative_path.empty()) {
+            if (root || !node.exists || node.class_name.empty()) return false;
+            root = &node;
+        }
+    }
+    if (!root) return false;
+
+    EndpointBaselineRestoreImage candidate;
+    candidate.fx_key_existed = true;
+    candidate.device_key_security = baseline.device_key_security;
+    candidate.fx_key_security = baseline.fx_key_security;
+    candidate.fx_key_class = root->class_name;
+    candidate.association = baseline.association;
+    candidate.composite_fx = baseline.composite_fx;
+    candidate.endpoint_effect_seed = baseline.endpoint_effect;
+    *image = std::move(candidate);
+    return true;
+}
+
 inline AclRestoreTarget DetermineAclRestoreTarget(
     const EndpointBaseline& baseline, bool live_fx_key_exists) noexcept {
     const auto& device = baseline.device_key_security;
@@ -180,12 +214,19 @@ public:
     virtual bool CreateBaselineTemporaryKey(
         const std::wstring&, const EndpointBaseline&,
         const EndpointOperationIntent&) { return false; }
+    virtual bool CreateBaselineTemporaryKey(
+        const std::wstring&, const EndpointBaselineRestoreImage&,
+        const EndpointOperationIntent&) { return false; }
     // Opens the exact temporary root and its ownership marker, validates the
     // original Class plus EndpointId/OperationId, and returns an opaque lease.
     // The lease keeps both validated handles alive; adapters without this
     // capability fail closed. No Registry mutation is performed.
     virtual bool OpenValidatedBaselineTemporaryKey(
         const std::wstring&, const EndpointBaseline&,
+        const EndpointOperationIntent&,
+        std::unique_ptr<IEndpointTemporaryKeyLease>*) { return false; }
+    virtual bool OpenValidatedBaselineTemporaryKey(
+        const std::wstring&, const EndpointBaselineRestoreImage&,
         const EndpointOperationIntent&,
         std::unique_ptr<IEndpointTemporaryKeyLease>*) { return false; }
     // Remove the independent marker only after the exact typed Journal record
