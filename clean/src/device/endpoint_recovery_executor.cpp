@@ -48,15 +48,10 @@ BindingResult EndpointRecoveryExecutor::Execute(
         if (!baselines_.Load(endpoint_id_, &baseline) || !baseline)
             return BindingResult::BaselineFailure;
 
-        EndpointBaselineRestoreImage image;
-        if (!BuildEndpointBaselineRestoreImage(*baseline, &image))
-            return BindingResult::BaselineFailure;
-
-        // A temporary replacement is needed only when the immutable baseline
-        // says FxProperties existed but the live key is now absent. If the
-        // original key is still present, or it was originally absent, retain
-        // the established value/security-aware baseline restorer path.
-        if (!image.fx_key_existed) {
+        // Ordinary restoration does not need the reconstruction image.
+        // Only build it for the exceptional case where the original FxProperties
+        // key existed and is now missing.
+        if (!baseline->fx_key_existed) {
             EndpointBaselineRestorer restorer(registry_, baselines_, journal_);
             return restorer.Restore(endpoint_id_, &intent);
         }
@@ -68,6 +63,10 @@ BindingResult EndpointRecoveryExecutor::Execute(
             EndpointBaselineRestorer restorer(registry_, baselines_, journal_);
             return restorer.Restore(endpoint_id_, &intent);
         }
+
+        EndpointBaselineRestoreImage image;
+        if (!BuildEndpointBaselineRestoreImage(*baseline, &image))
+            return BindingResult::BaselineFailure;
 
         if (!journal_ ||
             !registry_.CreateBaselineTemporaryKey(endpoint_id_, image, intent))
