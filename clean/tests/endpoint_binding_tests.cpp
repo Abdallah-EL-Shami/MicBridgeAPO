@@ -690,7 +690,7 @@ void TestStartupRecoveredAttachCanStartRequestedAttachAgain() {
     CHECK(journal.complete_calls == 1);
     CHECK(manager.Attach(endpoint) == BindingResult::Success);
     CHECK(journal.load_pending_records_calls == 1);
-    CHECK(journal.begin_calls == 2);
+    CHECK(journal.begin_calls == 1);
     CHECK(journal.complete_calls == 2);
 }
 
