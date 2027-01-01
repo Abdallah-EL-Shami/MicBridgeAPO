@@ -584,6 +584,21 @@ bool TestProductionRecoveryExecutorKindStageIntegrationMatrix(
                     continue;
                 }
                 if (result == RecoveryResult::Failed) {
+                    std::cerr << "RECOVERY_MATRIX_DIAGNOSTIC scenario=" << scenario
+                              << " kind=" << static_cast<unsigned>(kind)
+                              << " stage=" << static_cast<unsigned>(stage)
+                              << " failure=" << static_cast<unsigned>(failure)
+                              << " pending_count=" << pending.size();
+                    if (!pending.empty())
+                        std::cerr << " pending_kind="
+                                  << static_cast<unsigned>(pending.front().kind)
+                                  << " pending_stage="
+                                  << static_cast<unsigned>(pending.front().stage)
+                                  << " operation_matches="
+                                  << (pending.front().operation_id == intent.operation_id);
+                    std::cerr << " marker=" << registry.HasOwnershipMarker(endpoint)
+                              << " published=" << registry.HasPublishedBaseline(endpoint, baseline)
+                              << std::endl;
                     ok &= Check(false, "production recovery matrix operation succeeds or retries");
                     break;
                 }
@@ -633,8 +648,11 @@ bool TestProductionRecoveryInventoryMultipleAndCorruptRecords(
                     "persist second independent pending operation");
         EndpointRecoveryEngine recovery(registry, baselines, &journal);
         BindingResult failure = BindingResult::BaselineFailure;
-        ok &= Check(recovery.RecoverAllPending(&failure) &&
-                    failure == BindingResult::Success,
+        const bool recovered_all = recovery.RecoverAllPending(&failure);
+        if (!recovered_all || failure != BindingResult::Success)
+            std::cerr << "RECOVERY_MULTI_DIAGNOSTIC recovered=" << recovered_all
+                      << " failure=" << static_cast<unsigned>(failure) << std::endl;
+        ok &= Check(recovered_all && failure == BindingResult::Success,
                     "production recovery consumes a complete multi-record inventory");
         std::vector<EndpointOperationIntent> remaining;
         ok &= Check(journal.LoadPendingRecords(&remaining) && remaining.empty(),
@@ -1236,8 +1254,15 @@ bool TestBaselineFinalizeOrderSurvivesRestartBeforeOrphanMarkerCleanup(
                     "restart recovers the exact completed-baseline stage");
         ok &= Check(RegistryKeyExists(target) && RegistryKeyExists(marker),
                     "restart before Journal completion leaves target and marker intact");
-        ok &= Check(restarted.Complete(endpoint, intent.operation_id,
-                                       pending.front().kind, pending.front().stage),
+        const bool typed_completed = restarted.Complete(
+            endpoint, intent.operation_id, pending.front().kind, pending.front().stage);
+        if (!typed_completed)
+            std::cerr << "JOURNAL_TYPED_COMPLETE_DIAGNOSTIC win32="
+                      << GetLastError() << " stage="
+                      << static_cast<unsigned>(pending.front().stage)
+                      << " kind=" << static_cast<unsigned>(pending.front().kind)
+                      << std::endl;
+        ok &= Check(typed_completed,
                     "Journal completion uses the exact persisted kind and stage before temporary marker removal");
     }
     {
