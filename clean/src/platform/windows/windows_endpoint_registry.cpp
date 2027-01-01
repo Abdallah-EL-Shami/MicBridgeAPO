@@ -454,6 +454,38 @@ bool ReadKeyClass(HKEY key, std::wstring* value) {
     if (status != ERROR_SUCCESS || chars > 255) return false;
     value->assign(buffer, chars); return true;
 }
+
+bool SameRegistrySecurityDescriptor(
+    const std::vector<std::uint8_t>& left,
+    const std::vector<std::uint8_t>& right) {
+    if (!ValidateCapturedSecurityDescriptor(left) ||
+        !ValidateCapturedSecurityDescriptor(right)) return false;
+    auto* a = reinterpret_cast<PSECURITY_DESCRIPTOR>(
+        const_cast<std::uint8_t*>(left.data()));
+    auto* b = reinterpret_cast<PSECURITY_DESCRIPTOR>(
+        const_cast<std::uint8_t*>(right.data()));
+    PSID owner_a = nullptr, owner_b = nullptr, group_a = nullptr, group_b = nullptr;
+    BOOL owner_defaulted_a = FALSE, owner_defaulted_b = FALSE;
+    BOOL group_defaulted_a = FALSE, group_defaulted_b = FALSE;
+    if (!GetSecurityDescriptorOwner(a, &owner_a, &owner_defaulted_a) ||
+        !GetSecurityDescriptorOwner(b, &owner_b, &owner_defaulted_b) ||
+        !GetSecurityDescriptorGroup(a, &group_a, &group_defaulted_a) ||
+        !GetSecurityDescriptorGroup(b, &group_b, &group_defaulted_b) ||
+        owner_defaulted_a != owner_defaulted_b ||
+        group_defaulted_a != group_defaulted_b ||
+        !EqualSid(owner_a, owner_b) || !EqualSid(group_a, group_b))
+        return false;
+    BOOL present_a = FALSE, present_b = FALSE, defaulted_a = FALSE, defaulted_b = FALSE;
+    PACL dacl_a = nullptr, dacl_b = nullptr;
+    if (!GetSecurityDescriptorDacl(a, &present_a, &dacl_a, &defaulted_a) ||
+        !GetSecurityDescriptorDacl(b, &present_b, &dacl_b, &defaulted_b) ||
+        present_a != present_b || defaulted_a != defaulted_b)
+        return false;
+    if (!present_a || !dacl_a || !dacl_b) return dacl_a == dacl_b;
+    return dacl_a->AclSize == dacl_b->AclSize &&
+        std::memcmp(dacl_a, dacl_b, dacl_a->AclSize) == 0;
+}
+
 bool ValidateTemporarySnapshot(
     const std::map<std::wstring, HKEY>& handles,
     const device::EndpointRegistryTreeSnapshot& expected) {
@@ -477,7 +509,8 @@ bool ValidateTemporarySnapshot(
             reinterpret_cast<PSECURITY_DESCRIPTOR>(descriptor.data()), &security_bytes);
         if (status != ERROR_SUCCESS) return false;
         descriptor.resize(security_bytes);
-        if (descriptor != wanted.security.self_relative_descriptor) return false;
+        if (!SameRegistrySecurityDescriptor(
+                descriptor, wanted.security.self_relative_descriptor)) return false;
 
         DWORD subkeys = 0, values = 0, max_subkey = 0, max_value = 0, max_data = 0;
         status = RegQueryInfoKeyW(key, nullptr, nullptr, nullptr, &subkeys,
