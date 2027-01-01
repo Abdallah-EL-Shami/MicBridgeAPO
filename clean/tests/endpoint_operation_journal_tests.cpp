@@ -271,7 +271,19 @@ bool TestDetachRollbackAndRetryAfterSecondRegistryWrite(const std::wstring& root
     {
         FileEndpointOperationJournal journal(dir);
         EndpointBindingManager manager(registry, baselines, validator, &journal);
-        ok &= Check(manager.Attach(endpoint) == BindingResult::Success,
+        const BindingResult attach_result = manager.Attach(endpoint);
+        if (attach_result != BindingResult::Success) {
+            std::vector<EndpointOperationIntent> attach_pending;
+            const bool pending_read = journal.LoadPendingRecords(&attach_pending);
+            std::cerr << "DEBUG detach-retry initial attach result="
+                      << static_cast<int>(attach_result)
+                      << " pending_read=" << pending_read
+                      << " pending_count=" << attach_pending.size()
+                      << " baseline_count=" << baselines.values.size()
+                      << " composite_count=" << registry.values.size()
+                      << "\\n";
+        }
+        ok &= Check(attach_result == BindingResult::Success,
                     "attach endpoint before detach rollback scenario");
         const auto attached = registry.values.find(kCompositeFxValue);
         ok &= Check(attached != registry.values.end() &&
