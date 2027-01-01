@@ -23,6 +23,8 @@ public:
     bool LoadPendingRecords(
         std::vector<device::EndpointOperationIntent>* intents) const override;
     bool Complete(const std::wstring& endpoint_id) override;
+    bool Complete(const std::wstring& endpoint_id,
+                  const std::wstring& operation_id) override;
     bool LoadPending(std::vector<std::wstring>* endpoint_ids) const;
 private:
     bool BeginInternal(const std::wstring& endpoint_id,
