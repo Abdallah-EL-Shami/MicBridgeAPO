@@ -215,3 +215,57 @@ The existing Recovery architecture is a success criterion and must be preserved 
 - Critical unsafe replay found: when an originally-present FxProperties key is missing during Attach reconciliation, PrepareAttachSecurity currently recreates it and replays every value in baseline.fx_values. Once Baseline is reduced, this must be replaced with a narrowly scoped restore of only the proven required state; never retain the full vendor value inventory to preserve this old replay behavior.
 
 PBR-01 source review covered `clean/src/device/endpoint_binding_manager.cpp`, `clean/src/device/endpoint_baseline_restorer.cpp`, `clean/src/device/endpoint_recovery_executor.cpp`, `clean/src/platform/windows/endpoint_baseline_store.cpp`, and `clean/src/platform/windows/windows_endpoint_registry.cpp`.
+
+
+## PBR-02/PBR-03 design decision: preserve Recovery's durable protocol
+
+The Recovery planner maps each existing durable stage to a distinct action. The Baseline reduction will preserve these stage names, order, identity checks, and journal semantics. Only the temporary payload contract changes from a complete historical vendor tree to a minimal restore image.
+
+| Durable stage | Existing responsibility to preserve | Reduced-Baseline behavior |
+|---|---|---|
+| IntentPersisted | Original typed intent is durable before Registry mutation. | Load and validate the minimal immutable Baseline. If original FxProperties existed and is missing, begin the same temporary-key transaction. If it exists, use in-place conflict-aware restore. If originally absent, use the existing absent-key restore path. |
+| TemporaryKeyCreated | A transaction key and independent ownership marker exist; Journal records creation. | Populate only the original FxProperties root key metadata/security and the minimal managed values needed to reconstruct the original key. No vendor descendants or unrelated values are copied. Population remains idempotent and validates through retained handles. |
+| TemporaryKeyValidated | The temporary key has been completely populated and read back. | Verify exact managed value names/presence/native types/raw bytes, original child security descriptor, expected key Class policy, and marker identity through the same retained handles. Then advance by the existing CAS transition. |
+| TemporaryKeyPublished | Atomic no-replace rename has published the validated key. | Re-open/validate the published key under the existing operation identity and verify the minimal restore image read-only. Do not overwrite a destination created by another party. |
+| BaselineKeyRestored | Original restore image is verified; marker remains until Journal completion. | Verify the final key existence, managed values, and required ACLs; preserve the marker until exact EndpointId + OperationId + Kind + Stage completion. |
+| Journal Complete | Exact typed record is removed/completed only after verification. | Keep current ordering and composite-identity completion. Marker cleanup remains a separate post-Complete idempotent action. |
+
+### Recovery behavior by original FxProperties existence
+
+| Original Baseline state | Live state at recovery | Required behavior |
+|---|---|---|
+| FxProperties absent | Key absent | Restore/delete only MicBridge-managed values as applicable; verify key absent. No temporary replacement tree is needed. |
+| FxProperties absent | Key exists and empty | Remove only through existing verified empty-key + ownership rules; if ownership cannot be proven, preserve and fail closed. |
+| FxProperties absent | Key exists with external values/subkeys | Preserve all external content. Remove only MicBridge-owned values when their ownership/conflict preconditions hold; leave key present and Journal pending/incomplete if the original absent state cannot safely be re-established. |
+| FxProperties present | Key exists | Restore Association/CompositeFX in place with the existing conflict-aware rules; leave unrelated root values, nested subkeys, Class, and vendor ACLs untouched. Restore original parent and child ACLs with existing preflight/readback requirements. |
+| FxProperties present | Key absent | Use the existing five-stage temporary-key protocol, but construct only the minimal original root restore image. Never replay the full historical vendor inventory. If a third party wins the destination race, do not replace it; keep Journal pending. |
+
+### Minimal payload decision to carry into implementation
+
+The candidate MBEPB007 payload is:
+
+1. Format/version marker and endpoint identity binding (the endpoint remains bound by its per-endpoint file path and must also be validated by the store contract).
+2. Original FxProperties existence bit.
+3. Original endpoint-parent self-relative security descriptor (Owner/Group/DACL).
+4. Original FxProperties root self-relative security descriptor only if the key originally existed.
+5. Two managed value records, Association and CompositeFX. Each record explicitly encodes presence/absence, native Registry type, and exact original raw bytes; decoded text/MULTI_SZ entries are validated derived data, not a second independent copy.
+6. EndpointEffect as a read-only seed only if the Attach fallback contract still requires it. It is not restored or written. Before implementing, tests must prove the fallback case can be handled safely from live CompositeFX or a minimal seed; do not retain the field by default without that proof.
+
+The payload excludes fx_values, registry_tree, all nested keys/values/Class/ACLs, and duplicate standalone copies of managed values. Baseline remains first-capture-wins and atomically published without replacement. MBEPB006 is not silently migrated: the current clean-start product policy permits a new format, but an existing MBEPB006 file must fail closed with a clear diagnostic rather than be mistaken for the new schema.
+
+### Critical implementation ordering
+
+1. Add a typed minimal restore-image abstraction and focused codec tests without deleting the old production fields or changing Recovery behavior.
+2. Add a new codec format and round-trip/invalid-input/first-writer-wins tests while the old code path remains selectable only in tests. Do not write mixed-format production files.
+3. Add a Recovery population adapter for the minimal image behind a separate interface; preserve all five Journal stages and marker/lease contracts.
+4. Prove the temporary-key image is minimal and idempotent with injected failure before/after each managed value and after ACL application.
+5. Change the production Baseline capture/store and Attach missing-key reconciliation to use only managed values; eliminate full-root replay.
+6. Switch Recovery to the new minimal image only after adapter tests pass; then remove obsolete tree fields and old codec in a separate cleanup step.
+7. Run the existing P-09 integration matrix plus expanded absent/present-key scenarios and compare all prior regression assertions.
+
+No implementation step may combine schema deletion, Recovery stage changes, and Registry adapter behavior in one commit. Each is separately reviewable and gated by GitHub Actions.
+
+## Latest Actions baseline
+
+- clean-architecture-build #982 completed successfully on the plan commit b8ad5420908ba28424616165107d5d410d4d6760.
+- This is the pre-implementation baseline. The subsequent worklog-only commit does not alter production code or tests.
