@@ -41,6 +41,8 @@ public:
     }
     bool PopulateAndValidate(
         const device::EndpointRegistryTreeSnapshot& snapshot) override;
+    bool PopulateAndValidate(
+        const device::EndpointBaselineRestoreImage& image) override;
     bool PublishToBaselineKey() override;
     WindowsEndpointTemporaryKeyLease(const WindowsEndpointTemporaryKeyLease&) = delete;
     WindowsEndpointTemporaryKeyLease& operator=(
@@ -1397,6 +1399,152 @@ bool WindowsEndpointTemporaryKeyLease::PopulateAndValidate(
     for (const auto& item : handles)
         if (!item.first.empty()) RegCloseKey(item.second);
     return valid;
+}
+
+bool WindowsEndpointTemporaryKeyLease::PopulateAndValidate(
+    const device::EndpointBaselineRestoreImage& image) {
+    if (!temporary_ || !marker_ || image.fx_key_class.empty() ||
+        !image.fx_key_security.captured ||
+        !ValidateCapturedSecurityDescriptor(
+            image.fx_key_security.self_relative_descriptor) ||
+        expected_class_ != image.fx_key_class)
+        return false;
+
+    struct ExpectedValue {
+        const wchar_t* name;
+        const std::optional<device::RegistryValue>* value;
+    };
+    const ExpectedValue expected[] = {
+        {device::kFxAssociationValue, &image.association},
+        {device::kCompositeFxValue, &image.composite_fx}
+    };
+
+    std::wstring actual_class;
+    if (!ReadKeyClass(temporary_, &actual_class) ||
+        actual_class != image.fx_key_class)
+        return false;
+
+    DWORD subkeys = 0, value_count = 0, max_value_name = 0;
+    DWORD max_value_data = 0;
+    LONG status = RegQueryInfoKeyW(
+        temporary_, nullptr, nullptr, nullptr, &subkeys, nullptr, nullptr,
+        &value_count, &max_value_name, &max_value_data, nullptr, nullptr);
+    if (status != ERROR_SUCCESS || subkeys != 0 ||
+        value_count > std::size(expected))
+        return false;
+
+    size_t expected_count = 0;
+    for (const auto& item : expected)
+        if (item.value->has_value()) ++expected_count;
+    if (value_count > expected_count) return false;
+
+    size_t value_index = 0;
+    for (const auto& item : expected) {
+        if (!item.value->has_value()) continue;
+        const auto& value = item.value->value();
+        if (value.raw_data.size() > MAXDWORD) return false;
+        if (value.raw_data.size() > 1024 * 1024) return false;
+
+        DWORD current_type = 0, current_bytes = 0;
+        status = RegQueryValueExW(
+            temporary_, item.name, nullptr, &current_type, nullptr, &current_bytes);
+        if (status == ERROR_FILE_NOT_FOUND) {
+            if (published_) return false;
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+            if (g_before_temporary_value_write_hook &&
+                !g_before_temporary_value_write_hook(value_index++))
+                return false;
+#else
+            ++value_index;
+#endif
+            status = RegSetValueExW(
+                temporary_, item.name, 0, value.native_type,
+                value.raw_data.empty() ? nullptr : value.raw_data.data(),
+                static_cast<DWORD>(value.raw_data.size()));
+            if (status != ERROR_SUCCESS) return false;
+            current_type = 0;
+            current_bytes = 0;
+            status = RegQueryValueExW(
+                temporary_, item.name, nullptr, &current_type,
+                nullptr, &current_bytes);
+        } else {
+            ++value_index;
+        }
+        if (status != ERROR_SUCCESS || current_bytes > 1024 * 1024)
+            return false;
+        std::vector<BYTE> current(current_bytes);
+        status = RegQueryValueExW(
+            temporary_, item.name, nullptr, &current_type,
+            current.empty() ? nullptr : current.data(), &current_bytes);
+        if (status != ERROR_SUCCESS || current_type != value.native_type ||
+            current_bytes != value.raw_data.size() ||
+            !std::equal(value.raw_data.begin(), value.raw_data.end(),
+                        current.begin()))
+            return false;
+    }
+
+    // The reconstruction image is intentionally limited to the two managed
+    // root values. Refuse unexpected values/subkeys instead of deleting or
+    // overwriting data that may not belong to this transaction.
+    DWORD final_subkeys = 0, final_values = 0;
+    status = RegQueryInfoKeyW(
+        temporary_, nullptr, nullptr, nullptr, &final_subkeys, nullptr, nullptr,
+        &final_values, nullptr, nullptr, nullptr, nullptr);
+    if (status != ERROR_SUCCESS || final_subkeys != 0 ||
+        final_values != expected_count)
+        return false;
+    std::vector<bool> seen(expected_count, false);
+    DWORD max_name = 0;
+    status = RegQueryInfoKeyW(
+        temporary_, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+        nullptr, &max_name, nullptr, nullptr, nullptr);
+    if (status != ERROR_SUCCESS) return false;
+    std::vector<wchar_t> name(static_cast<size_t>(max_name) + 2, L'\\0');
+    for (DWORD index = 0; index < final_values; ++index) {
+        DWORD chars = static_cast<DWORD>(name.size());
+        DWORD type = 0;
+        status = RegEnumValueW(
+            temporary_, index, name.data(), &chars, nullptr, &type, nullptr, nullptr);
+        if (status != ERROR_SUCCESS) return false;
+        bool matched = false;
+        for (const auto& item : expected) {
+            if (item.value->has_value() && SameRegistryName(
+                    std::wstring(name.data(), chars), item.name)) {
+                matched = true;
+                break;
+            }
+        }
+        if (!matched) return false;
+    }
+
+    constexpr SECURITY_INFORMATION requested = OWNER_SECURITY_INFORMATION |
+        GROUP_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION;
+    if (!published_ && RegSetKeySecurity(
+            temporary_, requested,
+            reinterpret_cast<PSECURITY_DESCRIPTOR>(
+                const_cast<std::uint8_t*>(
+                    image.fx_key_security.self_relative_descriptor.data()))) !=
+                ERROR_SUCCESS)
+        return false;
+
+    DWORD security_bytes = 0;
+    status = RegGetKeySecurity(temporary_, requested, nullptr, &security_bytes);
+    if (status != ERROR_INSUFFICIENT_BUFFER || security_bytes == 0 ||
+        security_bytes > 64 * 1024)
+        return false;
+    std::vector<std::uint8_t> actual_security(security_bytes);
+    status = RegGetKeySecurity(
+        temporary_, requested,
+        reinterpret_cast<PSECURITY_DESCRIPTOR>(actual_security.data()),
+        &security_bytes);
+    if (status != ERROR_SUCCESS) return false;
+    actual_security.resize(security_bytes);
+    if (!SameRegistrySecurityDescriptor(
+            actual_security, image.fx_key_security.self_relative_descriptor))
+        return false;
+
+    population_validated_ = true;
+    return true;
 }
 
 bool WindowsEndpointTemporaryKeyLease::PublishToBaselineKey() {
