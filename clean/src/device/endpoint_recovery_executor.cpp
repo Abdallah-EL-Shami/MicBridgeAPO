@@ -18,17 +18,17 @@ BindingResult EndpointRecoveryExecutor::Execute(
         return BindingResult::BaselineFailure;
 
     const auto populate_and_advance = [&](const EndpointOperationIntent& current,
-                                          const EndpointBaseline& baseline) {
+                                          const EndpointBaselineRestoreImage& image) {
         if (!journal_ ||
             current.stage != EndpointOperationStage::TemporaryKeyCreated)
             return BindingResult::BaselineFailure;
 
         std::unique_ptr<IEndpointTemporaryKeyLease> lease;
         if (!registry_.OpenValidatedBaselineTemporaryKey(
-                endpoint_id_, baseline, current, &lease) || !lease)
+                endpoint_id_, image, current, &lease) || !lease)
             return BindingResult::RegistryFailure;
 
-        if (!lease->PopulateAndValidate(baseline.registry_tree))
+        if (!lease->PopulateAndValidate(image))
             return BindingResult::RegistryFailure;
 
         if (!journal_->UpdateStage(
@@ -48,11 +48,15 @@ BindingResult EndpointRecoveryExecutor::Execute(
         if (!baselines_.Load(endpoint_id_, &baseline) || !baseline)
             return BindingResult::BaselineFailure;
 
+        EndpointBaselineRestoreImage image;
+        if (!BuildEndpointBaselineRestoreImage(*baseline, &image))
+            return BindingResult::BaselineFailure;
+
         // A temporary replacement is needed only when the immutable baseline
         // says FxProperties existed but the live key is now absent. If the
         // original key is still present, or it was originally absent, retain
         // the established value/security-aware baseline restorer path.
-        if (!baseline->fx_key_existed) {
+        if (!image.fx_key_existed) {
             EndpointBaselineRestorer restorer(registry_, baselines_, journal_);
             return restorer.Restore(endpoint_id_, &intent);
         }
@@ -66,7 +70,7 @@ BindingResult EndpointRecoveryExecutor::Execute(
         }
 
         if (!journal_ ||
-            !registry_.CreateBaselineTemporaryKey(endpoint_id_, *baseline, intent))
+            !registry_.CreateBaselineTemporaryKey(endpoint_id_, image, intent))
             return BindingResult::RegistryFailure;
 
         if (!journal_->UpdateStage(
@@ -77,17 +81,18 @@ BindingResult EndpointRecoveryExecutor::Execute(
 
         EndpointOperationIntent created_intent = intent;
         created_intent.stage = EndpointOperationStage::TemporaryKeyCreated;
-        return populate_and_advance(created_intent, *baseline);
+        return populate_and_advance(created_intent, image);
     }
 
     case RecoveryAction::ResumeTemporaryKeyConstruction: {
         if (plan.durable_stage != EndpointOperationStage::TemporaryKeyCreated)
             return BindingResult::BaselineFailure;
         std::optional<EndpointBaseline> baseline;
+        EndpointBaselineRestoreImage image;
         if (!baselines_.Load(endpoint_id_, &baseline) || !baseline ||
-            !baseline->fx_key_existed || !baseline->registry_tree.captured)
+            !BuildEndpointBaselineRestoreImage(*baseline, &image))
             return BindingResult::BaselineFailure;
-        return populate_and_advance(intent, *baseline);
+        return populate_and_advance(intent, image);
     }
 
     case RecoveryAction::PublishValidatedTemporaryKey: {
@@ -95,17 +100,18 @@ BindingResult EndpointRecoveryExecutor::Execute(
             !journal_)
             return BindingResult::BaselineFailure;
         std::optional<EndpointBaseline> baseline;
+        EndpointBaselineRestoreImage image;
         if (!baselines_.Load(endpoint_id_, &baseline) || !baseline ||
-            !baseline->fx_key_existed || !baseline->registry_tree.captured)
+            !BuildEndpointBaselineRestoreImage(*baseline, &image))
             return BindingResult::BaselineFailure;
 
         std::unique_ptr<IEndpointTemporaryKeyLease> lease;
         if (!registry_.OpenValidatedBaselineTemporaryKey(
-                endpoint_id_, *baseline, intent, &lease) || !lease)
+                endpoint_id_, image, intent, &lease) || !lease)
             return BindingResult::RegistryFailure;
         // On a restart after rename this operation is read-only validation;
-        // on an unpublished temporary key it re-verifies the populated tree.
-        if (!lease->PopulateAndValidate(baseline->registry_tree) ||
+        // on an unpublished temporary key it re-verifies the minimal image.
+        if (!lease->PopulateAndValidate(image) ||
             !lease->PublishToBaselineKey())
             return BindingResult::RegistryFailure;
 
@@ -121,16 +127,17 @@ BindingResult EndpointRecoveryExecutor::Execute(
             !journal_)
             return BindingResult::BaselineFailure;
         std::optional<EndpointBaseline> baseline;
+        EndpointBaselineRestoreImage image;
         if (!baselines_.Load(endpoint_id_, &baseline) || !baseline ||
-            !baseline->fx_key_existed || !baseline->registry_tree.captured)
+            !BuildEndpointBaselineRestoreImage(*baseline, &image))
             return BindingResult::BaselineFailure;
         std::unique_ptr<IEndpointTemporaryKeyLease> lease;
         if (!registry_.OpenValidatedBaselineTemporaryKey(
-                endpoint_id_, *baseline, intent, &lease) || !lease)
+                endpoint_id_, image, intent, &lease) || !lease)
             return BindingResult::RegistryFailure;
-        // Published leases are strictly read-only and verify the entire
-        // original tree, native value types/bytes, Class, Owner, Group and DACL.
-        if (!lease->PopulateAndValidate(baseline->registry_tree))
+        // Published leases are strictly read-only and verify only the
+        // original Class, managed values and original security descriptor.
+        if (!lease->PopulateAndValidate(image))
             return BindingResult::RegistryFailure;
         return journal_->UpdateStage(
             endpoint_id_, intent.operation_id,
@@ -144,14 +151,15 @@ BindingResult EndpointRecoveryExecutor::Execute(
             !journal_)
             return BindingResult::BaselineFailure;
         std::optional<EndpointBaseline> baseline;
+        EndpointBaselineRestoreImage image;
         if (!baselines_.Load(endpoint_id_, &baseline) || !baseline ||
-            !baseline->fx_key_existed || !baseline->registry_tree.captured)
+            !BuildEndpointBaselineRestoreImage(*baseline, &image))
             return BindingResult::BaselineFailure;
         std::unique_ptr<IEndpointTemporaryKeyLease> lease;
         if (!registry_.OpenValidatedBaselineTemporaryKey(
-                endpoint_id_, *baseline, intent, &lease) || !lease)
+                endpoint_id_, image, intent, &lease) || !lease)
             return BindingResult::RegistryFailure;
-        if (!lease->PopulateAndValidate(baseline->registry_tree))
+        if (!lease->PopulateAndValidate(image))
             return BindingResult::RegistryFailure;
 
         // Complete first. If marker cleanup then fails or the process stops,
@@ -160,7 +168,7 @@ BindingResult EndpointRecoveryExecutor::Execute(
                                 intent.kind, EndpointOperationStage::BaselineKeyRestored))
             return BindingResult::BaselineFailure;
         return registry_.RemovePublishedBaselineOwnershipMarker(
-                   endpoint_id_, *baseline, intent)
+                   endpoint_id_, image, intent)
             ? BindingResult::Success : BindingResult::RegistryFailure;
     }
 
