@@ -70,7 +70,7 @@
 | P-07 | تحديث File Journal وواجهته عند الحاجة | مكتمل في #949: Complete بالهوية المركبة (EndpointId+OperationId+Kind+Stage)، UpdateStage(expectedStage,nextStage)، تسلسل writers بقفل endpoint، واختبارات mismatch/restart/concurrency | الحفاظ على atomicity، التوافق المتماسك مع call sites، وعدم إسقاط pending record |
 | P-08 | تحديث جميع Fake implementations | مكتمل مع تغييرات العقد في #949؛ تم تحديث Fakes المباشرة في endpoint_binding_tests وwindows_endpoint_registry_tests | Load/Begin/BeginRecovery/UpdateStage/Complete تمثل السلوك الفعلي |
 | P-09 | إضافة/تحديث اختبارات الإنتاج | لم يبدأ | Attach pending، Detach pending، كل stages، load failure، invalid/multiple records، restart/retry، same OperationId |
-| P-10 | مراجعة الاختبارات القديمة وعدم إضعافها | لم يبدأ | كل regression tests القديمة محفوظة ومفهومة؛ لا حذف أو تخفيف assertions |
+| P-10 | مراجعة الاختبارات القديمة وعدم إضعافها | مكتمل — تدقيق baseline `324b5e7` مقابل `fca386a`؛ لم يُحذف أي test source أو CTest target قديم، وكل مجموعات Registry/ACL/ownership غير المرتبطة بتغيير Startup بقيت مطابقة | الاختبارات القديمة محفوظة؛ تغييرات Startup موثقة كاستبدال سلوكي مقصود لا كتخفيف assertions |
 | P-11 | GitHub Actions والتحقق النهائي | لم يبدأ | جميع Jobs ناجحة، مراجعة logs، وتسجيل run IDs والنتائج |
 | P-12 | إغلاق السجل المؤقت | لم يبدأ | تحديث الحالات والأدلة والقرارات، وتوثيق commit النهائي؛ لا حذف السجل دون موافقة |
 
@@ -986,3 +986,18 @@ Attach/Detach request
 - تحقق الاستعادة النهائية يقارن أسماء القيم والأنواع الأصلية والـraw bytes، ويتحقق من نشر Baseline، إزالة Marker فقط، وعدم وجود pending Journal.
 - لا تغييرات على production code أو APO/DLL أو APOProcess أو مسار الصوت أو UI في هذه المرحلة؛ التغيير في الاختبارات والتوثيق فقط.
 - **P-09 مكتملة وفق نطاقها المسجل.** المرحلة التالية هي P-10؛ لا تبدأ P-10 إلا بخطوة مستقلة بعد مراجعة شروطها في هذا السجل.
+
+
+### P-10 — تدقيق Regression وعدم إضعاف الاختبارات القديمة
+
+- المقارنة المرجعية: نقطة بداية العمل `324b5e7d69fc5f918f45188c43443f292d721a04` مقابل code head بعد P-09 `fca386a8d7bbffd1d1511f593a41eae5d9a9f129`.
+- **ملفات الاختبارات:** جميع ملفات C++ الـ17 الموجودة عند نقطة البداية ما زالت موجودة؛ لا يوجد ملف اختبار قديم محذوف. أضيف ملف واحد فقط `endpoint_recovery_plan_tests.cpp`.
+- **CTest registration:** جميع أهداف CTest الـ15 الأصلية ما زالت مسجلة؛ لا هدف قديم محذوف. أضيف هدف `micbridge_endpoint_recovery_plan_tests` ليصبح الإجمالي 16 هدفًا.
+- **مجموعات Registry الحساسة:** `registry_security_override_tests.cpp` بقي مطابقًا byte-for-byte (SHA `3df7c4ba16e0ed919b775c3d914ac176a41c0afc` عند الطرفين؛ 8 اختبارات و191 assertion). `windows_registry_ownership_transaction_tests.cpp` بقي مطابقًا byte-for-byte (SHA `6de929f5425b1155f91baa829293a55dd0222ab5` عند الطرفين؛ 23 اختبارًا و181 assertion). `endpoint_baseline_store_tests.cpp` بقي مطابقًا byte-for-byte (SHA `8880789e2d5940fea3dac32cfdde05f109aa5b41` عند الطرفين؛ 23 assertion). لم تُعدّل اختبارات ACL/ownership أو تُخفف.
+- `endpoint_binding_tests.cpp`: 38 اختبارًا قديمًا محفوظة كلها، وأضيف 11؛ assertion count ارتفع من 271 إلى 367.
+- `windows_endpoint_registry_tests.cpp`: 22 اختبارًا قديمًا محفوظة كلها، وأضيف 4؛ assertion count ارتفع من 165 إلى 239.
+- `endpoint_operation_journal_tests.cpp`: 11 اختبارًا قديمًا محفوظة كلها، وأضيف 3؛ assertion count ارتفع من 116 إلى 161. الإضافات تشمل تكامل Kind/Stage وinventory corrupt/multiple والتزامن.
+- `apo_command_service_tests.cpp`: عدد الاختبارات بقي 18. أربعة اختبارات Startup قديمة أُعيدت صياغتها لاختبار العقد الجديد بدلًا من التصميم الملغى الذي كان يقرأ endpoint list ثم ينفذ Detach لكل عنصر: `ProcessesEveryPendingEndpoint` و`SucceedsWhenJournalIsEmpty` و`FailsClosedWhenJournalCannotLoad` و`StopsAtFirstDetachFailure` استُبدلت باختبارات aggregate gate ورفض الفشل وعدم إعادة تنفيذ Detach. انخفض عدّ assertions النصي من 54 إلى 48 لأن تفاصيل loop/endpoint iteration لم تعد جزءًا من StartupRecoveryService؛ لكن assertions المقابلة للعقد الجديد موجودة: استدعاء aggregate مرة واحدة، نتيجة النجاح/الفشل، وعدم استدعاء Detach. هذا تغيير مقصود في مسؤولية الاختبار، وليس حذف regression صالح أو إسقاط شرط سلامة.
+- `endpoint_baseline_store_tests`, `registry_security_override_tests`, و`windows_registry_ownership_transaction_tests` لم تتغير؛ بقية مجموعات الاختبارات القديمة لم تفقد test function. لا توجد إزالة أو تخفيف لـRegistry/ACL/vendor-chain assertions.
+- تمت مراجعة سجل Actions #975 كتحقق سابق من CTest بعد P-09: `portable-core` 15/15 و`windows-apo-release` 16/16. هذا الدليل يسند P-09 ولا يحل محل P-11؛ P-11 سيعيد تشغيل workflow بعد إغلاق تدقيق P-10 ويراجع جميع Jobs/logs.
+- **P-10 مكتملة.** لا تغييرات كود أو assertions مطلوبة بعد التدقيق؛ لم نضف اختبارات مكررة لمجرد رفع العدد. المرحلة التالية P-11: تشغيل GitHub Actions والتحقق النهائي وتسجيل run IDs ونتائج كل Job.
