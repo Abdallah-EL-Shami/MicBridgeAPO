@@ -928,10 +928,18 @@ int wmain() {
                     "empty journal directory is clean");
         ok &= Check(!journal.Begin(invalid),
                     "malformed endpoint identity is rejected");
-        ok &= Check(journal.Begin(endpoint),
-                    "intent is durably created");
-        ok &= Check(journal.Begin(endpoint),
-                    "same endpoint intent is idempotent");
+        EndpointOperationIntent created_intent;
+        ok &= Check(journal.Begin(endpoint, EndpointOperationKind::Detach,
+                                  &created_intent),
+                    "typed intent is durably created");
+        EndpointOperationIntent resumed_intent;
+        ok &= Check(journal.Begin(endpoint, EndpointOperationKind::Detach,
+                                  &resumed_intent),
+                    "same typed endpoint intent is idempotently resumed");
+        ok &= Check(created_intent.operation_id == resumed_intent.operation_id &&
+                    created_intent.kind == resumed_intent.kind &&
+                    created_intent.stage == resumed_intent.stage,
+                    "idempotent Begin preserves exact typed operation identity");
         ok &= Check(journal.LoadPending(&pending) && pending.size() == 1 &&
                     pending.front() == endpoint,
                     "pending endpoint is enumerated");
@@ -948,8 +956,10 @@ int wmain() {
         ok &= Check(restarted.LoadPendingRecords(&pending_records) &&
                     pending_records.size() == 1,
                     "typed transaction identity remains available after restart");
-        ok &= Check(restarted.Complete(endpoint, pending_records.front().operation_id),
-                    "completed transaction removes its journal using persisted identity");
+        ok &= Check(restarted.Complete(
+                        endpoint, pending_records.front().operation_id,
+                        pending_records.front().kind, pending_records.front().stage),
+                    "completed transaction removes its journal using persisted typed identity");
         ok &= Check(restarted.LoadPending(&pending) && pending.empty(),
                     "completed transaction is no longer pending");
         ok &= Check(!restarted.Complete(endpoint, pending_records.front().operation_id),
