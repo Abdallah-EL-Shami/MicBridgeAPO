@@ -640,8 +640,8 @@ bool TestProductionRecoveryExecutorKindStageIntegrationMatrix(
                 if (stage >= EndpointOperationStage::TemporaryKeyPublished) {
                     std::unique_ptr<IEndpointTemporaryKeyLease> lease;
                     ok &= Check(registry.OpenValidatedBaselineTemporaryKey(
-                                    endpoint, baseline, intent, &lease) && lease &&
-                                lease->PopulateAndValidate(baseline.registry_tree) &&
+                                    endpoint, restore_image, intent, &lease) && lease &&
+                                lease->PopulateAndValidate(restore_image) &&
                                 lease->PublishToBaselineKey(),
                                 "prepare an atomically published baseline key");
                 }
