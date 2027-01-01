@@ -673,8 +673,8 @@ bool TestBaselineFinalizeOrderSurvivesRestartBeforeOrphanMarkerCleanup(
         ok &= Check(RegistryKeyExists(target) && RegistryKeyExists(marker),
                     "restart before Journal completion leaves target and marker intact");
         ok &= Check(restarted.Complete(endpoint, intent.operation_id,
-                                       intent.kind, intent.stage),
-                    "Journal completion occurs before temporary marker removal");
+                                       pending.front().kind, pending.front().stage),
+                    "Journal completion uses the exact persisted kind and stage before temporary marker removal");
     }
     {
         FileEndpointOperationJournal after_complete(dir);
