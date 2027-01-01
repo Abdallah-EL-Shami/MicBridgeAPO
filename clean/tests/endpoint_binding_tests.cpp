@@ -524,6 +524,10 @@ void TestRecoveryBuildsBaselineTemporaryKeyAndResumesEveryDurableBoundary() {
 
     EndpointBaseline baseline;
     baseline.fx_key_existed = true;
+    baseline.device_key_security.captured = true;
+    baseline.device_key_security.self_relative_descriptor = {0x01, 0x02};
+    baseline.fx_key_security.captured = true;
+    baseline.fx_key_security.self_relative_descriptor = {0x03, 0x04};
     baseline.registry_tree.captured = true;
     RegistryKeyTreeSnapshot root;
     root.exists = true;
