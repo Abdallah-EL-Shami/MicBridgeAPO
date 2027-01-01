@@ -1430,7 +1430,7 @@ bool WindowsEndpointTemporaryKeyLease::PopulateAndValidate(
         temporary_, nullptr, nullptr, nullptr, &subkeys, nullptr, nullptr,
         &value_count, &max_value_name, &max_value_data, nullptr, nullptr);
     if (status != ERROR_SUCCESS || subkeys != 0 ||
-        value_count > std::size(expected))
+        value_count > 2)
         return false;
 
     size_t expected_count = 0;
@@ -1493,7 +1493,6 @@ bool WindowsEndpointTemporaryKeyLease::PopulateAndValidate(
     if (status != ERROR_SUCCESS || final_subkeys != 0 ||
         final_values != expected_count)
         return false;
-    std::vector<bool> seen(expected_count, false);
     DWORD max_name = 0;
     status = RegQueryInfoKeyW(
         temporary_, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
