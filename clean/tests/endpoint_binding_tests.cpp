@@ -40,6 +40,52 @@ public:
     bool attach_intent_received = false;
     std::wstring fail_write_name;
     int registry_mutation_calls = 0;
+    bool temporary_key_exists = false;
+    bool fail_temporary_create = false;
+    bool fail_temporary_open = false;
+    bool fail_temporary_population = false;
+    int temporary_create_calls = 0;
+    int temporary_open_calls = 0;
+    int temporary_population_calls = 0;
+
+    class FakeTemporaryLease final : public IEndpointTemporaryKeyLease {
+    public:
+        FakeTemporaryLease(int* population_calls, bool* fail_population)
+            : population_calls_(population_calls), fail_population_(fail_population) {}
+        bool PopulateAndValidate(const EndpointRegistryTreeSnapshot& snapshot) override {
+            ++*population_calls_;
+            return snapshot.captured && !*fail_population_;
+        }
+    private:
+        int* population_calls_;
+        bool* fail_population_;
+    };
+
+    bool CreateBaselineTemporaryKey(
+        const std::wstring& endpoint, const EndpointBaseline& baseline,
+        const EndpointOperationIntent& intent) override {
+        ++temporary_create_calls;
+        if (fail_temporary_create || endpoint != intent.endpoint_id ||
+            !baseline.fx_key_existed || !baseline.registry_tree.captured ||
+            intent.stage != EndpointOperationStage::IntentPersisted ||
+            fx_key_exists) return false;
+        temporary_key_exists = true; // idempotently represents the same owned pair
+        return true;
+    }
+    bool OpenValidatedBaselineTemporaryKey(
+        const std::wstring& endpoint, const EndpointBaseline& baseline,
+        const EndpointOperationIntent& intent,
+        std::unique_ptr<IEndpointTemporaryKeyLease>* lease) override {
+        ++temporary_open_calls;
+        if (lease) lease->reset();
+        if (!lease || fail_temporary_open || !temporary_key_exists ||
+            endpoint != intent.endpoint_id || !baseline.fx_key_existed ||
+            intent.stage != EndpointOperationStage::TemporaryKeyCreated)
+            return false;
+        lease->reset(new FakeTemporaryLease(
+            &temporary_population_calls, &fail_temporary_population));
+        return true;
+    }
 
     bool FxKeyExists(const std::wstring&, bool* exists) override {
         if (!exists) return false;
@@ -193,6 +239,8 @@ public:
     std::wstring last_completed_operation_id;
     bool fail_begin = false;
     bool fail_complete = false;
+    bool fail_update_stage = false;
+    int update_stage_calls = 0;
     bool Begin(const std::wstring& id) override {
         ++begin_calls;
         if (fail_begin) return false;
@@ -239,6 +287,8 @@ public:
     bool UpdateStage(const std::wstring& id, const std::wstring& operation_id,
                      EndpointOperationStage expected_stage,
                      EndpointOperationStage next_stage) override {
+        ++update_stage_calls;
+        if (fail_update_stage) return false;
         const auto found = pending_records.find(id);
         if (found == pending_records.end() ||
             found->second.operation_id != operation_id ||
@@ -354,6 +404,76 @@ void TestJournalWrapsAttachAndDetachAndRetainsFailedOperation() {
     CHECK(registry.values[kFxAssociationValue].string_value == L"{ORIGINAL-ASSOCIATION}");
     const auto& chain = registry.values[kCompositeFxValue].multi_string_value;
     CHECK(chain.size() == 1 && chain[0] == L"{VENDOR-A}");
+}
+
+
+void TestRecoveryBuildsBaselineTemporaryKeyAndResumesEveryDurableBoundary() {
+    const std::wstring endpoint = L"{DEVICE-RECOVERY-TEMPORARY-POPULATION}";
+    const std::wstring operation_id =
+        L"{11111111-1111-1111-1111-111111111111}";
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    FakeOperationJournal journal;
+
+    EndpointBaseline baseline;
+    baseline.fx_key_existed = true;
+    baseline.registry_tree.captured = true;
+    RegistryKeyTreeSnapshot root;
+    root.exists = true;
+    root.values_captured = true;
+    root.class_name = L"OriginalFxClass";
+    root.security.captured = true;
+    root.security.self_relative_descriptor = {0x10, 0x20};
+    baseline.registry_tree.fx_properties_keys.push_back(root);
+    baselines.records.emplace(endpoint, baseline);
+
+    EndpointOperationIntent pending;
+    pending.endpoint_id = endpoint;
+    pending.operation_id = operation_id;
+    pending.temporary_key_name = L"MBAPO-Txn-" + operation_id;
+    pending.kind = EndpointOperationKind::Attach;
+    pending.stage = EndpointOperationStage::IntentPersisted;
+    journal.pending[endpoint] = true;
+    journal.pending_records[endpoint] = pending;
+
+    EndpointRecoveryEngine engine(registry, baselines, &journal);
+    BindingResult failure = BindingResult::BaselineFailure;
+
+    // Simulate a crash after temporary key/marker creation but before the
+    // IntentPersisted -> TemporaryKeyCreated Journal transition.
+    journal.fail_update_stage = true;
+    CHECK(engine.RecoverPendingOperation(endpoint, &failure) ==
+          RecoveryResult::Failed);
+    CHECK(registry.temporary_key_exists);
+    CHECK(registry.temporary_create_calls == 1);
+    CHECK(journal.pending_records.at(endpoint).stage ==
+          EndpointOperationStage::IntentPersisted);
+
+    // Retry the same durable OperationId. The create primitive reopens the
+    // existing owned pair, then the Journal transition is persisted.
+    journal.fail_update_stage = false;
+    registry.fail_temporary_open = true;
+    CHECK(engine.RecoverPendingOperation(endpoint, &failure) ==
+          RecoveryResult::Failed);
+    CHECK(registry.temporary_create_calls == 2);
+    CHECK(journal.pending_records.at(endpoint).stage ==
+          EndpointOperationStage::TemporaryKeyCreated);
+    CHECK(registry.temporary_open_calls == 1);
+    CHECK(registry.temporary_population_calls == 0);
+
+    // A later process resumes from TemporaryKeyCreated, populates and
+    // validates the lease, then persists TemporaryKeyValidated.
+    registry.fail_temporary_open = false;
+    CHECK(engine.RecoverPendingOperation(endpoint, &failure) ==
+          RecoveryResult::Recovered);
+    CHECK(failure == BindingResult::Success);
+    CHECK(registry.temporary_open_calls == 2);
+    CHECK(registry.temporary_population_calls == 1);
+    CHECK(journal.pending_records.at(endpoint).operation_id == operation_id);
+    CHECK(journal.pending_records.at(endpoint).stage ==
+          EndpointOperationStage::TemporaryKeyValidated);
+    CHECK(journal.pending_records.at(endpoint).kind ==
+          EndpointOperationKind::Attach);
 }
 
 void TestRecoveryExecutorFailsClosedForUnsupportedStages() {
@@ -1209,6 +1329,7 @@ int main() {
     TestAclRestoreTargetRejectsInconsistentSnapshots();
     TestJournalWrapsAttachAndDetachAndRetainsFailedOperation();
     TestRecoveryExecutorFailsClosedForUnsupportedStages();
+    TestRecoveryBuildsBaselineTemporaryKeyAndResumesEveryDurableBoundary();
     TestDetachPreflightBlocksBeforeAnyRegistryMutation();
     TestAttachRetainsJournalWhenSecurityRestoreFails();
     TestAttachRecreatesMissingFxKeyFromImmutableBaseline();

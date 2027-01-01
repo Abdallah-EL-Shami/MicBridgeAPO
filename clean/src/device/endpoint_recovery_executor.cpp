@@ -17,24 +17,84 @@ BindingResult EndpointRecoveryExecutor::Execute(
         intent.stage != plan.durable_stage)
         return BindingResult::BaselineFailure;
 
+    const auto populate_and_advance = [&](const EndpointOperationIntent& current,
+                                          const EndpointBaseline& baseline) {
+        if (!journal_ ||
+            current.stage != EndpointOperationStage::TemporaryKeyCreated)
+            return BindingResult::BaselineFailure;
+
+        std::unique_ptr<IEndpointTemporaryKeyLease> lease;
+        if (!registry_.OpenValidatedBaselineTemporaryKey(
+                endpoint_id_, baseline, current, &lease) || !lease)
+            return BindingResult::RegistryFailure;
+
+        if (!lease->PopulateAndValidate(baseline.registry_tree))
+            return BindingResult::RegistryFailure;
+
+        if (!journal_->UpdateStage(
+                endpoint_id_, current.operation_id,
+                EndpointOperationStage::TemporaryKeyCreated,
+                EndpointOperationStage::TemporaryKeyValidated))
+            return BindingResult::BaselineFailure;
+        return BindingResult::Success;
+    };
+
     switch (plan.action) {
     case RecoveryAction::RestoreBaseline: {
-        // IntentPersisted is durable before the first Registry mutation for
-        // both operation kinds. It is the only action implemented by the
-        // current restorer boundary at this point.
         if (plan.durable_stage != EndpointOperationStage::IntentPersisted)
             return BindingResult::BaselineFailure;
-        EndpointBaselineRestorer restorer(registry_, baselines_, journal_);
-        return restorer.Restore(endpoint_id_, &intent);
+
+        std::optional<EndpointBaseline> baseline;
+        if (!baselines_.Load(endpoint_id_, &baseline) || !baseline)
+            return BindingResult::BaselineFailure;
+
+        // A temporary replacement is needed only when the immutable baseline
+        // says FxProperties existed but the live key is now absent. If the
+        // original key is still present, or it was originally absent, retain
+        // the established value/security-aware baseline restorer path.
+        if (!baseline->fx_key_existed) {
+            EndpointBaselineRestorer restorer(registry_, baselines_, journal_);
+            return restorer.Restore(endpoint_id_, &intent);
+        }
+
+        bool live_fx_exists = false;
+        if (!registry_.FxKeyExists(endpoint_id_, &live_fx_exists))
+            return BindingResult::RegistryFailure;
+        if (live_fx_exists) {
+            EndpointBaselineRestorer restorer(registry_, baselines_, journal_);
+            return restorer.Restore(endpoint_id_, &intent);
+        }
+
+        if (!journal_ ||
+            !registry_.CreateBaselineTemporaryKey(endpoint_id_, *baseline, intent))
+            return BindingResult::RegistryFailure;
+
+        if (!journal_->UpdateStage(
+                endpoint_id_, intent.operation_id,
+                EndpointOperationStage::IntentPersisted,
+                EndpointOperationStage::TemporaryKeyCreated))
+            return BindingResult::BaselineFailure;
+
+        EndpointOperationIntent created_intent = intent;
+        created_intent.stage = EndpointOperationStage::TemporaryKeyCreated;
+        return populate_and_advance(created_intent, *baseline);
     }
 
-    case RecoveryAction::ResumeTemporaryKeyConstruction:
+    case RecoveryAction::ResumeTemporaryKeyConstruction: {
+        if (plan.durable_stage != EndpointOperationStage::TemporaryKeyCreated)
+            return BindingResult::BaselineFailure;
+        std::optional<EndpointBaseline> baseline;
+        if (!baselines_.Load(endpoint_id_, &baseline) || !baseline ||
+            !baseline->fx_key_existed || !baseline->registry_tree.captured)
+            return BindingResult::BaselineFailure;
+        return populate_and_advance(intent, *baseline);
+    }
+
     case RecoveryAction::PublishValidatedTemporaryKey:
     case RecoveryAction::FinishPublishedBaselineRestore:
     case RecoveryAction::FinalizeJournalThenCleanupMarker:
     default:
-        // Later stages require temporary-key/marker-specific primitives.
-        // Never route them through the generic baseline restore path.
+        // Publication and finalization remain separate fail-closed stages.
         return BindingResult::BaselineFailure;
     }
 }
