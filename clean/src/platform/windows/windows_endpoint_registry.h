@@ -71,6 +71,9 @@ public:
                  HKEY target_handle);
     static void SetAfterRestoreSecurityHandleOpenHookForTesting(
         AfterRestoreSecurityHandleOpenHookForTesting hook) noexcept;
+    using BeforeTemporaryValueWriteHookForTesting = bool (*)(size_t value_index);
+    static void SetBeforeTemporaryValueWriteHookForTesting(
+        BeforeTemporaryValueWriteHookForTesting hook) noexcept;
 #endif
     bool PrepareAttachSecurity(const std::wstring& endpoint_id, const device::EndpointBaseline& baseline) override;
     bool PrepareAttachSecurity(const std::wstring& endpoint_id,
