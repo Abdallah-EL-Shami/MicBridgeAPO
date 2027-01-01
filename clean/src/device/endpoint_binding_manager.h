@@ -234,11 +234,19 @@ public:
     virtual bool RemovePublishedBaselineOwnershipMarker(
         const std::wstring&, const EndpointBaseline&,
         const EndpointOperationIntent&) { return false; }
+    virtual bool RemovePublishedBaselineOwnershipMarker(
+        const std::wstring&, const EndpointBaselineRestoreImage&,
+        const EndpointOperationIntent&) { return false; }
     // Retry a marker cleanup interrupted after durable Journal completion.
     // The caller invokes this only after a complete inventory finds no pending
     // operation for the endpoint.
     virtual bool CleanupOrphanedBaselineOwnershipMarker(
         const std::wstring&, const EndpointBaseline&, bool* removed) {
+        if (removed) *removed = false;
+        return true;
+    }
+    virtual bool CleanupOrphanedBaselineOwnershipMarker(
+        const std::wstring&, const EndpointBaselineRestoreImage&, bool* removed) {
         if (removed) *removed = false;
         return true;
     }
