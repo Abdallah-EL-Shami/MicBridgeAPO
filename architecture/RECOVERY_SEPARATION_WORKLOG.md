@@ -885,3 +885,17 @@ Attach/Detach request
 - معالجة إخفاقات #955–#957: استبعاد Baseline القديمة/غير المحتوية على Registry tree من مسار orphan marker cleanup؛ استخدام typed Begin في اختبارات ACL التي تستدعي typed Complete؛ وتصحيح عدد استدعاءات التحقق في Fake adapter. لم تُخفّف أي assertions.
 - P-05.9: **التنفيذ والاختبارات الأساسية ناجحة في #958**. الترتيب الفعلي: تحقق كامل في TemporaryKeyPublished -> CAS إلى BaselineKeyRestored -> تحقق كامل مرة أخرى -> typed Complete -> marker cleanup. إذا فشل cleanup بعد Complete، يعيد المسار التالي بلا Journal التحقق من Baseline والهوية ثم يحذف Marker وحده.
 - لم نعدّل APO/DLL أو مسار الصوت أو UI.
+
+
+### إغلاق P-05 — Recovery Executor ومراحل Baseline المؤقت كاملة
+
+- إغلاق P-05 مبني على نجاح Actions #958 للـcode commit `348c4c245c2330649c5a07933131ffc09f035d3b`: `portable-core` 15/15 و`windows-apo-release` 16/16.
+- اكتملت السلسلة المدعومة في Executor:
+  1. `IntentPersisted`: إنشاء/إعادة فتح المؤقت بنفس OperationId ثم CAS إلى `TemporaryKeyCreated`.
+  2. `TemporaryKeyCreated`: Population idempotent والتحقق الكامل ثم CAS إلى `TemporaryKeyValidated`.
+  3. `TemporaryKeyValidated`: تحقق ثم نشر ذري بالـhandle ثم CAS إلى `TemporaryKeyPublished`، مع استئناف read-only إذا وقع crash بعد rename.
+  4. `TemporaryKeyPublished`: تحقق كامل من FxProperties المنشور وClass والقيم/types/raw bytes وOwner/Group/DACL ثم CAS إلى `BaselineKeyRestored`.
+  5. `BaselineKeyRestored`: إعادة تحقق، ثم typed Journal Complete بالهوية الأصلية، ثم إزالة Marker.
+- Crash بعد Complete وقبل Marker cleanup قابل للاستئناف من مسار no-pending؛ لا يعاد إنشاء Journal، ولا تُكتب بيانات على FxProperties، ويُزال فقط Marker الذي يثبت EndpointId/OperationId بعد التحقق من Baseline.
+- اختبارات Registry وRecovery وJournal اجتازت جميعها في #958. لا توجد تغييرات على APO/DLL أو مسار الصوت أو UI.
+- **P-05 مكتملة.** نقطة العودة التالية في خطة Recovery Separation هي P-06؛ لا تبدأها إلا وفق نطاقها المسجل وبخطوات صغيرة مع Actions checkpoints.
