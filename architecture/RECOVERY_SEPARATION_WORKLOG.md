@@ -66,7 +66,7 @@
 | P-03 | اعتماد عقد النتائج والمسؤوليات | مكتمل — قرار معتمد وموثق أدناه | تعريف دقيق لـNoPending/Recovered/Failed، ودلالة Attach بعد Recovery |
 | P-04 | اعتماد Recovery state machine حسب Kind + Stage | مكتمل — المصفوفة وقواعد الانتقال موثقة أدناه | كل مرحلة لها preconditions/actions/postconditions وفشل آمن |
 | P-05 | فصل التنسيق عن تنفيذ الاستعادة | مكتمل — Actions #958: portable-core 15/15 وwindows-apo-release 16/16؛ جميع مراحل Executor من IntentPersisted حتى Complete/Marker cleanup قابلة للاستئناف | Recovery تستقبل Intent الأصلي؛ لا تبدأ Journal operation جديدة ولا تبدل OperationId؛ كل Kind/Stage ينفذ مساره الصحيح |
-| P-06 | جعل Attach وDetach يستخدمان Recovery Gate | قيد التنفيذ — P-06.1 يوحّد startup orchestration في RecoverAllPending ويمنع scan/Detach المتكرر؛ تبقى إلزامية Journal في مسارات mutation | لا عملية جديدة ولا Registry mutation قبل معالجة pending بنجاح |
+| P-06 | جعل Attach وDetach يستخدمان Recovery Gate | مكتمل — Actions #964 و#969 و#970 (rerun) و#971؛ startup aggregate gate، إلزام Journal في production، عدم تكرار Detach المستردة، cleanup للـorphan marker، وعدم إعادة مسح inventory بعد startup gate | لا عملية جديدة ولا Registry mutation قبل معالجة pending بنجاح |
 | P-07 | تحديث File Journal وواجهته عند الحاجة | مكتمل في #949: Complete بالهوية المركبة (EndpointId+OperationId+Kind+Stage)، UpdateStage(expectedStage,nextStage)، تسلسل writers بقفل endpoint، واختبارات mismatch/restart/concurrency | الحفاظ على atomicity، التوافق المتماسك مع call sites، وعدم إسقاط pending record |
 | P-08 | تحديث جميع Fake implementations | مكتمل مع تغييرات العقد في #949؛ تم تحديث Fakes المباشرة في endpoint_binding_tests وwindows_endpoint_registry_tests | Load/Begin/BeginRecovery/UpdateStage/Complete تمثل السلوك الفعلي |
 | P-09 | إضافة/تحديث اختبارات الإنتاج | لم يبدأ | Attach pending، Detach pending، كل stages، load failure، invalid/multiple records، restart/retry، same OperationId |
@@ -957,3 +957,18 @@ Attach/Detach request
 - إذا كان طلب Detach بعد Startup Gate يزيل Marker يتيمًا موثقًا، يعيد Success مباشرة؛ لأن وجود هذا الـMarker مع تطابق Baseline يثبت أن الاستعادة السابقة وصلت إلى Baseline وأن ما تبقى كان تنظيفًا بعد Complete. لا يبدأ Journal operation ثانية ولا يعيد كتابة Registry values.
 - أضيف اختبار يثبت إزالة Marker والتحقق منه مع بقاء `Begin` صفرًا وقراءة Journal واحدة فقط (Startup Gate).
 - **الحالة: أضيف التنفيذ والاختبار؛ بانتظار Actions.**
+
+
+### إغلاق P-06 — توحيد Recovery Gate بين Startup وAttach وDetach وUninstall
+
+- آخر code commit: `6b889b92048c81e1715617bf245648c1f0097a00`.
+- Actions #971 (`53168222478`): `portable-core` SUCCESS (15/15 CTest)، `windows-apo-release` SUCCESS (16/16 CTest). Actions #970 شهد فشلًا أوليًا في portable-core ثم نجح job بعد إعادة تشغيله؛ #971 يعيد التحقق النهائي بعد إضافة دلالة Detach للـorphan marker.
+- `StartupRecoveryService` يستدعي aggregate recovery مرة واحدة، ولا يحول Journal intents إلى endpoint IDs ولا يعيد تنفيذ Detach لكل سجل.
+- الجرد الكامل يُقرأ ويُتحقق منه قبل أول Registry mutation؛ أي Load failure أو سجل مكرر/تالف/غير مدعوم يمنع startup gate.
+- Production Windows adapter يفرض Journal صراحةً؛ غيابه يمنع Attach/Detach قبل أي mutation. الـtest seam القديم بقي محصورًا في fixtures غير الإنتاجية مع اختبار صريح لشرط الإنتاج.
+- startup recovery ينفذ intents الأصلية حسب Kind/Stage مباشرةً عبر Executor ويحفظ endpoints المستردة: Detach المطلوب بعد استرداد Detach معلقة يعيد Success دون عملية ثانية؛ Attach بعد rollback لعملية Attach معلقة يبدأ عملية Attach جديدة بعد إغلاق القديمة وبـOperationId جديد.
+- بعد startup-wide gate لا يعاد مسح Journal لكل endpoint في Uninstall/Attach/Detach. فحص Endpoint منفرد لا يرفع global gate.
+- Marker orphan بعد Complete قابل للتنظيف عند أول طلب للـendpoint عبر Baseline immutable والتحقق الكامل من FxProperties/Marker/EndpointId/OperationId، دون إعادة إنشاء Journal أو الكتابة على FxProperties. إذا أزال Detach هذا الـMarker الموثق، يعتبر الطلب مستوفى ولا يبدأ Detach جديدة.
+- اختبارات جديدة تغطي multi-record single scan، malformed/duplicate inventory fail-closed، missing Journal في production، recovered Attach/Detach semantics، orphan marker cleanup/retry، وعدم إعادة المسح. لم تُحذف أو تُخفف assertions.
+- **P-06 مكتملة.** نقطة العمل التالية وفق السجل هي P-09 (اختبارات تكامل الإنتاج لكل Kind/Stage، load failure، invalid/multiple records، restart/retry وsame OperationId)، مع الحفاظ على P-10/P-11/P-12 للإغلاق النهائي.
+- لم تُعدّل APO/DLL أو APOProcess أو مسار الصوت أو UI.
