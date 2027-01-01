@@ -879,3 +879,9 @@ Attach/Detach request
 - Actions #955 على commit `6b9d66097d6c2b55e7b43475b1f71a9a36a260a9` فشل في 3 اختبارات CTest: `endpoint_binding_tests`, `windows_endpoint_registry_tests`, `endpoint_operation_journal_tests`.
 - تحليل السجلات: مسار orphan-marker cleanup كان يُستدعى مع Baseline لا يحتوي على Registry tree (صيغة Baseline أقدم لا تدعم هذا المسار)، كما أن adapters الاختبارية التي لا تملك Marker لم تكن تعلن no-op ناجحًا. كذلك كان عدد عمليات التحقق في اختبار الاستئناف النهائي متوقعًا بقيمة أقل من الاستدعاءات الفعلية.
 - الإصلاح: لا يبدأ orphan-marker cleanup إلا إذا كانت Baseline تحتوي `registry_tree.captured`، والـdefault adapter الذي لا يدعم marker cleanup يصرح بعدم وجود عمل؛ تصحيح assertion لعدد التحققات دون حذف أي assertion.
+
+
+- Actions #958 على commit `348c4c245c2330649c5a07933131ffc09f035d3b`: `portable-core` SUCCESS (15/15 CTest) و`windows-apo-release` SUCCESS (16/16 CTest).
+- معالجة إخفاقات #955–#957: استبعاد Baseline القديمة/غير المحتوية على Registry tree من مسار orphan marker cleanup؛ استخدام typed Begin في اختبارات ACL التي تستدعي typed Complete؛ وتصحيح عدد استدعاءات التحقق في Fake adapter. لم تُخفّف أي assertions.
+- P-05.9: **التنفيذ والاختبارات الأساسية ناجحة في #958**. الترتيب الفعلي: تحقق كامل في TemporaryKeyPublished -> CAS إلى BaselineKeyRestored -> تحقق كامل مرة أخرى -> typed Complete -> marker cleanup. إذا فشل cleanup بعد Complete، يعيد المسار التالي بلا Journal التحقق من Baseline والهوية ثم يحذف Marker وحده.
+- لم نعدّل APO/DLL أو مسار الصوت أو UI.
