@@ -19,6 +19,23 @@
 
 namespace micbridge::platform::windows {
 namespace {
+
+class WindowsEndpointTemporaryKeyLease final
+    : public device::IEndpointTemporaryKeyLease {
+public:
+    WindowsEndpointTemporaryKeyLease(HKEY temporary, HKEY marker) noexcept
+        : temporary_(temporary), marker_(marker) {}
+    ~WindowsEndpointTemporaryKeyLease() override {
+        if (marker_) RegCloseKey(marker_);
+        if (temporary_) RegCloseKey(temporary_);
+    }
+    WindowsEndpointTemporaryKeyLease(const WindowsEndpointTemporaryKeyLease&) = delete;
+    WindowsEndpointTemporaryKeyLease& operator=(
+        const WindowsEndpointTemporaryKeyLease&) = delete;
+private:
+    HKEY temporary_ = nullptr;
+    HKEY marker_ = nullptr;
+};
 #ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
 WindowsEndpointRegistry::OverrideFactoryForTesting g_override_factory_for_testing = nullptr;
 WindowsEndpointRegistry::FxKeyExistsFunctionForTesting g_fx_key_exists_for_testing = nullptr;
@@ -1142,7 +1159,7 @@ bool WindowsEndpointRegistry::OpenValidatedBaselineTemporaryKey(
     if (!ResolveFxPath(endpoint_id, &fx_path) ||
         !ResolveFxOwnershipMarkerPath(endpoint_id, &marker_path))
         return false;
-    const size_t slash = fx_path.find_last_of(L'\\\\');
+    const size_t slash = fx_path.find_last_of(L'\\');
     if (slash == std::wstring::npos) return false;
     const std::wstring temporary_path =
         fx_path.substr(0, slash + 1) + intent.temporary_key_name;
