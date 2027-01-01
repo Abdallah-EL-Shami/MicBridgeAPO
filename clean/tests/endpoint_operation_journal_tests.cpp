@@ -614,6 +614,9 @@ bool TestProductionRecoveryExecutorKindStageIntegrationMatrix(
             RecoveryIntegrationRegistry registry;
             RecoveryIntegrationBaselineStore baselines;
             const EndpointBaseline baseline = MakeRecoveryIntegrationBaseline(true);
+            EndpointBaselineRestoreImage restore_image;
+            ok &= Check(BuildEndpointBaselineRestoreImage(baseline, &restore_image),
+                        "derive minimal immutable restore image for Recovery matrix");
             baselines.values.emplace(endpoint, baseline);
             EndpointOperationIntent intent;
             {
@@ -624,14 +627,14 @@ bool TestProductionRecoveryExecutorKindStageIntegrationMatrix(
 
                 if (stage >= EndpointOperationStage::TemporaryKeyCreated) {
                     ok &= Check(registry.CreateBaselineTemporaryKey(
-                                    endpoint, baseline, intent),
+                                    endpoint, restore_image, intent),
                                 "prepare the original temporary key and marker");
                 }
                 if (stage >= EndpointOperationStage::TemporaryKeyValidated) {
                     std::unique_ptr<IEndpointTemporaryKeyLease> lease;
                     ok &= Check(registry.OpenValidatedBaselineTemporaryKey(
-                                    endpoint, baseline, intent, &lease) && lease &&
-                                lease->PopulateAndValidate(baseline.registry_tree),
+                                    endpoint, restore_image, intent, &lease) && lease &&
+                                lease->PopulateAndValidate(restore_image),
                                 "prepare a fully populated temporary baseline");
                 }
                 if (stage >= EndpointOperationStage::TemporaryKeyPublished) {
@@ -697,7 +700,7 @@ bool TestProductionRecoveryExecutorKindStageIntegrationMatrix(
                                   << " operation_matches="
                                   << (pending.front().operation_id == intent.operation_id);
                     std::cerr << " marker=" << registry.HasOwnershipMarker(endpoint)
-                              << " published=" << registry.HasPublishedBaseline(endpoint, baseline)
+                              << " published=" << registry.HasPublishedBaseline(endpoint, restore_image)
                               << std::endl;
                     ok &= Check(false, "production recovery matrix operation succeeds or retries");
                     break;
