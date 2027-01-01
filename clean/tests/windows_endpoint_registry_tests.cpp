@@ -1623,6 +1623,128 @@ void TestTemporaryBaselinePopulationIsIdempotentAndFailClosed() {
         L"{0.0.1.00000032}.{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}", 1);
 }
 
+
+void RunTemporaryPopulationForeignDataTest(
+    const std::wstring& endpoint, bool foreign_value_conflict) {
+    const std::wstring operation = foreign_value_conflict
+        ? L"{66666666-6666-6666-6666-666666666662}"
+        : L"{66666666-6666-6666-6666-666666666663}";
+    const std::wstring temp_name = L"MBAPO-Txn-" + operation;
+    const std::wstring temp_path = FxParentPath(endpoint) + L"\\" + temp_name;
+    Check(CreateTestKey(FxParentPath(endpoint)),
+          "create parent for foreign-data population test");
+    const auto descriptor = MakeCurrentUserDescriptor();
+    EndpointBaseline baseline;
+    baseline.fx_key_existed = true;
+    baseline.registry_tree.captured = true;
+    RegistryKeyTreeSnapshot root;
+    root.relative_path = L"";
+    root.exists = true;
+    root.class_name = L"WindowsOriginalFxClass";
+    root.security.captured = true;
+    root.security.self_relative_descriptor = descriptor;
+    root.values_captured = true;
+    if (foreign_value_conflict) {
+        NamedRegistryValue expected;
+        expected.name = L"ExistingForeignValue";
+        expected.value.kind = RegistryValueKind::Raw;
+        expected.value.native_type = REG_BINARY;
+        expected.value.raw_data = {0x11, 0x22, 0x33};
+        root.values.push_back(expected);
+    }
+    baseline.registry_tree.fx_properties_keys.push_back(root);
+    EndpointOperationIntent intent;
+    intent.endpoint_id = endpoint;
+    intent.operation_id = operation;
+    intent.temporary_key_name = temp_name;
+    intent.kind = EndpointOperationKind::Detach;
+    intent.stage = EndpointOperationStage::IntentPersisted;
+    WindowsEndpointRegistry::SetRegistryRootForTesting(HKEY_CURRENT_USER);
+    WindowsEndpointRegistry adapter;
+    Check(adapter.CreateBaselineTemporaryKey(endpoint, baseline, intent),
+          "create temporary root for foreign-data test");
+
+    if (foreign_value_conflict) {
+        HKEY key = nullptr;
+        LONG status = RegOpenKeyExW(HKEY_CURRENT_USER, temp_path.c_str(), 0,
+                                    KEY_SET_VALUE | KEY_QUERY_VALUE, &key);
+        const BYTE foreign_bytes[] = {0xaa, 0xbb, 0xcc, 0xdd};
+        if (status == ERROR_SUCCESS) {
+            status = RegSetValueExW(key, L"ExistingForeignValue", 0, REG_BINARY,
+                                    foreign_bytes, sizeof(foreign_bytes));
+            RegCloseKey(key);
+        }
+        Check(status == ERROR_SUCCESS, "seed conflicting foreign value");
+    } else {
+        const std::wstring foreign_path = temp_path + L"\\Foreign";
+        Check(CreateTestKey(foreign_path), "seed unexpected foreign subkey");
+        HKEY key = nullptr;
+        LONG status = RegOpenKeyExW(HKEY_CURRENT_USER, foreign_path.c_str(), 0,
+                                    KEY_SET_VALUE, &key);
+        const BYTE foreign_bytes[] = {0xde, 0xad, 0xbe, 0xef};
+        if (status == ERROR_SUCCESS) {
+            status = RegSetValueExW(key, L"KeepMe", 0, REG_BINARY,
+                                    foreign_bytes, sizeof(foreign_bytes));
+            RegCloseKey(key);
+        }
+        Check(status == ERROR_SUCCESS, "seed foreign subkey data");
+    }
+
+    intent.stage = EndpointOperationStage::TemporaryKeyCreated;
+    std::unique_ptr<IEndpointTemporaryKeyLease> lease;
+    Check(adapter.OpenValidatedBaselineTemporaryKey(endpoint, baseline, intent, &lease) &&
+              lease != nullptr, "open temporary lease for foreign-data test");
+    if (lease) {
+        Check(!lease->PopulateAndValidate(baseline.registry_tree),
+              "population rejects conflicting foreign data");
+    }
+    if (foreign_value_conflict) {
+        HKEY key = nullptr;
+        LONG status = RegOpenKeyExW(HKEY_CURRENT_USER, temp_path.c_str(), 0,
+                                    KEY_QUERY_VALUE, &key);
+        BYTE bytes[8]{};
+        DWORD count = sizeof(bytes), type = 0;
+        if (status == ERROR_SUCCESS) {
+            status = RegQueryValueExW(key, L"ExistingForeignValue", nullptr,
+                                      &type, bytes, &count);
+            RegCloseKey(key);
+        }
+        Check(status == ERROR_SUCCESS && type == REG_BINARY && count == 4 &&
+                  bytes[0] == 0xaa && bytes[1] == 0xbb &&
+                  bytes[2] == 0xcc && bytes[3] == 0xdd,
+              "conflicting foreign value remains byte-for-byte unchanged");
+    } else {
+        const std::wstring foreign_path = temp_path + L"\\Foreign";
+        HKEY key = nullptr;
+        LONG status = RegOpenKeyExW(HKEY_CURRENT_USER, foreign_path.c_str(), 0,
+                                    KEY_QUERY_VALUE, &key);
+        BYTE bytes[8]{};
+        DWORD count = sizeof(bytes), type = 0;
+        if (status == ERROR_SUCCESS) {
+            status = RegQueryValueExW(key, L"KeepMe", nullptr,
+                                      &type, bytes, &count);
+            RegCloseKey(key);
+        }
+        Check(status == ERROR_SUCCESS && type == REG_BINARY && count == 4 &&
+                  bytes[0] == 0xde && bytes[1] == 0xad &&
+                  bytes[2] == 0xbe && bytes[3] == 0xef,
+              "unexpected foreign subkey and its raw value remain unchanged");
+    }
+    Check(!TestKeyExists(FxPath(endpoint)),
+          "foreign-data rejection never publishes final FxProperties");
+    lease.reset();
+    RegDeleteTreeW(HKEY_CURRENT_USER, temp_path.c_str());
+    RegDeleteTreeW(HKEY_CURRENT_USER, OwnershipMarkerPath(endpoint).c_str());
+    RegDeleteTreeW(HKEY_CURRENT_USER, FxParentPath(endpoint).c_str());
+    WindowsEndpointRegistry::SetRegistryRootForTesting(nullptr);
+}
+void TestTemporaryPopulationPreservesForeignData() {
+    RunTemporaryPopulationForeignDataTest(
+        L"{0.0.1.00000033}.{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}", true);
+    RunTemporaryPopulationForeignDataTest(
+        L"{0.0.1.00000034}.{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}", false);
+}
+
 void TestAdapterOwnedFxKeyLifecycleUsesTransactionalOwnership() {
     const std::wstring endpoint =
         L"{0.0.1.00000002}.{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}";
@@ -1861,6 +1983,7 @@ int main() {
     TestBaselineClassTemporaryKeyPublicationPreservesClassAndRejectsReplacement();
     TestAdapterCreatesBaselineTemporaryKeyWithOriginalClassAndOperationIdentity();
     TestTemporaryBaselinePopulationIsIdempotentAndFailClosed();
+    TestTemporaryPopulationPreservesForeignData();
     TestAdapterOwnedFxKeyLifecycleUsesTransactionalOwnership();
     TestWriteValueKeepsUsingOriginalHandleAfterSameNameReplacement();
     TestRestoreKeySecurityUsesOriginalHandleAfterSameNameReplacement();
