@@ -1265,6 +1265,47 @@ void TestBaselineClassTemporaryKeyPublicationPreservesClassAndRejectsReplacement
     Check(observed_class == original_class,
           "temporary key must preserve the exact original Registry Class");
 
+    HKEY opened_temporary = nullptr;
+    HKEY opened_marker = nullptr;
+    status = OpenValidatedOwnedTemporaryKeyForOperation(
+        HKEY_CURRENT_USER, temporary, marker, endpoint, operation,
+        original_class, &opened_temporary, &opened_marker);
+    Check(status == ERROR_SUCCESS && opened_temporary && opened_marker,
+          "validated temporary-key opener retains both exact owned handles");
+    if (opened_marker) RegCloseKey(opened_marker);
+    if (opened_temporary) RegCloseKey(opened_temporary);
+
+    opened_temporary = reinterpret_cast<HKEY>(static_cast<ULONG_PTR>(1));
+    opened_marker = reinterpret_cast<HKEY>(static_cast<ULONG_PTR>(1));
+    status = OpenValidatedOwnedTemporaryKeyForOperation(
+        HKEY_CURRENT_USER, temporary, marker, endpoint, operation,
+        L"UnexpectedRegistryClass", &opened_temporary, &opened_marker);
+    Check(status == ERROR_ACCESS_DENIED && !opened_temporary && !opened_marker,
+          "class mismatch fails closed and returns no retained handles");
+
+    Check(SetTestRegistryStringValue(marker, L"OperationId",
+              L"{55555555-5555-5555-5555-555555555555}"),
+          "replace marker OperationId for identity-mismatch test");
+    status = OpenValidatedOwnedTemporaryKeyForOperation(
+        HKEY_CURRENT_USER, temporary, marker, endpoint, operation,
+        original_class, &opened_temporary, &opened_marker);
+    Check(status == ERROR_ACCESS_DENIED && !opened_temporary && !opened_marker,
+          "OperationId mismatch fails closed without returning handles");
+    Check(SetTestRegistryStringValue(marker, L"OperationId", operation),
+          "restore original marker OperationId after mismatch test");
+
+    const std::wstring foreign_endpoint =
+        L"{0.0.1.00000024}.{C5A8E3F4-9DA6-4021-BE77-4F0A3B2D8C69}";
+    Check(SetTestRegistryStringValue(marker, L"EndpointId", foreign_endpoint),
+          "replace marker EndpointId for identity-mismatch test");
+    status = OpenValidatedOwnedTemporaryKeyForOperation(
+        HKEY_CURRENT_USER, temporary, marker, endpoint, operation,
+        original_class, &opened_temporary, &opened_marker);
+    Check(status == ERROR_ACCESS_DENIED && !opened_temporary && !opened_marker,
+          "EndpointId mismatch fails closed without returning handles");
+    Check(SetTestRegistryStringValue(marker, L"EndpointId", endpoint),
+          "restore original marker EndpointId after mismatch test");
+
     HKEY published_handle = nullptr;
     status = PublishTemporaryKeyWithClassForOperation(
         HKEY_CURRENT_USER, temporary, published, marker, endpoint, operation,
