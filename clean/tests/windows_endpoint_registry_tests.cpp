@@ -1294,6 +1294,88 @@ void TestBaselineClassTemporaryKeyPublicationPreservesClassAndRejectsReplacement
     RegDeleteKeyW(HKEY_CURRENT_USER, parent.c_str());
 }
 
+void TestAdapterCreatesBaselineTemporaryKeyWithOriginalClassAndOperationIdentity() {
+    const std::wstring endpoint =
+        L"{0.0.1.00000022}.{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}";
+    const std::wstring operation =
+        L"{44444444-4444-4444-4444-444444444444}";
+    const std::wstring original_class = L"WindowsOriginalFxClass";
+    const std::wstring temporary_name = L"MBAPO-Txn-" + operation;
+    const std::wstring temporary_path = FxParentPath(endpoint) + L"\\" + temporary_name;
+    const std::wstring marker_path = OwnershipMarkerPath(endpoint);
+    Check(CreateTestKey(FxParentPath(endpoint)),
+          "create isolated endpoint parent for baseline temporary-key adapter test");
+
+    EndpointBaseline baseline;
+    baseline.fx_key_existed = true;
+    baseline.registry_tree.captured = true;
+    RegistryKeyTreeSnapshot root;
+    root.relative_path.clear();
+    root.exists = true;
+    root.class_name = original_class;
+    root.values_captured = true;
+    root.security.captured = true;
+    root.security.self_relative_descriptor = MakeDescriptor();
+    baseline.registry_tree.fx_properties_keys.push_back(root);
+
+    EndpointOperationIntent intent;
+    intent.endpoint_id = endpoint;
+    intent.operation_id = operation;
+    intent.temporary_key_name = temporary_name;
+    intent.kind = EndpointOperationKind::Detach;
+    intent.stage = EndpointOperationStage::IntentPersisted;
+
+    WindowsEndpointRegistry::SetRegistryRootForTesting(HKEY_CURRENT_USER);
+    WindowsEndpointRegistry adapter;
+    Check(adapter.CreateBaselineTemporaryKey(endpoint, baseline, intent),
+          "adapter creates owned temporary root using original baseline Class");
+    Check(TestKeyExists(temporary_path),
+          "adapter creates temporary key and leaves final FxProperties absent");
+    Check(!TestKeyExists(FxPath(endpoint)),
+          "temporary-key creation must not publish or create FxProperties");
+
+    HKEY temporary = nullptr;
+    std::wstring observed_class;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, temporary_path.c_str(), 0,
+                      KEY_QUERY_VALUE, &temporary) == ERROR_SUCCESS) {
+        wchar_t buffer[256]{};
+        DWORD chars = 255;
+        const LONG status = RegQueryInfoKeyW(temporary, buffer, &chars,
+            nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+            nullptr, nullptr);
+        if (status == ERROR_SUCCESS) observed_class.assign(buffer, chars);
+        RegCloseKey(temporary);
+    }
+    Check(observed_class == original_class,
+          "adapter-created temporary key retains exact original Registry Class");
+    Check(TestKeyExists(marker_path),
+          "adapter creates independent ownership marker for original OperationId");
+
+    // Existing FxProperties is a foreign target and must block temp creation.
+    const std::wstring blocked_endpoint =
+        L"{0.0.1.00000023}.{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}";
+    Check(CreateTestKey(FxParentPath(blocked_endpoint)),
+          "create second isolated endpoint parent for foreign-target rejection");
+    Check(CreateTestKey(FxPath(blocked_endpoint)),
+          "create foreign FxProperties target that must remain untouched");
+    EndpointOperationIntent blocked_intent = intent;
+    blocked_intent.endpoint_id = blocked_endpoint;
+    Check(!adapter.CreateBaselineTemporaryKey(blocked_endpoint, baseline, blocked_intent),
+          "adapter refuses temporary creation while final FxProperties exists");
+    Check(TestKeyExists(FxPath(blocked_endpoint)) &&
+              !TestKeyExists(FxParentPath(blocked_endpoint) + L"\\" +
+                  blocked_intent.temporary_key_name) &&
+              !TestKeyExists(OwnershipMarkerPath(blocked_endpoint)),
+          "foreign FxProperties and ownership namespace remain untouched");
+
+    RegDeleteKeyW(HKEY_CURRENT_USER, temporary_path.c_str());
+    RegDeleteKeyW(HKEY_CURRENT_USER, marker_path.c_str());
+    RegDeleteKeyW(HKEY_CURRENT_USER, FxParentPath(endpoint).c_str());
+    RegDeleteKeyW(HKEY_CURRENT_USER, FxPath(blocked_endpoint).c_str());
+    RegDeleteKeyW(HKEY_CURRENT_USER, FxParentPath(blocked_endpoint).c_str());
+    WindowsEndpointRegistry::SetRegistryRootForTesting(nullptr);
+}
+
 void TestAdapterOwnedFxKeyLifecycleUsesTransactionalOwnership() {
     const std::wstring endpoint =
         L"{0.0.1.00000002}.{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}";
@@ -1530,6 +1612,7 @@ int main() {
     TestDetachRecoveryKeepsOwnedKeyWhenEndpointMarkerFieldIsMissing();
     TestDetachRecoveryKeepsTargetWhenOwnershipMarkerIsMissing();
     TestBaselineClassTemporaryKeyPublicationPreservesClassAndRejectsReplacement();
+    TestAdapterCreatesBaselineTemporaryKeyWithOriginalClassAndOperationIdentity();
     TestAdapterOwnedFxKeyLifecycleUsesTransactionalOwnership();
     TestWriteValueKeepsUsingOriginalHandleAfterSameNameReplacement();
     TestRestoreKeySecurityUsesOriginalHandleAfterSameNameReplacement();
