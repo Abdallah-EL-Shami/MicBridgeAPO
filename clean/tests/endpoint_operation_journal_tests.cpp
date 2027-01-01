@@ -2,11 +2,13 @@
 #include "platform/windows/registry_ownership_transaction.h"
 #include <windows.h>
 #include <objbase.h>
+#include <atomic>
 #include <cstdlib>
 #include <iostream>
 #include <map>
 #include <optional>
 #include <string>
+#include <thread>
 #include <vector>
 
 using micbridge::platform::windows::FileEndpointOperationJournal;
@@ -797,6 +799,55 @@ bool TestJournalOperationIdentityAndAtomicStageUpdates(const std::wstring& root_
     return ok;
 }
 
+
+bool TestConcurrentJournalStageUpdatesSerializeExpectedStage(const std::wstring& root_dir) {
+    bool ok = true;
+    const std::wstring dir = root_dir + L"\\ConcurrentStageCase";
+    if (!CreateDirectoryW(dir.c_str(), nullptr))
+        return Check(false, "create concurrent stage journal directory");
+    const std::wstring endpoint =
+        L"{0.0.1.0000000E}.{11111111-2222-3333-4444-555555555555}";
+    FileEndpointOperationJournal first_journal(dir);
+    FileEndpointOperationJournal second_journal(dir);
+    EndpointOperationIntent intent;
+    ok &= Check(first_journal.Begin(endpoint, EndpointOperationKind::Attach, &intent),
+                "create one durable intent for concurrent stage writers");
+
+    std::atomic<bool> start{false};
+    std::atomic<int> successful_updates{0};
+    std::thread first([&]() {
+        while (!start.load()) std::this_thread::yield();
+        if (first_journal.UpdateStage(endpoint, intent.operation_id,
+                EndpointOperationStage::IntentPersisted,
+                EndpointOperationStage::TemporaryKeyCreated))
+            ++successful_updates;
+    });
+    std::thread second([&]() {
+        while (!start.load()) std::this_thread::yield();
+        if (second_journal.UpdateStage(endpoint, intent.operation_id,
+                EndpointOperationStage::IntentPersisted,
+                EndpointOperationStage::TemporaryKeyCreated))
+            ++successful_updates;
+    });
+    start.store(true);
+    first.join();
+    second.join();
+
+    std::vector<EndpointOperationIntent> pending;
+    ok &= Check(successful_updates.load() == 1,
+                "only one concurrent writer may advance from the same expected stage");
+    ok &= Check(first_journal.LoadPendingRecords(&pending) && pending.size() == 1 &&
+                pending.front().operation_id == intent.operation_id &&
+                pending.front().stage == EndpointOperationStage::TemporaryKeyCreated,
+                "concurrent stage writers leave one valid monotonic durable record");
+    if (!pending.empty())
+        ok &= Check(first_journal.Complete(endpoint, intent.operation_id,
+                    pending.front().kind, pending.front().stage),
+                    "complete concurrent-stage fixture using its persisted identity");
+    RemoveDirectoryW(dir.c_str());
+    return ok;
+}
+
 bool TestJournalTruncatedRecordFailsClosedAndIsRetained(const std::wstring& root_dir) {
     bool ok = true;
     const std::wstring dir = root_dir + L"\\TruncatedJournalCase";
@@ -837,6 +888,7 @@ int wmain() {
     const std::wstring dir = TempDirectory();
     if (!Check(!dir.empty(), "temporary journal directory")) return 1;
     bool ok = TestJournalOperationIdentityAndAtomicStageUpdates(dir);
+    ok &= TestConcurrentJournalStageUpdatesSerializeExpectedStage(dir);
     ok &= TestBaselineFinalizeOrderSurvivesRestartBeforeOrphanMarkerCleanup(dir);
     ok &= TestJournalTruncatedRecordFailsClosedAndIsRetained(dir);
     ok &= TestInterruptedAttachRecoveryPreservesVendorChain(dir);
