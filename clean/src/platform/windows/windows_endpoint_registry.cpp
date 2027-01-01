@@ -13,7 +13,9 @@
 #include <sddl.h>
 #include <objbase.h>
 
+#include <algorithm>
 #include <limits>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -31,9 +33,8 @@ public:
         if (marker_) RegCloseKey(marker_);
         if (temporary_) RegCloseKey(temporary_);
     }
-    // Population remains deliberately unsupported in this step. The base
-    // lease contract fails closed until the dedicated copy/verification
-    // implementation and its Windows tests are introduced.
+    bool PopulateAndValidate(
+        const device::EndpointRegistryTreeSnapshot& snapshot) override;
     WindowsEndpointTemporaryKeyLease(const WindowsEndpointTemporaryKeyLease&) = delete;
     WindowsEndpointTemporaryKeyLease& operator=(
         const WindowsEndpointTemporaryKeyLease&) = delete;
@@ -50,6 +51,8 @@ WindowsEndpointRegistry::BeforeOwnedFxValueWriteHookForTesting
     g_before_owned_fx_value_write_hook = nullptr;
 WindowsEndpointRegistry::AfterRestoreSecurityHandleOpenHookForTesting
     g_after_restore_security_handle_open_hook = nullptr;
+WindowsEndpointRegistry::BeforeTemporaryValueWriteHookForTesting
+    g_before_temporary_value_write_hook = nullptr;
 #endif
 HKEY RegistryRoot() noexcept {
 #ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
@@ -439,6 +442,43 @@ bool CaptureRegistryTreeNode(
     return true;
 }
 
+
+bool SameRegistryName(const std::wstring& left, const std::wstring& right) {
+    return CompareStringOrdinal(left.c_str(), -1, right.c_str(), -1, TRUE) == CSTR_EQUAL;
+}
+bool ReadKeyClass(HKEY key, std::wstring* value) {
+    if (!key || !value) return false;
+    wchar_t buffer[256]{}; DWORD chars = 255;
+    const LONG status = RegQueryInfoKeyW(key, buffer, &chars, nullptr, nullptr,
+        nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
+    if (status != ERROR_SUCCESS || chars > 255) return false;
+    value->assign(buffer, chars); return true;
+}
+bool ValidateTemporarySnapshot(HKEY root,
+    const device::EndpointRegistryTreeSnapshot& expected) {
+    device::EndpointRegistryTreeSnapshot actual; RegistryTreeCaptureBudget budget;
+    if (!CaptureRegistryTreeNode(root, L"", L"temporary", &actual, &budget, 0) ||
+        actual.fx_properties_keys.size() != expected.fx_properties_keys.size()) return false;
+    for (const auto& wanted : expected.fx_properties_keys) {
+        const auto found = std::find_if(actual.fx_properties_keys.begin(),
+            actual.fx_properties_keys.end(), [&](const auto& node) {
+                return SameRegistryName(node.relative_path, wanted.relative_path);
+            });
+        if (found == actual.fx_properties_keys.end() ||
+            found->class_name != wanted.class_name ||
+            found->security.self_relative_descriptor != wanted.security.self_relative_descriptor ||
+            found->values.size() != wanted.values.size()) return false;
+        for (const auto& value : wanted.values) {
+            const auto got = std::find_if(found->values.begin(), found->values.end(),
+                [&](const auto& item) { return SameRegistryName(item.name, value.name); });
+            if (got == found->values.end() ||
+                got->value.native_type != value.value.native_type ||
+                got->value.raw_data != value.value.raw_data) return false;
+        }
+    }
+    return true;
+}
+
 }
 
 LONG CreateOwnedFxKeyForWrite(
@@ -501,6 +541,11 @@ void WindowsEndpointRegistry::SetBeforeOwnedFxValueWriteHookForTesting(
 void WindowsEndpointRegistry::SetAfterRestoreSecurityHandleOpenHookForTesting(
     AfterRestoreSecurityHandleOpenHookForTesting hook) noexcept {
     g_after_restore_security_handle_open_hook = hook;
+}
+
+void WindowsEndpointRegistry::SetBeforeTemporaryValueWriteHookForTesting(
+    BeforeTemporaryValueWriteHookForTesting hook) noexcept {
+    g_before_temporary_value_write_hook = hook;
 }
 #endif
 
@@ -1126,6 +1171,119 @@ bool WindowsEndpointRegistry::CaptureFxRegistryTree(
     }
     snapshot->captured = true;
     return true;
+}
+
+bool WindowsEndpointTemporaryKeyLease::PopulateAndValidate(
+    const device::EndpointRegistryTreeSnapshot& snapshot) {
+    if (!temporary_ || !marker_ || !snapshot.captured ||
+        snapshot.fx_properties_keys.empty()) return false;
+    std::map<std::wstring, HKEY> handles; handles.emplace(L"", temporary_);
+    const device::RegistryKeyTreeSnapshot* root = nullptr;
+    for (const auto& node : snapshot.fx_properties_keys) {
+        if (!node.exists || !node.values_captured || !node.security.captured ||
+            !ValidateCapturedSecurityDescriptor(node.security.self_relative_descriptor))
+            return false;
+        if (node.relative_path.empty()) {
+            if (root) return false;
+            root = &node; continue;
+        }
+        if (node.relative_path.front() == L'\\' ||
+            node.relative_path.back() == L'\\') return false;
+        const size_t split = node.relative_path.find_last_of(L'\\');
+        const std::wstring parent_path = split == std::wstring::npos ? L"" :
+            node.relative_path.substr(0, split);
+        const std::wstring child_name = split == std::wstring::npos ?
+            node.relative_path : node.relative_path.substr(split + 1);
+        const auto parent = handles.find(parent_path);
+        if (parent == handles.end() || child_name.empty() ||
+            handles.find(node.relative_path) != handles.end()) return false;
+        HKEY child = nullptr;
+        LONG status = RegOpenKeyExW(parent->second, child_name.c_str(), 0,
+            KEY_QUERY_VALUE | KEY_SET_VALUE | KEY_ENUMERATE_SUB_KEYS |
+            KEY_CREATE_SUB_KEY | READ_CONTROL | WRITE_DAC | WRITE_OWNER, &child);
+        if (status == ERROR_FILE_NOT_FOUND || status == ERROR_PATH_NOT_FOUND) {
+            DWORD disposition = 0;
+            status = RegCreateKeyExW(parent->second, child_name.c_str(), 0,
+                const_cast<wchar_t*>(node.class_name.c_str()), REG_OPTION_NON_VOLATILE,
+                KEY_QUERY_VALUE | KEY_SET_VALUE | KEY_ENUMERATE_SUB_KEYS |
+                KEY_CREATE_SUB_KEY | READ_CONTROL | WRITE_DAC | WRITE_OWNER,
+                nullptr, &child, &disposition);
+        }
+        if (status != ERROR_SUCCESS || !child) return false;
+        std::wstring actual_class;
+        if (!ReadKeyClass(child, &actual_class) || actual_class != node.class_name) {
+            RegCloseKey(child); return false;
+        }
+        handles.emplace(node.relative_path, child);
+    }
+    std::wstring root_class;
+    if (!root || !ReadKeyClass(temporary_, &root_class) ||
+        root_class != root->class_name) return false;
+    size_t value_index = 0;
+    for (const auto& node : snapshot.fx_properties_keys) {
+        const auto key = handles.find(node.relative_path);
+        if (key == handles.end()) return false;
+        for (const auto& value : node.values) {
+#ifdef MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS
+            if (g_before_temporary_value_write_hook &&
+                !g_before_temporary_value_write_hook(value_index)) {
+                for (const auto& item : handles)
+                    if (!item.first.empty()) RegCloseKey(item.second);
+                return false;
+            }
+#endif
+            ++value_index;
+            DWORD type = 0, bytes = 0;
+            LONG status = RegQueryValueExW(key->second, value.name.c_str(),
+                nullptr, &type, nullptr, &bytes);
+            if (status == ERROR_SUCCESS) {
+                std::vector<BYTE> current(bytes);
+                status = RegQueryValueExW(key->second, value.name.c_str(),
+                    nullptr, &type, current.empty() ? nullptr : current.data(), &bytes);
+                if (status != ERROR_SUCCESS || type != value.value.native_type ||
+                    bytes != value.value.raw_data.size() ||
+                    !std::equal(value.value.raw_data.begin(), value.value.raw_data.end(),
+                                current.begin())) {
+                    for (const auto& item : handles)
+                        if (!item.first.empty()) RegCloseKey(item.second);
+                    return false;
+                }
+            } else if (status == ERROR_FILE_NOT_FOUND) {
+                if (value.value.raw_data.size() > MAXDWORD ||
+                    RegSetValueExW(key->second, value.name.c_str(), 0,
+                        value.value.native_type,
+                        value.value.raw_data.empty() ? nullptr : value.value.raw_data.data(),
+                        static_cast<DWORD>(value.value.raw_data.size())) != ERROR_SUCCESS) {
+                    for (const auto& item : handles)
+                        if (!item.first.empty()) RegCloseKey(item.second);
+                    return false;
+                }
+            } else {
+                for (const auto& item : handles)
+                    if (!item.first.empty()) RegCloseKey(item.second);
+                return false;
+            }
+        }
+    }
+    constexpr SECURITY_INFORMATION security = OWNER_SECURITY_INFORMATION |
+        GROUP_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION;
+    for (auto node = snapshot.fx_properties_keys.rbegin();
+         node != snapshot.fx_properties_keys.rend(); ++node) {
+        const auto key = handles.find(node->relative_path);
+        if (key == handles.end() ||
+            RegSetKeySecurity(key->second, security,
+                reinterpret_cast<PSECURITY_DESCRIPTOR>(
+                    const_cast<std::uint8_t*>(
+                        node->security.self_relative_descriptor.data()))) != ERROR_SUCCESS) {
+            for (const auto& item : handles)
+                if (!item.first.empty()) RegCloseKey(item.second);
+            return false;
+        }
+    }
+    const bool valid = ValidateTemporarySnapshot(temporary_, snapshot);
+    for (const auto& item : handles)
+        if (!item.first.empty()) RegCloseKey(item.second);
+    return valid;
 }
 
 bool WindowsEndpointRegistry::OpenValidatedBaselineTemporaryKey(
