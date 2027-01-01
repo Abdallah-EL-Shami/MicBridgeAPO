@@ -2,7 +2,7 @@
 
 - الفرع: `diagnostics/apo-warning-forwarding-20261228`
 - نقطة البداية: `324b5e7d69fc5f918f45188c43443f292d721a04`
-- الحالة العامة: **P-03 وP-04 معتمدان؛ P-05 مكتملة بعد Actions #958؛ P-07 وP-08 مغلقان بعد Actions #949؛ P-06 قيد التنفيذ لتوحيد Recovery Gate بين بدء التشغيل وطلبات Endpoint.**
+- الحالة العامة: **P-03 إلى P-11 مكتملة وفق الأدلة المدرجة في جدول الخطة وسجل التحقق؛ P-12 قيد التنفيذ لتوحيد الحالات والأدلة وتوثيق الإغلاق النهائي.**
 - الغرض: سجل عمل مرحلي ملزم لتوثيق الجرد والخطة والقرارات وحالة كل قسم. يجب تحديث هذا الملف في commit مستقل/متماسك بعد إكمال كل قسم، مع ذكر الأدلة والاختبارات ونتيجة GitHub Actions.
 - النطاق: فصل Recovery الحالية إلى مكوّن مستقل واضح المسؤوليات، مع الحفاظ على السلوك الصحيح وعدم إضعاف الاختبارات.
 
@@ -69,9 +69,9 @@
 | P-06 | جعل Attach وDetach يستخدمان Recovery Gate | مكتمل — Actions #964 و#969 و#970 (rerun) و#971؛ startup aggregate gate، إلزام Journal في production، عدم تكرار Detach المستردة، cleanup للـorphan marker، وعدم إعادة مسح inventory بعد startup gate | لا عملية جديدة ولا Registry mutation قبل معالجة pending بنجاح |
 | P-07 | تحديث File Journal وواجهته عند الحاجة | مكتمل في #949: Complete بالهوية المركبة (EndpointId+OperationId+Kind+Stage)، UpdateStage(expectedStage,nextStage)، تسلسل writers بقفل endpoint، واختبارات mismatch/restart/concurrency | الحفاظ على atomicity، التوافق المتماسك مع call sites، وعدم إسقاط pending record |
 | P-08 | تحديث جميع Fake implementations | مكتمل مع تغييرات العقد في #949؛ تم تحديث Fakes المباشرة في endpoint_binding_tests وwindows_endpoint_registry_tests | Load/Begin/BeginRecovery/UpdateStage/Complete تمثل السلوك الفعلي |
-| P-09 | إضافة/تحديث اختبارات الإنتاج | لم يبدأ | Attach pending، Detach pending، كل stages، load failure، invalid/multiple records، restart/retry، same OperationId |
+| P-09 | إضافة/تحديث اختبارات الإنتاج | مكتمل — Actions #978 (`53174633743`): portable-core 15/15 وwindows-apo-release 16/16؛ تكامل Kind/Stage وJournal الدائم نجح في المسارين | Attach pending، Detach pending، كل stages، load failure، invalid/multiple records، restart/retry، same OperationId |
 | P-10 | مراجعة الاختبارات القديمة وعدم إضعافها | مكتمل — تدقيق baseline `324b5e7` مقابل `fca386a`؛ لم يُحذف أي test source أو CTest target قديم، وكل مجموعات Registry/ACL/ownership غير المرتبطة بتغيير Startup بقيت مطابقة | الاختبارات القديمة محفوظة؛ تغييرات Startup موثقة كاستبدال سلوكي مقصود لا كتخفيف assertions |
-| P-11 | GitHub Actions والتحقق النهائي | لم يبدأ | جميع Jobs ناجحة، مراجعة logs، وتسجيل run IDs والنتائج |
+| P-11 | GitHub Actions والتحقق النهائي | مكتمل — Actions #978 (`53174633743`): جميع Jobs ناجحة؛ portable-core 15/15 وwindows-apo-release 16/16، وتمت مراجعة logs | جميع Jobs ناجحة، مراجعة logs، وتسجيل run IDs والنتائج |
 | P-12 | إغلاق السجل المؤقت | لم يبدأ | تحديث الحالات والأدلة والقرارات، وتوثيق commit النهائي؛ لا حذف السجل دون موافقة |
 
 ## المسؤوليات المستهدفة مبدئيًا
@@ -1037,3 +1037,17 @@ Attach/Detach request
 
 - P-12 هي الخطوة التالية الوحيدة المسماة في خطة الإغلاق: توحيد statuses والأدلة والقرارات وتوثيق commit النهائي. لم يبدأ تنفيذها بعد.
 - لا يُحذف هذا السجل المؤقت دون موافقة صريحة؛ إغلاق P-12 يعني توثيق اكتمال الخطة ومراجعها، لا حذف السجل تلقائيًا.
+
+
+### P-12 — إغلاق السجل المؤقت (مراجعة الاتساق)
+
+- تم تحديث جدول **الخطة التنفيذية المقترحة** مباشرةً:
+  - P-09: مكتملة، مع ربطها بنتائج Actions #978: `portable-core` 15/15 و`windows-apo-release` 16/16.
+  - P-11: مكتملة، مع ربطها بالتشغيل نفسه ومراجعة جميع Jobs وlogs.
+- تم تحديث الحالة العامة أعلى السجل لتطابق إغلاق P-03 إلى P-11، مع إبقاء P-12 قيد التنفيذ أثناء توثيق هذا الإغلاق.
+- الأدلة النهائية:
+  - كود/اختبارات P-09 وP-11: `3c480ffe623a5bdb1fd0c9705990e222ad4163dd`.
+  - Actions #978 / Run ID `53174633743`: SUCCESS؛ `portable-core` 15/15، `windows-apo-release` 16/16.
+  - تحديث توثيق نتائج P-09/P-11 السابق: `ca5c80f869fe3c9221c56762a24762d14e360f3d`.
+- لم يُحذف السجل، ولم تُغيّر ملفات الإنتاج أو اختبارات التنفيذ ضمن P-12.
+- **P-12: قيد الإغلاق التوثيقي النهائي.** سيتم تثبيت commit هذا التحديث ثم تسجيل SHA الخاص به في تحديث إغلاق منفصل، دون إعادة كتابة التاريخ.
