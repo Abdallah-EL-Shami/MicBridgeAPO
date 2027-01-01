@@ -2167,6 +2167,111 @@ void TestFxOverrideFailuresKeepJournalPendingUntilRecovery() {
 }
 }
 
+void TestMinimalBaselineRestoreImagePopulatesOnlyManagedValues() {
+    const std::wstring endpoint =
+        L"{0.0.1.00000071}.{A3F6C1D2-7B84-4E19-9C55-2D8E1F0B6A47}";
+    const std::wstring operation =
+        L"{77777777-7777-4777-8777-777777777777}";
+    const std::wstring temporary_name = L"MBAPO-Txn-" + operation;
+    const std::wstring temporary_path =
+        FxParentPath(endpoint) + L"\\" + temporary_name;
+    Check(CreateTestKey(FxParentPath(endpoint)),
+          "create isolated parent for minimal baseline restore image");
+
+    const auto descriptor = MakeCurrentUserDescriptor();
+    EndpointBaseline baseline;
+    baseline.fx_key_existed = true;
+    baseline.registry_tree.captured = true;
+    RegistryKeyTreeSnapshot root;
+    root.relative_path.clear();
+    root.exists = true;
+    root.class_name = L"MinimalOriginalFxClass";
+    root.values_captured = true;
+    root.security.captured = true;
+    root.security.self_relative_descriptor = descriptor;
+    baseline.registry_tree.fx_properties_keys.push_back(root);
+
+    EndpointBaselineRestoreImage image;
+    image.fx_key_existed = true;
+    image.fx_key_class = root.class_name;
+    image.fx_key_security.captured = true;
+    image.fx_key_security.self_relative_descriptor = descriptor;
+    RegistryValue association;
+    association.kind = RegistryValueKind::Raw;
+    association.native_type = REG_BINARY;
+    association.raw_data = {0x10, 0x20, 0x30};
+    image.association = association;
+    RegistryValue composite;
+    composite.kind = RegistryValueKind::Raw;
+    composite.native_type = REG_BINARY;
+    composite.raw_data = {0x40, 0x50, 0x60, 0x70};
+    image.composite_fx = composite;
+
+    EndpointOperationIntent intent;
+    intent.endpoint_id = endpoint;
+    intent.operation_id = operation;
+    intent.temporary_key_name = temporary_name;
+    intent.kind = EndpointOperationKind::Detach;
+    intent.stage = EndpointOperationStage::IntentPersisted;
+
+    WindowsEndpointRegistry::SetRegistryRootForTesting(HKEY_CURRENT_USER);
+    WindowsEndpointRegistry adapter;
+    Check(adapter.CreateBaselineTemporaryKey(endpoint, baseline, intent),
+          "create owned temporary key for minimal restore image");
+    intent.stage = EndpointOperationStage::TemporaryKeyCreated;
+    std::unique_ptr<IEndpointTemporaryKeyLease> lease;
+    Check(adapter.OpenValidatedBaselineTemporaryKey(
+              endpoint, baseline, intent, &lease) && lease,
+          "open validated lease for minimal restore image");
+    if (lease) {
+        Check(lease->PopulateAndValidate(image),
+              "populate and validate only the two managed root values");
+        Check(lease->PublishToBaselineKey(),
+              "publish fully validated minimal restore image");
+    }
+    lease.reset();
+
+    auto verify_value = [&](const wchar_t* name,
+                            const std::vector<std::uint8_t>& expected) {
+        HKEY key = nullptr;
+        LONG status = RegOpenKeyExW(
+            HKEY_CURRENT_USER, FxPath(endpoint).c_str(), 0, KEY_QUERY_VALUE, &key);
+        DWORD type = 0, bytes = 0;
+        if (status == ERROR_SUCCESS)
+            status = RegQueryValueExW(key, name, nullptr, &type, nullptr, &bytes);
+        std::vector<std::uint8_t> actual(bytes);
+        if (status == ERROR_SUCCESS)
+            status = RegQueryValueExW(key, name, nullptr, &type,
+                actual.empty() ? nullptr : actual.data(), &bytes);
+        if (key) RegCloseKey(key);
+        return status == ERROR_SUCCESS && type == REG_BINARY &&
+            bytes == expected.size() && actual == expected;
+    };
+    Check(verify_value(kFxAssociationValue, association.raw_data),
+          "minimal reconstruction preserves Association native type and raw bytes");
+    Check(verify_value(kCompositeFxValue, composite.raw_data),
+          "minimal reconstruction preserves CompositeFX native type and raw bytes");
+
+    HKEY published = nullptr;
+    LONG status = RegOpenKeyExW(
+        HKEY_CURRENT_USER, FxPath(endpoint).c_str(), 0,
+        KEY_QUERY_VALUE | KEY_ENUMERATE_SUB_KEYS, &published);
+    DWORD values = 0, subkeys = 0;
+    if (status == ERROR_SUCCESS) {
+        status = RegQueryInfoKeyW(published, nullptr, nullptr, nullptr,
+            &subkeys, nullptr, nullptr, &values, nullptr, nullptr, nullptr, nullptr);
+        RegCloseKey(published);
+    }
+    Check(status == ERROR_SUCCESS && values == 2 && subkeys == 0,
+          "minimal reconstruction creates no historical vendor values or descendants");
+
+    RegDeleteTreeW(HKEY_CURRENT_USER, FxPath(endpoint).c_str());
+    RegDeleteTreeW(HKEY_CURRENT_USER, temporary_path.c_str());
+    RegDeleteTreeW(HKEY_CURRENT_USER, OwnershipMarkerPath(endpoint).c_str());
+    RegDeleteTreeW(HKEY_CURRENT_USER, FxParentPath(endpoint).c_str());
+    WindowsEndpointRegistry::SetRegistryRootForTesting(nullptr);
+}
+
 int main() {
     TestDetachRecoveryKeepsReplacementFxKeyAndJournalPending();
     TestDetachRecoveryKeepsReplacementFxKeyWithDifferentClass();
@@ -2184,6 +2289,7 @@ int main() {
     TestDetachRecoveryKeepsOwnedKeyWhenEndpointMarkerFieldIsMissing();
     TestDetachRecoveryKeepsTargetWhenOwnershipMarkerIsMissing();
     TestBaselineClassTemporaryKeyPublicationPreservesClassAndRejectsReplacement();
+    TestMinimalBaselineRestoreImagePopulatesOnlyManagedValues();
     TestAdapterCreatesBaselineTemporaryKeyWithOriginalClassAndOperationIdentity();
     TestTemporaryBaselinePopulationIsIdempotentAndFailClosed();
     TestTemporaryPopulationPreservesForeignData();
