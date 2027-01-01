@@ -102,7 +102,7 @@ class WindowsBindingAdapter final : public app::IEndpointBinding,
 public:
     explicit WindowsBindingAdapter(const std::wstring& state_directory)
         : baselines_(state_directory), journal_(state_directory),
-          manager_(registry_, baselines_, validator_, &journal_) {}
+          manager_(registry_, baselines_, validator_, &journal_, true) {}
 
     bool FindMicBridgeEndpoints(std::vector<std::wstring>* endpoint_ids) override {
         if (!endpoint_ids) return false;

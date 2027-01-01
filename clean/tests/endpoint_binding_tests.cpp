@@ -590,7 +590,6 @@ void TestRecoveryBuildsBaselineTemporaryKeyAndResumesEveryDurableBoundary() {
 }
 
 void TestRecoverAllPendingUsesOneInventoryAndOriginalIntents() {
-    std::puts("P06 aggregate test: begin"); std::fflush(stdout);
     FakeRegistry registry;
     FakeBaselineStore baselines;
     FakeOperationJournal journal;
@@ -627,16 +626,13 @@ void TestRecoverAllPendingUsesOneInventoryAndOriginalIntents() {
 
     EndpointRecoveryEngine engine(registry, baselines, &journal);
     BindingResult failure = BindingResult::BaselineFailure;
-    std::puts("P06 aggregate test: before recover"); std::fflush(stdout);
     CHECK(engine.RecoverAllPending(&failure));
-    std::puts("P06 aggregate test: after recover"); std::fflush(stdout);
     CHECK(failure == BindingResult::Success);
     CHECK(journal.load_pending_records_calls == 1);
     CHECK(journal.pending_records.empty());
     CHECK(journal.complete_calls == 2);
     CHECK(!registry.fx_key_exists);
     CHECK(registry.values.empty());
-    std::puts("P06 aggregate test: end"); std::fflush(stdout);
 }
 
 void TestRecoverAllPendingValidatesWholeInventoryBeforeMutation() {
@@ -677,6 +673,18 @@ void TestRecoverAllPendingFailsClosedWhenJournalCannotLoad() {
     EndpointRecoveryEngine engine(registry, baselines, &journal);
     CHECK(!engine.RecoverAllPending());
     CHECK(journal.load_pending_records_calls == 1);
+    CHECK(registry.registry_mutation_calls == 0);
+}
+
+void TestProductionBindingGateRejectsMissingJournalBeforeMutation() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    FakeEndpointValidator validator;
+    EndpointBindingManager manager(registry, baselines, validator, nullptr, true);
+    CHECK(manager.Attach(L"{DEVICE-MISSING-PRODUCTION-JOURNAL}") ==
+          BindingResult::BaselineFailure);
+    CHECK(manager.Detach(L"{DEVICE-MISSING-PRODUCTION-JOURNAL}") ==
+          BindingResult::BaselineFailure);
     CHECK(registry.registry_mutation_calls == 0);
 }
 
@@ -1523,89 +1531,48 @@ void TestAttachPrepareFailureRetainsJournalWithoutValueWrites() {
 }
 
 int main() {
-    std::printf("RUN TestDetachRetainsJournalWhenAclRestoreFailsAndRetries\n"); std::fflush(stdout);
     TestDetachRetainsJournalWhenAclRestoreFailsAndRetries();
-    std::printf("RUN TestDetachVerifiesNestedUnownedRegistryValues\n"); std::fflush(stdout);
     TestDetachVerifiesNestedUnownedRegistryValues();
-    std::printf("RUN TestDetachFailsClosedForLegacyBaselineBeforeRegistryMutation\n"); std::fflush(stdout);
     TestDetachFailsClosedForLegacyBaselineBeforeRegistryMutation();
-    std::printf("RUN TestDetachFailsClosedWhenOriginalFxKeyIsMissing\n"); std::fflush(stdout);
     TestDetachFailsClosedWhenOriginalFxKeyIsMissing();
-    std::printf("RUN TestAclRestoreTargetUsesOriginalFxKeyWhenItExisted\n"); std::fflush(stdout);
     TestAclRestoreTargetUsesOriginalFxKeyWhenItExisted();
-    std::printf("RUN TestAclRestoreTargetUsesParentWhenFxKeyWasOriginallyAbsent\n"); std::fflush(stdout);
     TestAclRestoreTargetUsesParentWhenFxKeyWasOriginallyAbsent();
-    std::printf("RUN TestAclRestoreTargetNeverInventsLegacyAclBaseline\n"); std::fflush(stdout);
     TestAclRestoreTargetNeverInventsLegacyAclBaseline();
-    std::printf("RUN TestAclRestoreTargetRejectsInconsistentSnapshots\n"); std::fflush(stdout);
     TestAclRestoreTargetRejectsInconsistentSnapshots();
-    std::printf("RUN TestJournalWrapsAttachAndDetachAndRetainsFailedOperation\n"); std::fflush(stdout);
     TestJournalWrapsAttachAndDetachAndRetainsFailedOperation();
-    std::printf("RUN TestRecoveryExecutorFailsClosedForUnsupportedStages\n"); std::fflush(stdout);
+    TestProductionBindingGateRejectsMissingJournalBeforeMutation();
     TestRecoveryExecutorFailsClosedForUnsupportedStages();
-    std::printf("RUN TestRecoverAllPendingUsesOneInventoryAndOriginalIntents\n"); std::fflush(stdout);
     TestRecoverAllPendingUsesOneInventoryAndOriginalIntents();
-    std::printf("RUN TestRecoverAllPendingValidatesWholeInventoryBeforeMutation\n"); std::fflush(stdout);
     TestRecoverAllPendingValidatesWholeInventoryBeforeMutation();
-    std::printf("RUN TestRecoverAllPendingFailsClosedWhenJournalCannotLoad\n"); std::fflush(stdout);
     TestRecoverAllPendingFailsClosedWhenJournalCannotLoad();
-    std::printf("RUN TestRecoveryBuildsBaselineTemporaryKeyAndResumesEveryDurableBoundary\n"); std::fflush(stdout);
     TestRecoveryBuildsBaselineTemporaryKeyAndResumesEveryDurableBoundary();
-    std::printf("RUN TestDetachPreflightBlocksBeforeAnyRegistryMutation\n"); std::fflush(stdout);
     TestDetachPreflightBlocksBeforeAnyRegistryMutation();
-    std::printf("RUN TestAttachRetainsJournalWhenSecurityRestoreFails\n"); std::fflush(stdout);
     TestAttachRetainsJournalWhenSecurityRestoreFails();
-    std::printf("RUN TestAttachRecreatesMissingFxKeyFromImmutableBaseline\n"); std::fflush(stdout);
     TestAttachRecreatesMissingFxKeyFromImmutableBaseline();
-    std::printf("RUN TestAttachPrepareFailureRetainsJournalWithoutValueWrites\n"); std::fflush(stdout);
     TestAttachPrepareFailureRetainsJournalWithoutValueWrites();
-    std::printf("RUN TestJournalFailureBlocksRegistryMutation\n"); std::fflush(stdout);
     TestJournalFailureBlocksRegistryMutation();
-    std::printf("RUN TestAttachPreservesVendorEntriesAndTypes\n"); std::fflush(stdout);
     TestAttachPreservesVendorEntriesAndTypes();
-    std::printf("RUN TestRepeatedAttachDoesNotDuplicateMicBridgeOrReplaceBaseline\n"); std::fflush(stdout);
     TestRepeatedAttachDoesNotDuplicateMicBridgeOrReplaceBaseline();
-    std::printf("RUN TestRepeatedAttachKeepsExistingMicBridgePosition\n"); std::fflush(stdout);
     TestRepeatedAttachKeepsExistingMicBridgePosition();
-    std::printf("RUN TestDetachRestoresAssociationAndPreservesLaterVendorEntry\n"); std::fflush(stdout);
     TestDetachRestoresAssociationAndPreservesLaterVendorEntry();
-    std::printf("RUN TestDetachRemovesOnlyMicBridgeAndEmptyCreatedKey\n"); std::fflush(stdout);
     TestDetachRemovesOnlyMicBridgeAndEmptyCreatedKey();
-    std::printf("RUN TestMalformedCompositeTypeIsRejected\n"); std::fflush(stdout);
     TestMalformedCompositeTypeIsRejected();
-    std::printf("RUN TestSecurityCaptureFailureBlocksAttachBeforeRegistryWrites\n"); std::fflush(stdout);
     TestSecurityCaptureFailureBlocksAttachBeforeRegistryWrites();
-    std::printf("RUN TestAttachRestoresAssociationWhenCompositeWriteFails\n"); std::fflush(stdout);
     TestAttachRestoresAssociationWhenCompositeWriteFails();
-    std::printf("RUN TestAttachRejectsInactiveEndpointBeforeRegistryWrites\n"); std::fflush(stdout);
     TestAttachRejectsInactiveEndpointBeforeRegistryWrites();
-    std::printf("RUN TestAttachRevalidatesEndpointImmediatelyBeforeRegistryWrites\n"); std::fflush(stdout);
     TestAttachRevalidatesEndpointImmediatelyBeforeRegistryWrites();
-    std::printf("RUN TestDetachLeavesLegacyEndpointEffectUntouchedWithoutCompositeProperty\n"); std::fflush(stdout);
     TestDetachLeavesLegacyEndpointEffectUntouchedWithoutCompositeProperty();
-    std::printf("RUN TestDetachPreservesLegacyThirdPartyApoInCompositeChain\n"); std::fflush(stdout);
     TestDetachPreservesLegacyThirdPartyApoInCompositeChain();
-    std::printf("RUN TestDetachPreservesMicBridgeThatWasAlreadyInOriginalVendorChain\n"); std::fflush(stdout);
     TestDetachPreservesMicBridgeThatWasAlreadyInOriginalVendorChain();
-    std::printf("RUN TestDetachDoesNotOverwriteAssociationChangedByAnotherComponent\n"); std::fflush(stdout);
     TestDetachDoesNotOverwriteAssociationChangedByAnotherComponent();
-    std::printf("RUN TestDetachDoesNotRemoveFxKeyContainingUnrelatedValues\n"); std::fflush(stdout);
     TestDetachDoesNotRemoveFxKeyContainingUnrelatedValues();
-    std::printf("RUN TestAttachPreservesPostBaselineFxKeyAndDetachReportsIncomplete\n"); std::fflush(stdout);
     TestAttachPreservesPostBaselineFxKeyAndDetachReportsIncomplete();
-    std::printf("RUN TestDetachRejectsMalformedLiveCompositeWithoutChangingAssociation\n"); std::fflush(stdout);
     TestDetachRejectsMalformedLiveCompositeWithoutChangingAssociation();
-    std::printf("RUN TestDetachRestoresCompositeWhenAssociationRestoreFails\n"); std::fflush(stdout);
     TestDetachRestoresCompositeWhenAssociationRestoreFails();
-    std::printf("RUN TestDetachCanBeRetriedAfterRollbackAlsoFails\n"); std::fflush(stdout);
     TestDetachCanBeRetriedAfterRollbackAlsoFails();
-    std::printf("RUN TestAttachResumesAfterProcessRestartBetweenRegistryWrites\n"); std::fflush(stdout);
     TestAttachResumesAfterProcessRestartBetweenRegistryWrites();
-    std::printf("RUN TestDetachResumesAfterProcessRestartBetweenCompositeAndAssociationRestore\n"); std::fflush(stdout);
     TestDetachResumesAfterProcessRestartBetweenCompositeAndAssociationRestore();
-    std::printf("RUN TestDetachResumesKeyCleanupAfterProcessRestart\n"); std::fflush(stdout);
     TestDetachResumesKeyCleanupAfterProcessRestart();
-    std::printf("RUN TestDetachKeepsJournalPendingWhenEmptyFxKeyRemovalFails\n"); std::fflush(stdout);
     TestDetachKeepsJournalPendingWhenEmptyFxKeyRemovalFails();
     std::printf("endpoint_binding_tests: %s (%d failures)\n",
                 failures == 0 ? "PASS" : "FAIL", failures);

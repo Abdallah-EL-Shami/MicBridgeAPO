@@ -268,7 +268,10 @@ RecoveryResult EndpointRecoveryEngine::RecoverPendingOperation(
         if (failure_reason) *failure_reason = BindingResult::InvalidArgument;
         return RecoveryResult::Failed;
     }
-    if (!journal_) return RecoveryResult::Failed;
+    if (!journal_) {
+        if (failure_reason) *failure_reason = BindingResult::Success;
+        return RecoveryResult::NoPending; // non-production test seam only
+    }
     std::vector<EndpointOperationIntent> pending;
     if (!journal_->LoadPendingRecords(&pending) ||
         !ValidatePendingInventory(pending))
@@ -342,9 +345,9 @@ EndpointBindingManager::EndpointBindingManager(
     IEndpointRegistry& registry,
     IEndpointBaselineStore& baselines,
     IEndpointValidator& validator,
-    IEndpointOperationJournal* journal) noexcept
+    IEndpointOperationJournal* journal, bool require_journal) noexcept
     : registry_(registry), baselines_(baselines), validator_(validator),
-      journal_(journal) {}
+      journal_(journal), require_journal_(require_journal) {}
 
 bool EndpointBindingManager::RecoverPendingOperations(
     BindingResult* failure_reason) {
@@ -357,6 +360,7 @@ BindingResult EndpointBindingManager::Attach(const std::wstring& device_id) {
     diagnostics::WriteDiagnosticLog(L"Endpoint", L"Attach.Start", L"ENTER", device_id);
 #endif
     if (device_id.empty()) return BindingResult::InvalidArgument;
+    if (require_journal_ && !journal_) return BindingResult::BaselineFailure;
     EndpointRecoveryEngine recovery(registry_, baselines_, journal_);
     BindingResult recovery_failure = BindingResult::BaselineFailure;
     if (recovery.RecoverPendingOperation(device_id, &recovery_failure) ==
@@ -564,6 +568,7 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
     diagnostics::WriteDiagnosticLog(L"Endpoint", L"Detach.Start", L"ENTER", device_id);
 #endif
     if (device_id.empty()) return BindingResult::InvalidArgument;
+    if (require_journal_ && !journal_) return BindingResult::BaselineFailure;
     EndpointRecoveryEngine recovery(registry_, baselines_, journal_);
     BindingResult recovery_failure = BindingResult::BaselineFailure;
     const RecoveryResult recovered =

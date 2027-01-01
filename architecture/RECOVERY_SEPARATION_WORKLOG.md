@@ -909,3 +909,6 @@ Attach/Detach request
 - تم تشديد التحقق per-endpoint كذلك: أي سجل تالف/مكرر في الجرد الكامل يمنع Recovery لذلك الـendpoint قبل Registry mutation، بدل تجاهل السجلات غير المطابقة للـendpoint المطلوب.
 - الاختبارات الجديدة تثبت: معالجة سجلين أصليين بتحميل inventory واحد، رفض inventory يحتوي سجلًا تالفًا قبل أي Registry mutation، ورفض Load failure؛ اختبارات app تثبت أن StartupRecoveryService يستدعي aggregate gate مرة واحدة ولا يستدعي Detach.
 - **الحالة: الكود والاختبارات أضيفت؛ لا يغلق P-06.1 قبل نجاح GitHub Actions ومراجعة كل Jobs/logs.** لا يزال شرط `journal_ != nullptr` في مسارات Attach/Detach خطوة P-06.2 مستقلة.
+
+- تشخيص #961: سجل الاختبار أثبت أن اختبار RecoverAllPending الجديد ينتهي كاملًا، ثم تفشل اختبارات Attach القديمة لأن الـtest fixtures تنشئ EndpointBindingManager دون Journal. كان جعل null Journal فشلًا مطلقًا داخل Engine قد ألغى test seam القديم وأوقف هذه fixtures قبل سلوكها المقصود. لا يُسمح بهذا في الإنتاج، لكن fixtures غير الإنتاجية تحتاج seam صريحًا.
+- الإصلاح: إعادة NoPending فقط في EndpointRecoveryEngine عندما يكون Journal null (لـlegacy test seam)، وإضافة خيار `require_journal` إلى EndpointBindingManager؛ WindowsBindingAdapter يمرر true، وبذلك يرفض Attach/Detach قبل أي mutation إذا غاب Journal. أضيف اختبار مباشر لهذا الشرط. أزيلت طباعات التشخيص المؤقتة.

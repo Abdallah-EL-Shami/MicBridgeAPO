@@ -353,7 +353,8 @@ public:
     EndpointBindingManager(IEndpointRegistry& registry,
                            IEndpointBaselineStore& baselines,
                            IEndpointValidator& validator,
-                           IEndpointOperationJournal* journal = nullptr) noexcept;
+                           IEndpointOperationJournal* journal = nullptr,
+                           bool require_journal = false) noexcept;
 
     bool RecoverPendingOperations(BindingResult* failure_reason = nullptr);
     BindingResult Attach(const std::wstring& device_id);
@@ -364,6 +365,7 @@ private:
     IEndpointBaselineStore& baselines_;
     IEndpointValidator& validator_;
     IEndpointOperationJournal* journal_;
+    bool require_journal_;
 };
 
 } // namespace micbridge::device
