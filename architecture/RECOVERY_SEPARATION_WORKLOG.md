@@ -718,3 +718,11 @@ Attach/Detach request
 - أضيف الإعلان إلى `registry_ownership_transaction.h` والتنفيذ إلى `.cpp` قبل دوال النشر المعتمدة على المسارات. التنفيذ يتحقق من Class وMarker وEndpointId وOperationId عبر المقابض المحتفظ بها، ثم يستخدم `NtRenameKey` على المقبض المؤقت نفسه؛ أي وجهة موجودة ترفضها عملية rename ولا تستبدلها.
 - صُحح كذلك محرف نهاية السلسلة في buffer تعداد المفاتيح الفرعية إلى `L'\0'` بدل literal متعدد المحارف.
 - لا تغيير في Journal أو Attach/Detach أو Recovery dispatch. الحالة: بانتظار Actions.
+
+
+### P-05 — اختبارات نشر lease بعد #928
+
+- اجتاز #928 كلا المسارين `windows-apo-release` و`portable-core` بعد إضافة تعريف/إعلان primitive النشر بالمقبض المحتفظ به.
+- أضيف الآن اختبار lease مباشر لحالتي النشر: (1) النشر الناجح بعد Population مع التحقق من النوع والـraw bytes والتكرار idempotent، و(2) إنشاء FxProperties خارجي بعد فتح الـlease والتحقق من المؤقت وقبل النشر؛ يجب أن يرفض rename النشر ويحافظ على قيمة الطرف الخارجي بايتًا ببايت.
+- الاختبار يثبت أيضًا أن النشر قبل Population مرفوض. لا يحدّث Journal ولا يغير Stage ولا ينفذ marker cleanup أو dispatch.
+- الحالة: بانتظار Actions؛ لا تغلق خطوة النشر قبل نجاح هذه الاختبارات.
