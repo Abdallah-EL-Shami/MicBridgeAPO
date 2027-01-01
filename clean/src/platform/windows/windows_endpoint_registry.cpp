@@ -28,11 +28,13 @@ public:
     WindowsEndpointTemporaryKeyLease(HKEY temporary, HKEY marker,
                                      std::wstring endpoint_id,
                                      std::wstring operation_id,
-                                     std::wstring expected_class) noexcept
+                                     std::wstring expected_class,
+                                     bool already_published = false) noexcept
         : temporary_(temporary), marker_(marker),
           endpoint_id_(std::move(endpoint_id)),
           operation_id_(std::move(operation_id)),
-          expected_class_(std::move(expected_class)) {}
+          expected_class_(std::move(expected_class)),
+          published_(already_published) {}
     ~WindowsEndpointTemporaryKeyLease() override {
         if (marker_) RegCloseKey(marker_);
         if (temporary_) RegCloseKey(temporary_);
@@ -1307,6 +1309,11 @@ bool WindowsEndpointTemporaryKeyLease::PopulateAndValidate(
             KEY_QUERY_VALUE | KEY_SET_VALUE | KEY_ENUMERATE_SUB_KEYS |
             KEY_CREATE_SUB_KEY | READ_CONTROL | WRITE_DAC | WRITE_OWNER, &child);
         if (status == ERROR_FILE_NOT_FOUND || status == ERROR_PATH_NOT_FOUND) {
+            if (published_) {
+                for (const auto& item : handles)
+                    if (!item.first.empty()) RegCloseKey(item.second);
+                return false;
+            }
             DWORD disposition = 0;
             status = RegCreateKeyExW(parent->second, child_name.c_str(), 0,
                 const_cast<wchar_t*>(node.class_name.c_str()), REG_OPTION_NON_VOLATILE,
@@ -1354,7 +1361,7 @@ bool WindowsEndpointTemporaryKeyLease::PopulateAndValidate(
                     return false;
                 }
             } else if (status == ERROR_FILE_NOT_FOUND) {
-                if (value.value.raw_data.size() > MAXDWORD ||
+                if (published_ || value.value.raw_data.size() > MAXDWORD ||
                     RegSetValueExW(key->second, value.name.c_str(), 0,
                         value.value.native_type,
                         value.value.raw_data.empty() ? nullptr : value.value.raw_data.data(),
@@ -1376,10 +1383,10 @@ bool WindowsEndpointTemporaryKeyLease::PopulateAndValidate(
          node != snapshot.fx_properties_keys.rend(); ++node) {
         const auto key = handles.find(node->relative_path);
         if (key == handles.end() ||
-            RegSetKeySecurity(key->second, security,
+            (!published_ && RegSetKeySecurity(key->second, security,
                 reinterpret_cast<PSECURITY_DESCRIPTOR>(
                     const_cast<std::uint8_t*>(
-                        node->security.self_relative_descriptor.data()))) != ERROR_SUCCESS) {
+                        node->security.self_relative_descriptor.data()))) != ERROR_SUCCESS)) {
             for (const auto& item : handles)
                 if (!item.first.empty()) RegCloseKey(item.second);
             return false;
@@ -1393,10 +1400,10 @@ bool WindowsEndpointTemporaryKeyLease::PopulateAndValidate(
 }
 
 bool WindowsEndpointTemporaryKeyLease::PublishToBaselineKey() {
-    if (published_) return true;
     if (!temporary_ || !marker_ || !population_validated_ ||
         endpoint_id_.empty() || operation_id_.empty() || expected_class_.empty())
         return false;
+    if (published_) return true;
     const LONG status = PublishValidatedTemporaryKeyHandleForOperation(
         temporary_, marker_, endpoint_id_, operation_id_, expected_class_, L"FxProperties");
     if (status != ERROR_SUCCESS) {
@@ -1437,7 +1444,12 @@ bool WindowsEndpointRegistry::OpenValidatedBaselineTemporaryKey(
     if (!root_snapshot) return false;
 
     bool live_fx_exists = false;
-    if (!FxKeyExists(endpoint_id, &live_fx_exists) || live_fx_exists)
+    if (!FxKeyExists(endpoint_id, &live_fx_exists)) return false;
+    // At TemporaryKeyCreated the final name must still be absent. At
+    // TemporaryKeyValidated it may already exist if the process crashed after
+    // the atomic rename but before persisting TemporaryKeyPublished.
+    if (live_fx_exists &&
+        intent.stage != device::EndpointOperationStage::TemporaryKeyValidated)
         return false;
 
     std::wstring fx_path;
@@ -1447,13 +1459,14 @@ bool WindowsEndpointRegistry::OpenValidatedBaselineTemporaryKey(
         return false;
     const size_t slash = fx_path.find_last_of(L'\\');
     if (slash == std::wstring::npos) return false;
-    const std::wstring temporary_path =
-        fx_path.substr(0, slash + 1) + intent.temporary_key_name;
+    const std::wstring target_path = live_fx_exists
+        ? fx_path
+        : fx_path.substr(0, slash + 1) + intent.temporary_key_name;
 
     HKEY temporary_handle = nullptr;
     HKEY marker_handle = nullptr;
     const LONG status = OpenValidatedOwnedTemporaryKeyForOperation(
-        RegistryRoot(), temporary_path, marker_path, endpoint_id,
+        RegistryRoot(), target_path, marker_path, endpoint_id,
         intent.operation_id, root_snapshot->class_name,
         &temporary_handle, &marker_handle);
     if (status != ERROR_SUCCESS) {
@@ -1464,7 +1477,7 @@ bool WindowsEndpointRegistry::OpenValidatedBaselineTemporaryKey(
 
     lease->reset(new WindowsEndpointTemporaryKeyLease(
         temporary_handle, marker_handle, endpoint_id, intent.operation_id,
-        root_snapshot->class_name));
+        root_snapshot->class_name, live_fx_exists));
     return true;
 }
 

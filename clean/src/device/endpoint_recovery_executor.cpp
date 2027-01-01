@@ -90,11 +90,36 @@ BindingResult EndpointRecoveryExecutor::Execute(
         return populate_and_advance(intent, *baseline);
     }
 
-    case RecoveryAction::PublishValidatedTemporaryKey:
+    case RecoveryAction::PublishValidatedTemporaryKey: {
+        if (plan.durable_stage != EndpointOperationStage::TemporaryKeyValidated ||
+            !journal_)
+            return BindingResult::BaselineFailure;
+        std::optional<EndpointBaseline> baseline;
+        if (!baselines_.Load(endpoint_id_, &baseline) || !baseline ||
+            !baseline->fx_key_existed || !baseline->registry_tree.captured)
+            return BindingResult::BaselineFailure;
+
+        std::unique_ptr<IEndpointTemporaryKeyLease> lease;
+        if (!registry_.OpenValidatedBaselineTemporaryKey(
+                endpoint_id_, *baseline, intent, &lease) || !lease)
+            return BindingResult::RegistryFailure;
+        // On a restart after rename this operation is read-only validation;
+        // on an unpublished temporary key it re-verifies the populated tree.
+        if (!lease->PopulateAndValidate(baseline->registry_tree) ||
+            !lease->PublishToBaselineKey())
+            return BindingResult::RegistryFailure;
+
+        return journal_->UpdateStage(
+            endpoint_id_, intent.operation_id,
+            EndpointOperationStage::TemporaryKeyValidated,
+            EndpointOperationStage::TemporaryKeyPublished)
+            ? BindingResult::Success : BindingResult::BaselineFailure;
+    }
+
     case RecoveryAction::FinishPublishedBaselineRestore:
     case RecoveryAction::FinalizeJournalThenCleanupMarker:
     default:
-        // Publication and finalization remain separate fail-closed stages.
+        // Final baseline verification and Journal finalization remain separate.
         return BindingResult::BaselineFailure;
     }
 }

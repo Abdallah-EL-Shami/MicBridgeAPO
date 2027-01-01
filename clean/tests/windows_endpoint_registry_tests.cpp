@@ -1882,6 +1882,21 @@ void RunLeasePublicationTest(const std::wstring& endpoint, bool foreign_target) 
                   "repeat publication idempotently on same lease");
             Check(TestKeyExists(FxPath(endpoint)),
                   "published key is visible at FxProperties");
+            lease.reset();
+            // Simulate restart after atomic rename but before the Journal CAS.
+            WindowsEndpointRegistry restarted_adapter;
+            intent.stage = EndpointOperationStage::TemporaryKeyValidated;
+            std::unique_ptr<IEndpointTemporaryKeyLease> restarted_lease;
+            Check(restarted_adapter.OpenValidatedBaselineTemporaryKey(
+                      endpoint, baseline, intent, &restarted_lease) &&
+                      restarted_lease != nullptr,
+                  "restart reopens the published baseline key using its retained marker identity");
+            if (restarted_lease) {
+                Check(restarted_lease->PopulateAndValidate(baseline.registry_tree),
+                      "restart validates published tree read-only without repopulating");
+                Check(restarted_lease->PublishToBaselineKey(),
+                      "restart treats already-published key as idempotently published");
+            }
             HKEY verify = nullptr;
             LONG status = RegOpenKeyExW(HKEY_CURRENT_USER, FxPath(endpoint).c_str(), 0,
                                         KEY_QUERY_VALUE, &verify);

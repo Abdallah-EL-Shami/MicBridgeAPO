@@ -44,21 +44,39 @@ public:
     bool fail_temporary_create = false;
     bool fail_temporary_open = false;
     bool fail_temporary_population = false;
+    bool fail_temporary_publish = false;
+    bool temporary_published = false;
+    int temporary_publish_calls = 0;
     int temporary_create_calls = 0;
     int temporary_open_calls = 0;
     int temporary_population_calls = 0;
 
     class FakeTemporaryLease final : public IEndpointTemporaryKeyLease {
     public:
-        FakeTemporaryLease(int* population_calls, bool* fail_population)
-            : population_calls_(population_calls), fail_population_(fail_population) {}
+        FakeTemporaryLease(int* population_calls, bool* fail_population,
+                           int* publish_calls, bool* fail_publish,
+                           bool* published, bool* live_exists)
+            : population_calls_(population_calls), fail_population_(fail_population),
+              publish_calls_(publish_calls), fail_publish_(fail_publish),
+              published_(published), live_exists_(live_exists) {}
         bool PopulateAndValidate(const EndpointRegistryTreeSnapshot& snapshot) override {
             ++*population_calls_;
             return snapshot.captured && !*fail_population_;
         }
+        bool PublishToBaselineKey() override {
+            ++*publish_calls_;
+            if (*fail_publish_) return false;
+            *published_ = true;
+            *live_exists_ = true;
+            return true;
+        }
     private:
         int* population_calls_;
         bool* fail_population_;
+        int* publish_calls_;
+        bool* fail_publish_;
+        bool* published_;
+        bool* live_exists_;
     };
 
     bool CreateBaselineTemporaryKey(
@@ -80,10 +98,16 @@ public:
         if (lease) lease->reset();
         if (!lease || fail_temporary_open || !temporary_key_exists ||
             endpoint != intent.endpoint_id || !baseline.fx_key_existed ||
-            intent.stage != EndpointOperationStage::TemporaryKeyCreated)
+            (intent.stage != EndpointOperationStage::TemporaryKeyCreated &&
+             intent.stage != EndpointOperationStage::TemporaryKeyValidated) ||
+            (intent.stage == EndpointOperationStage::TemporaryKeyCreated && fx_key_exists) ||
+            (intent.stage == EndpointOperationStage::TemporaryKeyValidated &&
+             fx_key_exists && !temporary_published))
             return false;
         lease->reset(new FakeTemporaryLease(
-            &temporary_population_calls, &fail_temporary_population));
+            &temporary_population_calls, &fail_temporary_population,
+            &temporary_publish_calls, &fail_temporary_publish,
+            &temporary_published, &fx_key_exists));
         return true;
     }
 
@@ -474,6 +498,21 @@ void TestRecoveryBuildsBaselineTemporaryKeyAndResumesEveryDurableBoundary() {
           EndpointOperationStage::TemporaryKeyValidated);
     CHECK(journal.pending_records.at(endpoint).kind ==
           EndpointOperationKind::Attach);
+
+    // Publication can succeed while the durable stage update fails. A restart
+    // must reopen the published key, validate it, and retry the same CAS.
+    journal.fail_update_stage = true;
+    CHECK(engine.RecoverPendingOperation(endpoint, &failure) ==
+          RecoveryResult::Failed);
+    CHECK(registry.temporary_published && registry.fx_key_exists);
+    CHECK(journal.pending_records.at(endpoint).stage ==
+          EndpointOperationStage::TemporaryKeyValidated);
+    journal.fail_update_stage = false;
+    CHECK(engine.RecoverPendingOperation(endpoint, &failure) ==
+          RecoveryResult::Recovered);
+    CHECK(registry.temporary_publish_calls == 2);
+    CHECK(journal.pending_records.at(endpoint).stage ==
+          EndpointOperationStage::TemporaryKeyPublished);
 }
 
 void TestRecoveryExecutorFailsClosedForUnsupportedStages() {
