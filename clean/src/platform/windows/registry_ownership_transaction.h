@@ -62,6 +62,15 @@ LONG CreateRegistryKeyWithOwnershipMarkerForOperationAndClass(
 // so replacing the temporary path after validation cannot redirect publication.
 // A pre-existing destination is never overwritten.
 // Returns the retained published handle when requested.
+// Opens the exact temporary key and its independent marker, validates both identities,
+// and returns the retained handles for subsequent handle-relative population.
+// On failure both outputs remain null. The caller owns and must close both handles.
+LONG OpenValidatedOwnedTemporaryKeyForOperation(
+    HKEY hive, const std::wstring& temporary_key_path,
+    const std::wstring& marker_key_path, const std::wstring& endpoint_id,
+    const std::wstring& operation_id, const std::wstring& expected_class,
+    HKEY* temporary_handle, HKEY* marker_handle);
+
 LONG PublishOwnedTemporaryKeyForOperation(
     HKEY hive,
     const std::wstring& temporary_key_path,
