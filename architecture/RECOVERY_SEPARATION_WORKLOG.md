@@ -710,3 +710,11 @@ Attach/Detach request
 - أضيفت اختبارات Windows إضافية لحالتين: قيمة موجودة متعارضة داخل المؤقت، ومفتاح فرعي خارجي غير متوقع يحتوي بيانات. يجب أن ترفض Population الحالة وتثبت أن القيمة/المفتاح الخارجي بقي كما هو، وأن FxProperties النهائي لم ينشأ.
 - لا تعتبر P-05 مغلقة بعد؛ الخطوة التالية بعد نجاح هذه الاختبارات هي إضافة حد Registry مستقل لنشر المؤقت المتحقق منه، مع الاحتفاظ بهوية OperationId وClass/Marker ورفض target replacement، ثم اختباره منفصلًا قبل أي Stage transition أو dispatch.
 - الحالة: اختبارات الحفاظ على البيانات الخارجية بانتظار Actions.
+
+
+### P-05 — إصلاح فشل #926
+
+- #926 فشل في كلا Job بسبب C3861: دالة `PublishValidatedTemporaryKeyHandleForOperation` استُدعيت من Windows lease لكن تعريفها وإعلانها لم يكونا موجودين فعليًا في ملف transaction؛ التعديل السابق لم يطابق موضع الإدراج الحقيقي.
+- أضيف الإعلان إلى `registry_ownership_transaction.h` والتنفيذ إلى `.cpp` قبل دوال النشر المعتمدة على المسارات. التنفيذ يتحقق من Class وMarker وEndpointId وOperationId عبر المقابض المحتفظ بها، ثم يستخدم `NtRenameKey` على المقبض المؤقت نفسه؛ أي وجهة موجودة ترفضها عملية rename ولا تستبدلها.
+- صُحح كذلك محرف نهاية السلسلة في buffer تعداد المفاتيح الفرعية إلى `L'\0'` بدل literal متعدد المحارف.
+- لا تغيير في Journal أو Attach/Detach أو Recovery dispatch. الحالة: بانتظار Actions.
