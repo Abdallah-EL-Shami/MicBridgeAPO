@@ -34,6 +34,7 @@ public:
         snapshot->captured = true;
         RegistryKeyTreeSnapshot root;
         root.exists = true;
+        root.class_name = L"CrashFxPropertiesClass";
         root.values_captured = true;
         root.values.reserve(values.size());
         for (const auto& entry : values)
