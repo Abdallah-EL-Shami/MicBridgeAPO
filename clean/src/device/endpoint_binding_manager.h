@@ -144,6 +144,40 @@ inline bool BuildEndpointBaselineRestoreImage(
     return true;
 }
 
+// Compatibility bridge: materialize only a root-only tree for legacy adapter
+// primitives. No descendants or unrelated root values are introduced.
+inline bool BuildMinimalEndpointBaseline(
+    const EndpointBaselineRestoreImage& image, EndpointBaseline* baseline) {
+    if (!baseline || !image.fx_key_existed || image.fx_key_class.empty() ||
+        !image.device_key_security.captured ||
+        image.device_key_security.self_relative_descriptor.empty() ||
+        !image.fx_key_security.captured ||
+        image.fx_key_security.self_relative_descriptor.empty())
+        return false;
+    EndpointBaseline candidate;
+    candidate.fx_key_existed = true;
+    candidate.device_key_security = image.device_key_security;
+    candidate.fx_key_security = image.fx_key_security;
+    candidate.endpoint_effect = image.endpoint_effect_seed;
+    candidate.association = image.association;
+    candidate.composite_fx = image.composite_fx;
+    RegistryKeyTreeSnapshot root;
+    root.exists = true;
+    root.class_name = image.fx_key_class;
+    root.security = image.fx_key_security;
+    root.values_captured = true;
+    if (image.association)
+        root.values.push_back({kFxAssociationValue, *image.association});
+    if (image.composite_fx)
+        root.values.push_back({kCompositeFxValue, *image.composite_fx});
+    candidate.registry_tree.captured = true;
+    candidate.registry_tree.fx_properties_keys.push_back(std::move(root));
+    candidate.fx_values = candidate.registry_tree.fx_properties_keys.front().values;
+    candidate.fx_values_captured = true;
+    *baseline = std::move(candidate);
+    return true;
+}
+
 inline AclRestoreTarget DetermineAclRestoreTarget(
     const EndpointBaseline& baseline, bool live_fx_key_exists) noexcept {
     const auto& device = baseline.device_key_security;
