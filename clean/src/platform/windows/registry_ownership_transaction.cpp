@@ -737,6 +737,23 @@ LONG RemovePublishedBaselineOwnershipMarkerForOperation(
     return status;
 }
 
+LONG ReadOwnershipMarkerOperationId(
+    HKEY hive, const std::wstring& marker_key_path,
+    const std::wstring& endpoint_id, std::wstring* operation_id) {
+    if (operation_id) operation_id->clear();
+    if (!hive || marker_key_path.empty() || endpoint_id.empty() || !operation_id)
+        return ERROR_INVALID_PARAMETER;
+    HKEY marker = nullptr;
+    LONG status = RegOpenKeyExW(
+        hive, marker_key_path.c_str(), 0,
+        KEY_QUERY_VALUE | KEY_ENUMERATE_SUB_KEYS, &marker);
+    if (status == ERROR_SUCCESS)
+        status = ValidateOwnershipMarker(marker, endpoint_id, operation_id);
+    if (marker) RegCloseKey(marker);
+    if (status != ERROR_SUCCESS) operation_id->clear();
+    return status;
+}
+
 LONG RemoveOrphanOwnershipMarkerForOperation(
     HKEY hive, const std::wstring& marker_key_path,
     const std::wstring& endpoint_id, const std::wstring& operation_id) {

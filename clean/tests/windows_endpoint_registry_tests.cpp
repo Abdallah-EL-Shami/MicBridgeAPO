@@ -1897,6 +1897,26 @@ void RunLeasePublicationTest(const std::wstring& endpoint, bool foreign_target) 
                 Check(restarted_lease->PublishToBaselineKey(),
                       "restart treats already-published key as idempotently published");
             }
+            restarted_lease.reset();
+            intent.stage = EndpointOperationStage::TemporaryKeyPublished;
+            std::unique_ptr<IEndpointTemporaryKeyLease> published_lease;
+            Check(restarted_adapter.OpenValidatedBaselineTemporaryKey(
+                      endpoint, baseline, intent, &published_lease) &&
+                      published_lease != nullptr,
+                  "reopen published baseline at TemporaryKeyPublished");
+            if (published_lease)
+                Check(published_lease->PopulateAndValidate(baseline.registry_tree),
+                      "verify exact published baseline tree read-only");
+            published_lease.reset();
+            intent.stage = EndpointOperationStage::BaselineKeyRestored;
+            std::unique_ptr<IEndpointTemporaryKeyLease> restored_lease;
+            Check(restarted_adapter.OpenValidatedBaselineTemporaryKey(
+                      endpoint, baseline, intent, &restored_lease) &&
+                      restored_lease != nullptr,
+                  "reopen verified baseline at BaselineKeyRestored");
+            if (restored_lease)
+                Check(restored_lease->PopulateAndValidate(baseline.registry_tree),
+                      "revalidate exact baseline before Journal completion");
             HKEY verify = nullptr;
             LONG status = RegOpenKeyExW(HKEY_CURRENT_USER, FxPath(endpoint).c_str(), 0,
                                         KEY_QUERY_VALUE, &verify);

@@ -160,6 +160,19 @@ public:
         const std::wstring&, const EndpointBaseline&,
         const EndpointOperationIntent&,
         std::unique_ptr<IEndpointTemporaryKeyLease>*) { return false; }
+    // Remove the independent marker only after the exact typed Journal record
+    // has been completed. Implementations must verify the published baseline.
+    virtual bool RemovePublishedBaselineOwnershipMarker(
+        const std::wstring&, const EndpointBaseline&,
+        const EndpointOperationIntent&) { return false; }
+    // Retry a marker cleanup interrupted after durable Journal completion.
+    // The caller invokes this only after a complete inventory finds no pending
+    // operation for the endpoint.
+    virtual bool CleanupOrphanedBaselineOwnershipMarker(
+        const std::wstring&, const EndpointBaseline&, bool* removed) {
+        if (removed) *removed = false;
+        return false;
+    }
     virtual bool ReadValue(const std::wstring& device_id,
                            const std::wstring& value_name,
                            std::optional<RegistryValue>* value) = 0;

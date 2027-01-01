@@ -116,10 +116,55 @@ BindingResult EndpointRecoveryExecutor::Execute(
             ? BindingResult::Success : BindingResult::BaselineFailure;
     }
 
-    case RecoveryAction::FinishPublishedBaselineRestore:
-    case RecoveryAction::FinalizeJournalThenCleanupMarker:
+    case RecoveryAction::FinishPublishedBaselineRestore: {
+        if (plan.durable_stage != EndpointOperationStage::TemporaryKeyPublished ||
+            !journal_)
+            return BindingResult::BaselineFailure;
+        std::optional<EndpointBaseline> baseline;
+        if (!baselines_.Load(endpoint_id_, &baseline) || !baseline ||
+            !baseline->fx_key_existed || !baseline->registry_tree.captured)
+            return BindingResult::BaselineFailure;
+        std::unique_ptr<IEndpointTemporaryKeyLease> lease;
+        if (!registry_.OpenValidatedBaselineTemporaryKey(
+                endpoint_id_, *baseline, intent, &lease) || !lease)
+            return BindingResult::RegistryFailure;
+        // Published leases are strictly read-only and verify the entire
+        // original tree, native value types/bytes, Class, Owner, Group and DACL.
+        if (!lease->PopulateAndValidate(baseline->registry_tree))
+            return BindingResult::RegistryFailure;
+        return journal_->UpdateStage(
+            endpoint_id_, intent.operation_id,
+            EndpointOperationStage::TemporaryKeyPublished,
+            EndpointOperationStage::BaselineKeyRestored)
+            ? BindingResult::Success : BindingResult::BaselineFailure;
+    }
+
+    case RecoveryAction::FinalizeJournalThenCleanupMarker: {
+        if (plan.durable_stage != EndpointOperationStage::BaselineKeyRestored ||
+            !journal_)
+            return BindingResult::BaselineFailure;
+        std::optional<EndpointBaseline> baseline;
+        if (!baselines_.Load(endpoint_id_, &baseline) || !baseline ||
+            !baseline->fx_key_existed || !baseline->registry_tree.captured)
+            return BindingResult::BaselineFailure;
+        std::unique_ptr<IEndpointTemporaryKeyLease> lease;
+        if (!registry_.OpenValidatedBaselineTemporaryKey(
+                endpoint_id_, *baseline, intent, &lease) || !lease)
+            return BindingResult::RegistryFailure;
+        if (!lease->PopulateAndValidate(baseline->registry_tree))
+            return BindingResult::RegistryFailure;
+
+        // Complete first. If marker cleanup then fails or the process stops,
+        // the no-pending path performs independently validated orphan cleanup.
+        if (!journal_->Complete(endpoint_id_, intent.operation_id,
+                                intent.kind, EndpointOperationStage::BaselineKeyRestored))
+            return BindingResult::BaselineFailure;
+        return registry_.RemovePublishedBaselineOwnershipMarker(
+                   endpoint_id_, *baseline, intent)
+            ? BindingResult::Success : BindingResult::RegistryFailure;
+    }
+
     default:
-        // Final baseline verification and Journal finalization remain separate.
         return BindingResult::BaselineFailure;
     }
 }

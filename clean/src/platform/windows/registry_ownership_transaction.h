@@ -113,6 +113,10 @@ LONG RemovePublishedBaselineOwnershipMarkerForOperation(
 // Removes an orphaned temporary ownership marker after the endpoint Journal has
 // completed. It validates the marker's endpoint and OperationId and deletes only
 // the validated marker handle; it never opens or modifies FxProperties.
+LONG ReadOwnershipMarkerOperationId(
+    HKEY hive, const std::wstring& marker_key_path,
+    const std::wstring& endpoint_id, std::wstring* operation_id);
+
 LONG RemoveOrphanOwnershipMarkerForOperation(
     HKEY hive, const std::wstring& marker_key_path,
     const std::wstring& endpoint_id, const std::wstring& operation_id);

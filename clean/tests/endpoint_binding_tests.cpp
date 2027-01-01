@@ -46,6 +46,9 @@ public:
     bool fail_temporary_population = false;
     bool fail_temporary_publish = false;
     bool temporary_published = false;
+    bool ownership_marker_exists = false;
+    bool fail_marker_cleanup = false;
+    int marker_cleanup_calls = 0;
     int temporary_publish_calls = 0;
     int temporary_create_calls = 0;
     int temporary_open_calls = 0;
@@ -88,6 +91,7 @@ public:
             intent.stage != EndpointOperationStage::IntentPersisted ||
             fx_key_exists) return false;
         temporary_key_exists = true; // idempotently represents the same owned pair
+        ownership_marker_exists = true;
         return true;
     }
     bool OpenValidatedBaselineTemporaryKey(
@@ -99,15 +103,49 @@ public:
         if (!lease || fail_temporary_open || !temporary_key_exists ||
             endpoint != intent.endpoint_id || !baseline.fx_key_existed ||
             (intent.stage != EndpointOperationStage::TemporaryKeyCreated &&
-             intent.stage != EndpointOperationStage::TemporaryKeyValidated) ||
+             intent.stage != EndpointOperationStage::TemporaryKeyValidated &&
+             intent.stage != EndpointOperationStage::TemporaryKeyPublished &&
+             intent.stage != EndpointOperationStage::BaselineKeyRestored) ||
             (intent.stage == EndpointOperationStage::TemporaryKeyCreated && fx_key_exists) ||
-            (intent.stage == EndpointOperationStage::TemporaryKeyValidated &&
-             fx_key_exists && !temporary_published))
+            ((intent.stage == EndpointOperationStage::TemporaryKeyValidated ||
+              intent.stage == EndpointOperationStage::TemporaryKeyPublished ||
+              intent.stage == EndpointOperationStage::BaselineKeyRestored) &&
+             fx_key_exists && !temporary_published) ||
+            ((intent.stage == EndpointOperationStage::TemporaryKeyPublished ||
+              intent.stage == EndpointOperationStage::BaselineKeyRestored) &&
+             !fx_key_exists))
             return false;
         lease->reset(new FakeTemporaryLease(
             &temporary_population_calls, &fail_temporary_population,
             &temporary_publish_calls, &fail_temporary_publish,
             &temporary_published, &fx_key_exists));
+        return true;
+    }
+
+    bool RemovePublishedBaselineOwnershipMarker(
+        const std::wstring& endpoint, const EndpointBaseline& baseline,
+        const EndpointOperationIntent& intent) override {
+        ++marker_cleanup_calls;
+        if (fail_marker_cleanup || endpoint != intent.endpoint_id ||
+            !baseline.fx_key_existed ||
+            intent.stage != EndpointOperationStage::BaselineKeyRestored ||
+            !temporary_published || !ownership_marker_exists)
+            return false;
+        ownership_marker_exists = false;
+        return true;
+    }
+    bool CleanupOrphanedBaselineOwnershipMarker(
+        const std::wstring& endpoint, const EndpointBaseline& baseline,
+        bool* removed) override {
+        if (removed) *removed = false;
+        ++marker_cleanup_calls;
+        if (!removed || fail_marker_cleanup || endpoint.empty() ||
+            !baseline.fx_key_existed)
+            return false;
+        if (!ownership_marker_exists) return true;
+        if (!temporary_published || !fx_key_exists) return false;
+        ownership_marker_exists = false;
+        *removed = true;
         return true;
     }
 
@@ -513,6 +551,39 @@ void TestRecoveryBuildsBaselineTemporaryKeyAndResumesEveryDurableBoundary() {
     CHECK(registry.temporary_publish_calls == 2);
     CHECK(journal.pending_records.at(endpoint).stage ==
           EndpointOperationStage::TemporaryKeyPublished);
+
+    // The published tree is re-opened read-only and verified before the
+    // durable BaselineKeyRestored transition.
+    CHECK(engine.RecoverPendingOperation(endpoint, &failure) ==
+          RecoveryResult::Recovered);
+    CHECK(journal.pending_records.at(endpoint).stage ==
+          EndpointOperationStage::BaselineKeyRestored);
+    CHECK(registry.temporary_population_calls == 3);
+
+    // A failed typed completion must leave the marker and Journal intact.
+    journal.fail_complete = true;
+    CHECK(engine.RecoverPendingOperation(endpoint, &failure) ==
+          RecoveryResult::Failed);
+    CHECK(journal.pending_records.at(endpoint).stage ==
+          EndpointOperationStage::BaselineKeyRestored);
+    CHECK(registry.ownership_marker_exists);
+    journal.fail_complete = false;
+
+    // Complete the exact original record, then simulate failure during marker
+    // cleanup. The Journal is gone, but the marker remains recoverable.
+    registry.fail_marker_cleanup = true;
+    CHECK(engine.RecoverPendingOperation(endpoint, &failure) ==
+          RecoveryResult::Failed);
+    CHECK(journal.pending_records.find(endpoint) == journal.pending_records.end());
+    CHECK(registry.ownership_marker_exists);
+
+    // No pending Journal means the next invocation validates the immutable
+    // baseline against the published key and retries only marker cleanup.
+    registry.fail_marker_cleanup = false;
+    CHECK(engine.RecoverPendingOperation(endpoint, &failure) ==
+          RecoveryResult::Recovered);
+    CHECK(!registry.ownership_marker_exists);
+    CHECK(registry.marker_cleanup_calls == 2);
 }
 
 void TestRecoveryExecutorFailsClosedForUnsupportedStages() {

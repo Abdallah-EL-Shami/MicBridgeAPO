@@ -1427,7 +1427,9 @@ bool WindowsEndpointRegistry::OpenValidatedBaselineTemporaryKey(
         (intent.kind != device::EndpointOperationKind::Attach &&
          intent.kind != device::EndpointOperationKind::Detach) ||
         (intent.stage != device::EndpointOperationStage::TemporaryKeyCreated &&
-         intent.stage != device::EndpointOperationStage::TemporaryKeyValidated) ||
+         intent.stage != device::EndpointOperationStage::TemporaryKeyValidated &&
+         intent.stage != device::EndpointOperationStage::TemporaryKeyPublished &&
+         intent.stage != device::EndpointOperationStage::BaselineKeyRestored) ||
         !baseline.fx_key_existed || !baseline.registry_tree.captured)
         return false;
 
@@ -1449,6 +1451,12 @@ bool WindowsEndpointRegistry::OpenValidatedBaselineTemporaryKey(
     // TemporaryKeyValidated it may already exist if the process crashed after
     // the atomic rename but before persisting TemporaryKeyPublished.
     if (live_fx_exists &&
+        intent.stage != device::EndpointOperationStage::TemporaryKeyValidated &&
+        intent.stage != device::EndpointOperationStage::TemporaryKeyPublished &&
+        intent.stage != device::EndpointOperationStage::BaselineKeyRestored)
+        return false;
+    if (!live_fx_exists &&
+        intent.stage != device::EndpointOperationStage::TemporaryKeyCreated &&
         intent.stage != device::EndpointOperationStage::TemporaryKeyValidated)
         return false;
 
@@ -1478,6 +1486,107 @@ bool WindowsEndpointRegistry::OpenValidatedBaselineTemporaryKey(
     lease->reset(new WindowsEndpointTemporaryKeyLease(
         temporary_handle, marker_handle, endpoint_id, intent.operation_id,
         root_snapshot->class_name, live_fx_exists));
+    return true;
+}
+
+bool WindowsEndpointRegistry::RemovePublishedBaselineOwnershipMarker(
+    const std::wstring& endpoint_id,
+    const device::EndpointBaseline& baseline,
+    const device::EndpointOperationIntent& intent) {
+    if (endpoint_id.empty() || intent.endpoint_id != endpoint_id ||
+        intent.operation_id.size() != 38 ||
+        intent.temporary_key_name != L"MBAPO-Txn-" + intent.operation_id ||
+        (intent.kind != device::EndpointOperationKind::Attach &&
+         intent.kind != device::EndpointOperationKind::Detach) ||
+        intent.stage != device::EndpointOperationStage::BaselineKeyRestored ||
+        !baseline.fx_key_existed || !baseline.registry_tree.captured)
+        return false;
+    const device::RegistryKeyTreeSnapshot* root = nullptr;
+    for (const auto& node : baseline.registry_tree.fx_properties_keys) {
+        if (!node.exists || !node.values_captured || !node.security.captured ||
+            node.security.self_relative_descriptor.empty())
+            return false;
+        if (node.relative_path.empty()) {
+            if (root) return false;
+            root = &node;
+        }
+    }
+    if (!root) return false;
+    std::wstring fx_path, marker_path;
+    if (!ResolveFxPath(endpoint_id, &fx_path) ||
+        !ResolveFxOwnershipMarkerPath(endpoint_id, &marker_path))
+        return false;
+    const LONG status = RemovePublishedBaselineOwnershipMarkerForOperation(
+        RegistryRoot(), fx_path, marker_path, endpoint_id,
+        intent.operation_id, root->class_name);
+    if (status == ERROR_FILE_NOT_FOUND || status == ERROR_PATH_NOT_FOUND)
+        return true; // cleanup already completed after Journal retirement
+    if (status != ERROR_SUCCESS) {
+        LogRegistryFailure(L"Recovery.RemovePublishedBaselineOwnershipMarker",
+                           endpoint_id, marker_path, status);
+        return false;
+    }
+    return true;
+}
+
+bool WindowsEndpointRegistry::CleanupOrphanedBaselineOwnershipMarker(
+    const std::wstring& endpoint_id,
+    const device::EndpointBaseline& baseline,
+    bool* removed) {
+    if (removed) *removed = false;
+    if (!removed || endpoint_id.empty() || !baseline.fx_key_existed ||
+        !baseline.registry_tree.captured)
+        return false;
+    const device::RegistryKeyTreeSnapshot* root = nullptr;
+    for (const auto& node : baseline.registry_tree.fx_properties_keys) {
+        if (!node.exists || !node.values_captured || !node.security.captured ||
+            node.security.self_relative_descriptor.empty())
+            return false;
+        if (node.relative_path.empty()) {
+            if (root) return false;
+            root = &node;
+        }
+    }
+    if (!root) return false;
+    std::wstring fx_path, marker_path, operation_id;
+    if (!ResolveFxPath(endpoint_id, &fx_path) ||
+        !ResolveFxOwnershipMarkerPath(endpoint_id, &marker_path))
+        return false;
+    LONG status = ReadOwnershipMarkerOperationId(
+        RegistryRoot(), marker_path, endpoint_id, &operation_id);
+    if (status == ERROR_FILE_NOT_FOUND || status == ERROR_PATH_NOT_FOUND)
+        return true;
+    if (status != ERROR_SUCCESS) {
+        LogRegistryFailure(L"Recovery.ReadOrphanOwnershipMarker",
+                           endpoint_id, marker_path, status);
+        return false;
+    }
+
+    HKEY target = nullptr, marker = nullptr;
+    status = OpenValidatedOwnedTemporaryKeyForOperation(
+        RegistryRoot(), fx_path, marker_path, endpoint_id,
+        operation_id, root->class_name, &target, &marker);
+    if (status != ERROR_SUCCESS) {
+        LogRegistryFailure(L"Recovery.ValidateOrphanPublishedBaseline",
+                           endpoint_id, fx_path, status);
+        return false;
+    }
+    WindowsEndpointTemporaryKeyLease lease(
+        target, marker, endpoint_id, operation_id, root->class_name, true);
+    if (!lease.PopulateAndValidate(baseline.registry_tree)) {
+        LogRegistryFailure(L"Recovery.VerifyOrphanPublishedBaseline",
+                           endpoint_id, fx_path, ERROR_INVALID_DATA);
+        return false;
+    }
+    const LONG cleanup = RemovePublishedBaselineOwnershipMarkerForOperation(
+        RegistryRoot(), fx_path, marker_path, endpoint_id,
+        operation_id, root->class_name);
+    if (cleanup != ERROR_SUCCESS) {
+        LogRegistryFailure(L"Recovery.CleanupOrphanOwnershipMarker",
+                           endpoint_id, marker_path, cleanup);
+        return false;
+    }
+    *removed = true;
     return true;
 }
 

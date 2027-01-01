@@ -266,8 +266,21 @@ RecoveryResult EndpointRecoveryEngine::RecoverPendingOperation(
         match = &intent;
     }
     if (!match) {
+        std::optional<EndpointBaseline> baseline;
+        if (!baselines_.Load(endpoint_id, &baseline))
+            return RecoveryResult::Failed;
+        if (!baseline || !baseline->fx_key_existed) {
+            if (failure_reason) *failure_reason = BindingResult::Success;
+            return RecoveryResult::NoPending;
+        }
+        bool marker_removed = false;
+        if (!registry_.CleanupOrphanedBaselineOwnershipMarker(
+                endpoint_id, *baseline, &marker_removed)) {
+            if (failure_reason) *failure_reason = BindingResult::RegistryFailure;
+            return RecoveryResult::Failed;
+        }
         if (failure_reason) *failure_reason = BindingResult::Success;
-        return RecoveryResult::NoPending;
+        return marker_removed ? RecoveryResult::Recovered : RecoveryResult::NoPending;
     }
 
     // Validate and preserve the exact durable operation identity. Recovery

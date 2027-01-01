@@ -864,3 +864,13 @@ Attach/Detach request
 - بعد التحقق فقط، يسجل Executor انتقالًا مشروطًا من `TemporaryKeyPublished` إلى `BaselineKeyRestored`.
 - بعد ذلك، يجب تنفيذ `Complete(endpoint, operationId, kind, BaselineKeyRestored)` أولًا، ثم إزالة Marker اليتيم بنفس OperationId؛ إذا فشل Complete لا يُحذف Marker، وإذا فشل cleanup بعد Complete فيجب أن يكون cleanup قابلًا لإعادة المحاولة ولا يعيد إنشاء Journal.
 - يجب اختبار الانقطاع بين كل حدّين، بما فيه crash بعد Complete وقبل Marker cleanup، ورفض Marker/Target replacement، وإثبات عدم حذف/تعديل أي مفتاح خارجي.
+
+
+### P-05.9 — توصيل التحقق النهائي والإكمال والتنظيف القابل لإعادة المحاولة
+
+- يسمح Windows adapter بإعادة فتح FxProperties المنشور عند `TemporaryKeyPublished` و`BaselineKeyRestored` فقط مع التحقق من Class وMarker وEndpointId وOperationId.
+- في `TemporaryKeyPublished` يعيد Executor التحقق read-only من الشجرة كاملة (أسماء المفاتيح والقيم، native types/raw bytes، Class، Owner/Group/DACL) ثم ينفذ CAS إلى `BaselineKeyRestored`.
+- في `BaselineKeyRestored` يعيد Executor التحقق مرة أخرى، ثم يستدعي Complete بالهوية المركبة الأصلية، وبعد نجاحه فقط يزيل Marker.
+- إذا نجح Complete وفشل تنظيف Marker أو حدث انقطاع بعده، فإن مسار عدم وجود Journal pending يقرأ Marker endpoint-specific، يعيد فتح FxProperties والـMarker بالهوية المسجلة، يتحقق من Baseline كاملًا read-only، ثم يعيد تنظيف Marker فقط. لا يعيد إنشاء Journal ولا يكتب في FxProperties.
+- اختبارات Fake تغطي فشل Complete مع بقاء Journal/Marker، وفشل marker cleanup بعد Complete، ثم استئناف cleanup من حالة عدم وجود Journal. اختبارات Windows تغطي إعادة فتح والتحقق في المرحلتين المنشورة والنهائية.
+- **الحالة الحالية: التوصيل والاختبارات أضيفت؛ لا يُغلق P-05.9 قبل نجاح Actions ومراجعة أي فشل.**
