@@ -1500,6 +1500,13 @@ void TestAdapterCreatesBaselineTemporaryKeyWithOriginalClassAndOperationIdentity
           "adapter creates owned temporary root using original baseline Class");
     Check(TestKeyExists(temporary_path),
           "adapter creates temporary key and leaves final FxProperties absent");
+    // Simulate process restart after the temporary/marker pair was committed
+    // but before the caller persisted TemporaryKeyCreated in the Journal.
+    WindowsEndpointRegistry restarted_adapter;
+    Check(restarted_adapter.CreateBaselineTemporaryKey(endpoint, baseline, intent),
+          "restart idempotently reopens the exact existing temporary/marker pair");
+    Check(TestKeyExists(temporary_path) && TestKeyExists(marker_path),
+          "restart leaves the original owned pair intact without replacement");
     Check(!TestKeyExists(FxPath(endpoint)),
           "temporary-key creation must not publish or create FxProperties");
 
@@ -1534,6 +1541,23 @@ void TestAdapterCreatesBaselineTemporaryKeyWithOriginalClassAndOperationIdentity
               endpoint, baseline, mismatched_operation, &lease) && !lease,
           "adapter rejects OperationId mismatch without returning a lease");
 
+    // A same-name temporary key without its matching marker is not adopted.
+    const std::wstring orphan_endpoint =
+        L"{0.0.1.00000024}.{C5A8E3F4-9DA6-4021-BE77-4FA03B2D8C69}";
+    Check(CreateTestKey(FxParentPath(orphan_endpoint)),
+          "create endpoint parent for orphan temporary-key rejection");
+    EndpointOperationIntent orphan_intent = intent;
+    orphan_intent.endpoint_id = orphan_endpoint;
+    const std::wstring orphan_temp = FxParentPath(orphan_endpoint) + L"\\" +
+        orphan_intent.temporary_key_name;
+    Check(CreateTestKey(orphan_temp, original_class.c_str()),
+          "seed same-name temporary key without a marker");
+    Check(!adapter.CreateBaselineTemporaryKey(orphan_endpoint, baseline, orphan_intent),
+          "refuse to adopt an existing temporary key without its matching marker");
+    Check(TestKeyExists(orphan_temp) &&
+              !TestKeyExists(OwnershipMarkerPath(orphan_endpoint)),
+          "orphan foreign temporary key remains untouched and no marker is fabricated");
+
     // Existing FxProperties is a foreign target and must block temp creation.
     const std::wstring blocked_endpoint =
         L"{0.0.1.00000023}.{B4F7D2E3-8C95-4F20-AD66-3E9F2A1C7B58}";
@@ -1556,6 +1580,8 @@ void TestAdapterCreatesBaselineTemporaryKeyWithOriginalClassAndOperationIdentity
     RegDeleteKeyW(HKEY_CURRENT_USER, FxParentPath(endpoint).c_str());
     RegDeleteKeyW(HKEY_CURRENT_USER, FxPath(blocked_endpoint).c_str());
     RegDeleteKeyW(HKEY_CURRENT_USER, FxParentPath(blocked_endpoint).c_str());
+    RegDeleteKeyW(HKEY_CURRENT_USER, orphan_temp.c_str());
+    RegDeleteKeyW(HKEY_CURRENT_USER, FxParentPath(orphan_endpoint).c_str());
     WindowsEndpointRegistry::SetRegistryRootForTesting(nullptr);
 }
 

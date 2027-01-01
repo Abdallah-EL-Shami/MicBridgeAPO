@@ -799,3 +799,12 @@ Attach/Detach request
 5. بعد نجاح هذه الخطوة، توصيل Population ثم تسجيل TemporaryKeyValidated كخطوة مستقلة، وبعدها النشر وتسجيل TemporaryKeyPublished، ثم استكمال BaselineKeyRestored وComplete/marker cleanup.
 
 **لا يبدأ P-05.7 أو أي توصيل production قبل نجاح Actions الخاصة بـP-05.6.** لا تزال مراحل Executor الأربع المتقدمة غير موصولة؛ تبقى Fail-Closed.
+
+
+### P-05.6 — إعادة فتح temporary key بعد انقطاع قبل Stage update
+
+- جعلت `CreateBaselineTemporaryKey` idempotent عند crash boundary: إذا وجد temporary key وMarker معًا، لا ينشئهما من جديد؛ يفتح الزوج للتحقق من Class وEndpointId وOperationId وSchema/Owner marker، ثم يعيد النجاح فقط إذا كانت الهوية مطابقة.
+- إذا وجد أحد الاسمين فقط، أو كان الزوج غير متطابق/تالفًا، يفشل دون حذف أو استبدال أو إنشاء Marker بديل.
+- إذا كان الاسمان غائبين معًا، ينفذ الإنشاء المعتاد المرتبط بـOperationId الأصلي.
+- اختبار Windows يحاكي restart بعد إنشاء الزوج وقبل Stage update باستدعاء adapter جديد، ويتحقق من نجاح إعادة الفتح دون استبدال. كما يزرع temporary key أجنبيًا بلا Marker ويتحقق من رفض تبنيه والمحافظة عليه.
+- لا تزال هذه خطوة Registry primitive معزولة؛ لم يتم بعد توصيل Executor أو Population أو Journal Stage update إلى هذا المسار. يلزم نجاح Actions قبل الخطوة التالية.

@@ -1508,9 +1508,53 @@ bool WindowsEndpointRegistry::CreateBaselineTemporaryKey(
     const std::wstring temporary_path =
         fx_path.substr(0, slash + 1) + intent.temporary_key_name;
 
-    // The transaction helper refuses existing temporary or marker keys and
-    // binds the new temporary root's original Class plus the independent
-    // ownership marker to the already durable Journal OperationId.
+    // Crash may occur after the temporary key and marker are committed but
+    // before Journal advances from IntentPersisted. Reopen only the exact
+    // pair whose marker, EndpointId, OperationId and original Class validate.
+    HKEY existing_temporary = nullptr;
+    HKEY existing_marker = nullptr;
+    const LONG temporary_open = RegOpenKeyExW(
+        RegistryRoot(), temporary_path.c_str(), 0, KEY_QUERY_VALUE,
+        &existing_temporary);
+    const LONG marker_open = RegOpenKeyExW(
+        RegistryRoot(), marker_path.c_str(), 0, KEY_QUERY_VALUE,
+        &existing_marker);
+    if (existing_temporary) RegCloseKey(existing_temporary);
+    if (existing_marker) RegCloseKey(existing_marker);
+
+    if (temporary_open == ERROR_SUCCESS || marker_open == ERROR_SUCCESS) {
+        if (temporary_open != ERROR_SUCCESS || marker_open != ERROR_SUCCESS) {
+            LogRegistryFailure(L"Recovery.CreateBaselineTemporaryKey.ExistingPair",
+                               endpoint_id, temporary_path, ERROR_INVALID_DATA);
+            return false;
+        }
+        HKEY validated_temporary = nullptr;
+        HKEY validated_marker = nullptr;
+        const LONG validate_status = OpenValidatedOwnedTemporaryKeyForOperation(
+            RegistryRoot(), temporary_path, marker_path, endpoint_id,
+            intent.operation_id, root_snapshot->class_name,
+            &validated_temporary, &validated_marker);
+        if (validated_temporary) RegCloseKey(validated_temporary);
+        if (validated_marker) RegCloseKey(validated_marker);
+        if (validate_status != ERROR_SUCCESS) {
+            LogRegistryFailure(L"Recovery.CreateBaselineTemporaryKey.Reopen",
+                               endpoint_id, temporary_path, validate_status);
+            return false;
+        }
+        return true;
+    }
+    if ((temporary_open != ERROR_FILE_NOT_FOUND &&
+         temporary_open != ERROR_PATH_NOT_FOUND) ||
+        (marker_open != ERROR_FILE_NOT_FOUND &&
+         marker_open != ERROR_PATH_NOT_FOUND)) {
+        LogRegistryFailure(L"Recovery.CreateBaselineTemporaryKey.Probe",
+                           endpoint_id, temporary_path,
+                           temporary_open != ERROR_FILE_NOT_FOUND
+                               ? temporary_open : marker_open);
+        return false;
+    }
+
+    // Both names are absent: create the pair bound to the durable OperationId.
     HKEY temporary_handle = nullptr;
     const LONG status =
         CreateRegistryKeyWithOwnershipMarkerForOperationAndClass(
