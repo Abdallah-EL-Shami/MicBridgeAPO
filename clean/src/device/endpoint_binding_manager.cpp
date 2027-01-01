@@ -488,7 +488,7 @@ BindingResult EndpointBindingManager::Attach(const std::wstring& device_id) {
 #ifdef _WIN32
     diagnostics::WriteDiagnosticLog(L"Endpoint", L"Attach.ValuesVerifiedAndSecurityRestored", L"SUCCESS", device_id);
 #endif
-    if (journal_ && !journal_->Complete(device_id)) {
+    if (journal_ && !journal_->Complete(device_id, operation_intent.operation_id)) {
 #ifdef _WIN32
         diagnostics::WriteDiagnosticLog(
             L"Journal", L"Attach.Complete", L"FAIL", device_id);
