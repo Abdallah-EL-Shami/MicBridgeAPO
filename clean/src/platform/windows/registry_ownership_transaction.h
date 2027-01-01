@@ -71,6 +71,14 @@ LONG OpenValidatedOwnedTemporaryKeyForOperation(
     const std::wstring& operation_id, const std::wstring& expected_class,
     HKEY* temporary_handle, HKEY* marker_handle);
 
+// Handle-based publication of a validated temporary key. The exact retained
+// temporary and marker handles are checked against the endpoint, OperationId,
+// and original Class before an atomic rename to the final name.
+LONG PublishValidatedTemporaryKeyHandleForOperation(
+    HKEY temporary_handle, HKEY marker_handle, const std::wstring& endpoint_id,
+    const std::wstring& operation_id, const std::wstring& expected_class,
+    const std::wstring& published_name);
+
 LONG PublishOwnedTemporaryKeyForOperation(
     HKEY hive,
     const std::wstring& temporary_key_path,
