@@ -14,6 +14,7 @@ on:
       - "v*"
     paths:
       - "clean/**"
+      - "architecture/**"
       - "experiments/WebView2Prototype/**"
       - ".github/workflows/clean-architecture-build.yml"
   pull_request:
