@@ -1272,8 +1272,36 @@ void TestBaselineClassTemporaryKeyPublicationPreservesClassAndRejectsReplacement
         original_class, &opened_temporary, &opened_marker);
     Check(status == ERROR_SUCCESS && opened_temporary && opened_marker,
           "validated temporary-key opener retains both exact owned handles");
+
+    const std::wstring opened_original_path = parent + L"\\MBAPO-Txn-opened-original";
+    Check(RegRenameKey(HKEY_CURRENT_USER, temporary.c_str(),
+              L"MBAPO-Txn-opened-original") == ERROR_SUCCESS,
+          "rename validated temporary key after the opener has retained its handle");
+    HKEY opened_replacement = nullptr;
+    Check(RegCreateKeyExW(HKEY_CURRENT_USER, temporary.c_str(), 0,
+              const_cast<wchar_t*>(L"ForeignAfterOpenClass"),
+              REG_OPTION_NON_VOLATILE, KEY_READ | KEY_WRITE, nullptr,
+              &opened_replacement, nullptr) == ERROR_SUCCESS,
+          "create same-name foreign replacement after validated handle acquisition");
+    if (opened_replacement) RegCloseKey(opened_replacement);
+    std::wstring retained_handle_class;
+    if (opened_temporary) {
+        wchar_t class_buffer[256]{};
+        DWORD class_chars = 255;
+        const LONG class_status = RegQueryInfoKeyW(opened_temporary, class_buffer,
+            &class_chars, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+            nullptr, nullptr, nullptr);
+        if (class_status == ERROR_SUCCESS)
+            retained_handle_class.assign(class_buffer, class_chars);
+    }
+    Check(retained_handle_class == original_class && TestKeyExists(temporary),
+          "retained handle continues to identify original key after same-name replacement");
     if (opened_marker) RegCloseKey(opened_marker);
     if (opened_temporary) RegCloseKey(opened_temporary);
+    Check(RegDeleteKeyW(HKEY_CURRENT_USER, temporary.c_str()) == ERROR_SUCCESS &&
+              RegRenameKey(HKEY_CURRENT_USER, opened_original_path.c_str(),
+                  (L"MBAPO-Txn-" + operation).c_str()) == ERROR_SUCCESS,
+          "restore original temporary path after retained-handle replacement test");
 
     opened_temporary = reinterpret_cast<HKEY>(static_cast<ULONG_PTR>(1));
     opened_marker = reinterpret_cast<HKEY>(static_cast<ULONG_PTR>(1));
