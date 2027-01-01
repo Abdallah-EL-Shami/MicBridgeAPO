@@ -646,6 +646,15 @@ bool TestBaselineFinalizeOrderSurvivesRestartBeforeOrphanMarkerCleanup(
             RegCloseKey(target_key);
         }
         ok &= Check(journal.UpdateStage(endpoint, intent.operation_id,
+                        EndpointOperationStage::TemporaryKeyCreated),
+                    "persist temporary-key-created stage before publication");
+        ok &= Check(journal.UpdateStage(endpoint, intent.operation_id,
+                        EndpointOperationStage::TemporaryKeyValidated),
+                    "persist validated temporary-key stage before publication");
+        ok &= Check(journal.UpdateStage(endpoint, intent.operation_id,
+                        EndpointOperationStage::TemporaryKeyPublished),
+                    "persist published baseline stage before final restoration");
+        ok &= Check(journal.UpdateStage(endpoint, intent.operation_id,
                         EndpointOperationStage::BaselineKeyRestored),
                     "persist BaselineKeyRestored while ownership marker still exists");
         std::vector<EndpointOperationIntent> pending;
