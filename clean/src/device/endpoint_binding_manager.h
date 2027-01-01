@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -120,6 +121,13 @@ inline AclRestoreTarget DetermineAclRestoreTarget(
 
 struct EndpointOperationIntent;
 
+// Opaque RAII lease for a validated temporary Registry key and its ownership
+// marker. Platform adapters own the underlying handles for the lease lifetime.
+class IEndpointTemporaryKeyLease {
+public:
+    virtual ~IEndpointTemporaryKeyLease() = default;
+};
+
 class IEndpointRegistry {
 public:
     virtual ~IEndpointRegistry() = default;
@@ -136,6 +144,14 @@ public:
     virtual bool CreateBaselineTemporaryKey(
         const std::wstring&, const EndpointBaseline&,
         const EndpointOperationIntent&) { return false; }
+    // Opens the exact temporary root and its ownership marker, validates the
+    // original Class plus EndpointId/OperationId, and returns an opaque lease.
+    // The lease keeps both validated handles alive; adapters without this
+    // capability fail closed. No Registry mutation is performed.
+    virtual bool OpenValidatedBaselineTemporaryKey(
+        const std::wstring&, const EndpointBaseline&,
+        const EndpointOperationIntent&,
+        std::unique_ptr<IEndpointTemporaryKeyLease>*) { return false; }
     virtual bool ReadValue(const std::wstring& device_id,
                            const std::wstring& value_name,
                            std::optional<RegistryValue>* value) = 0;
