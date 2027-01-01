@@ -130,6 +130,12 @@ public:
                                     RegistryKeySecuritySnapshot* snapshot) = 0;
     // Captures FxProperties and every descendant from retained parent handles.
     virtual bool CaptureFxRegistryTree(const std::wstring&, EndpointRegistryTreeSnapshot*) { return false; }
+    // Creates only the owned temporary root key and its independent marker.
+    // Population, security application, validation and publication are separate
+    // durable steps; adapters without this primitive fail closed.
+    virtual bool CreateBaselineTemporaryKey(
+        const std::wstring&, const EndpointBaseline&,
+        const EndpointOperationIntent&) { return false; }
     virtual bool ReadValue(const std::wstring& device_id,
                            const std::wstring& value_name,
                            std::optional<RegistryValue>* value) = 0;

@@ -649,3 +649,12 @@ Attach/Detach request
 - لا تزال P-05 قيد التنفيذ؛ لا انتقال إلى P-06 أو P-07.
 
 | 2027-01-01 | تحقق #897 بنجاح وتدقيق Registry primitives وواجهات Journal/Registry؛ تحديد فجوة إنشاء/ملء Baseline temporary key وغياب Stage updates في التدفق الحالي | P-05 مستمر؛ لا تغييرات إنتاجية |
+
+
+### P-05 — primitive إنشاء جذر Baseline المؤقت
+
+- أضيف إلى `IEndpointRegistry` عقد `CreateBaselineTemporaryKey`، وإلى `WindowsEndpointRegistry` تنفيذ Windows الخاص به.
+- العقد يقبل Baseline وIntent الأصليين؛ ويرفض EndpointId/OperationId/temp-name/Kind/Stage غير المتطابقة، ويرفض Baseline لا يثبت وجود FxProperties أصلًا أو لا يحتوي Registry tree snapshot صالحًا.
+- التنفيذ يتحقق أن FxProperties النهائي غير موجود، ويستخرج Class الأصلي من عقدة الجذر في Baseline، ثم ينشئ فقط `MBAPO-Txn-{OperationId}` مع Ownership Marker مستقل عبر Registry ownership transaction القائمة.
+- لا ينشئ OperationId جديدًا، ولا يكتب فوق مفتاح موجود، ولا يلمس FxProperties النهائي، ولا ينسخ القيم أو ACL، ولا ينشر المؤقت، ولا يغيّر Journal Stage.
+- هذه واجهة/primitive أولية معزولة؛ لم يتم توصيلها بالـExecutor أو مسار Attach/Detach. لا تعتبر المراحل المتقدمة مدعومة بعد. يجب أن تغطي الاختبارات إنشاء الجذر والـClass/Marker والرفض عند وجود FxProperties أو temp/marker سابق قبل إضافة population.
