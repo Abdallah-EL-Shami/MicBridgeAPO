@@ -808,3 +808,25 @@ Attach/Detach request
 - إذا كان الاسمان غائبين معًا، ينفذ الإنشاء المعتاد المرتبط بـOperationId الأصلي.
 - اختبار Windows يحاكي restart بعد إنشاء الزوج وقبل Stage update باستدعاء adapter جديد، ويتحقق من نجاح إعادة الفتح دون استبدال. كما يزرع temporary key أجنبيًا بلا Marker ويتحقق من رفض تبنيه والمحافظة عليه.
 - لا تزال هذه خطوة Registry primitive معزولة؛ لم يتم بعد توصيل Executor أو Population أو Journal Stage update إلى هذا المسار. يلزم نجاح Actions قبل الخطوة التالية.
+
+
+### إغلاق P-05.6 — استئناف إنشاء temporary key بعد restart (Actions #950)
+
+- commit: `cad3862eb57bbfc09ab7db8472d42b34cd9f3365`
+- workflow run: #950 (`53152171367`) — `windows-apo-release` SUCCESS و`portable-core` SUCCESS.
+- `WindowsEndpointRegistry::CreateBaselineTemporaryKey` أصبح يتعامل مع crash boundary بعد إنشاء temporary key وMarker وقبل تحديث Journal: يعيد فتح الزوج والتحقق من Class وEndpointId وOperationId وMarker schema بدل رفض وجود الاسم.
+- وجود مفتاح دون Marker، أو Marker دون مفتاح، أو زوج بهوية/بيانات غير مطابقة يظل Fail-Closed؛ لا حذف ولا استبدال ولا إنشاء Marker جديد فوقه.
+- أضيف اختبار restart باستخدام adapter جديد، واختبار orphan temporary key أجنبي بلا Marker مع إثبات بقائه.
+- الحالة: **P-05.6 مكتملة كـRegistry primitive معزولة ومختبرة.** لم يتم بعد توصيلها بالـExecutor أو Journal stage transition أو Population.
+
+### P-05.7 — توصيل IntentPersisted إلى إنشاء/استئناف المؤقت
+
+قبل تنفيذها، يلزم حسم مصدر Baseline لكل نوع عملية، والتعامل مع `fx_key_existed=false` دون إنشاء مفتاح مصطنع، ثم تنفيذ التسلسل التالي في مسار Executor:
+1. تحميل والتحقق من immutable Baseline قبل Registry mutation.
+2. إذا كان FxProperties موجودًا في Baseline: create-or-reopen المؤقت المرتبط بالـOperationId الأصلي.
+3. تحديث Journal بشرط `expectedStage=IntentPersisted` إلى `TemporaryKeyCreated`؛ إذا فشل CAS، لا تواصل Population أو النشر.
+4. فتح lease موثوق والتحقق من Marker/Class/OperationId، ثم Population idempotent من Baseline.
+5. لا تسجل `TemporaryKeyValidated` إلا بعد تحقق الشجرة الكاملة والقيم raw types/bytes وOwner/Group/DACL.
+6. اختبار انقطاع بعد إنشاء المؤقت وقبل Stage update ثم Recovery retry بنفس OperationId؛ واختبار concurrent/stale Journal transition، ورفض أي temporary/marker أجنبي.
+
+لا يجوز اعتبار مجرد إنشاء المؤقت أو نجاح Population إكمالًا للاستعادة؛ لا يزال النشر والتحقق النهائي وBaselineKeyRestored وJournal completion/marker cleanup خطوات لاحقة مستقلة.
