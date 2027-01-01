@@ -329,10 +329,7 @@ bool FileEndpointOperationJournal::UpdateStage(
     if (!ReadJournal(path, &current) || current.endpoint_id != id ||
         current.operation_id != operation_id ||
         stage < current.stage ||
-        stage > device::EndpointOperationStage::BaselineKeyRestored ||
-        (stage != current.stage &&
-         static_cast<std::uint32_t>(stage) !=
-             static_cast<std::uint32_t>(current.stage) + 1u))
+        stage > device::EndpointOperationStage::BaselineKeyRestored)
         return false;
     current.stage = stage;
     // Atomic replacement publishes a fully flushed new record or leaves the
