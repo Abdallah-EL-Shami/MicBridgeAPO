@@ -518,3 +518,33 @@ The next work is deliberately narrower than the original PBR-03 proposal:
 - Recovery redesign: NOT REQUIRED for the data-minimization objective; no Recovery production code changed by this audit.
 - Production changes in this audit: NONE.
 - Next implementation item: PBR-02A, after reviewing all construction, serialization, and test call sites for the explicit root Class field.
+
+## PBR-02A failure review — Actions #1017–#1025
+
+The nine runs #1017–#1025 failed while introducing and propagating the explicit `fx_key_class` field. These failures are implementation/fixture defects in PBR-02A; they are not evidence that the Recovery architecture needs redesign.
+
+### Observed failure classes
+
+- #1017–#1023: `endpoint_binding_tests` and/or `endpoint_operation_journal_tests` repeatedly failed the assertion `derive minimal immutable restore image for Recovery matrix`. The Restore Image now requires an explicit non-empty root Class, but some test baselines still populated only the old tree-root `class_name` field.
+- #1024: Windows compilation failed with MSVC C2065 because a test-only `baseline.fx_key_class` assignment was inserted in `CaptureFxRegistryTree`, where no `baseline` variable exists.
+- #1025: the Windows and portable test suites still failed Recovery integration assertions. Inspection traced the cascade to the crash-recovery test Registry fixture returning a root node without a Class. `ReadBaseline` correctly rejects an existing FxProperties root with an empty Class; Attach consequently fails before creating the expected baseline or Journal record, and the later recovery/retry assertions fail as a consequence.
+
+### Corrections applied after #1025
+
+- `clean/tests/endpoint_operation_journal_tests.cpp`: removed the misplaced assignment from the Registry capture adapter and added a real root Class to `CrashRegistry::CaptureFxRegistryTree`.
+- `clean/tests/endpoint_binding_tests.cpp`: added explicit root Class to the remaining valid existing-key Restore Image/temporary-key fixtures, including the ACL target fixture and missing-key recreation fixture. Intentionally incomplete legacy/invalid-baseline fixtures remain incomplete so their fail-closed assertions retain meaning.
+- Existing integration helper `MakeRecoveryIntegrationBaseline` already assigns the explicit Class to its root node and Baseline field; no weakening or replacement of its assertions was made.
+- No production Recovery state transitions, Journal behavior, temporary-key lease contract, Registry ownership checks, or restore semantics were changed to address these failures.
+
+### Format and compatibility decision
+
+- The new format identifier remains `MBEPB007`; it serializes the explicit root Class and validates it against the unique empty-relative-path root node.
+- Per the original clean-start requirement, do not add MBEPB001–006 compatibility absent a concrete deployment requirement. The earlier suggestion to preserve MBEPB006 reading is withdrawn; it is not part of the agreed scope.
+- This is a schema/capture correction only. It does not authorize removing `registry_tree`, `fx_values`, or any Recovery primitive in this step.
+
+### Current status and gate
+
+- PBR-02A implementation: IN PROGRESS; fixture corrections are committed but not yet validated by a successful Actions run.
+- PBR-02B and later items: BLOCKED until both required Actions jobs pass on the corrected commit.
+- Windows installation testing: NOT AUTHORIZED; do not proceed before PBR-07 closes successfully.
+- Next action: run the full `clean-architecture-build` workflow on the corrected branch head; inspect both `portable-core` and `windows-apo-release` logs. If either fails, diagnose the exact first failing assertion/compile diagnostic before making another narrowly scoped change.
