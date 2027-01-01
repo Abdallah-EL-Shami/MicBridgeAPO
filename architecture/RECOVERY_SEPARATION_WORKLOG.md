@@ -927,8 +927,8 @@ Attach/Detach request
 
 ### P-06.3 — منع إعادة مسح Journal بعد اجتياز Recovery Gate
 
-- احتفظ `EndpointBindingManager` بحالة Gate داخل مثيل manager: لا تُعاد قراءة inventory لكل Attach/Detach بعد نجاح startup-wide recovery أو بعد اكتمال عملية endpoint بنجاح.
+- يحتفظ `EndpointBindingManager` بحالة startup-wide gate فقط بعد نجاح `RecoverAllPending` الذي يفحص inventory كاملًا. فحص Endpoint منفرد لا يرفع هذه الحالة ولا يسمح بتجاوز فحص Endpoint آخر.
 - فشل Recovery يبقي Gate غير مجتاز. عند بدء Intent جديد تُمسح الحالة؛ لا تعود مجتازة إلا بعد Complete/Restore ناجح. لذلك إذا فشلت عملية بعد Begin، فالطلب التالي يعيد تحميل inventory ويسترد السجل قبل أي عملية جديدة.
-- Startup `RecoverPendingOperations` يضبط الحالة فقط بعد نجاح RecoverAllPending للجرد كله. هذا يمنع startup scan ثم scan إضافي في أول Attach/Detach، ويمنع Uninstall من إعادة تحميل كامل journal لكل endpoint بعد نجاح startup gate.
-- أضيف اختبار يثبت أن Attach الأول يقرأ inventory مرة واحدة، وAttach الثاني بعد Complete لا يعيد المسح، مع بقاء Begin/Complete لكل عملية جديدة.
-- **الحالة: أضيفت التغييرات والاختبار؛ بانتظار Actions.**
+- Startup `RecoverPendingOperations` يضبط الحالة فقط بعد نجاح RecoverAllPending للجرد كله. هذا يمنع startup scan ثم scan إضافي في أول Attach/Detach، ويمنع Uninstall من إعادة تحميل كامل journal لكل endpoint بعد نجاح startup gate. أما الاستخدام المباشر دون startup-wide gate فيظل يفحص endpoint قبل كل عملية، وهو الخيار الآمن.
+- الاختبار المباشر لتخزين نتيجة Endpoint كحالة عامة غير مناسب وأزيل؛ لا يُستعاض عنه بتخفيف تغطية. التحقق من إعادة استخدام startup-wide gate يتم عبر مسار RecoverPendingOperations المخصص.
+- **الحالة: تصحيح نطاق الحالة بعد فشل #965؛ بانتظار Actions جديدة.**

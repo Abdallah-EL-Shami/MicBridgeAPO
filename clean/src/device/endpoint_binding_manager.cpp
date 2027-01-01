@@ -370,7 +370,6 @@ BindingResult EndpointBindingManager::Attach(const std::wstring& device_id) {
         const RecoveryResult result =
             recovery.RecoverPendingOperation(device_id, &recovery_failure);
         if (result == RecoveryResult::Failed) return recovery_failure;
-        recovery_gate_satisfied_ = true;
     }
     if (!validator_.IsActiveCaptureEndpoint(device_id)) {
 #ifdef _WIN32
@@ -457,6 +456,7 @@ BindingResult EndpointBindingManager::Attach(const std::wstring& device_id) {
     if (!validator_.IsActiveCaptureEndpoint(device_id))
         return BindingResult::InvalidArgument;
 
+    const bool startup_gate_was_satisfied = recovery_gate_satisfied_;
     EndpointOperationIntent operation_intent;
     recovery_gate_satisfied_ = false;
     if (journal_) {
@@ -567,7 +567,7 @@ BindingResult EndpointBindingManager::Attach(const std::wstring& device_id) {
 #endif
         return BindingResult::BaselineFailure;
     }
-    recovery_gate_satisfied_ = true;
+    recovery_gate_satisfied_ = startup_gate_was_satisfied;
     return BindingResult::Success;
 }
 
@@ -583,14 +583,15 @@ BindingResult EndpointBindingManager::Detach(const std::wstring& device_id) {
         const RecoveryResult recovered =
             recovery.RecoverPendingOperation(device_id, &recovery_failure);
         if (recovered == RecoveryResult::Failed) return recovery_failure;
-        recovery_gate_satisfied_ = true;
         if (recovered == RecoveryResult::Recovered)
             return BindingResult::Success;
     }
+    const bool startup_gate_was_satisfied = recovery_gate_satisfied_;
     recovery_gate_satisfied_ = false;
     EndpointBaselineRestorer restorer(registry_, baselines_, journal_);
     const BindingResult restored = restorer.Restore(device_id, nullptr);
-    recovery_gate_satisfied_ = restored == BindingResult::Success;
+    recovery_gate_satisfied_ = restored == BindingResult::Success &&
+                               startup_gate_was_satisfied;
     return restored;
 }
 
