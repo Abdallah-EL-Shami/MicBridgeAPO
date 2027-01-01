@@ -179,7 +179,7 @@ Acceptance: all required Actions jobs succeed on the exact final commit; this lo
 | Phase | Status | Evidence / notes |
 |---|---|---|
 | PBR-00 Audit and plan | COMPLETE | Reviewed MBEPB006, Baseline model/store, Restorer, Recovery planner/executor, Windows Registry adapter contract, and Baseline/Journal tests at `e8b61cb10c6137ff889ce73a557d6e881cab5a86`. |
-| PBR-01 Exact Registry write-set | NOT STARTED | Must prove each retained field from production write sites. |
+| PBR-01 Exact Registry write-set | COMPLETE | Source audit of Attach/Detach/Recovery and Windows Registry adapter; see the source-backed table and safety note below. |
 | PBR-02 Minimal schema | NOT STARTED | No schema or serializer changes yet. |
 | PBR-03 Recovery redesign | NOT STARTED | Must be designed before removing tree fields. |
 | PBR-04 Production adapter/store | NOT STARTED | Depends on PBR-01 through PBR-03. |
@@ -189,4 +189,29 @@ Acceptance: all required Actions jobs succeed on the exact final commit; this lo
 
 ## Current stop point
 
-Only the review and plan are complete. No production code, tests, Baseline files, Journal behavior, APO/DLL, APOProcess, audio path, or UI have been changed by this phase. The next authorized implementation step is PBR-01: trace the exact production Registry write-set and document it before changing the Baseline model.
+PBR-00 and PBR-01 are complete. No production code or tests have been changed by this phase. The next implementation work is PBR-02/PBR-03 together: define the minimal Baseline contract and its Recovery-compatible use before removing any old fields.
+
+
+## Recovery-preservation design rule (approved execution constraint)
+
+The existing Recovery architecture is a success criterion and must be preserved unless a test-backed proof requires a change. In particular:
+
+- Keep the independent Recovery Engine, pure Planner, Executor and Restorer separation.
+- Keep the existing durable operation identity (EndpointId + OperationId + Kind + Stage), monotonic Journal compare-and-swap transitions, and exact composite-identity completion.
+- Keep the five durable stages and their current order initially: IntentPersisted, TemporaryKeyCreated, TemporaryKeyValidated, TemporaryKeyPublished, BaselineKeyRestored. Do not remove or rename a stage merely because the Baseline becomes smaller.
+- Keep the temporary-key ownership marker, validated handle lease, same-handle population/verification, atomic no-replace rename publication, and post-Complete marker cleanup. Any later removal requires a separate crash/restart proof and full integration coverage.
+- For the exceptional Recovery case where the original FxProperties key existed but is now absent, the temporary key should be reconstructed from only the minimal state required by MicBridge's rollback contract (managed root values plus the original child security descriptor, and any narrowly justified read-only seed). Do not recreate vendor descendants or arbitrary root values from historical Baseline data.
+- If FxProperties currently exists, restore managed values in place using the current conflict-aware Restorer; do not publish a replacement over a live key.
+- A live Registry snapshot may still be captured immediately before Detach/Recovery as an ephemeral comparison/protection input. It is not Baseline and must never be replayed as historical state.
+- If a third party creates the destination before publication, atomic publication must fail without replacement; retain the pending Journal and temporary transaction for safe retry/diagnosis.
+
+### PBR-01 detailed write-set findings
+
+- Attach's only direct Registry value writes are Association and CompositeFX. Detach restores/deletes those same two values only under its existing conflict rules.
+- EndpointEffect is read as a fallback seed when CompositeFX is absent; the clean Attach/Detach path does not write or delete it. It is a narrowly scoped dependency, not a managed value. PBR-02 must retain it only if needed for the case where an originally existing FxProperties key disappears and must be reconstructed; it must never be treated as a value to overwrite during ordinary Detach.
+- Other FxProperties root values and all nested vendor keys are not written by Attach/Detach. They must leave the immutable Baseline.
+- Parent endpoint security is changed by Attach and restored by Detach. The child FxProperties security is independently changed/restored when that key existed originally.
+- Original FxProperties existence is required to distinguish whether Detach removes an empty MicBridge-created key or preserves a key that was originally present.
+- Critical unsafe replay found: when an originally-present FxProperties key is missing during Attach reconciliation, PrepareAttachSecurity currently recreates it and replays every value in baseline.fx_values. Once Baseline is reduced, this must be replaced with a narrowly scoped restore of only the proven required state; never retain the full vendor value inventory to preserve this old replay behavior.
+
+PBR-01 source review covered `clean/src/device/endpoint_binding_manager.cpp`, `clean/src/device/endpoint_baseline_restorer.cpp`, `clean/src/device/endpoint_recovery_executor.cpp`, `clean/src/platform/windows/endpoint_baseline_store.cpp`, and `clean/src/platform/windows/windows_endpoint_registry.cpp`.
