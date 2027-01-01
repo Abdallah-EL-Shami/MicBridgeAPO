@@ -144,6 +144,541 @@ std::wstring TempDirectory() {
     return CreateDirectoryW(path.c_str(), nullptr) ? path : std::wstring{};
 }
 }
+
+// Integration fixture: production EndpointRecoveryEngine/Executor and the
+// durable FileEndpointOperationJournal run together. Only the Registry and
+// immutable baseline persistence boundaries are deterministic test adapters.
+class RecoveryIntegrationRegistry final : public IEndpointRegistry {
+    struct TemporaryState {
+        bool exists = false;
+        bool populated = false;
+        bool published = false;
+        bool marker = false;
+        std::wstring operation_id;
+        std::map<std::wstring, RegistryValue> values;
+    };
+
+    static bool SameValue(const RegistryValue& left, const RegistryValue& right) {
+        return left.kind == right.kind &&
+            left.string_value == right.string_value &&
+            left.multi_string_value == right.multi_string_value &&
+            left.native_type == right.native_type &&
+            left.raw_data == right.raw_data;
+    }
+
+    static std::map<std::wstring, RegistryValue> BaselineValues(
+        const EndpointBaseline& baseline) {
+        std::map<std::wstring, RegistryValue> result;
+        for (const auto& node : baseline.registry_tree.fx_properties_keys) {
+            if (node.relative_path.empty()) {
+                for (const auto& value : node.values)
+                    result.emplace(value.name, value.value);
+                break;
+            }
+        }
+        return result;
+    }
+
+    bool PublishedMatches(const std::wstring& endpoint,
+                          const EndpointBaseline& baseline) const {
+        const auto found = live_values_.find(endpoint);
+        const std::map<std::wstring, RegistryValue> empty;
+        const auto& live = found == live_values_.end() ? empty : found->second;
+        const auto expected = BaselineValues(baseline);
+        if (live.size() != expected.size()) return false;
+        for (const auto& item : expected) {
+            const auto value = live.find(item.first);
+            if (value == live.end() || !SameValue(value->second, item.second))
+                return false;
+        }
+        const auto key = fx_exists_.find(endpoint);
+        return key != fx_exists_.end() && key->second;
+    }
+
+    bool Populate(const std::wstring& endpoint, const std::wstring& operation_id,
+                  const EndpointRegistryTreeSnapshot& baseline) {
+        auto found = temporary_.find(endpoint);
+        if (found == temporary_.end() || !found->second.exists ||
+            !found->second.marker ||
+            found->second.operation_id != operation_id || !baseline.captured)
+            return false;
+        auto& temporary = found->second;
+        if (temporary.published) return false;
+        std::map<std::wstring, RegistryValue> expected;
+        for (const auto& node : baseline.fx_properties_keys) {
+            if (!node.relative_path.empty()) continue;
+            if (!node.exists || !node.values_captured) return false;
+            for (const auto& value : node.values)
+                expected.emplace(value.name, value.value);
+            break;
+        }
+        if (!temporary.populated) {
+            temporary.values = std::move(expected);
+            temporary.populated = true;
+            return true;
+        }
+        if (temporary.values.size() != expected.size()) return false;
+        for (const auto& item : expected) {
+            const auto value = temporary.values.find(item.first);
+            if (value == temporary.values.end() ||
+                !SameValue(value->second, item.second)) return false;
+        }
+        return true;
+    }
+
+    bool Publish(const std::wstring& endpoint, const std::wstring& operation_id) {
+        auto found = temporary_.find(endpoint);
+        if (found == temporary_.end() || !found->second.exists ||
+            !found->second.marker ||
+            found->second.operation_id != operation_id ||
+            !found->second.populated) return false;
+        if (fail_publish_once) {
+            fail_publish_once = false;
+            return false;
+        }
+        if (found->second.published)
+            return fx_exists_[endpoint] &&
+                   live_values_[endpoint].size() == found->second.values.size();
+        live_values_[endpoint] = found->second.values;
+        fx_exists_[endpoint] = true;
+        found->second.published = true;
+        return true;
+    }
+
+    class Lease final : public IEndpointTemporaryKeyLease {
+    public:
+        Lease(RecoveryIntegrationRegistry& owner, std::wstring endpoint,
+              std::wstring operation_id)
+            : owner_(owner), endpoint_(std::move(endpoint)),
+              operation_id_(std::move(operation_id)) {}
+        bool PopulateAndValidate(
+            const EndpointRegistryTreeSnapshot& baseline) override {
+            const auto found = owner_.temporary_.find(endpoint_);
+            if (found != owner_.temporary_.end() && found->second.published)
+                return owner_.PublishedMatches(endpoint_, EndpointBaseline{
+                    .fx_key_existed = true,
+                    .registry_tree = baseline
+                });
+            return owner_.Populate(endpoint_, operation_id_, baseline);
+        }
+        bool PublishToBaselineKey() override {
+            return owner_.Publish(endpoint_, operation_id_);
+        }
+    private:
+        RecoveryIntegrationRegistry& owner_;
+        std::wstring endpoint_;
+        std::wstring operation_id_;
+    };
+
+public:
+    bool fail_open_once = false;
+    bool fail_publish_once = false;
+    int mutation_calls = 0;
+    int temporary_create_calls = 0;
+
+    bool FxKeyExists(const std::wstring& endpoint, bool* exists) override {
+        if (!exists) return false;
+        const auto found = fx_exists_.find(endpoint);
+        *exists = found != fx_exists_.end() && found->second;
+        return true;
+    }
+    bool CaptureKeySecurity(const std::wstring& endpoint, bool fx_key,
+                            RegistryKeySecuritySnapshot* snapshot) override {
+        if (!snapshot) return false;
+        *snapshot = {};
+        snapshot->captured = true;
+        bool exists = false;
+        if (fx_key && !FxKeyExists(endpoint, &exists)) return false;
+        if (!fx_key || exists) snapshot->self_relative_descriptor = {0x11, 0x22};
+        return true;
+    }
+    bool CaptureFxRegistryTree(const std::wstring& endpoint,
+                               EndpointRegistryTreeSnapshot* snapshot) override {
+        if (!snapshot) return false;
+        *snapshot = {};
+        snapshot->captured = true;
+        bool exists = false;
+        if (!FxKeyExists(endpoint, &exists)) return false;
+        if (exists) {
+            RegistryKeyTreeSnapshot root;
+            root.exists = true;
+            root.values_captured = true;
+            root.class_name = L"OriginalFxClass";
+            root.security.captured = true;
+            root.security.self_relative_descriptor = {0x33, 0x44};
+            const auto found = live_values_.find(endpoint);
+            if (found != live_values_.end()) {
+                for (const auto& value : found->second)
+                    root.values.push_back({value.first, value.second});
+            }
+            snapshot->fx_properties_keys.push_back(std::move(root));
+        }
+        return true;
+    }
+    bool CreateBaselineTemporaryKey(
+        const std::wstring& endpoint, const EndpointBaseline& baseline,
+        const EndpointOperationIntent& intent) override {
+        if (endpoint.empty() || intent.endpoint_id != endpoint ||
+            intent.operation_id.empty() || !baseline.fx_key_existed ||
+            !baseline.registry_tree.captured) return false;
+        ++temporary_create_calls;
+        auto& temporary = temporary_[endpoint];
+        if (temporary.exists)
+            return temporary.marker &&
+                   temporary.operation_id == intent.operation_id;
+        temporary.exists = true;
+        temporary.marker = true;
+        temporary.operation_id = intent.operation_id;
+        return true;
+    }
+    bool OpenValidatedBaselineTemporaryKey(
+        const std::wstring& endpoint, const EndpointBaseline& baseline,
+        const EndpointOperationIntent& intent,
+        std::unique_ptr<IEndpointTemporaryKeyLease>* lease) override {
+        if (!lease) return false;
+        lease->reset();
+        if (fail_open_once) {
+            fail_open_once = false;
+            return false;
+        }
+        const auto found = temporary_.find(endpoint);
+        if (found == temporary_.end() || !found->second.exists ||
+            !found->second.marker ||
+            found->second.operation_id != intent.operation_id ||
+            intent.endpoint_id != endpoint || !baseline.registry_tree.captured)
+            return false;
+        *lease = std::make_unique<Lease>(*this, endpoint, intent.operation_id);
+        return true;
+    }
+    bool RemovePublishedBaselineOwnershipMarker(
+        const std::wstring& endpoint, const EndpointBaseline& baseline,
+        const EndpointOperationIntent& intent) override {
+        auto found = temporary_.find(endpoint);
+        if (found == temporary_.end() || !found->second.published ||
+            !found->second.marker ||
+            found->second.operation_id != intent.operation_id ||
+            !PublishedMatches(endpoint, baseline)) return false;
+        found->second.marker = false;
+        return true;
+    }
+    bool CleanupOrphanedBaselineOwnershipMarker(
+        const std::wstring& endpoint, const EndpointBaseline& baseline,
+        bool* removed) override {
+        if (removed) *removed = false;
+        auto found = temporary_.find(endpoint);
+        if (found == temporary_.end() || !found->second.marker) return true;
+        if (!found->second.published || !PublishedMatches(endpoint, baseline))
+            return false;
+        found->second.marker = false;
+        if (removed) *removed = true;
+        return true;
+    }
+    bool ReadValue(const std::wstring& endpoint, const std::wstring& name,
+                   std::optional<RegistryValue>* value) override {
+        if (!value) return false;
+        const auto endpoint_values = live_values_.find(endpoint);
+        if (endpoint_values == live_values_.end()) {
+            value->reset();
+            return true;
+        }
+        const auto found = endpoint_values->second.find(name);
+        if (found == endpoint_values->second.end()) value->reset();
+        else *value = found->second;
+        return true;
+    }
+    bool WriteValue(const std::wstring& endpoint, const std::wstring& name,
+                    const RegistryValue& value) override {
+        ++mutation_calls;
+        live_values_[endpoint][name] = value;
+        fx_exists_[endpoint] = true;
+        return true;
+    }
+    bool DeleteValue(const std::wstring& endpoint, const std::wstring& name) override {
+        ++mutation_calls;
+        live_values_[endpoint].erase(name);
+        return true;
+    }
+    bool RemoveFxKeyIfEmpty(const std::wstring& endpoint) override {
+        ++mutation_calls;
+        if (!live_values_[endpoint].empty()) return false;
+        fx_exists_[endpoint] = false;
+        return true;
+    }
+    bool PrepareAttachSecurity(const std::wstring&,
+                               const EndpointBaseline&) override { return true; }
+    bool AttachSecurityRestorePending() const noexcept override { return false; }
+    bool RestoreAttachSecurity(const std::wstring&,
+                               const EndpointBaseline&) override { return true; }
+    bool ValidateSecurityDescriptor(
+        const RegistryKeySecuritySnapshot& snapshot) override {
+        return snapshot.captured && !snapshot.self_relative_descriptor.empty();
+    }
+    bool PreflightParentSecurityRestore(
+        const std::wstring&, const RegistryKeySecuritySnapshot& snapshot) override {
+        return snapshot.captured && !snapshot.self_relative_descriptor.empty();
+    }
+    bool RestoreKeySecurity(const std::wstring&, bool,
+                            const RegistryKeySecuritySnapshot& snapshot) override {
+        return snapshot.captured && !snapshot.self_relative_descriptor.empty();
+    }
+    bool HasOwnershipMarker(const std::wstring& endpoint) const {
+        const auto found = temporary_.find(endpoint);
+        return found != temporary_.end() && found->second.marker;
+    }
+    bool HasPublishedBaseline(const std::wstring& endpoint,
+                              const EndpointBaseline& baseline) const {
+        return PublishedMatches(endpoint, baseline);
+    }
+};
+
+class RecoveryIntegrationBaselineStore final : public IEndpointBaselineStore {
+public:
+    std::map<std::wstring, EndpointBaseline> values;
+    bool Load(const std::wstring& endpoint,
+              std::optional<EndpointBaseline>* baseline) override {
+        if (!baseline) return false;
+        const auto found = values.find(endpoint);
+        if (found == values.end()) baseline->reset();
+        else *baseline = found->second;
+        return true;
+    }
+    bool SaveIfAbsent(const std::wstring& endpoint,
+                      const EndpointBaseline& baseline) override {
+        return values.emplace(endpoint, baseline).second;
+    }
+};
+
+EndpointBaseline MakeRecoveryIntegrationBaseline(bool fx_exists) {
+    EndpointBaseline baseline;
+    baseline.fx_key_existed = fx_exists;
+    baseline.device_key_security.captured = true;
+    baseline.device_key_security.self_relative_descriptor = {0x11, 0x22};
+    baseline.fx_key_security.captured = true;
+    baseline.fx_values_captured = true;
+    baseline.registry_tree.captured = true;
+    if (fx_exists) {
+        baseline.fx_key_security.self_relative_descriptor = {0x33, 0x44};
+        RegistryKeyTreeSnapshot root;
+        root.exists = true;
+        root.values_captured = true;
+        root.class_name = L"OriginalFxClass";
+        root.security.captured = true;
+        root.security.self_relative_descriptor = {0x33, 0x44};
+        RegistryValue vendor;
+        vendor.kind = RegistryValueKind::Raw;
+        vendor.native_type = REG_BINARY;
+        vendor.raw_data = {0xA1, 0xB2, 0xC3};
+        root.values.push_back({L"VendorBinary", vendor});
+        baseline.registry_tree.fx_properties_keys.push_back(std::move(root));
+    }
+    return baseline;
+}
+
+std::wstring IntegrationEndpoint(unsigned value) {
+    wchar_t text[96]{};
+    swprintf_s(text, L"{0.0.1.%08X}.{11111111-2222-3333-4444-555555555555}",
+               value);
+    return text;
+}
+
+bool TestProductionRecoveryExecutorKindStageIntegrationMatrix(
+    const std::wstring& root_dir) {
+    bool ok = true;
+    const EndpointOperationKind kinds[] = {
+        EndpointOperationKind::Attach, EndpointOperationKind::Detach
+    };
+    const EndpointOperationStage stages[] = {
+        EndpointOperationStage::IntentPersisted,
+        EndpointOperationStage::TemporaryKeyCreated,
+        EndpointOperationStage::TemporaryKeyValidated,
+        EndpointOperationStage::TemporaryKeyPublished,
+        EndpointOperationStage::BaselineKeyRestored
+    };
+    unsigned scenario = 0;
+    for (const auto kind : kinds) {
+        for (const auto stage : stages) {
+            ++scenario;
+            const std::wstring dir = root_dir + L"\\RecoveryMatrix" +
+                                    std::to_wstring(scenario);
+            if (!CreateDirectoryW(dir.c_str(), nullptr)) {
+                ok &= Check(false, "create production recovery matrix journal directory");
+                continue;
+            }
+            const std::wstring endpoint = IntegrationEndpoint(0x20u + scenario);
+            RecoveryIntegrationRegistry registry;
+            RecoveryIntegrationBaselineStore baselines;
+            const EndpointBaseline baseline = MakeRecoveryIntegrationBaseline(true);
+            baselines.values.emplace(endpoint, baseline);
+            EndpointOperationIntent intent;
+            {
+                FileEndpointOperationJournal journal(dir);
+                ok &= Check(journal.Begin(endpoint, kind, &intent),
+                            "persist original typed intent for production recovery matrix");
+                if (!ok) continue;
+
+                if (stage >= EndpointOperationStage::TemporaryKeyCreated) {
+                    ok &= Check(registry.CreateBaselineTemporaryKey(
+                                    endpoint, baseline, intent),
+                                "prepare the original temporary key and marker");
+                }
+                if (stage >= EndpointOperationStage::TemporaryKeyValidated) {
+                    std::unique_ptr<IEndpointTemporaryKeyLease> lease;
+                    ok &= Check(registry.OpenValidatedBaselineTemporaryKey(
+                                    endpoint, baseline, intent, &lease) && lease &&
+                                lease->PopulateAndValidate(baseline.registry_tree),
+                                "prepare a fully populated temporary baseline");
+                }
+                if (stage >= EndpointOperationStage::TemporaryKeyPublished) {
+                    std::unique_ptr<IEndpointTemporaryKeyLease> lease;
+                    ok &= Check(registry.OpenValidatedBaselineTemporaryKey(
+                                    endpoint, baseline, intent, &lease) && lease &&
+                                lease->PopulateAndValidate(baseline.registry_tree) &&
+                                lease->PublishToBaselineKey(),
+                                "prepare an atomically published baseline key");
+                }
+
+                auto current = EndpointOperationStage::IntentPersisted;
+                while (current < stage) {
+                    const auto next = static_cast<EndpointOperationStage>(
+                        static_cast<std::uint32_t>(current) + 1u);
+                    ok &= Check(journal.UpdateStage(
+                                    endpoint, intent.operation_id, current, next),
+                                "persist the requested durable recovery stage");
+                    current = next;
+                }
+            }
+
+            // Every recovery call uses fresh production Journal/Engine objects,
+            // modeling process restart at each durable boundary.
+            bool injected_retry = false;
+            if (kind == EndpointOperationKind::Attach &&
+                stage == EndpointOperationStage::TemporaryKeyValidated)
+                registry.fail_publish_once = true;
+            bool completed = false;
+            for (unsigned attempt = 0; attempt < 7; ++attempt) {
+                FileEndpointOperationJournal restarted_journal(dir);
+                EndpointRecoveryEngine recovery(registry, baselines, &restarted_journal);
+                BindingResult failure = BindingResult::Success;
+                const RecoveryResult result =
+                    recovery.RecoverPendingOperation(endpoint, &failure);
+                std::vector<EndpointOperationIntent> pending;
+                ok &= Check(restarted_journal.LoadPendingRecords(&pending),
+                            "reload typed Journal after a recovery attempt");
+                if (result == RecoveryResult::Failed &&
+                    kind == EndpointOperationKind::Attach &&
+                    stage == EndpointOperationStage::TemporaryKeyValidated &&
+                    !injected_retry) {
+                    injected_retry = true;
+                    ok &= Check(pending.size() == 1 &&
+                                pending.front().operation_id == intent.operation_id &&
+                                pending.front().kind == kind &&
+                                pending.front().stage ==
+                                    EndpointOperationStage::TemporaryKeyValidated,
+                                "failed publish retains the exact original OperationId and stage");
+                    continue;
+                }
+                if (result == RecoveryResult::Failed) {
+                    ok &= Check(false, "production recovery matrix operation succeeds or retries");
+                    break;
+                }
+                if (pending.empty()) {
+                    completed = result == RecoveryResult::Recovered;
+                    break;
+                }
+                ok &= Check(result == RecoveryResult::Recovered &&
+                            pending.size() == 1 &&
+                            pending.front().operation_id == intent.operation_id &&
+                            pending.front().kind == kind,
+                            "each durable transition retains the original typed operation identity");
+            }
+            ok &= Check(completed, "production recovery matrix reaches durable completion");
+            ok &= Check(!registry.HasOwnershipMarker(endpoint),
+                        "completed recovery removes only its operation marker");
+            ok &= Check(registry.HasPublishedBaseline(endpoint, baseline),
+                        "completed recovery restores the exact original Registry tree");
+            FileEndpointOperationJournal final_journal(dir);
+            std::vector<EndpointOperationIntent> remaining;
+            ok &= Check(final_journal.LoadPendingRecords(&remaining) && remaining.empty(),
+                        "completed recovery leaves no pending durable operation");
+            RemoveDirectoryW(dir.c_str());
+        }
+    }
+    return ok;
+}
+
+bool TestProductionRecoveryInventoryMultipleAndCorruptRecords(
+    const std::wstring& root_dir) {
+    bool ok = true;
+    const std::wstring multiple_dir = root_dir + L"\\RecoveryMultiple";
+    if (!CreateDirectoryW(multiple_dir.c_str(), nullptr))
+        return Check(false, "create multi-record production recovery directory");
+    RecoveryIntegrationRegistry registry;
+    RecoveryIntegrationBaselineStore baselines;
+    const std::wstring first = IntegrationEndpoint(0x40);
+    const std::wstring second = IntegrationEndpoint(0x41);
+    baselines.values.emplace(first, MakeRecoveryIntegrationBaseline(false));
+    baselines.values.emplace(second, MakeRecoveryIntegrationBaseline(false));
+    {
+        FileEndpointOperationJournal journal(multiple_dir);
+        EndpointOperationIntent first_intent, second_intent;
+        ok &= Check(journal.Begin(first, EndpointOperationKind::Attach, &first_intent),
+                    "persist first independent pending operation");
+        ok &= Check(journal.Begin(second, EndpointOperationKind::Detach, &second_intent),
+                    "persist second independent pending operation");
+        EndpointRecoveryEngine recovery(registry, baselines, &journal);
+        BindingResult failure = BindingResult::BaselineFailure;
+        ok &= Check(recovery.RecoverAllPending(&failure) &&
+                    failure == BindingResult::Success,
+                    "production recovery consumes a complete multi-record inventory");
+        std::vector<EndpointOperationIntent> remaining;
+        ok &= Check(journal.LoadPendingRecords(&remaining) && remaining.empty(),
+                    "all original multi-record intents complete without replacement operations");
+    }
+    RemoveDirectoryW(multiple_dir.c_str());
+
+    const std::wstring corrupt_dir = root_dir + L"\\RecoveryCorruptInventory";
+    if (!CreateDirectoryW(corrupt_dir.c_str(), nullptr))
+        return Check(false, "create corrupt-inventory production recovery directory");
+    const std::wstring valid_endpoint = IntegrationEndpoint(0x42);
+    RecoveryIntegrationRegistry corrupt_registry;
+    RecoveryIntegrationBaselineStore corrupt_baselines;
+    corrupt_baselines.values.emplace(
+        valid_endpoint, MakeRecoveryIntegrationBaseline(false));
+    const std::wstring corrupt_path = corrupt_dir + L"\\corrupt.mbtxn";
+    {
+        FileEndpointOperationJournal journal(corrupt_dir);
+        EndpointOperationIntent intent;
+        ok &= Check(journal.Begin(valid_endpoint, EndpointOperationKind::Attach, &intent),
+                    "persist valid operation alongside corrupt inventory entry");
+        HANDLE file = CreateFileW(corrupt_path.c_str(), GENERIC_WRITE, 0, nullptr,
+                                  CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+        ok &= Check(file != INVALID_HANDLE_VALUE,
+                    "create corrupt second Journal entry");
+        if (file != INVALID_HANDLE_VALUE) {
+            const char invalid[] = "not-a-valid-MBJNL002-record";
+            DWORD written = 0;
+            ok &= Check(WriteFile(file, invalid, sizeof(invalid), &written, nullptr) &&
+                        written == sizeof(invalid),
+                        "write corrupt second Journal entry");
+            FlushFileBuffers(file);
+            CloseHandle(file);
+        }
+        EndpointRecoveryEngine recovery(corrupt_registry, corrupt_baselines, &journal);
+        ok &= Check(!recovery.RecoverAllPending(),
+                    "one corrupt record blocks the entire production recovery inventory");
+        ok &= Check(corrupt_registry.mutation_calls == 0,
+                    "corrupt inventory is rejected before any Registry value mutation");
+        std::vector<EndpointOperationIntent> remaining;
+        ok &= Check(!journal.LoadPendingRecords(&remaining),
+                    "corrupt record remains a load failure rather than being skipped");
+        ok &= Check(GetFileAttributesW(corrupt_path.c_str()) != INVALID_FILE_ATTRIBUTES,
+                    "corrupt Journal evidence is retained for diagnosis");
+        DeleteFileW(corrupt_path.c_str());
+    }
+    RemoveDirectoryW(corrupt_dir.c_str());
+    return ok;
+}
+
 bool TestInterruptedAttachRecoveryPreservesVendorChain(const std::wstring& root_dir) {
     bool ok = true;
     const std::wstring dir = root_dir + L"\\RecoveryCase";
@@ -896,6 +1431,14 @@ bool TestJournalTruncatedRecordFailsClosedAndIsRetained(const std::wstring& root
     const DWORD attributes = GetFileAttributesW(path.c_str());
     ok &= Check(attributes != INVALID_FILE_ATTRIBUTES,
                 "invalid pending journal is retained for diagnosis and safe recovery");
+    RecoveryIntegrationRegistry registry;
+    RecoveryIntegrationBaselineStore baselines;
+    baselines.values.emplace(endpoint, MakeRecoveryIntegrationBaseline(false));
+    EndpointRecoveryEngine recovery(registry, baselines, &journal);
+    ok &= Check(!recovery.RecoverAllPending(),
+                "production RecoveryEngine rejects the truncated durable inventory");
+    ok &= Check(registry.mutation_calls == 0,
+                "truncated inventory is rejected before any Registry mutation");
     DeleteFileW(path.c_str());
     RemoveDirectoryW(dir.c_str());
     return ok;
@@ -905,6 +1448,8 @@ int wmain() {
     const std::wstring dir = TempDirectory();
     if (!Check(!dir.empty(), "temporary journal directory")) return 1;
     bool ok = TestJournalOperationIdentityAndAtomicStageUpdates(dir);
+    ok &= TestProductionRecoveryExecutorKindStageIntegrationMatrix(dir);
+    ok &= TestProductionRecoveryInventoryMultipleAndCorruptRecords(dir);
     ok &= TestConcurrentJournalStageUpdatesSerializeExpectedStage(dir);
     ok &= TestBaselineFinalizeOrderSurvivesRestartBeforeOrphanMarkerCleanup(dir);
     ok &= TestJournalTruncatedRecordFailsClosedAndIsRetained(dir);
