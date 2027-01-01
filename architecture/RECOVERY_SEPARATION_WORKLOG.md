@@ -2,7 +2,7 @@
 
 - الفرع: `diagnostics/apo-warning-forwarding-20261228`
 - نقطة البداية: `324b5e7d69fc5f918f45188c43443f292d721a04`
-- الحالة العامة: **P-03 وP-04 معتمدان؛ P-07 وP-08 مغلقان بعد Actions #949؛ P-05 مستمر. Population والنشر قدرات Registry معزولة ومختبرة، والخطوة التالية هي توصيل إنشاء/استئناف المؤقت وتقدم Journal داخل Executor مع ضمان crash consistency.**
+- الحالة العامة: **P-03 وP-04 معتمدان؛ P-05 مكتملة بعد Actions #958؛ P-07 وP-08 مغلقان بعد Actions #949؛ P-06 قيد التنفيذ لتوحيد Recovery Gate بين بدء التشغيل وطلبات Endpoint.**
 - الغرض: سجل عمل مرحلي ملزم لتوثيق الجرد والخطة والقرارات وحالة كل قسم. يجب تحديث هذا الملف في commit مستقل/متماسك بعد إكمال كل قسم، مع ذكر الأدلة والاختبارات ونتيجة GitHub Actions.
 - النطاق: فصل Recovery الحالية إلى مكوّن مستقل واضح المسؤوليات، مع الحفاظ على السلوك الصحيح وعدم إضعاف الاختبارات.
 
@@ -65,8 +65,8 @@
 | P-02 | إعداد مخطط تسلسل Attach/Detach/Recovery الحالي | لم يبدأ | مخططان واضحان يحددان كل Registry mutation وJournal transition |
 | P-03 | اعتماد عقد النتائج والمسؤوليات | مكتمل — قرار معتمد وموثق أدناه | تعريف دقيق لـNoPending/Recovered/Failed، ودلالة Attach بعد Recovery |
 | P-04 | اعتماد Recovery state machine حسب Kind + Stage | مكتمل — المصفوفة وقواعد الانتقال موثقة أدناه | كل مرحلة لها preconditions/actions/postconditions وفشل آمن |
-| P-05 | فصل التنسيق عن تنفيذ الاستعادة | قيد التنفيذ — Planner وIntent الأصلي وExecutor وRestorer boundaries اجتازت Actions #895؛ ما زال تنفيذ مراحل recovery المتقدمة واختبارات crash/restart الخاصة بها مطلوبًا | Recovery تستقبل Intent الأصلي؛ لا تبدأ Journal operation جديدة ولا تبدل OperationId؛ كل Kind/Stage ينفذ مساره الصحيح |
-| P-06 | جعل Attach وDetach يستخدمان Recovery Gate | لم يبدأ | لا عملية جديدة ولا Registry mutation قبل معالجة pending بنجاح |
+| P-05 | فصل التنسيق عن تنفيذ الاستعادة | مكتمل — Actions #958: portable-core 15/15 وwindows-apo-release 16/16؛ جميع مراحل Executor من IntentPersisted حتى Complete/Marker cleanup قابلة للاستئناف | Recovery تستقبل Intent الأصلي؛ لا تبدأ Journal operation جديدة ولا تبدل OperationId؛ كل Kind/Stage ينفذ مساره الصحيح |
+| P-06 | جعل Attach وDetach يستخدمان Recovery Gate | قيد التنفيذ — P-06.1 يوحّد startup orchestration في RecoverAllPending ويمنع scan/Detach المتكرر؛ تبقى إلزامية Journal في مسارات mutation | لا عملية جديدة ولا Registry mutation قبل معالجة pending بنجاح |
 | P-07 | تحديث File Journal وواجهته عند الحاجة | مكتمل في #949: Complete بالهوية المركبة (EndpointId+OperationId+Kind+Stage)، UpdateStage(expectedStage,nextStage)، تسلسل writers بقفل endpoint، واختبارات mismatch/restart/concurrency | الحفاظ على atomicity، التوافق المتماسك مع call sites، وعدم إسقاط pending record |
 | P-08 | تحديث جميع Fake implementations | مكتمل مع تغييرات العقد في #949؛ تم تحديث Fakes المباشرة في endpoint_binding_tests وwindows_endpoint_registry_tests | Load/Begin/BeginRecovery/UpdateStage/Complete تمثل السلوك الفعلي |
 | P-09 | إضافة/تحديث اختبارات الإنتاج | لم يبدأ | Attach pending، Detach pending، كل stages، load failure، invalid/multiple records، restart/retry، same OperationId |
@@ -899,3 +899,13 @@ Attach/Detach request
 - Crash بعد Complete وقبل Marker cleanup قابل للاستئناف من مسار no-pending؛ لا يعاد إنشاء Journal، ولا تُكتب بيانات على FxProperties، ويُزال فقط Marker الذي يثبت EndpointId/OperationId بعد التحقق من Baseline.
 - اختبارات Registry وRecovery وJournal اجتازت جميعها في #958. لا توجد تغييرات على APO/DLL أو مسار الصوت أو UI.
 - **P-05 مكتملة.** نقطة العودة التالية في خطة Recovery Separation هي P-06؛ لا تبدأها إلا وفق نطاقها المسجل وبخطوات صغيرة مع Actions checkpoints.
+
+### P-06.1 — توحيد Recovery Gate الخاص ببدء التشغيل
+
+- أزيلت الواجهة المنفصلة التي كانت تقرأ `LoadPending` كقائمة Endpoint IDs؛ أصبح `StartupRecoveryService` يستدعي `IEndpointBinding::RecoverPendingOperations` مرة واحدة.
+- `WindowsBindingAdapter` يفوض إلى `EndpointBindingManager::RecoverPendingOperations`، والذي يستدعي `EndpointRecoveryEngine::RecoverAllPending`.
+- `RecoverAllPending` يقرأ `LoadPendingRecords` مرة واحدة، ويتحقق من **كامل** الجرد قبل أول تنفيذ: EndpointId غير فارغ، OperationId بالشكل المتوقع، TemporaryKeyName مطابق، Kind/Stage مدعومان، لا توجد سجلات مكررة لنفس Endpoint، وكل Intent يقبله Recovery Planner.
+- ينفذ كل سجل أصلي مباشرةً عبر `EndpointRecoveryExecutor` مع Kind/Stage/OperationId كما حُفظت؛ لا يحول السجل إلى Detach ولا ينشئ Intent جديدًا.
+- تم تشديد التحقق per-endpoint كذلك: أي سجل تالف/مكرر في الجرد الكامل يمنع Recovery لذلك الـendpoint قبل Registry mutation، بدل تجاهل السجلات غير المطابقة للـendpoint المطلوب.
+- الاختبارات الجديدة تثبت: معالجة سجلين أصليين بتحميل inventory واحد، رفض inventory يحتوي سجلًا تالفًا قبل أي Registry mutation، ورفض Load failure؛ اختبارات app تثبت أن StartupRecoveryService يستدعي aggregate gate مرة واحدة ولا يستدعي Detach.
+- **الحالة: الكود والاختبارات أضيفت؛ لا يغلق P-06.1 قبل نجاح GitHub Actions ومراجعة كل Jobs/logs.** لا يزال شرط `journal_ != nullptr` في مسارات Attach/Detach خطوة P-06.2 مستقلة.

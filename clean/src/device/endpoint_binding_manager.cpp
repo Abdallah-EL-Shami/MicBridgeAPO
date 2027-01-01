@@ -233,6 +233,29 @@ bool ReadLiveComposite(IEndpointRegistry& registry,
 
 } // namespace
 
+namespace {
+bool ValidatePendingInventory(
+    const std::vector<EndpointOperationIntent>& pending) {
+    for (size_t index = 0; index < pending.size(); ++index) {
+        const auto& intent = pending[index];
+        if (intent.endpoint_id.empty() || intent.operation_id.size() != 38 ||
+            intent.temporary_key_name != L"MBAPO-Txn-" + intent.operation_id ||
+            (intent.kind != EndpointOperationKind::Attach &&
+             intent.kind != EndpointOperationKind::Detach) ||
+            intent.stage < EndpointOperationStage::IntentPersisted ||
+            intent.stage > EndpointOperationStage::BaselineKeyRestored)
+            return false;
+        for (size_t prior = 0; prior < index; ++prior) {
+            if (pending[prior].endpoint_id == intent.endpoint_id)
+                return false;
+        }
+        RecoveryPlan plan;
+        if (!BuildRecoveryPlan(intent, &plan)) return false;
+    }
+    return true;
+}
+} // namespace
+
 EndpointRecoveryEngine::EndpointRecoveryEngine(
     IEndpointRegistry& registry, IEndpointBaselineStore& baselines,
     IEndpointOperationJournal* journal) noexcept
@@ -245,25 +268,17 @@ RecoveryResult EndpointRecoveryEngine::RecoverPendingOperation(
         if (failure_reason) *failure_reason = BindingResult::InvalidArgument;
         return RecoveryResult::Failed;
     }
-    if (!journal_) {
-        if (failure_reason) *failure_reason = BindingResult::Success;
-        return RecoveryResult::NoPending;
-    }
+    if (!journal_) return RecoveryResult::Failed;
     std::vector<EndpointOperationIntent> pending;
-    if (!journal_->LoadPendingRecords(&pending))
+    if (!journal_->LoadPendingRecords(&pending) ||
+        !ValidatePendingInventory(pending))
         return RecoveryResult::Failed;
     const EndpointOperationIntent* match = nullptr;
     for (const auto& intent : pending) {
-        if (intent.endpoint_id != endpoint_id) continue;
-        if (match) return RecoveryResult::Failed;
-        if (intent.operation_id.size() != 38 ||
-            intent.temporary_key_name != L"MBAPO-Txn-" + intent.operation_id ||
-            (intent.kind != EndpointOperationKind::Attach &&
-             intent.kind != EndpointOperationKind::Detach) ||
-            intent.stage < EndpointOperationStage::IntentPersisted ||
-            intent.stage > EndpointOperationStage::BaselineKeyRestored)
-            return RecoveryResult::Failed;
-        match = &intent;
+        if (intent.endpoint_id == endpoint_id) {
+            match = &intent;
+            break;
+        }
     }
     if (!match) {
         std::optional<EndpointBaseline> baseline;
@@ -298,6 +313,31 @@ RecoveryResult EndpointRecoveryEngine::RecoverPendingOperation(
         ? RecoveryResult::Recovered : RecoveryResult::Failed;
 }
 
+bool EndpointRecoveryEngine::RecoverAllPending(BindingResult* failure_reason) {
+    if (failure_reason) *failure_reason = BindingResult::BaselineFailure;
+    if (!journal_) return false;
+
+    std::vector<EndpointOperationIntent> pending;
+    if (!journal_->LoadPendingRecords(&pending) ||
+        !ValidatePendingInventory(pending))
+        return false;
+
+    for (const auto& intent : pending) {
+        RecoveryPlan plan;
+        if (!BuildRecoveryPlan(intent, &plan)) return false;
+        EndpointRecoveryExecutor executor(
+            registry_, baselines_, journal_, intent.endpoint_id);
+        const BindingResult result = executor.Execute(intent, plan);
+        if (result != BindingResult::Success) {
+            if (failure_reason) *failure_reason = result;
+            return false;
+        }
+    }
+
+    if (failure_reason) *failure_reason = BindingResult::Success;
+    return true;
+}
+
 EndpointBindingManager::EndpointBindingManager(
     IEndpointRegistry& registry,
     IEndpointBaselineStore& baselines,
@@ -305,6 +345,12 @@ EndpointBindingManager::EndpointBindingManager(
     IEndpointOperationJournal* journal) noexcept
     : registry_(registry), baselines_(baselines), validator_(validator),
       journal_(journal) {}
+
+bool EndpointBindingManager::RecoverPendingOperations(
+    BindingResult* failure_reason) {
+    EndpointRecoveryEngine recovery(registry_, baselines_, journal_);
+    return recovery.RecoverAllPending(failure_reason);
+}
 
 BindingResult EndpointBindingManager::Attach(const std::wstring& device_id) {
 #ifdef _WIN32

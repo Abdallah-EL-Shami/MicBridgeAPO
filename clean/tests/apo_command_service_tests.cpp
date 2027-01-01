@@ -64,7 +64,14 @@ public:
     device::BindingResult detach_result = device::BindingResult::Success;
     std::vector<device::BindingResult> detach_results;
     std::function<void(const std::wstring&)> on_successful_detach;
+    bool recover_result = true;
+    int recover_calls = 0;
 
+    bool RecoverPendingOperations() override {
+        ++recover_calls;
+        if (calls) calls->push_back("recover-all");
+        return recover_result;
+    }
     device::BindingResult Attach(const std::wstring&) override {
         if (calls) calls->push_back("attach");
         return attach_result;
@@ -82,77 +89,38 @@ public:
     }
 };
 
-class FakeRecoveryJournal final : public IStartupRecoveryJournal {
-public:
-    std::vector<std::wstring> pending;
-    bool load_result = true;
-    int load_calls = 0;
-    bool LoadPending(std::vector<std::wstring>* out) override {
-        ++load_calls;
-        if (!out || !load_result) return false;
-        *out = pending;
-        return true;
-    }
-};
-
-void TestStartupRecoveryProcessesEveryPendingEndpoint() {
-    FakeRecoveryJournal journal;
-    journal.pending = {L"mic-1", L"mic-2"};
+void TestStartupRecoveryDelegatesToOneAggregateGate() {
     FakeBinding binding;
-    binding.on_successful_detach = [&journal](const std::wstring& endpoint_id) {
-        for (auto it = journal.pending.begin(); it != journal.pending.end();) {
-            if (*it == endpoint_id) it = journal.pending.erase(it);
-            else ++it;
-        }
-    };
-    StartupRecoveryService service(journal, binding);
+    StartupRecoveryService service(binding);
     CHECK(service.RecoverPendingOperations());
-    CHECK(journal.load_calls == 1);
-    CHECK(journal.pending.empty());
-    CHECK(binding.detached_endpoints.size() == 2);
-    CHECK(binding.detached_endpoints[0] == L"mic-1");
-    CHECK(binding.detached_endpoints[1] == L"mic-2");
-}
-
-void TestStartupRecoverySucceedsWhenJournalIsEmpty() {
-    FakeRecoveryJournal journal;
-    FakeBinding binding;
-    StartupRecoveryService service(journal, binding);
-    CHECK(service.RecoverPendingOperations());
-    CHECK(journal.load_calls == 1);
+    CHECK(binding.recover_calls == 1);
     CHECK(binding.detached_endpoints.empty());
 }
 
-void TestStartupRecoveryFailsClosedWhenJournalCannotLoad() {
-    FakeRecoveryJournal journal;
-    journal.pending = {L"mic-1"};
-    journal.load_result = false;
+void TestStartupRecoverySucceedsWhenAggregateInventoryIsEmpty() {
     FakeBinding binding;
-    StartupRecoveryService service(journal, binding);
-    CHECK(!service.RecoverPendingOperations());
-    CHECK(journal.load_calls == 1);
+    StartupRecoveryService service(binding);
+    CHECK(service.RecoverPendingOperations());
+    CHECK(binding.recover_calls == 1);
     CHECK(binding.detached_endpoints.empty());
 }
 
-void TestStartupRecoveryStopsAtFirstDetachFailure() {
-    FakeRecoveryJournal journal;
-    journal.pending = {L"mic-1", L"mic-2"};
+void TestStartupRecoveryFailsClosedWhenAggregateGateFails() {
     FakeBinding binding;
-    binding.detach_results = {device::BindingResult::Success,
-                              device::BindingResult::RegistryFailure};
-    binding.on_successful_detach = [&journal](const std::wstring& endpoint_id) {
-        for (auto it = journal.pending.begin(); it != journal.pending.end();) {
-            if (*it == endpoint_id) it = journal.pending.erase(it);
-            else ++it;
-        }
-    };
-    StartupRecoveryService service(journal, binding);
+    binding.recover_result = false;
+    StartupRecoveryService service(binding);
     CHECK(!service.RecoverPendingOperations());
-    CHECK(binding.detached_endpoints.size() == 2);
-    CHECK(binding.detached_endpoints[0] == L"mic-1");
-    CHECK(binding.detached_endpoints[1] == L"mic-2");
-    CHECK(journal.pending.size() == 1);
-    CHECK(journal.pending[0] == L"mic-2");
+    CHECK(binding.recover_calls == 1);
+    CHECK(binding.detached_endpoints.empty());
+}
+
+void TestStartupRecoveryDoesNotRetryPendingWorkThroughDetach() {
+    FakeBinding binding;
+    binding.recover_result = false;
+    StartupRecoveryService service(binding);
+    CHECK(!service.RecoverPendingOperations());
+    CHECK(binding.recover_calls == 1);
+    CHECK(binding.detached_endpoints.empty());
 }
 
 void TestAttachRegistersBeforeBinding() {
@@ -311,10 +279,10 @@ void TestEmptyArgumentsAreRejected() {
 }
 
 int main() {
-    TestStartupRecoveryProcessesEveryPendingEndpoint();
-    TestStartupRecoverySucceedsWhenJournalIsEmpty();
-    TestStartupRecoveryFailsClosedWhenJournalCannotLoad();
-    TestStartupRecoveryStopsAtFirstDetachFailure();
+    TestStartupRecoveryDelegatesToOneAggregateGate();
+    TestStartupRecoverySucceedsWhenAggregateInventoryIsEmpty();
+    TestStartupRecoveryFailsClosedWhenAggregateGateFails();
+    TestStartupRecoveryDoesNotRetryPendingWorkThroughDetach();
     TestAttachRegistersBeforeBinding();
     TestAttachKeepsExistingRegistrationWhenBindingFails();
     TestAttachRollsBackOnlyRegistrationCreatedByThisCall();

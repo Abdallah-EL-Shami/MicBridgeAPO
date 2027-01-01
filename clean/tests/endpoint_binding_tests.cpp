@@ -303,6 +303,8 @@ public:
     bool fail_complete = false;
     bool fail_update_stage = false;
     int update_stage_calls = 0;
+    bool fail_load_pending_records = false;
+    mutable int load_pending_records_calls = 0;
     bool Begin(const std::wstring& id) override {
         ++begin_calls;
         if (fail_begin) return false;
@@ -340,7 +342,8 @@ public:
     }
     bool LoadPendingRecords(
         std::vector<EndpointOperationIntent>* intents) const override {
-        if (!intents) return false;
+        ++load_pending_records_calls;
+        if (!intents || fail_load_pending_records) return false;
         intents->clear();
         for (const auto& item : pending_records)
             intents->push_back(item.second);
@@ -584,6 +587,92 @@ void TestRecoveryBuildsBaselineTemporaryKeyAndResumesEveryDurableBoundary() {
           RecoveryResult::Recovered);
     CHECK(!registry.ownership_marker_exists);
     CHECK(registry.marker_cleanup_calls == 2);
+}
+
+void TestRecoverAllPendingUsesOneInventoryAndOriginalIntents() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    FakeOperationJournal journal;
+    registry.fx_key_exists = true;
+    registry.values[kFxAssociationValue] = StringValue(kKsNodeTypeAny);
+    registry.values[kCompositeFxValue] = MultiValue({kMicBridgeClsid});
+
+    const std::wstring endpoints[] = {
+        L"{DEVICE-STARTUP-RECOVERY-ONE}",
+        L"{DEVICE-STARTUP-RECOVERY-TWO}"
+    };
+    const std::wstring operation_ids[] = {
+        L"{11111111-1111-1111-1111-111111111111}",
+        L"{22222222-2222-2222-2222-222222222222}"
+    };
+    for (size_t index = 0; index < 2; ++index) {
+        EndpointBaseline baseline;
+        baseline.fx_key_existed = false;
+        baseline.device_key_security = {true, {0x10, 0x20}};
+        baseline.fx_key_security = {true, {}};
+        baseline.fx_values_captured = true;
+        baselines.records.emplace(endpoints[index], baseline);
+
+        EndpointOperationIntent intent;
+        intent.endpoint_id = endpoints[index];
+        intent.operation_id = operation_ids[index];
+        intent.temporary_key_name = L"MBAPO-Txn-" + intent.operation_id;
+        intent.kind = EndpointOperationKind::Detach;
+        intent.stage = EndpointOperationStage::IntentPersisted;
+        journal.pending[endpoints[index]] = true;
+        journal.pending_records[endpoints[index]] = intent;
+    }
+
+    EndpointRecoveryEngine engine(registry, baselines, &journal);
+    BindingResult failure = BindingResult::BaselineFailure;
+    CHECK(engine.RecoverAllPending(&failure));
+    CHECK(failure == BindingResult::Success);
+    CHECK(journal.load_pending_records_calls == 1);
+    CHECK(journal.pending_records.empty());
+    CHECK(journal.complete_calls == 2);
+    CHECK(!registry.fx_key_exists);
+    CHECK(registry.values.empty());
+}
+
+void TestRecoverAllPendingValidatesWholeInventoryBeforeMutation() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    FakeOperationJournal journal;
+    const std::wstring first = L"{DEVICE-VALID-PENDING}";
+    const std::wstring second = L"{DEVICE-INVALID-PENDING}";
+
+    EndpointOperationIntent valid;
+    valid.endpoint_id = first;
+    valid.operation_id = L"{11111111-1111-1111-1111-111111111111}";
+    valid.temporary_key_name = L"MBAPO-Txn-" + valid.operation_id;
+    valid.kind = EndpointOperationKind::Detach;
+    journal.pending[first] = true;
+    journal.pending_records[first] = valid;
+
+    EndpointOperationIntent invalid = valid;
+    invalid.endpoint_id = second;
+    invalid.operation_id = L"not-a-guid";
+    invalid.temporary_key_name = L"MBAPO-Txn-" + invalid.operation_id;
+    journal.pending[second] = true;
+    journal.pending_records[second] = invalid;
+
+    EndpointRecoveryEngine engine(registry, baselines, &journal);
+    BindingResult failure = BindingResult::Success;
+    CHECK(!engine.RecoverAllPending(&failure));
+    CHECK(journal.load_pending_records_calls == 1);
+    CHECK(journal.pending_records.size() == 2);
+    CHECK(registry.registry_mutation_calls == 0);
+}
+
+void TestRecoverAllPendingFailsClosedWhenJournalCannotLoad() {
+    FakeRegistry registry;
+    FakeBaselineStore baselines;
+    FakeOperationJournal journal;
+    journal.fail_load_pending_records = true;
+    EndpointRecoveryEngine engine(registry, baselines, &journal);
+    CHECK(!engine.RecoverAllPending());
+    CHECK(journal.load_pending_records_calls == 1);
+    CHECK(registry.registry_mutation_calls == 0);
 }
 
 void TestRecoveryExecutorFailsClosedForUnsupportedStages() {
@@ -1439,6 +1528,9 @@ int main() {
     TestAclRestoreTargetRejectsInconsistentSnapshots();
     TestJournalWrapsAttachAndDetachAndRetainsFailedOperation();
     TestRecoveryExecutorFailsClosedForUnsupportedStages();
+    TestRecoverAllPendingUsesOneInventoryAndOriginalIntents();
+    TestRecoverAllPendingValidatesWholeInventoryBeforeMutation();
+    TestRecoverAllPendingFailsClosedWhenJournalCannotLoad();
     TestRecoveryBuildsBaselineTemporaryKeyAndResumesEveryDurableBoundary();
     TestDetachPreflightBlocksBeforeAnyRegistryMutation();
     TestAttachRetainsJournalWhenSecurityRestoreFails();

@@ -339,6 +339,9 @@ public:
     RecoveryResult RecoverPendingOperation(
         const std::wstring& endpoint_id,
         BindingResult* failure_reason = nullptr);
+    // Load and validate the complete pending inventory once, then recover
+    // each original intent directly without routing through Detach().
+    bool RecoverAllPending(BindingResult* failure_reason = nullptr);
 private:
     IEndpointRegistry& registry_;
     IEndpointBaselineStore& baselines_;
@@ -352,6 +355,7 @@ public:
                            IEndpointValidator& validator,
                            IEndpointOperationJournal* journal = nullptr) noexcept;
 
+    bool RecoverPendingOperations(BindingResult* failure_reason = nullptr);
     BindingResult Attach(const std::wstring& device_id);
     BindingResult Detach(const std::wstring& device_id);
 

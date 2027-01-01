@@ -98,8 +98,7 @@ private:
 };
 
 class WindowsBindingAdapter final : public app::IEndpointBinding,
-                                    public app::IEndpointBindingInventory,
-                                    public app::IStartupRecoveryJournal {
+                                    public app::IEndpointBindingInventory {
 public:
     explicit WindowsBindingAdapter(const std::wstring& state_directory)
         : baselines_(state_directory), journal_(state_directory),
@@ -132,8 +131,9 @@ public:
         return true;
     }
 
-    bool LoadPending(std::vector<std::wstring>* endpoint_ids) override {
-        return journal_.LoadPending(endpoint_ids);
+    bool RecoverPendingOperations() override {
+        device::BindingResult failure = device::BindingResult::BaselineFailure;
+        return manager_.RecoverPendingOperations(&failure);
     }
 
     device::BindingResult Attach(const std::wstring& endpoint_id) override {
@@ -334,7 +334,7 @@ int wmain(int argc, wchar_t* argv[]) {
 
     WindowsRegistrationAdapter registration;
     WindowsBindingAdapter binding(state_directory);
-    app::StartupRecoveryService recovery(binding, binding);
+    app::StartupRecoveryService recovery(binding);
     if (!recovery.RecoverPendingOperations()) {
         diagnostics::WriteDiagnosticLog(L"Recovery", L"Startup", L"FAIL",
             L"Pending endpoint operation could not be safely recovered; refusing new mutations.");

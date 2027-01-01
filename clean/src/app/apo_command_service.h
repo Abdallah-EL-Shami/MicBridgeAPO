@@ -27,27 +27,19 @@ public:
 class IEndpointBinding {
 public:
     virtual ~IEndpointBinding() = default;
+    // Complete the validated Journal inventory once before CLI mutations.
+    virtual bool RecoverPendingOperations() = 0;
     virtual device::BindingResult Attach(const std::wstring& endpoint_id) = 0;
     virtual device::BindingResult Detach(const std::wstring& endpoint_id) = 0;
 };
 
-// Enumerates only endpoints whose live CompositeFX chain contains the MicBridge CLSID.
-// Implementations must fail closed if any endpoint or registry query cannot be inspected.
-// Startup recovery uses the same endpoint-binding contract as normal detach,
-// while journal enumeration remains independently injectable for orchestration tests.
-class IStartupRecoveryJournal {
-public:
-    virtual ~IStartupRecoveryJournal() = default;
-    virtual bool LoadPending(std::vector<std::wstring>* endpoint_ids) = 0;
-};
-
+// Startup recovery is a single orchestration call into the endpoint recovery
+// gate. It must not translate durable intents into endpoint IDs and call Detach.
 class StartupRecoveryService final {
 public:
-    StartupRecoveryService(IStartupRecoveryJournal& journal,
-                           IEndpointBinding& binding) noexcept;
+    explicit StartupRecoveryService(IEndpointBinding& binding) noexcept;
     bool RecoverPendingOperations();
 private:
-    IStartupRecoveryJournal& journal_;
     IEndpointBinding& binding_;
 };
 
