@@ -132,6 +132,8 @@ public:
     virtual bool PopulateAndValidate(const EndpointRegistryTreeSnapshot&) {
         return false;
     }
+    // Publishes only a fully populated and validated temporary key.
+    virtual bool PublishToBaselineKey() { return false; }
 };
 
 class IEndpointRegistry {
