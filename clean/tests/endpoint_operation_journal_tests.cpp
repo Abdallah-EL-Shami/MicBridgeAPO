@@ -262,6 +262,45 @@ class RecoveryIntegrationRegistry final : public IEndpointRegistry {
             }
             return owner_.Populate(endpoint_, operation_id_, baseline);
         }
+        bool PopulateAndValidate(
+            const EndpointBaselineRestoreImage& image) override {
+            const auto found = owner_.temporary_.find(endpoint_);
+            if (found == owner_.temporary_.end() || !found->second.exists ||
+                !found->second.marker ||
+                found->second.operation_id != operation_id_ ||
+                !image.fx_key_existed || image.fx_key_class.empty() ||
+                !image.fx_key_security.captured)
+                return false;
+            std::map<std::wstring, RegistryValue> expected;
+            if (image.association)
+                expected.emplace(kFxAssociationValue, *image.association);
+            if (image.composite_fx)
+                expected.emplace(kCompositeFxValue, *image.composite_fx);
+            auto& temporary = found->second;
+            if (temporary.published) {
+                const auto live = owner_.live_values_.find(endpoint_);
+                if (live == owner_.live_values_.end() ||
+                    live->second.size() != expected.size()) return false;
+                for (const auto& item : expected) {
+                    const auto actual = live->second.find(item.first);
+                    if (actual == live->second.end() ||
+                        !SameValue(actual->second, item.second)) return false;
+                }
+                return true;
+            }
+            if (!temporary.populated) {
+                temporary.values = std::move(expected);
+                temporary.populated = true;
+                return true;
+            }
+            if (temporary.values.size() != expected.size()) return false;
+            for (const auto& item : expected) {
+                const auto actual = temporary.values.find(item.first);
+                if (actual == temporary.values.end() ||
+                    !SameValue(actual->second, item.second)) return false;
+            }
+            return true;
+        }
         bool PublishToBaselineKey() override {
             return owner_.Publish(endpoint_, operation_id_);
         }
@@ -317,6 +356,13 @@ public:
         return true;
     }
     bool CreateBaselineTemporaryKey(
+        const std::wstring& endpoint, const EndpointBaselineRestoreImage& image,
+        const EndpointOperationIntent& intent) override {
+        EndpointBaseline minimal;
+        return BuildMinimalEndpointBaseline(image, &minimal) &&
+            CreateBaselineTemporaryKey(endpoint, minimal, intent);
+    }
+    bool CreateBaselineTemporaryKey(
         const std::wstring& endpoint, const EndpointBaseline& baseline,
         const EndpointOperationIntent& intent) override {
         if (endpoint.empty() || intent.endpoint_id != endpoint ||
@@ -331,6 +377,14 @@ public:
         temporary.marker = true;
         temporary.operation_id = intent.operation_id;
         return true;
+    }
+    bool OpenValidatedBaselineTemporaryKey(
+        const std::wstring& endpoint, const EndpointBaselineRestoreImage& image,
+        const EndpointOperationIntent& intent,
+        std::unique_ptr<IEndpointTemporaryKeyLease>* lease) override {
+        EndpointBaseline minimal;
+        return BuildMinimalEndpointBaseline(image, &minimal) &&
+            OpenValidatedBaselineTemporaryKey(endpoint, minimal, intent, lease);
     }
     bool OpenValidatedBaselineTemporaryKey(
         const std::wstring& endpoint, const EndpointBaseline& baseline,
@@ -352,6 +406,13 @@ public:
         return true;
     }
     bool RemovePublishedBaselineOwnershipMarker(
+        const std::wstring& endpoint, const EndpointBaselineRestoreImage& image,
+        const EndpointOperationIntent& intent) override {
+        EndpointBaseline minimal;
+        return BuildMinimalEndpointBaseline(image, &minimal) &&
+            RemovePublishedBaselineOwnershipMarker(endpoint, minimal, intent);
+    }
+    bool RemovePublishedBaselineOwnershipMarker(
         const std::wstring& endpoint, const EndpointBaseline& baseline,
         const EndpointOperationIntent& intent) override {
         auto found = temporary_.find(endpoint);
@@ -361,6 +422,16 @@ public:
             !PublishedMatches(endpoint, baseline)) return false;
         found->second.marker = false;
         return true;
+    }
+    bool CleanupOrphanedBaselineOwnershipMarker(
+        const std::wstring& endpoint, const EndpointBaselineRestoreImage& image,
+        bool* removed) override {
+        EndpointBaseline minimal;
+        if (!BuildMinimalEndpointBaseline(image, &minimal)) {
+            if (removed) *removed = false;
+            return false;
+        }
+        return CleanupOrphanedBaselineOwnershipMarker(endpoint, minimal, removed);
     }
     bool CleanupOrphanedBaselineOwnershipMarker(
         const std::wstring& endpoint, const EndpointBaseline& baseline,
