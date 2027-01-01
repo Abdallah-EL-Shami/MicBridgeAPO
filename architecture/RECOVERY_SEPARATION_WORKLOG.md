@@ -2,7 +2,7 @@
 
 - الفرع: `diagnostics/apo-warning-forwarding-20261228`
 - نقطة البداية: `324b5e7d69fc5f918f45188c43443f292d721a04`
-- الحالة العامة: **P-03 وP-04 معتمدان؛ P-05 قيد التنفيذ. اجتاز الالتزام `18bc6064` جميع Jobs في Actions #894؛ Executor dispatch موجود، وما زال فصل Restorer وتنفيذ مراحل الاستعادة المتقدمة مطلوبين.**
+- الحالة العامة: **P-03 وP-04 معتمدان؛ P-07 وP-08 مغلقان بعد Actions #949؛ P-05 مستمر. Population والنشر قدرات Registry معزولة ومختبرة، والخطوة التالية هي توصيل إنشاء/استئناف المؤقت وتقدم Journal داخل Executor مع ضمان crash consistency.**
 - الغرض: سجل عمل مرحلي ملزم لتوثيق الجرد والخطة والقرارات وحالة كل قسم. يجب تحديث هذا الملف في commit مستقل/متماسك بعد إكمال كل قسم، مع ذكر الأدلة والاختبارات ونتيجة GitHub Actions.
 - النطاق: فصل Recovery الحالية إلى مكوّن مستقل واضح المسؤوليات، مع الحفاظ على السلوك الصحيح وعدم إضعاف الاختبارات.
 
@@ -67,8 +67,8 @@
 | P-04 | اعتماد Recovery state machine حسب Kind + Stage | مكتمل — المصفوفة وقواعد الانتقال موثقة أدناه | كل مرحلة لها preconditions/actions/postconditions وفشل آمن |
 | P-05 | فصل التنسيق عن تنفيذ الاستعادة | قيد التنفيذ — Planner وIntent الأصلي وExecutor وRestorer boundaries اجتازت Actions #895؛ ما زال تنفيذ مراحل recovery المتقدمة واختبارات crash/restart الخاصة بها مطلوبًا | Recovery تستقبل Intent الأصلي؛ لا تبدأ Journal operation جديدة ولا تبدل OperationId؛ كل Kind/Stage ينفذ مساره الصحيح |
 | P-06 | جعل Attach وDetach يستخدمان Recovery Gate | لم يبدأ | لا عملية جديدة ولا Registry mutation قبل معالجة pending بنجاح |
-| P-07 | تحديث File Journal وواجهته عند الحاجة | لم يبدأ | الحفاظ على atomicity، التوافق المتماسك مع call sites، وعدم إسقاط pending record |
-| P-08 | تحديث جميع Fake implementations | لم يبدأ | Load/Begin/BeginRecovery/UpdateStage/Complete تمثل السلوك الفعلي |
+| P-07 | تحديث File Journal وواجهته عند الحاجة | مكتمل في #949: Complete بالهوية المركبة (EndpointId+OperationId+Kind+Stage)، UpdateStage(expectedStage,nextStage)، تسلسل writers بقفل endpoint، واختبارات mismatch/restart/concurrency | الحفاظ على atomicity، التوافق المتماسك مع call sites، وعدم إسقاط pending record |
+| P-08 | تحديث جميع Fake implementations | مكتمل مع تغييرات العقد في #949؛ تم تحديث Fakes المباشرة في endpoint_binding_tests وwindows_endpoint_registry_tests | Load/Begin/BeginRecovery/UpdateStage/Complete تمثل السلوك الفعلي |
 | P-09 | إضافة/تحديث اختبارات الإنتاج | لم يبدأ | Attach pending، Detach pending، كل stages، load failure، invalid/multiple records، restart/retry، same OperationId |
 | P-10 | مراجعة الاختبارات القديمة وعدم إضعافها | لم يبدأ | كل regression tests القديمة محفوظة ومفهومة؛ لا حذف أو تخفيف assertions |
 | P-11 | GitHub Actions والتحقق النهائي | لم يبدأ | جميع Jobs ناجحة، مراجعة logs، وتسجيل run IDs والنتائج |
@@ -772,3 +772,30 @@ Attach/Detach request
 
 
 - أضيف اختبار Windows متزامن يستخدم مثيلين من Journal وخيطين يحاولان الانتقال من المرحلة المتوقعة نفسها؛ يجب أن ينجح تحديث واحد فقط، ثم يعاد تحميل سجل وحيد بالمرحلة الجديدة قبل إكمال fixture بهويته المحفوظة.
+
+
+### إغلاق P-07 وP-08 — Actions #949
+
+- commit: `a1bf70ba3cd70f8eba80746515af37747f28f0cf`
+- workflow run: #949 (`53151288493`)
+- `windows-apo-release`: SUCCESS
+- `portable-core`: SUCCESS
+- عقد `Complete(endpoint, operationId, kind, stage)` يتحقق من الهوية المركبة من سجل مقروء من المقبض نفسه قبل retirement.
+- عقد `UpdateStage(endpoint, operationId, expectedStage, nextStage)` يرفض stale expectedStage، regression، والقفزات؛ قفل endpoint المسمى يسلسل تحديثات المرحلة والإكمال typed بين العمليات.
+- اختبار Windows متزامن بمثيلين وخيطين يثبت أن محاولة تحديثين من expectedStage نفسها تسمح بانتقال واحد فقط، ثم يعيد تحميل السجل ويتحقق من المرحلة الدائمة.
+- اختبارات #949 اجتازت جميع Jobs. لذلك P-07 وP-08 مغلقان كعقد Journal واختباراتهما؛ هذا لا يعني أن stage transitions أصبحت موصولة بالإنتاج.
+
+### استئناف P-05 — الخطوة التالية المحددة
+
+**الخطوة P-05.6: جعل مرحلة IntentPersisted قابلة للاستئناف بعد إنشاء المؤقت وقبل تحديث Journal.**
+
+الفجوة الحرجة: ترتيب `CreateBaselineTemporaryKey` ثم `UpdateStage(IntentPersisted, TemporaryKeyCreated)` قد ينقطع بعد إنشاء المفتاح/Marker وقبل حفظ المرحلة. بعد restart سيظل Journal في IntentPersisted بينما المؤقت موجود. لا يجوز أن يفشل retry لمجرد أن المؤقت موجود، ولا يجوز تبني مؤقت لا يطابق EndpointId/OperationId/Class.
+
+المطلوب قبل التوصيل:
+1. جرد سلوك `CreateBaselineTemporaryKey` و`OpenValidatedBaselineTemporaryKey` عند وجود temporary key وMarker مسبقين، بما في ذلك اختلاف/تلف الهوية.
+2. إضافة primitive idempotent لاسترداد/فتح المؤقت الموجود فقط إذا طابقت هوية Marker وClass والـOperationId الأصلي؛ أي تعارض يظل Fail-Closed ويحافظ على المفتاح الخارجي.
+3. تحديد ترتيب آمن: create-or-reopen validated temporary lease، ثم durable UpdateStage بانتقال متوقع، ثم Population/validation؛ يجب ألا تسمح إعادة المحاولة بكتابة فوق قيم خارجية أو بإنشاء Marker بديل.
+4. اختبارات crash boundary بعد إنشاء المفتاح وقبل Stage update، ثم restart/retry بنفس OperationId؛ واختبارات foreign temp/marker mismatch تضمن عدم المساس بهما.
+5. بعد نجاح هذه الخطوة، توصيل Population ثم تسجيل TemporaryKeyValidated كخطوة مستقلة، وبعدها النشر وتسجيل TemporaryKeyPublished، ثم استكمال BaselineKeyRestored وComplete/marker cleanup.
+
+**لا يبدأ P-05.7 أو أي توصيل production قبل نجاح Actions الخاصة بـP-05.6.** لا تزال مراحل Executor الأربع المتقدمة غير موصولة؛ تبقى Fail-Closed.
