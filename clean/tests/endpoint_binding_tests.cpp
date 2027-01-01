@@ -593,9 +593,10 @@ void TestRecoverAllPendingUsesOneInventoryAndOriginalIntents() {
     FakeRegistry registry;
     FakeBaselineStore baselines;
     FakeOperationJournal journal;
-    registry.fx_key_exists = true;
-    registry.values[kFxAssociationValue] = StringValue(kKsNodeTypeAny);
-    registry.values[kCompositeFxValue] = MultiValue({kMicBridgeClsid});
+    // Both pending endpoints have an already-absent FxProperties baseline.
+    // Keeping the shared FakeRegistry in this neutral state models two distinct
+    // endpoint keys without accidentally sharing one endpoint's mutable values.
+    registry.fx_key_exists = false;
 
     const std::wstring endpoints[] = {
         L"{DEVICE-STARTUP-RECOVERY-ONE}",
