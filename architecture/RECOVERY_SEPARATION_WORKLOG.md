@@ -701,3 +701,12 @@ Attach/Detach request
 - سبب إعداد الاختبار: كان يستخدم `MakeDescriptor()` بمالك ومجموعة `SYSTEM` (`O:SYG:SY...`) ثم يطلب من عملية الاختبار إسناد Owner=SYSTEM إلى مفاتيح HKCU. هذا يعتمد على صلاحية SeRestorePrivilege/سياق تشغيل خاص، ولا يمثل عقد اختبار محمولًا بين Windows وPortable runners. الفشل يقع عند إعادة تطبيق Owner/Group، وليس بسبب بيانات Registry.
 - أضيف descriptor خاص بالاختبار مشتق من TokenUser وTokenPrimaryGroup للعملية الحالية، مع DACL تسمح للمستخدم الحالي. لا يتغير كود الإنتاج ولا تُخفف متطلبات التحقق؛ يظل الاختبار يتحقق من Owner وGroup وDACL الفعلية، وكل raw bytes وأنواع القيم وأسماء المفاتيح.
 - لم يتم تعديل assertion أو تحويل الفشل إلى نجاح متوقع. الحالة: بانتظار تشغيل Actions جديد.
+
+
+### P-05 — تحقق #923 وإغلاق اختبارات Population الأساسية
+
+- اجتاز الالتزام `55b78020bff4d3b30de183a24bd1d6d83b55083f` Actions #923؛ نجح `windows-apo-release` و`portable-core` وكل الاختبارات، بما فيها فشل أول قيمة وفشل منتصف النسخ ثم إعادة فتح lease وإكمال النسخ بنفس OperationId.
+- تم تأكيد أن هذه النتيجة تخص Population فقط: لا نشر إلى FxProperties النهائي، ولا Journal stage update، ولا اتصال بـAttach/Detach أو Recovery Executor.
+- أضيفت اختبارات Windows إضافية لحالتين: قيمة موجودة متعارضة داخل المؤقت، ومفتاح فرعي خارجي غير متوقع يحتوي بيانات. يجب أن ترفض Population الحالة وتثبت أن القيمة/المفتاح الخارجي بقي كما هو، وأن FxProperties النهائي لم ينشأ.
+- لا تعتبر P-05 مغلقة بعد؛ الخطوة التالية بعد نجاح هذه الاختبارات هي إضافة حد Registry مستقل لنشر المؤقت المتحقق منه، مع الاحتفاظ بهوية OperationId وClass/Marker ورفض target replacement، ثم اختباره منفصلًا قبل أي Stage transition أو dispatch.
+- الحالة: اختبارات الحفاظ على البيانات الخارجية بانتظار Actions.
