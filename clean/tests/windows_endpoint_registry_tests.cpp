@@ -1306,6 +1306,29 @@ void TestBaselineClassTemporaryKeyPublicationPreservesClassAndRejectsReplacement
     Check(SetTestRegistryStringValue(marker, L"EndpointId", endpoint),
           "restore original marker EndpointId after mismatch test");
 
+    const std::wstring displaced_temporary = temporary + L".displaced";
+    Check(RegRenameKey(HKEY_CURRENT_USER, temporary.c_str(), L"MBAPO-Txn-displaced") ==
+              ERROR_SUCCESS,
+          "displace original temporary key before replacement-open test");
+    HKEY replacement_key = nullptr;
+    Check(RegCreateKeyExW(HKEY_CURRENT_USER, temporary.c_str(), 0,
+              const_cast<wchar_t*>(L"ForeignReplacementClass"),
+              REG_OPTION_NON_VOLATILE, KEY_READ | KEY_WRITE, nullptr,
+              &replacement_key, nullptr) == ERROR_SUCCESS,
+          "create foreign replacement at the former temporary path");
+    if (replacement_key) RegCloseKey(replacement_key);
+    status = OpenValidatedOwnedTemporaryKeyForOperation(
+        HKEY_CURRENT_USER, temporary, marker, endpoint, operation,
+        original_class, &opened_temporary, &opened_marker);
+    Check(status == ERROR_ACCESS_DENIED && !opened_temporary && !opened_marker,
+          "replacement at temporary path is rejected by retained-handle identity check");
+    Check(TestKeyExists(displaced_temporary) && TestKeyExists(temporary),
+          "replacement rejection preserves both original and foreign temporary keys");
+    RegDeleteKeyW(HKEY_CURRENT_USER, temporary.c_str());
+    Check(RegRenameKey(HKEY_CURRENT_USER, displaced_temporary.c_str(),
+              (L"MBAPO-Txn-" + operation).c_str()) == ERROR_SUCCESS,
+          "restore original temporary key after replacement-open test");
+
     HKEY published_handle = nullptr;
     status = PublishTemporaryKeyWithClassForOperation(
         HKEY_CURRENT_USER, temporary, published, marker, endpoint, operation,
