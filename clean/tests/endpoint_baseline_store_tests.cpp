@@ -114,6 +114,7 @@ bool Same(const EndpointBaseline& a, const EndpointBaseline& b) {
     if (a.fx_key_existed != b.fx_key_existed ||
         !SameSecurity(a.device_key_security, b.device_key_security) ||
         !SameSecurity(a.fx_key_security, b.fx_key_security) ||
+        a.fx_key_class != b.fx_key_class ||
         a.endpoint_effect.has_value() != b.endpoint_effect.has_value() ||
         a.association.has_value() != b.association.has_value() ||
         a.composite_fx.has_value() != b.composite_fx.has_value() ||
@@ -142,6 +143,7 @@ int wmain() {
     original.fx_key_existed = true;
     original.device_key_security.captured = true;
     original.fx_key_security.captured = true;
+    original.fx_key_class = L"FxPropertiesRootClass";
     bool ok = true;
     ok &= Check(MakeValidSecurityDescriptor(
                     L"O:SYG:SYD:P(A;;KA;;;SY)(A;;KA;;;BA)",
