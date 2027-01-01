@@ -201,31 +201,50 @@ private:
 bool FlushParentDirectory(const std::wstring& path);
 
 bool RetireJournalHandle(HANDLE h, const std::wstring& path,
-                         const std::wstring& identity) {
-    if (h == INVALID_HANDLE_VALUE || identity.empty()) return false;
-    const std::wstring retired_path = path + L"." + identity + L".completed";
-    const DWORD attributes = GetFileAttributesW(retired_path.c_str());
-    if (attributes != INVALID_FILE_ATTRIBUTES ||
-        GetLastError() != ERROR_FILE_NOT_FOUND) return false;
+                         const std::wstring& operation_id) {
+    if (h == INVALID_HANDLE_VALUE || operation_id.size() != 38) return false;
 
-    const std::size_t name_bytes = retired_path.size() * sizeof(wchar_t);
-    const std::size_t info_bytes = offsetof(FILE_RENAME_INFO, FileName) + name_bytes;
-    std::vector<std::uint8_t> storage(info_bytes, 0);
-    auto* rename = reinterpret_cast<FILE_RENAME_INFO*>(storage.data());
-    rename->ReplaceIfExists = FALSE;
-    rename->RootDirectory = nullptr;
-    rename->FileNameLength = static_cast<DWORD>(name_bytes);
-    std::memcpy(rename->FileName, retired_path.data(), name_bytes);
-    if (!SetFileInformationByHandle(h, FileRenameInfo, rename,
-                                    static_cast<DWORD>(info_bytes)))
-        return false;
+    // A completed tombstone is only an implementation detail, not the
+    // operation identity. Never let a stale tombstone from an earlier
+    // retirement attempt block completion of the currently validated record.
+    // Use a fresh non-replacing destination while retaining the exact
+    // OperationId validation performed by the caller.
+    for (unsigned attempt = 0; attempt < 4; ++attempt) {
+        std::wstring retirement_id;
+        if (!GuidText(&retirement_id)) return false;
+        const std::wstring retired_path =
+            path + L"." + retirement_id + L".completed";
+        const std::size_t name_bytes = retired_path.size() * sizeof(wchar_t);
+        const std::size_t info_bytes =
+            offsetof(FILE_RENAME_INFO, FileName) + name_bytes;
+        std::vector<std::uint8_t> storage(info_bytes, 0);
+        auto* rename = reinterpret_cast<FILE_RENAME_INFO*>(storage.data());
+        rename->ReplaceIfExists = FALSE;
+        rename->RootDirectory = nullptr;
+        rename->FileNameLength = static_cast<DWORD>(name_bytes);
+        std::memcpy(rename->FileName, retired_path.data(), name_bytes);
+        if (!SetFileInformationByHandle(h, FileRenameInfo, rename,
+                                        static_cast<DWORD>(info_bytes))) {
+            const DWORD error = GetLastError();
+            if (error == ERROR_ALREADY_EXISTS || error == ERROR_FILE_EXISTS)
+                continue;
+            diagnostics::WriteDiagnosticLog(
+                L"Journal", L"Retire.Rename", L"FAIL",
+                L"operation=" + operation_id + L" win32=" +
+                    std::to_wstring(error));
+            return false;
+        }
 
-    // The exact validated file object has now been atomically moved out of
-    // the pending *.mbtxn namespace. Cleanup is best-effort; a leftover
-    // completed tombstone is never rediscovered as a pending operation.
-    if (DeleteFileW(retired_path.c_str()))
-        FlushParentDirectory(path);
-    return true;
+        // The exact validated file object has now been atomically moved out
+        // of the pending *.mbtxn namespace. Cleanup is best-effort; a leftover
+        // completed tombstone is never rediscovered as a pending operation.
+        if (DeleteFileW(retired_path.c_str()))
+            FlushParentDirectory(path);
+        return true;
+    }
+    diagnostics::WriteDiagnosticLog(L"Journal", L"Retire.Rename", L"FAIL",
+        L"operation=" + operation_id + L" reason=retirement_name_collisions");
+    return false;
 }
 
 bool FlushParentDirectory(const std::wstring& path) {
