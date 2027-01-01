@@ -75,6 +75,25 @@ enum class AclRestoreTarget {
 };
 
 
+// Minimal immutable restore image under development. It is additive while
+// MBEPB006 and the existing Recovery adapter remain active; production callers
+// must not switch to it until the new codec and Recovery lease are tested.
+struct EndpointBaselineRestoreImage {
+    bool fx_key_existed = false;
+    RegistryKeySecuritySnapshot device_key_security;
+    RegistryKeySecuritySnapshot fx_key_security;
+    // Registry key Class is part of the root key identity/metadata. It is not
+    // a vendor subtree and must be retained if the original key is recreated.
+    std::wstring fx_key_class;
+    // Presence, native type and raw bytes are the authoritative restore data.
+    // Decoded values are carried by RegistryValue only for conflict-aware
+    // Association/CompositeFX logic.
+    std::optional<RegistryValue> association;
+    std::optional<RegistryValue> composite_fx;
+    // Read-only fallback seed; never written back by Detach/Recovery.
+    std::optional<RegistryValue> endpoint_effect_seed;
+};
+
 struct EndpointBaseline {
     bool fx_key_existed = false;
     RegistryKeySecuritySnapshot device_key_security;
