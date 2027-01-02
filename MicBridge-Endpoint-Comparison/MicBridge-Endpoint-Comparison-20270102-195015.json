@@ -1,0 +1,966 @@
+﻿{
+    "ReportTime":  "2027-01-02T19:50:16.1297147+02:00",
+    "ComputerName":  "DESKTOP-3GU10AR",
+    "RegistryView":  "64-bit",
+    "ReadOnly":  true,
+    "Endpoints":  [
+                      {
+                          "EndpointId":  "{02955cb1-6266-4a40-a880-349e80249d8e}",
+                          "Exists":  true,
+                          "Path":  "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\MMDevices\\Audio\\Capture\\{02955cb1-6266-4a40-a880-349e80249d8e}",
+                          "Snapshot":  {
+                                           "RelativePath":  "{02955cb1-6266-4a40-a880-349e80249d8e}",
+                                           "Exists":  true,
+                                           "Security":  {
+                                                            "Status":  "Captured",
+                                                            "Owner":  "S-1-5-18",
+                                                            "Group":  "S-1-5-18",
+                                                            "SDDL":  "O:SYG:SYD:(A;ID;CCDCLCSWRPWPSDRC;;;S-1-5-80-2676549577-1911656217-2625096541-4178041876-1366760775)(A;CIIOID;SDGXGWGR;;;S-1-5-80-2676549577-1911656217-2625096541-4178041876-1366760775)(A;ID;KA;;;S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464)(A;CIIOID;GA;;;S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464)(A;ID;CCDCLCSWRPWPSDRC;;;S-1-5-80-1580948945-3239616721-2529237571-3761093093-1214243633)(A;CIIOID;SDGXGWGR;;;S-1-5-80-1580948945-3239616721-2529237571-3761093093-1214243633)(A;CIID;CCDCSWRPRC;;;BA)(A;ID;CCSWRPWPRC;;;BU)(A;CIIOID;GXGR;;;BU)(A;ID;KR;;;AC)(A;CIIOID;GR;;;AC)(A;ID;KR;;;S-1-15-3-1024-1692970155-4054893335-185714091-3362601943-3526593181-1159816984-2199008581-497492991)(A;CIIOID;GR;;;S-1-15-3-1024-1692970155-4054893335-185714091-3362601943-3526593181-1159816984-2199008581-497492991)",
+                                                            "BinaryLength":  524,
+                                                            "SHA256":  "9986E2DEEB4A92AD815F341BE562BD5E58E17F60DAEB2EC56520830C5C38C57F",
+                                                            "SACLIncluded":  true
+                                                        },
+                                           "Values":  [
+                                                          {
+                                                              "Name":  "DeviceState",
+                                                              "Kind":  "DWord",
+                                                              "Data":  4
+                                                          }
+                                                      ],
+                                           "SubKeys":  [
+                                                           {
+                                                               "RelativePath":  "{02955cb1-6266-4a40-a880-349e80249d8e}\\FxProperties",
+                                                               "Exists":  true,
+                                                               "Security":  {
+                                                                                "Status":  "Captured",
+                                                                                "Owner":  "S-1-5-32-544",
+                                                                                "Group":  "S-1-5-21-783898589-1760010096-3153717593-513",
+                                                                                "SDDL":  "O:BAG:S-1-5-21-783898589-1760010096-3153717593-513D:AI(A;ID;CCDCLCSWRPWPSDRC;;;S-1-5-80-2676549577-1911656217-2625096541-4178041876-1366760775)(A;CIIOID;SDGXGWGR;;;S-1-5-80-2676549577-1911656217-2625096541-4178041876-1366760775)(A;ID;KA;;;S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464)(A;CIIOID;GA;;;S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464)(A;ID;CCDCLCSWRPWPSDRC;;;S-1-5-80-1580948945-3239616721-2529237571-3761093093-1214243633)(A;CIIOID;SDGXGWGR;;;S-1-5-80-1580948945-3239616721-2529237571-3761093093-1214243633)(A;CIID;CCDCSWRPRC;;;BA)(A;ID;CCSWRPWPRC;;;BU)(A;CIIOID;GXGR;;;BU)(A;ID;KR;;;AC)(A;CIIOID;GR;;;AC)(A;ID;KR;;;S-1-15-3-1024-1692970155-4054893335-185714091-3362601943-3526593181-1159816984-2199008581-497492991)(A;CIIOID;GR;;;S-1-15-3-1024-1692970155-4054893335-185714091-3362601943-3526593181-1159816984-2199008581-497492991)",
+                                                                                "BinaryLength":  544,
+                                                                                "SHA256":  "A0B2C87F39C6DCE39FAE5F2D36387E898C2D30D2A6059FBDDC33FA10422E2337",
+                                                                                "SACLIncluded":  true
+                                                                            },
+                                                               "Values":  [
+                                                                              {
+                                                                                  "Name":  "{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},5",
+                                                                                  "Kind":  "DWord",
+                                                                                  "Data":  0
+                                                                              }
+                                                                          ],
+                                                               "SubKeys":  [
+
+                                                                           ]
+                                                           },
+                                                           {
+                                                               "RelativePath":  "{02955cb1-6266-4a40-a880-349e80249d8e}\\Properties",
+                                                               "Exists":  true,
+                                                               "Security":  {
+                                                                                "Status":  "Captured",
+                                                                                "Owner":  "S-1-5-18",
+                                                                                "Group":  "S-1-5-18",
+                                                                                "SDDL":  "O:SYG:SYD:AI(A;ID;CCDCLCSWRPWPSDRC;;;S-1-5-80-2676549577-1911656217-2625096541-4178041876-1366760775)(A;CIIOID;SDGXGWGR;;;S-1-5-80-2676549577-1911656217-2625096541-4178041876-1366760775)(A;ID;KA;;;S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464)(A;CIIOID;GA;;;S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464)(A;ID;CCDCLCSWRPWPSDRC;;;S-1-5-80-1580948945-3239616721-2529237571-3761093093-1214243633)(A;CIIOID;SDGXGWGR;;;S-1-5-80-1580948945-3239616721-2529237571-3761093093-1214243633)(A;CIID;CCDCSWRPRC;;;BA)(A;ID;CCSWRPWPRC;;;BU)(A;CIIOID;GXGR;;;BU)(A;ID;KR;;;AC)(A;CIIOID;GR;;;AC)(A;ID;KR;;;S-1-15-3-1024-1692970155-4054893335-185714091-3362601943-3526593181-1159816984-2199008581-497492991)(A;CIIOID;GR;;;S-1-15-3-1024-1692970155-4054893335-185714091-3362601943-3526593181-1159816984-2199008581-497492991)",
+                                                                                "BinaryLength":  524,
+                                                                                "SHA256":  "E0A8BD760284E93C0A309EB9573D23A5451918AEFFF8D3C34CDFBD09E1B38C8A",
+                                                                                "SACLIncluded":  true
+                                                                            },
+                                                               "Values":  [
+                                                                              {
+                                                                                  "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},15",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "QQDTyQEAAADqBwwAAAAbAAsADgAgAMQD",
+                                                                                               "Length":  24,
+                                                                                               "SHA256":  "DE27C36FB5584ECA0CC2FF494174116731E0710A193A91D1340DE1785DF95E48"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},37",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "CwAiygEAAAD//wAA",
+                                                                                               "Length":  12,
+                                                                                               "SHA256":  "4032BBD669D669C318156123E7453A621A47B6F4D518C0AC7D4C171CCD9803A3"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{a45c254e-df1c-4efd-8020-67d146a850e0},2",
+                                                                                  "Kind":  "String",
+                                                                                  "Data":  "Microphone"
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},6",
+                                                                                  "Kind":  "String",
+                                                                                  "Data":  "Editors Keys SL150 Mic"
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},2",
+                                                                                  "Kind":  "String",
+                                                                                  "Data":  "{1}.USB\\VID_0D8C\u0026PID_0134\u0026MI_00\\7\u002629EEAAE8\u00261\u00260000"
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{83da6326-97a6-4088-9453-a1923f573b29},3",
+                                                                                  "Kind":  "String",
+                                                                                  "Data":  "wdma_usb.inf:ed86ca114a9cb1b5:USBAudio:10.0.19041.3208:USB\\Class_01"
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{83da6326-97a6-4088-9453-a1923f573b29},100",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "QAAW+gEAAADvlK9y85XdAQ==",
+                                                                                               "Length":  16,
+                                                                                               "SHA256":  "85D3C8707102B424C49D3EE802070D4E625539AE2F3509133DBBA5F24F57CE16"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{8c7ed206-3f8a-4827-b3ab-ae9e1faefc6c},2",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "SABpAAEAAABcaqwKxgHyEZhC4NVe4W0X",
+                                                                                               "Length":  24,
+                                                                                               "SHA256":  "0DDDE52179FB4123FBD9CAF6D28E49AA484C176DB28E4C166E5F3E88C8EAB9CA"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{9637b4b9-11ee-4c35-b43c-7b2452c993cc},1",
+                                                                                  "Kind":  "String",
+                                                                                  "Data":  "{F182E9F0-950F-4EE8-8950-05E8AD30ADCE}"
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{a45c254e-df1c-4efd-8020-67d146a850e0},24",
+                                                                                  "Kind":  "String",
+                                                                                  "Data":  "USB"
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},1",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "QQBGAAEAAABe+hxOeRY7Rqcvpb9kyG66klvMq2PCO0anL6W/ZMhuuvB1Eo/pJmRCuk05//AdlKrUXVf8PC87Rqcvpb9kyG66AQAAAAAAAAA=",
+                                                                                               "Length":  80,
+                                                                                               "SHA256":  "DEB2DB7019FA2C83E9040AE3D144614D7DBC252F940E1662D148BD4C03C4BA2C"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},0",
+                                                                                  "Kind":  "DWord",
+                                                                                  "Data":  4
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},8",
+                                                                                  "Kind":  "String",
+                                                                                  "Data":  "{DFF21BE1-F70F-11D0-B917-00A0C9223196}"
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{259abffc-50a7-47ce-af08-68c9a7d73366},12",
+                                                                                  "Kind":  "String",
+                                                                                  "Data":  "%windir%\\system32\\mmres.dll,-3014"
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{840b8171-b0ad-410f-8581-cccc0382cfef},0",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "QQAAAAEAAAABAAAA6AAAAAAAAQB7ADIAfQAuAFwAXAA/AFwAdQBzAGIAIwB2AGkAZABfADAAZAA4AGMAJgBwAGkAZABfADAAMQAzADQAJgBtAGkAXwAwADAAIwA3ACYAMgA5AGUAZQBhAGEAZQA4ACYAMQAmADAAMAAwADAAIwB7ADYAOQA5ADQAYQBkADAANAAtADkAMwBlAGYALQAxADEAZAAwAC0AYQAzAGMAYwAtADAAMABhADAAYwA5ADIAMgAzADEAOQA2AH0AXABnAGwAbwBiAGEAbAAvADAAMAAwADEAMAAwADAAMQAAAAAAAAAAAA==",
+                                                                                               "Length":  244,
+                                                                                               "SHA256":  "74C6708CAC5099D337742638A3F0D4A410BBDCB9FE1F07F7258CF3BA36103A8E"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},2",
+                                                                                  "Kind":  "String",
+                                                                                  "Data":  "{00000000-0000-0000-0000-000000000000}"
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},7",
+                                                                                  "Kind":  "DWord",
+                                                                                  "Data":  1
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{a8b865dd-2e3d-4094-ad97-e593a70c75d6},8",
+                                                                                  "Kind":  "String",
+                                                                                  "Data":  "USB\\Class_01"
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},24",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "CwCOwQEAAAAAAAAA",
+                                                                                               "Length":  12,
+                                                                                               "SHA256":  "E17D1CAF829FAA812F304D16CCDF032EACCB11E6156B3814176BE0C69B0B513C"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},27",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "CwAAAAEAAAAAAAAA",
+                                                                                               "Length":  12,
+                                                                                               "SHA256":  "466A183F39A498947FCD73B8CE081A0C119155DBDF051280776F374810010EBF"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{9a82a7db-3ebb-41b4-83ba-18b7311718fc},1",
+                                                                                  "Kind":  "DWord",
+                                                                                  "Data":  65536
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{233164c8-1b2c-4c7d-bc68-b671687a2567},1",
+                                                                                  "Kind":  "String",
+                                                                                  "Data":  "{2}.\\\\?\\usb#vid_0d8c\u0026pid_0134\u0026mi_00#7\u002629eeaae8\u00261\u00260000#{6994ad04-93ef-11d0-a3cc-00a0c9223196}\\global"
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{8943b373-388c-4395-b557-bc6dbaffafdb},2",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "CwCOwQEAAAD//wAA",
+                                                                                               "Length":  12,
+                                                                                               "SHA256":  "582B0F883645B28A8ADB52308CC9102F95D4A641D828119D081A5FD79ABC8B18"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{fb1de864-e06d-47f4-82a6-8a0aef44493c},2",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "CwAfDQEAAAAAAAAA",
+                                                                                               "Length":  12,
+                                                                                               "SHA256":  "BECF3AED4ABEA6595CBB2AFF74F08255C5DBF8DB520E96D4CE9D67CA07AE3268"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{5a9125b7-f367-4924-ace2-0803a4a3a471},0",
+                                                                                  "Kind":  "DWord",
+                                                                                  "Data":  1610713036
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{5a9125b7-f367-4924-ace2-0803a4a3a471},2",
+                                                                                  "Kind":  "DWord",
+                                                                                  "Data":  1610709036
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{5a9125b7-f367-4924-ace2-0803a4a3a471},3",
+                                                                                  "Kind":  "DWord",
+                                                                                  "Data":  1610612784
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{5a9125b7-f367-4924-ace2-0803a4a3a471},4",
+                                                                                  "Kind":  "DWord",
+                                                                                  "Data":  1610625536
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{5a9125b7-f367-4924-ace2-0803a4a3a471},5",
+                                                                                  "Kind":  "DWord",
+                                                                                  "Data":  1610686976
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{5a9125b7-f367-4924-ace2-0803a4a3a471},6",
+                                                                                  "Kind":  "DWord",
+                                                                                  "Data":  1610621952
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{5a9125b7-f367-4924-ace2-0803a4a3a471},7",
+                                                                                  "Kind":  "DWord",
+                                                                                  "Data":  1610709036
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{5a9125b7-f367-4924-ace2-0803a4a3a471},8",
+                                                                                  "Kind":  "DWord",
+                                                                                  "Data":  1610713036
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{194ef948-7cdb-403e-9f47-19418f7b24fd},1",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "FQAs2gEAAACcfJlPdwAAAA==",
+                                                                                               "Length":  16,
+                                                                                               "SHA256":  "A626BA89CB18CFAD2155CFDFAD2CCB04A7F3C61012C357DA2C77C8BCE136E201"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},0",
+                                                                                  "Kind":  "DWord",
+                                                                                  "Data":  1
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{3f777207-7e55-4a2a-8a26-39e31d49bdc1},0",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "QQA1AAEAAAAFAAAA/////wAAAAAAAAAAAAAAAP///////////////////////////////yDqkJ6TtNFPoah+E2GpVs8CAAAAAwAAAA==",
+                                                                                               "Length":  76,
+                                                                                               "SHA256":  "CF5B1549B1043948E27A4F31D8340947F522D5CD158F39E214B0B5C835E9C296"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{3f777207-7e55-4a2a-8a26-39e31d49bdc1},1",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "QQAwAAEAAAAFAAAA//////////////////////////////////////////////////////////////////////////8AAAAAAAAAAA==",
+                                                                                               "Length":  76,
+                                                                                               "SHA256":  "8F4DDF1491693EF5235C6AFD7AD767061D18AE42294C7AB2005C23502494854E"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{f19f064d-082c-4e27-bc73-6882a1bb8e4c},0",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "QQAW+gEAAAD+/wEAgLsAAAB3AQACABAAFgAQAAQAAAABAAAAAAAQAIAAAKoAOJtx",
+                                                                                               "Length":  48,
+                                                                                               "SHA256":  "442817E693DBC3AC67CB1CEF26518236D134F195AB2D69BDF710B36477944024"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{a2a3fff4-353f-407c-9d86-1f9dc7d5a606},2",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "QQAAyAEAAAAKAAAAAQAAACDqkJ6TtNFPoah+E2GpVs8HAAAA4AEAAOABAADgAQAA4AEAAOABAAD+/wEAgLsAAAB3AQACABAAFgAQAAQAAAABAAAAAAAQAIAAAKoAOJtxUAAAAFAAAABQAAAAUAAAAFAAAAD+/wEAQB8AAIA+AAACABAAFgAQAAQAAAABAAAAAAAQAIAAAKoAOJtxbgAAAG4AAABuAAAAbgAAAG4AAAD+/wEAESsAACJWAAACABAAFgAQAAQAAAABAAAAAAAQAIAAAKoAOJtxoAAAAKAAAACgAAAAoAAAAKAAAAD+/wEAgD4AAAB9AAACABAAFgAQAAQAAAABAAAAAAAQAIAAAKoAOJtx3QAAAN0AAADdAAAA3QAAAN0AAAD+/wEAIlYAAESsAAACABAAFgAQAAQAAAABAAAAAAAQAIAAAKoAOJtxQAEAAEABAABAAQAAQAEAAEABAAD+/wEAAH0AAAD6AAACABAAFgAQAAQAAAABAAAAAAAQAIAAAKoAOJtxuQEAALkBAAC5AQAAuQEAALkBAAD+/wEARKwAAIhYAQACABAAFgAQAAQAAAABAAAAAAAQAIAAAKoAOJtx",
+                                                                                               "Length":  456,
+                                                                                               "SHA256":  "DD40E59209E8911244FD0751E960F8B762E727FD2EDE60452CCFCD427223D137"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{74e4357a-7959-47a4-a8b2-feb2ffd48427},2",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "QQA4AAEAAAAKAAEAwF0AAAEAEBABAAQAAQA0AHyI//8g6pCek7TRT6GofhNhqVbPAAA=",
+                                                                                               "Length":  50,
+                                                                                               "SHA256":  "9674AB98FA36DDAA74A41FA25C94051E3896DFE824307A970EBF10EF1A60E692"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{e4870e26-3cc5-4cd2-ba46-ca0a9a70ed04},1",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "QQCSngEAAACghgEAAAAAAA==",
+                                                                                               "Length":  16,
+                                                                                               "SHA256":  "BA9BFB84804ADA721FDCD0708786C1BCBE78F0F442B26E158289E4990BFBD192"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},3",
+                                                                                  "Kind":  "DWord",
+                                                                                  "Data":  1
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},4",
+                                                                                  "Kind":  "DWord",
+                                                                                  "Data":  1
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{3d6e1656-2e50-4c4c-8d85-d0acae3c6c68},3",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "QQAwAAEAAAD+/wEAgLsAAADuAgAEACAAFgAgAAQAAAADAAAAAAAQAIAAAKoAOJtx",
+                                                                                               "Length":  48,
+                                                                                               "SHA256":  "493F80BBE003517DF752E01D73EC087E234EB72192E1FF79C6B9E4D0EF9D4B8A"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{e4870e26-3cc5-4cd2-ba46-ca0a9a70ed04},0",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "QQAwAAEAAAD+/wEAgLsAAADuAgAEACAAFgAgAAQAAAADAAAAAAAQAIAAAKoAOJtx",
+                                                                                               "Length":  48,
+                                                                                               "SHA256":  "493F80BBE003517DF752E01D73EC087E234EB72192E1FF79C6B9E4D0EF9D4B8A"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{624f56de-fd24-473e-814a-de40aacaed16},3",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "QQCSngEAAAD+/wEAgLsAAADuAgAEACAAFgAgAAQAAAADAAAAAAAQAIAAAKoAOJtx",
+                                                                                               "Length":  48,
+                                                                                               "SHA256":  "18790C180D456A1D20395C58C0B9FCC5C55996604DAEECA8DF7DE3B135949781"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{3d6e1656-2e50-4c4c-8d85-d0acae3c6c68},5",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "QQCkJgEAAAADAAEAgD4AAAD6AAAEACAAAAA=",
+                                                                                               "Length":  26,
+                                                                                               "SHA256":  "3DE79C896A2950A7C7289F26FFCBB069F1EE7FA03A4F0D806977779DE9C42EEB"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{33b83365-ab41-4b3b-8f32-ab8d96168070},5",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "QQDLJQEAAAADAAEAgD4AAAD6AAAEACAAAAA=",
+                                                                                               "Length":  26,
+                                                                                               "SHA256":  "EB4A5B28D874FEFC76AB70C936A6A6428BC4F24B9C1379F60BC9603DA4732D80"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{3d6e1656-2e50-4c4c-8d85-d0acae3c6c68},9",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "QQCkJgEAAAADAAEAgD4AAAD6AAAEACAAAAA=",
+                                                                                               "Length":  26,
+                                                                                               "SHA256":  "3DE79C896A2950A7C7289F26FFCBB069F1EE7FA03A4F0D806977779DE9C42EEB"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{33b83365-ab41-4b3b-8f32-ab8d96168070},9",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "QQDLJQEAAAADAAEAgD4AAAD6AAAEACAAAAA=",
+                                                                                               "Length":  26,
+                                                                                               "SHA256":  "EB4A5B28D874FEFC76AB70C936A6A6428BC4F24B9C1379F60BC9603DA4732D80"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{3d6e1656-2e50-4c4c-8d85-d0acae3c6c68},10",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "QQCkJgEAAAADAAEAgD4AAAD6AAAEACAAAAA=",
+                                                                                               "Length":  26,
+                                                                                               "SHA256":  "3DE79C896A2950A7C7289F26FFCBB069F1EE7FA03A4F0D806977779DE9C42EEB"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{33b83365-ab41-4b3b-8f32-ab8d96168070},10",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "QQDLJQEAAAADAAEAgD4AAAD6AAAEACAAAAA=",
+                                                                                               "Length":  26,
+                                                                                               "SHA256":  "EB4A5B28D874FEFC76AB70C936A6A6428BC4F24B9C1379F60BC9603DA4732D80"
+                                                                                           }
+                                                                              }
+                                                                          ],
+                                                               "SubKeys":  [
+
+                                                                           ]
+                                                           }
+                                                       ]
+                                       }
+                      },
+                      {
+                          "EndpointId":  "{cf9ccd95-754b-4c27-a433-54265883928a}",
+                          "Exists":  true,
+                          "Path":  "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\MMDevices\\Audio\\Capture\\{cf9ccd95-754b-4c27-a433-54265883928a}",
+                          "Snapshot":  {
+                                           "RelativePath":  "{cf9ccd95-754b-4c27-a433-54265883928a}",
+                                           "Exists":  true,
+                                           "Security":  {
+                                                            "Status":  "Captured",
+                                                            "Owner":  "S-1-5-32-544",
+                                                            "Group":  "S-1-5-18",
+                                                            "SDDL":  "O:BAG:SYD:(A;OICI;KA;;;BA)(A;ID;CCDCLCSWRPWPSDRC;;;S-1-5-80-2676549577-1911656217-2625096541-4178041876-1366760775)(A;CIIOID;SDGXGWGR;;;S-1-5-80-2676549577-1911656217-2625096541-4178041876-1366760775)(A;ID;KA;;;S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464)(A;CIIOID;GA;;;S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464)(A;ID;CCDCLCSWRPWPSDRC;;;S-1-5-80-1580948945-3239616721-2529237571-3761093093-1214243633)(A;CIIOID;SDGXGWGR;;;S-1-5-80-1580948945-3239616721-2529237571-3761093093-1214243633)(A;CIID;CCDCSWRPRC;;;BA)(A;ID;CCSWRPWPRC;;;BU)(A;CIIOID;GXGR;;;BU)(A;ID;KR;;;AC)(A;CIIOID;GR;;;AC)(A;ID;KR;;;S-1-15-3-1024-1692970155-4054893335-185714091-3362601943-3526593181-1159816984-2199008581-497492991)(A;CIIOID;GR;;;S-1-15-3-1024-1692970155-4054893335-185714091-3362601943-3526593181-1159816984-2199008581-497492991)",
+                                                            "BinaryLength":  552,
+                                                            "SHA256":  "8FCD53C9789A42152F89C2140A60B20F25F26CF0BFC14E7F743347DF8951FF9C",
+                                                            "SACLIncluded":  true
+                                                        },
+                                           "Values":  [
+                                                          {
+                                                              "Name":  "DeviceState",
+                                                              "Kind":  "DWord",
+                                                              "Data":  4
+                                                          },
+                                                          {
+                                                              "Name":  "Level:0",
+                                                              "Kind":  "QWord",
+                                                              "Data":  119
+                                                          },
+                                                          {
+                                                              "Name":  "Level:1",
+                                                              "Kind":  "QWord",
+                                                              "Data":  119
+                                                          }
+                                                      ],
+                                           "SubKeys":  [
+                                                           {
+                                                               "RelativePath":  "{cf9ccd95-754b-4c27-a433-54265883928a}\\Properties",
+                                                               "Exists":  true,
+                                                               "Security":  {
+                                                                                "Status":  "Captured",
+                                                                                "Owner":  "S-1-5-18",
+                                                                                "Group":  "S-1-5-18",
+                                                                                "SDDL":  "O:SYG:SYD:AI(A;ID;CCDCLCSWRPWPSDRC;;;S-1-5-80-2676549577-1911656217-2625096541-4178041876-1366760775)(A;CIIOID;SDGXGWGR;;;S-1-5-80-2676549577-1911656217-2625096541-4178041876-1366760775)(A;ID;KA;;;S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464)(A;CIIOID;GA;;;S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464)(A;ID;CCDCLCSWRPWPSDRC;;;S-1-5-80-1580948945-3239616721-2529237571-3761093093-1214243633)(A;CIIOID;SDGXGWGR;;;S-1-5-80-1580948945-3239616721-2529237571-3761093093-1214243633)(A;CIID;CCDCSWRPRC;;;BA)(A;ID;CCSWRPWPRC;;;BU)(A;CIIOID;GXGR;;;BU)(A;ID;KR;;;AC)(A;CIIOID;GR;;;AC)(A;ID;KR;;;S-1-15-3-1024-1692970155-4054893335-185714091-3362601943-3526593181-1159816984-2199008581-497492991)(A;CIIOID;GR;;;S-1-15-3-1024-1692970155-4054893335-185714091-3362601943-3526593181-1159816984-2199008581-497492991)",
+                                                                                "BinaryLength":  524,
+                                                                                "SHA256":  "E0A8BD760284E93C0A309EB9573D23A5451918AEFFF8D3C34CDFBD09E1B38C8A",
+                                                                                "SACLIncluded":  true
+                                                                            },
+                                                               "Values":  [
+                                                                              {
+                                                                                  "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},15",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "QQBUAAEAAADqBwsAAAABAAEANgADAMcD",
+                                                                                               "Length":  24,
+                                                                                               "SHA256":  "66C2A77C81CADBB08A4201EBD9D85376CA158B05996AEABBA3D7C74D7789A36C"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},37",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "CwBXcgEAAAD//wAA",
+                                                                                               "Length":  12,
+                                                                                               "SHA256":  "69E52AFBDC4ACA2B70641CB090D7D279F6E442520D69E50B56861863BB015485"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{a45c254e-df1c-4efd-8020-67d146a850e0},2",
+                                                                                  "Kind":  "String",
+                                                                                  "Data":  "Microphone"
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},6",
+                                                                                  "Kind":  "String",
+                                                                                  "Data":  "AT2040USB"
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},2",
+                                                                                  "Kind":  "String",
+                                                                                  "Data":  "{1}.USB\\VID_0909\u0026PID_0058\u0026MI_00\\9\u0026B352806\u00260\u00260000"
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{83da6326-97a6-4088-9453-a1923f573b29},3",
+                                                                                  "Kind":  "String",
+                                                                                  "Data":  "wdma_usb.inf:ed86ca114a9cb1b5:USBAudio:10.0.19041.3208:USB\\Class_01"
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{83da6326-97a6-4088-9453-a1923f573b29},100",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "QABXcgEAAACc8P3eo2ndAQ==",
+                                                                                               "Length":  16,
+                                                                                               "SHA256":  "35CF2F62012106A3EFB93F03DD82489BF915F081F2BD8A14F36F17391646270F"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{8c7ed206-3f8a-4827-b3ab-ae9e1faefc6c},2",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "SABUAAEAAACwt1O+i30OXqDenHCXIsGa",
+                                                                                               "Length":  24,
+                                                                                               "SHA256":  "2BFF8397897DE568F26ADA90A4F136FFB4A5F837B976764C2605C7A94C1394F7"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{9637b4b9-11ee-4c35-b43c-7b2452c993cc},1",
+                                                                                  "Kind":  "String",
+                                                                                  "Data":  "{B1A51FCC-76D2-4552-9CD1-064242897D82}"
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{a45c254e-df1c-4efd-8020-67d146a850e0},24",
+                                                                                  "Kind":  "String",
+                                                                                  "Data":  "USB"
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},1",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "QQA6nQEAAADb9RxOeRY7Rqcvpb9kyG66tlrMq2PCO0anL6W/ZMhuuvB1Eo/pJmRCuk05//AdlKpRWVf8YC47Rqcvpb9kyG66EAAAAAAAAAA=",
+                                                                                               "Length":  80,
+                                                                                               "SHA256":  "2A1F5579DC9F71E4783786DD91B8DC2A2ADD4C4A403D26EEEF9B2392478D9F8B"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},0",
+                                                                                  "Kind":  "DWord",
+                                                                                  "Data":  4
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},8",
+                                                                                  "Kind":  "String",
+                                                                                  "Data":  "{DFF21BE1-F70F-11D0-B917-00A0C9223196}"
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{259abffc-50a7-47ce-af08-68c9a7d73366},12",
+                                                                                  "Kind":  "String",
+                                                                                  "Data":  "%windir%\\system32\\mmres.dll,-3014"
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{840b8171-b0ad-410f-8581-cccc0382cfef},0",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "QQAAAAEAAAABAAAA4AAAAAAAAQB7ADIAfQAuAFwAXAA/AFwAdQBzAGIAIwB2AGkAZABfADAAOQAwADkAJgBwAGkAZABfADAAMAA1ADgAJgBtAGkAXwAwADAAIwA5ACYAYgAzADUAMgA4ADAANgAmADAAJgAwADAAMAAwACMAewA2ADkAOQA0AGEAZAAwADQALQA5ADMAZQBmAC0AMQAxAGQAMAAtAGEAMwBjAGMALQAwADAAYQAwAGMAOQAyADIAMwAxADkANgB9AFwAZwBsAG8AYgBhAGwALwAwADAAMAAxADAAMAAwADIAAAA=",
+                                                                                               "Length":  236,
+                                                                                               "SHA256":  "417BF87BC6B8D0871BC6A241134B5718D8A244569E36E4D8AA1E9F995EFE5902"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},2",
+                                                                                  "Kind":  "String",
+                                                                                  "Data":  "{00000000-0000-0000-0000-000000000000}"
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},7",
+                                                                                  "Kind":  "DWord",
+                                                                                  "Data":  1
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{a8b865dd-2e3d-4094-ad97-e593a70c75d6},8",
+                                                                                  "Kind":  "String",
+                                                                                  "Data":  "USB\\Class_01"
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},24",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "CwBFUQEAAAAAAAAA",
+                                                                                               "Length":  12,
+                                                                                               "SHA256":  "ACA3E3C49A04FAD9566172A818B06F1CF1B7508C760C18B6EE9BD49BD707D686"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},27",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "CwBFUQEAAAAAAAAA",
+                                                                                               "Length":  12,
+                                                                                               "SHA256":  "ACA3E3C49A04FAD9566172A818B06F1CF1B7508C760C18B6EE9BD49BD707D686"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{9a82a7db-3ebb-41b4-83ba-18b7311718fc},1",
+                                                                                  "Kind":  "DWord",
+                                                                                  "Data":  65536
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{233164c8-1b2c-4c7d-bc68-b671687a2567},1",
+                                                                                  "Kind":  "String",
+                                                                                  "Data":  "{2}.\\\\?\\usb#vid_0909\u0026pid_0058\u0026mi_00#9\u0026b352806\u00260\u00260000#{6994ad04-93ef-11d0-a3cc-00a0c9223196}\\global"
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{8943b373-388c-4395-b557-bc6dbaffafdb},2",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "CwBFUQEAAAD//wAA",
+                                                                                               "Length":  12,
+                                                                                               "SHA256":  "9D26F8433A8D4C480555E9477207304CD7B308B14DAFD4D68403CA0C9160E731"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{fb1de864-e06d-47f4-82a6-8a0aef44493c},2",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "CwBFUQEAAAAAAAAA",
+                                                                                               "Length":  12,
+                                                                                               "SHA256":  "ACA3E3C49A04FAD9566172A818B06F1CF1B7508C760C18B6EE9BD49BD707D686"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{5a9125b7-f367-4924-ace2-0803a4a3a471},0",
+                                                                                  "Kind":  "DWord",
+                                                                                  "Data":  1610713036
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{5a9125b7-f367-4924-ace2-0803a4a3a471},2",
+                                                                                  "Kind":  "DWord",
+                                                                                  "Data":  1610709036
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{5a9125b7-f367-4924-ace2-0803a4a3a471},3",
+                                                                                  "Kind":  "DWord",
+                                                                                  "Data":  1610612784
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{5a9125b7-f367-4924-ace2-0803a4a3a471},4",
+                                                                                  "Kind":  "DWord",
+                                                                                  "Data":  1610625536
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{5a9125b7-f367-4924-ace2-0803a4a3a471},5",
+                                                                                  "Kind":  "DWord",
+                                                                                  "Data":  1610686976
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{5a9125b7-f367-4924-ace2-0803a4a3a471},6",
+                                                                                  "Kind":  "DWord",
+                                                                                  "Data":  1610621952
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{5a9125b7-f367-4924-ace2-0803a4a3a471},7",
+                                                                                  "Kind":  "DWord",
+                                                                                  "Data":  1610709036
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{5a9125b7-f367-4924-ace2-0803a4a3a471},8",
+                                                                                  "Kind":  "DWord",
+                                                                                  "Data":  1610713036
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{194ef948-7cdb-403e-9f47-19418f7b24fd},1",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "FQCQngEAAADuaSv5FAAAAA==",
+                                                                                               "Length":  16,
+                                                                                               "SHA256":  "43ED6BD95882A669837D1EFB26ED5F7AAB37BEA305A732F2BAD631925B650522"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},0",
+                                                                                  "Kind":  "DWord",
+                                                                                  "Data":  1
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{3f777207-7e55-4a2a-8a26-39e31d49bdc1},0",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "QQA3AAEAAAAFAAAA/////wAAAAAAAAAAAAAAAP///////////////////////////////yDqkJ6TtNFPoah+E2GpVs8CAAAAAwAAAA==",
+                                                                                               "Length":  76,
+                                                                                               "SHA256":  "DE46818CCC46770AC541740C038EA68AC284ADC07F83F67959CE7EA3B9AC93F9"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{3f777207-7e55-4a2a-8a26-39e31d49bdc1},1",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "QQAAAAEAAAAFAAAA//////////////////////////////////////////////////////////////////////////8AAAAAAAAAAA==",
+                                                                                               "Length":  76,
+                                                                                               "SHA256":  "69E06D0F16CA1D8570718F567A4DF1BE11D8A69C35E793B5B6125FDF32239FBA"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{f19f064d-082c-4e27-bc73-6882a1bb8e4c},0",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "QQBtWwEAAAD+/wEAgLsAAIAyAgADABgAFgAYAAQAAAABAAAAAAAQAIAAAKoAOJtx",
+                                                                                               "Length":  48,
+                                                                                               "SHA256":  "71C0D13758F31E12C326754150003E8BD43027BD612E9DEAD8EA558D835FD864"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{a2a3fff4-353f-407c-9d86-1f9dc7d5a606},2",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "QQBPAAEAAAAKAAAAAQAAACDqkJ6TtNFPoah+E2GpVs8IAAAA4AEAAOABAADgAQAA4AEAAOABAAD+/wEAgLsAAIAyAgADABgAFgAYAAQAAAABAAAAAAAQAIAAAKoAOJtxuQEAALkBAAC5AQAAuQEAALkBAAD+/wEARKwAAIhYAQACABAAFgAQAAQAAAABAAAAAAAQAIAAAKoAOJtxuQEAALkBAAC5AQAAuQEAALkBAAD+/wEARKwAAMwEAgADABgAFgAYAAQAAAABAAAAAAAQAIAAAKoAOJtx4AEAAOABAADgAQAA4AEAAOABAAD+/wEAgLsAAAB3AQACABAAFgAQAAQAAAABAAAAAAAQAIAAAKoAOJtxcgMAAHIDAAByAwAAcgMAAHIDAAD+/wEAiFgBABCxAgACABAAFgAQAAQAAAABAAAAAAAQAIAAAKoAOJtxcgMAAHIDAAByAwAAcgMAAHIDAAD+/wEAiFgBAJgJBAADABgAFgAYAAQAAAABAAAAAAAQAIAAAKoAOJtxwAMAAMADAADAAwAAwAMAAMADAAD+/wEAAHcBAADuAgACABAAFgAQAAQAAAABAAAAAAAQAIAAAKoAOJtxwAMAAMADAADAAwAAwAMAAMADAAD+/wEAAHcBAABlBAADABgAFgAYAAQAAAABAAAAAAAQAIAAAKoAOJtx",
+                                                                                               "Length":  516,
+                                                                                               "SHA256":  "5E9100D4A333EB09E56A5052C79500A42CFE9F9EE2EF1207E201D17371731F4F"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{74e4357a-7959-47a4-a8b2-feb2ffd48427},2",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "QQA6nQEAAAAKAAQARKwAAIC7AACIWAEAAHcBAAEAIBgBAAQAAQA0AHyI//8g6pCek7TRT6GofhNhqVbPAAAACAAQABg=",
+                                                                                               "Length":  68,
+                                                                                               "SHA256":  "37D99AA699D71EAFEABE36778D81C8A434001B83C10A1C64F22831C7677B78EB"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{e4870e26-3cc5-4cd2-ba46-ca0a9a70ed04},1",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "QQAdwAEAAACghgEAAAAAAA==",
+                                                                                               "Length":  16,
+                                                                                               "SHA256":  "735652F073ACAFACF05C63723340AE3CD474825C379B36A2458AB36132D3ADB3"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},3",
+                                                                                  "Kind":  "DWord",
+                                                                                  "Data":  0
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},4",
+                                                                                  "Kind":  "DWord",
+                                                                                  "Data":  0
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{24dbb0fc-9311-4b3d-9cf0-18ff155639d4},1",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "CwCAPwEAAAAAAAAA",
+                                                                                               "Length":  12,
+                                                                                               "SHA256":  "FF2909A1D3C1B23EEA7AB90CB76B51703BBCD73CED6C72E5B243F6F0B9134368"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{24dbb0fc-9311-4b3d-9cf0-18ff155639d4},2",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "CwCAPwEAAAAAAAAA",
+                                                                                               "Length":  12,
+                                                                                               "SHA256":  "FF2909A1D3C1B23EEA7AB90CB76B51703BBCD73CED6C72E5B243F6F0B9134368"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},33",
+                                                                                  "Kind":  "DWord",
+                                                                                  "Data":  0
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},32",
+                                                                                  "Kind":  "DWord",
+                                                                                  "Data":  0
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},31",
+                                                                                  "Kind":  "DWord",
+                                                                                  "Data":  0
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},8",
+                                                                                  "Kind":  "DWord",
+                                                                                  "Data":  0
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},9",
+                                                                                  "Kind":  "DWord",
+                                                                                  "Data":  0
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},35",
+                                                                                  "Kind":  "DWord",
+                                                                                  "Data":  0
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{b3f8fa53-0004-438e-9003-51a46e139bfc},34",
+                                                                                  "Kind":  "DWord",
+                                                                                  "Data":  0
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{9855c4cd-df8c-449c-a181-8191b68bd06c},1",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "CwDDzQEAAAAAAAAA",
+                                                                                               "Length":  12,
+                                                                                               "SHA256":  "28C26BC8814EF0558D9739BF4949338F899A009AD0670A32924C56D5668F3653"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{3d6e1656-2e50-4c4c-8d85-d0acae3c6c68},3",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "QQABAAEAAAD+/wEAgLsAAADuAgAEACAAFgAgAAQAAAADAAAAAAAQAIAAAKoAOJtx",
+                                                                                               "Length":  48,
+                                                                                               "SHA256":  "B24BD018FA03F82CC9F2132C70378F99DE608BF11245E4259CDFA0EFBB4DD021"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{e4870e26-3cc5-4cd2-ba46-ca0a9a70ed04},0",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "QQABAAEAAAD+/wEAgLsAAADuAgAEACAAFgAgAAQAAAADAAAAAAAQAIAAAKoAOJtx",
+                                                                                               "Length":  48,
+                                                                                               "SHA256":  "B24BD018FA03F82CC9F2132C70378F99DE608BF11245E4259CDFA0EFBB4DD021"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{624f56de-fd24-473e-814a-de40aacaed16},3",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "QQBjAAEAAAD+/wEAgLsAAADuAgAEACAAFgAgAAQAAAADAAAAAAAQAIAAAKoAOJtx",
+                                                                                               "Length":  48,
+                                                                                               "SHA256":  "6E3555793E02716A15483F3B1821092279708B6BA81B57972B090938EEA334C3"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{3d6e1656-2e50-4c4c-8d85-d0acae3c6c68},5",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "QQDC6wEAAAADAAEAgD4AAAD6AAAEACAAAAA=",
+                                                                                               "Length":  26,
+                                                                                               "SHA256":  "E1042B1CCB319636D2735145B972F978D36383135B53F075FAF98188612ACC30"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{33b83365-ab41-4b3b-8f32-ab8d96168070},5",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "QQDC6wEAAAADAAEAgD4AAAD6AAAEACAAAAA=",
+                                                                                               "Length":  26,
+                                                                                               "SHA256":  "E1042B1CCB319636D2735145B972F978D36383135B53F075FAF98188612ACC30"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{3d6e1656-2e50-4c4c-8d85-d0acae3c6c68},9",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "QQDD6wEAAAADAAEAgD4AAAD6AAAEACAAAAA=",
+                                                                                               "Length":  26,
+                                                                                               "SHA256":  "FB648CAA9AA5802FFF4F821BC454AC5BF17B9BEEB044849BDCC6E7F0D72F5694"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{33b83365-ab41-4b3b-8f32-ab8d96168070},9",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "QQDC6wEAAAADAAEAgD4AAAD6AAAEACAAAAA=",
+                                                                                               "Length":  26,
+                                                                                               "SHA256":  "E1042B1CCB319636D2735145B972F978D36383135B53F075FAF98188612ACC30"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{3d6e1656-2e50-4c4c-8d85-d0acae3c6c68},10",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "QQDC6wEAAAADAAEAgD4AAAD6AAAEACAAAAA=",
+                                                                                               "Length":  26,
+                                                                                               "SHA256":  "E1042B1CCB319636D2735145B972F978D36383135B53F075FAF98188612ACC30"
+                                                                                           }
+                                                                              },
+                                                                              {
+                                                                                  "Name":  "{33b83365-ab41-4b3b-8f32-ab8d96168070},10",
+                                                                                  "Kind":  "Binary",
+                                                                                  "Data":  {
+                                                                                               "Encoding":  "Base64",
+                                                                                               "Value":  "QQDD6wEAAAADAAEAgD4AAAD6AAAEACAAAAA=",
+                                                                                               "Length":  26,
+                                                                                               "SHA256":  "FB648CAA9AA5802FFF4F821BC454AC5BF17B9BEEB044849BDCC6E7F0D72F5694"
+                                                                                           }
+                                                                              }
+                                                                          ],
+                                                               "SubKeys":  [
+
+                                                                           ]
+                                                           }
+                                                       ]
+                                       }
+                      }
+                  ]
+}
