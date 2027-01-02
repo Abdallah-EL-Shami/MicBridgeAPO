@@ -15,8 +15,8 @@ void WriteRecoveryFinalizationTrace(const wchar_t* stage,
 #if defined(MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS)
     // CTest captures stderr; mirror this narrow trace there in test-enabled
     // builds so a failing recovery boundary is visible in Actions output.
-    std::fwprintf(stderr, L"[RecoveryTrace] stage=%ls outcome=%ls detail=%ls\n",
-                  stage, outcome, detail.c_str());
+    std::fprintf(stderr, "[RecoveryTrace] stage=%ls outcome=%ls detail=%ls\n",
+                 stage, outcome, detail.c_str());
     std::fflush(stderr);
 #endif
 }
