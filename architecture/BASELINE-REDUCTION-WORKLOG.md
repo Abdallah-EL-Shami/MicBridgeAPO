@@ -630,3 +630,13 @@ The nine runs #1017–#1025 failed while introducing and propagating the explici
 - No Actions run was returned for commit 0fd09c5 when queried by push event. This correction is UNVALIDATED. Do not claim the segfaults are fixed until the next clean-architecture-build run completes both jobs and both affected test executables pass.
 - Do not change Journal completion, registry lease, DACL recovery, or Baseline schema while the test-process crash is unresolved. If crashes persist, remove the stderr mirror and use an explicit test-owned trace sink instead of writing through the process standard stream.
 - PBR-02A remains IN PROGRESS; PBR-02B and Windows installation testing remain blocked.
+
+
+## PBR-02A — Actions #1041 / run 53226131434: root cause found and corrected
+
+- Inspected both jobs for run 53226131434. Both compile successfully, then CTest crashes in `micbridge_endpoint_binding_tests` and `micbridge_endpoint_operation_journal_tests`; the other test executables pass. This reproduces the same two-test process crash in both Windows and portable jobs.
+- The compiler emitted MSVC warning C4717 at `endpoint_recovery_executor.cpp:22`: `WriteRecoveryFinalizationTrace` is recursive on all control paths and will cause runtime stack overflow. Source inspection confirmed the helper called itself unconditionally instead of forwarding to `micbridge::diagnostics::WriteDiagnosticLog`. This is the direct cause of the observed crashes; the earlier wide/narrow stderr hypothesis was not the root cause.
+- Corrected the helper to call the qualified Backend logger, retaining the test-hook-gated byte-oriented stderr mirror. No Recovery state transition, Journal rule, marker cleanup, Baseline field, or assertion was changed.
+- Fix commit: `7a64a03a5cfe981e810f9a0b9f12e80bdd3a2416`; source blob SHA: `71a975d9c493a2f81f95b9303bdcf0730232d8e5`.
+- Validation is pending. Do not proceed with PBR-02B or remove duplicate Baseline fields until both Actions jobs pass and both previously crashing test executables pass.
+- PBR-02A remains IN PROGRESS; PBR-02B and Windows installation testing remain blocked.
