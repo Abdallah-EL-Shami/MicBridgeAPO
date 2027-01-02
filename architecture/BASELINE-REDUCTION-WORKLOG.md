@@ -640,3 +640,14 @@ The nine runs #1017–#1025 failed while introducing and propagating the explici
 - Fix commit: `7a64a03a5cfe981e810f9a0b9f12e80bdd3a2416`; source blob SHA: `71a975d9c493a2f81f95b9303bdcf0730232d8e5`.
 - Validation is pending. Do not proceed with PBR-02B or remove duplicate Baseline fields until both Actions jobs pass and both previously crashing test executables pass.
 - PBR-02A remains IN PROGRESS; PBR-02B and Windows installation testing remain blocked.
+
+
+## PBR-02A — Actions #1043 / run 53227359819: recursive logger fixed; remaining Journal-stage contract failures
+
+- Run #1043 was triggered by commit `bcf2c6ffd0b95b06250f263d60e49d8936459eab`. Both jobs completed compilation; warning C4717 is absent, and the previous process-level crashes are gone.
+- `portable-core`: 14/15 test executables passed. `micbridge_endpoint_binding_tests` passed. `micbridge_endpoint_operation_journal_tests` failed these assertions: detach retry after transient Association failure; successful detach retry clears Journal; retry reapplies complete baseline descriptor; Journal clears only after simulated ACL postcondition succeeds.
+- `windows-apo-release`: 15/16 test executables passed. `micbridge_endpoint_binding_tests` passed. `micbridge_endpoint_operation_journal_tests` failed: concurrent-stage fixture could not complete using its persisted identity.
+- The new RecoveryTrace proves that the production finalization path in the integration matrix reaches all of: Preconditions, BaselineLoad, BuildRestoreImage, OpenValidatedLease, ValidatePublishedImage, typed Journal Complete, and MarkerCleanup successfully. The recursive trace helper fix is therefore validated as a crash fix, but the workflow remains failed.
+- Initial source audit shows a likely test/contract mismatch that must be resolved deliberately: the ACL simulation and concurrent-stage fixtures call typed Journal Complete while their durable stage is earlier than `BaselineKeyRestored`; the production Restorer also passes its original intent stage when completing an ordinary Detach. The typed completion gate must not be weakened casually, because the temporary-key state machine requires completion only after the baseline key is restored and verified. Conversely, ordinary restore-at-IntentPersisted has no temporary-key stages and needs an explicit, safe completion contract.
+- Next action: audit every typed Complete call site and the Journal's stage-validation implementation. Define and test the valid completion stages by Recovery path (ordinary RestoreBaseline versus temporary-key publication) while preserving fail-closed behavior, then update only fixtures whose modeled stage is genuinely incomplete. Separately trace the portable Detach retry's actual return point; do not assume it is only the Journal stage check.
+- No source changes were made after run #1043. PBR-02A remains IN PROGRESS; PBR-02B and Windows installation testing remain blocked.
