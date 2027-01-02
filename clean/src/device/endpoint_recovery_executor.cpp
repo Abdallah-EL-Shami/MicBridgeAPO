@@ -2,9 +2,26 @@
 #include "device/endpoint_baseline_restorer.h"
 #ifdef _WIN32
 #include "diagnostics/diagnostic_log.h"
+#include <cstdio>
 #endif
 
 namespace micbridge::device {
+#ifdef _WIN32
+namespace {
+void WriteRecoveryFinalizationTrace(const wchar_t* stage,
+                                    const wchar_t* outcome,
+                                    const std::wstring& detail) {
+    WriteRecoveryFinalizationTrace( stage, outcome, detail);
+#if defined(MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS)
+    // CTest captures stderr; mirror this narrow trace there in test-enabled
+    // builds so a failing recovery boundary is visible in Actions output.
+    std::fwprintf(stderr, L"[RecoveryTrace] stage=%ls outcome=%ls detail=%ls\n",
+                  stage, outcome, detail.c_str());
+    std::fflush(stderr);
+#endif
+}
+} // namespace
+#endif
 
 EndpointRecoveryExecutor::EndpointRecoveryExecutor(
     IEndpointRegistry& registry, IEndpointBaselineStore& baselines,
@@ -158,7 +175,7 @@ BindingResult EndpointRecoveryExecutor::Execute(
         if (plan.durable_stage != EndpointOperationStage::BaselineKeyRestored ||
             !journal_) {
 #ifdef _WIN32
-            diagnostics::WriteDiagnosticLog(L"Recovery", L"Finalize.Preconditions", L"FAIL",
+            WriteRecoveryFinalizationTrace( L"Finalize.Preconditions", L"FAIL",
                 context + L" plan_stage=" +
                 std::to_wstring(static_cast<unsigned>(plan.durable_stage)) +
                 L" journal_present=" + (journal_ ? L"1" : L"0"));
@@ -166,65 +183,65 @@ BindingResult EndpointRecoveryExecutor::Execute(
             return BindingResult::BaselineFailure;
         }
 #ifdef _WIN32
-        diagnostics::WriteDiagnosticLog(L"Recovery", L"Finalize.Preconditions", L"PASS", context);
+        WriteRecoveryFinalizationTrace( L"Finalize.Preconditions", L"PASS", context);
 #endif
         std::optional<EndpointBaseline> baseline;
         if (!baselines_.Load(endpoint_id_, &baseline) || !baseline) {
 #ifdef _WIN32
-            diagnostics::WriteDiagnosticLog(L"Recovery", L"Finalize.BaselineLoad", L"FAIL", context);
+            WriteRecoveryFinalizationTrace( L"Finalize.BaselineLoad", L"FAIL", context);
 #endif
             return BindingResult::BaselineFailure;
         }
 #ifdef _WIN32
-        diagnostics::WriteDiagnosticLog(L"Recovery", L"Finalize.BaselineLoad", L"PASS", context);
+        WriteRecoveryFinalizationTrace( L"Finalize.BaselineLoad", L"PASS", context);
 #endif
         EndpointBaselineRestoreImage image;
         if (!BuildEndpointBaselineRestoreImage(*baseline, &image)) {
 #ifdef _WIN32
-            diagnostics::WriteDiagnosticLog(L"Recovery", L"Finalize.BuildRestoreImage", L"FAIL", context);
+            WriteRecoveryFinalizationTrace( L"Finalize.BuildRestoreImage", L"FAIL", context);
 #endif
             return BindingResult::BaselineFailure;
         }
 #ifdef _WIN32
-        diagnostics::WriteDiagnosticLog(L"Recovery", L"Finalize.BuildRestoreImage", L"PASS", context);
+        WriteRecoveryFinalizationTrace( L"Finalize.BuildRestoreImage", L"PASS", context);
 #endif
         std::unique_ptr<IEndpointTemporaryKeyLease> lease;
         if (!registry_.OpenValidatedBaselineTemporaryKey(
                 endpoint_id_, image, intent, &lease) || !lease) {
 #ifdef _WIN32
-            diagnostics::WriteDiagnosticLog(L"Recovery", L"Finalize.OpenValidatedLease", L"FAIL", context);
+            WriteRecoveryFinalizationTrace( L"Finalize.OpenValidatedLease", L"FAIL", context);
 #endif
             return BindingResult::RegistryFailure;
         }
 #ifdef _WIN32
-        diagnostics::WriteDiagnosticLog(L"Recovery", L"Finalize.OpenValidatedLease", L"PASS", context);
+        WriteRecoveryFinalizationTrace( L"Finalize.OpenValidatedLease", L"PASS", context);
 #endif
         if (!lease->PopulateAndValidate(image)) {
 #ifdef _WIN32
-            diagnostics::WriteDiagnosticLog(L"Recovery", L"Finalize.ValidatePublishedImage", L"FAIL", context);
+            WriteRecoveryFinalizationTrace( L"Finalize.ValidatePublishedImage", L"FAIL", context);
 #endif
             return BindingResult::RegistryFailure;
         }
 #ifdef _WIN32
-        diagnostics::WriteDiagnosticLog(L"Recovery", L"Finalize.ValidatePublishedImage", L"PASS", context);
-        diagnostics::WriteDiagnosticLog(L"Recovery", L"Finalize.JournalComplete", L"ENTER", context);
+        WriteRecoveryFinalizationTrace( L"Finalize.ValidatePublishedImage", L"PASS", context);
+        WriteRecoveryFinalizationTrace( L"Finalize.JournalComplete", L"ENTER", context);
 #endif
         // Complete first. If marker cleanup then fails or the process stops,
         // the no-pending path performs independently validated orphan cleanup.
         if (!journal_->Complete(endpoint_id_, intent.operation_id,
                                 intent.kind, EndpointOperationStage::BaselineKeyRestored)) {
 #ifdef _WIN32
-            diagnostics::WriteDiagnosticLog(L"Recovery", L"Finalize.JournalComplete", L"FAIL", context);
+            WriteRecoveryFinalizationTrace( L"Finalize.JournalComplete", L"FAIL", context);
 #endif
             return BindingResult::BaselineFailure;
         }
 #ifdef _WIN32
-        diagnostics::WriteDiagnosticLog(L"Recovery", L"Finalize.JournalComplete", L"SUCCESS", context);
+        WriteRecoveryFinalizationTrace( L"Finalize.JournalComplete", L"SUCCESS", context);
 #endif
         const bool marker_removed =
             registry_.RemovePublishedBaselineOwnershipMarker(endpoint_id_, image, intent);
 #ifdef _WIN32
-        diagnostics::WriteDiagnosticLog(L"Recovery", L"Finalize.MarkerCleanup",
+        WriteRecoveryFinalizationTrace( L"Finalize.MarkerCleanup",
             marker_removed ? L"SUCCESS" : L"FAIL", context);
 #endif
         return marker_removed ? BindingResult::Success : BindingResult::RegistryFailure;
