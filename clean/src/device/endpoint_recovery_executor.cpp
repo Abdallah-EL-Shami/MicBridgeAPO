@@ -11,7 +11,8 @@ namespace {
 void WriteRecoveryFinalizationTrace(const wchar_t* stage,
                                     const wchar_t* outcome,
                                     const std::wstring& detail) {
-    WriteRecoveryFinalizationTrace( stage, outcome, detail);
+    micbridge::diagnostics::WriteDiagnosticLog(
+        L"Recovery", stage, outcome, detail);
 #if defined(MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS)
     // CTest captures stderr; mirror this narrow trace there in test-enabled
     // builds so a failing recovery boundary is visible in Actions output.
