@@ -602,3 +602,13 @@ The nine runs #1017–#1025 failed while introducing and propagating the explici
 - This diagnostic-only commit is the next Actions validation point. Inspect both jobs and specifically search for Recovery Finalize and Journal Complete.Typed records. If the new executor diagnostics are absent, investigate test diagnostic-log initialization/output before making further changes.
 - Do not alter RetireJournalHandle, typed Complete stage acceptance, marker cleanup ordering, Recovery transitions, or Baseline contents until the diagnostic boundary identifies the actual failing step.
 - PBR-02A remains IN PROGRESS. PBR-02B and Windows installation testing remain blocked.
+
+## PBR-02A — Actions #1035: diagnostic instrumentation validation
+
+- Diagnostic source commit 559b95f306710d5b05bd32b0dd1a1893f8240be6 triggered workflow #1035 (`53221856138`). Both `portable-core` (`164814146563`) and `windows-apo-release` (`164814146979`) built successfully but failed CTest in `micbridge_endpoint_operation_journal_tests`.
+- Portable Recovery matrix: scenario 9, Detach, entered at `TemporaryKeyPublished` (stage 4), returned `BaselineFailure` while the durable record had advanced to `BaselineKeyRestored` (stage 5); matching operation identity, published key, marker and pending Journal remained. The ACL retry/postcondition assertions also failed.
+- Windows Recovery matrix: scenario 2, Attach, entered at `TemporaryKeyCreated` (stage 2), returned `BaselineFailure` while the record had advanced to stage 5; identity, published key, marker and pending Journal remained. Detach retry and ACL retry/postcondition assertions also failed.
+- The Actions CTest output contains no `Recovery / Finalize.*` or `Journal / Complete.Typed.*` lines. The new records are written through the ProgramData backend logger, not stdout; therefore their absence from CTest output does not establish that the code path was not entered. The current diagnostic transport is not observable in the CI test output and cannot yet isolate the failing boundary.
+- No Recovery state, Journal completion rule, marker cleanup order, Baseline field, or test assertion was changed. The diagnostic-only commit is not a passing validation point.
+- Next step: inspect the test harness and logger initialization/visibility. Add a test-observable diagnostic sink or narrowly scoped test trace that reports the exact finalization boundary to CTest without changing production outcomes or weakening assertions. Preserve the pending Journal and marker on all failure paths. Do not add speculative fixes to Complete or the registry lease.
+- PBR-02A remains IN PROGRESS; PBR-02B and Windows installation testing remain blocked.
