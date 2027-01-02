@@ -661,3 +661,12 @@ The nine runs #1017–#1025 failed while introducing and propagating the explici
 - The evidence points to Journal retirement/completion rather than Baseline RestoreImage or the Recovery executor: preconditions, Baseline load, restore image construction, validated lease, and published-image verification all pass before the failing typed completion. However, the current test output does not expose the exact failed branch inside typed Complete/Retire, and 183 alone is not sufficient to justify changing rename semantics.
 - Next action is a narrowly scoped diagnostic-only change inside typed Journal Complete/Retire, gated by `MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS`, to emit the branch, attempt number, generated tombstone path, and Win32 error to the test stderr. Inspect current SHA before editing. Do not weaken identity/kind/stage validation, do not replace/delete a destination, and do not alter Recovery stages. After the diagnostic run, fix the exact retirement defect and retain collision-safe fail-closed behavior.
 - No source changes were made for #1044. PBR-02A remains IN PROGRESS; PBR-02B and Windows installation testing remain blocked.
+
+
+## PBR-02A — Journal retirement diagnostic instrumentation
+
+- Added a narrowly scoped trace to `clean/src/platform/windows/endpoint_operation_journal.cpp`, compiled only when `MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS` is defined.
+- The trace emits the retirement branch (`collision`, `rename_failure`, `rename_success`, or `collision_limit`), attempt number, operation ID, exact generated tombstone path, and Win32 error to CTest stderr.
+- No Journal behavior changed: typed identity/kind/stage validation is unchanged; rename remains non-replacing; no existing destination is deleted or overwritten; the pending Journal record is retained when retirement fails.
+- Source commit: `a397d637d90bc8b46f5d4a4de4b9937141775161`; source blob SHA: `3959567f41b8d88c38ba1f92b30a5be77438860b`.
+- Await the next Actions run to identify the exact failure branch before any behavior change. PBR-02A remains IN PROGRESS; PBR-02B and Windows installation testing remain blocked.
