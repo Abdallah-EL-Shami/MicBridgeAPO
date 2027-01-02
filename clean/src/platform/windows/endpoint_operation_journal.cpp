@@ -6,6 +6,9 @@
 #include <cstdint>
 #include <cstring>
 #include <vector>
+#if defined(MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS)
+#include <cstdio>
+#endif
 
 namespace micbridge::platform::windows {
 namespace {
@@ -200,6 +203,20 @@ private:
 
 bool FlushParentDirectory(const std::wstring& path);
 
+#if defined(MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS)
+void WriteJournalRetirementTrace(const wchar_t* phase,
+                                 unsigned attempt,
+                                 const std::wstring& operation_id,
+                                 const std::wstring& path,
+                                 DWORD error) {
+    std::fprintf(stderr,
+        "[JournalRetireTrace] phase=%ls attempt=%u operation=%ls path=%ls win32=%lu\\n",
+        phase, attempt, operation_id.c_str(), path.c_str(),
+        static_cast<unsigned long>(error));
+    std::fflush(stderr);
+}
+#endif
+
 bool RetireJournalHandle(HANDLE h, const std::wstring& path,
                          const std::wstring& operation_id) {
     if (h == INVALID_HANDLE_VALUE || operation_id.size() != 38) return false;
@@ -226,6 +243,12 @@ bool RetireJournalHandle(HANDLE h, const std::wstring& path,
         if (!SetFileInformationByHandle(h, FileRenameInfo, rename,
                                         static_cast<DWORD>(info_bytes))) {
             const DWORD error = GetLastError();
+#if defined(MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS)
+            WriteJournalRetirementTrace(
+                (error == ERROR_ALREADY_EXISTS || error == ERROR_FILE_EXISTS)
+                    ? L"collision" : L"rename_failure",
+                attempt + 1, operation_id, retired_path, error);
+#endif
             if (error == ERROR_ALREADY_EXISTS || error == ERROR_FILE_EXISTS)
                 continue;
             diagnostics::WriteDiagnosticLog(
@@ -235,6 +258,11 @@ bool RetireJournalHandle(HANDLE h, const std::wstring& path,
             return false;
         }
 
+#if defined(MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS)
+        WriteJournalRetirementTrace(
+            L"rename_success", attempt + 1, operation_id, retired_path,
+            ERROR_SUCCESS);
+#endif
         // The exact validated file object has now been atomically moved out
         // of the pending *.mbtxn namespace. Cleanup is best-effort; a leftover
         // completed tombstone is never rediscovered as a pending operation.
@@ -242,6 +270,10 @@ bool RetireJournalHandle(HANDLE h, const std::wstring& path,
             FlushParentDirectory(path);
         return true;
     }
+#if defined(MICROBRIDGE_ENABLE_REGISTRY_TEST_HOOKS)
+    WriteJournalRetirementTrace(
+        L"collision_limit", 4, operation_id, path, GetLastError());
+#endif
     diagnostics::WriteDiagnosticLog(L"Journal", L"Retire.Rename", L"FAIL",
         L"operation=" + operation_id + L" reason=retirement_name_collisions");
     return false;
