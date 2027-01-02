@@ -612,3 +612,11 @@ The nine runs #1017–#1025 failed while introducing and propagating the explici
 - No Recovery state, Journal completion rule, marker cleanup order, Baseline field, or test assertion was changed. The diagnostic-only commit is not a passing validation point.
 - Next step: inspect the test harness and logger initialization/visibility. Add a test-observable diagnostic sink or narrowly scoped test trace that reports the exact finalization boundary to CTest without changing production outcomes or weakening assertions. Preserve the pending Journal and marker on all failure paths. Do not add speculative fixes to Complete or the registry lease.
 - PBR-02A remains IN PROGRESS; PBR-02B and Windows installation testing remain blocked.
+
+## PBR-02A — test-visible finalization trace
+
+- Follow-up inspection confirmed the finalization diagnostics used the ProgramData Backend logger, while the CTest failure output did not expose that log file. The absence of those records in Actions output was therefore not evidence about which branch executed.
+- Added a narrowly scoped mirror for the existing finalization trace to stderr only when MICBRIDGE_ENABLE_REGISTRY_TEST_HOOKS is defined. Production builds without the test hook retain the normal Backend logger and do not emit this test trace. The trace covers the already-instrumented finalization boundaries; no Recovery behavior, return values, Journal protocol, marker ordering, or assertions changed.
+- Commit: 4f6076e0ad63c30ca514a032d5d0277188f1d9ee; file clean/src/device/endpoint_recovery_executor.cpp; prior SHA 7f835ec0604dd9b9b79f2203b47c2a6dc60bcab1; new SHA 3e09105cd13da5cdc021e0bae007dec33f0ec6bd.
+- No Actions run was returned for this commit when queried by push or pull_request event. Do not infer build status. Verify the branch head and workflow trigger before claiming validation; once the workflow is available, inspect both jobs and use the new RecoveryTrace output to identify the exact failing boundary.
+- PBR-02A remains IN PROGRESS; PBR-02B and Windows installation testing remain blocked.
